@@ -1,4 +1,4 @@
-# 紫禁城 · 上元夜
+# Forbidden City Night / 紫禁城 · 上元夜
 
 A single-file Three.js scene of the Forbidden City at night, with palace lanterns hung between the buildings. Every model and texture is generated in code; the page loads no image or model files.
 
