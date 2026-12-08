@@ -92,7 +92,8 @@ const Q = new URLSearchParams(location.search);
 const SOUTH = { wallN: 340, duanZ: 372, chengtianZ: 468, avenueZ: 535, templeX: 124, riverZ: 495, riverW: 9, riverHalf: 150 };
 const TIER_H = 2.9;                       // 三台每层高度
 const WATER_Y = -0.6;                     // 护城河水面高度（倒影镜像面）
-const SHOT = Q.has('shot');               // 截图模式：固定时间、隐藏界面
+const FILM = Q.has('film');               // 影片模式：由 __filmFrame(t) 逐帧驱动相机
+const SHOT = Q.has('shot') || FILM;               // 截图模式：固定时间、隐藏界面
 if (SHOT) document.body.classList.add('shot');
 
 /* ════════════════════════════════════════════════════════════════════════
@@ -454,20 +455,62 @@ function plaqueTexture(text){
    4. 材质库 —— 想改颜色/质感，改这里一处即可全局生效
    ════════════════════════════════════════════════════════════════════════ */
 const MAT = {};
-const MOONV = {value:new THREE.Vector3(0,1,0)};   // 月光方向（视空间），每帧更新
+const MOONV = {value:new THREE.Vector3(0,1,0)};
+const SNOW  = {value:0};                               // 0 = 晴夜，1 = 雪夜（积雪、降雪、阴云共用）
+const UPV   = {value:new THREE.Vector3(0,1,0)};        // 世界"上"方向（视空间），每帧更新
+
+/* ════════════════════════════════════════════════════════════════════════
+   雪：给材质注入积雪 —— 按表面朝上程度覆盖，用世界坐标噪声打碎边缘
+   opt: lo/hi 坡度阈值（法线 y 分量），cover 最大覆盖，b0/b1 噪声斑驳，keep 保留原法线细节的比例
+   ════════════════════════════════════════════════════════════════════════ */
+const SNOW_DONE=new WeakSet();
+function addSnow(m,opt={}){
+  if(!m||SNOW_DONE.has(m)||!(m.isMeshStandardMaterial||m.isMeshLambertMaterial))return;SNOW_DONE.add(m);
+  const o=Object.assign({lo:.5,hi:.82,cover:.92,b0:.0,b1:.0,keep:.35,col:[.78,.82,.9],ns:1},opt);
+  const prev=m.onBeforeCompile,prevKey=m.customProgramCacheKey;
+  m.onBeforeCompile=function(sh,r){
+    if(prev)prev.call(this,sh,r);
+    sh.uniforms.uSnow=SNOW;sh.uniforms.uUpV=UPV;
+    sh.fragmentShader='uniform float uSnow;uniform vec3 uUpV;\n'+
+      'float snH(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}\n'+
+      'float snN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(snH(i),snH(i+vec2(1,0)),f.x),mix(snH(i+vec2(0,1)),snH(i+vec2(1,1)),f.x),f.y);}\n'+
+      sh.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+      float snowAmt=0.;
+      {float snUp=dot(nonPerturbedNormal,uUpV);
+       #ifdef USE_FOG
+         vec2 snP=vFogWorld.xz;
+       #else
+         vec2 snP=vec2(0.);
+       #endif
+       float snn=snN(snP*${(.35*o.ns).toFixed(3)})*.6+snN(snP*${(1.9*o.ns).toFixed(3)})*.4;
+       float sn=uSnow*smoothstep(${o.lo.toFixed(3)},${o.hi.toFixed(3)},snUp+(snn-.5)*.22)*${o.cover.toFixed(3)};
+       ${o.b1>o.b0?`sn*=smoothstep(${o.b0.toFixed(3)},${o.b1.toFixed(3)},snn);`:''}
+       ${o.ribs?`{float rx=fract(vMapUv.x*4.);float rib=smoothstep(.62,.74,rx)*smoothstep(.98,.86,rx);sn*=1.-rib*.42;sn*=smoothstep(.15,1.6,vMapUv.y);}`:''}
+       snowAmt=sn;
+       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(${o.col.map(v=>v.toFixed(3)).join(',')})*(.96+.08*snn),sn);
+       normal=normalize(mix(normal,nonPerturbedNormal,sn*${(1-o.keep).toFixed(3)}));
+       #ifdef STANDARD
+         roughnessFactor=mix(roughnessFactor,.82,sn);metalnessFactor=mix(metalnessFactor,0.,sn);
+       #endif
+      }`).replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n      totalEmissiveRadiance+=vec3(.052,.058,.074)*snowAmt;   // 阴云天光：雪是夜里最亮的面');
+  };
+  m.customProgramCacheKey=function(){return (prevKey?prevKey.call(this):'')+'|snow2'+JSON.stringify(o);};
+  m.needsUpdate=true;
+}   // 月光方向（视空间），每帧更新
 function buildMaterials(){
   const S=o=>new THREE.MeshStandardMaterial(o);
   const roofMat=(color,glow,sheen,base=0)=>{const m=S({map:TEX.roof,color,normalMap:TEX.roofN,normalScale:new THREE.Vector2(.28,.28),roughness:.66,metalness:.08,side:THREE.DoubleSide,emissive:0xffffff,emissiveMap:TEX.roof,emissiveIntensity:.02});
     // ① 靠近檐口处被檐下宫灯映成暖金（uv.y 正比于离檐口的距离） ② 掠射角上一层来自月亮的冷色釉光
     m.onBeforeCompile=sh=>{sh.uniforms.uMoonV=MOONV;sh.fragmentShader='uniform vec3 uMoonV;\n'+sh.fragmentShader.replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n  {vec2 fw2=fwidth(vMapUv);normal=normalize(mix(normal,nonPerturbedNormal,smoothstep(.035,.16,max(fw2.x,fw2.y))));}').replace('#include <map_fragment>',`#include <map_fragment>
       {vec2 fwv=fwidth(vMapUv);float fwm=max(fwv.x,fwv.y);diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*vec3(.46,.34,.06),smoothstep(.035,.16,fwm));}   // 瓦垄小于几个像素时淡出成均匀色，避免摩尔纹`).replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-      totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.0,.56,.16)*(${glow.toFixed(2)}*exp(-clamp(vMapUv.y,0.,30.)*1.05)+.03);
-      totalEmissiveRadiance+=diffuseColor.rgb*vec3(.55,.36,.06)*${(glow*.05+base).toFixed(3)};
+      totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.0,.56,.16)*(${glow.toFixed(2)}*exp(-clamp(vMapUv.y,0.,30.)*1.05)*(1.-snowAmt*.55)+.03*(1.-snowAmt));
+      totalEmissiveRadiance+=diffuseColor.rgb*vec3(.55,.36,.06)*${(glow*.05+base).toFixed(3)}*(1.-snowAmt*.9);
       {float fz=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.5);float nl=clamp(dot(normal,uMoonV)*.6+.4,0.,1.);totalEmissiveRadiance+=mix(vec3(.30,.36,.52),diffuseColor.rgb*vec3(.5,.45,.4),.5)*fz*nl*${(sheen*.4).toFixed(3)};}`);};
     const ob=m.onBeforeCompile;m.onBeforeCompile=sh=>{ob(sh);sh.fragmentShader=sh.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n  reflectedLight.directDiffuse*=.3;reflectedLight.directSpecular*=.12;reflectedLight.indirectDiffuse*=vec3(1.2,1.02,.62);');};
     m.customProgramCacheKey=()=>'roof'+glow;return m;};
   MAT.roof     = roofMat(0xf0d8a0,.5,.12);      // 中轴与主要殿宇
-  MAT.roofDim  = roofMat(0xc09a40,.16,.04,.3);      // 成片院落与墙帽：压暗，突出中轴
+  MAT.roofDim  = roofMat(0xc09a40,.16,.04,.3);
+  MAT.wallCap  = roofMat(0xc09a40,.16,.04,.3);      // 墙帽（与院落屋面同色，单独一份便于积雪参数不同）      // 成片院落与墙帽：压暗，突出中轴
   MAT.eave     = S({map:TEX.eave,color:0x7a6c5c,roughness:.45,metalness:.3,emissive:0xff9a40,emissiveMap:TEX.eave,emissiveIntensity:.05});
   MAT.soffit   = S({map:TEX.rafter,roughness:.9,emissive:0xff7a35,emissiveMap:TEX.rafter,emissiveIntensity:.22,side:THREE.DoubleSide});
   MAT.ridge    = S({map:TEX.ridgeTile,color:0xb0a088,roughness:.75,metalness:.05,emissive:0x2a1404,emissiveIntensity:.2});
@@ -507,7 +550,7 @@ function buildMaterials(){
   MAT.asphalt  = S({color:0x2a2e38,roughness:.78,metalness:0});
   MAT.pole     = S({color:0x5a1a14,roughness:.7,emissive:0x8a2a14,emissiveMap:TEX.colGrad,emissiveIntensity:.35});
   MAT.water    = S({color:0x07121f,roughness:.3,metalness:.1,normalMap:TEX.waterN,normalScale:new THREE.Vector2(.2,.2),transparent:true,opacity:.66,depthWrite:false});
-  MAT.water.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n  float wd=smoothstep(80.,340.,length(vViewPosition));reflectedLight.directSpecular*=mix(1.0,.02,wd);reflectedLight.directDiffuse*=mix(.4,.08,wd);reflectedLight.indirectDiffuse*=mix(1.,.5,wd);');};
+  MAT.water.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n  float wd=smoothstep(80.,340.,length(vViewPosition));reflectedLight.directSpecular*=mix(mix(1.0,.02,wd),.15,uSnow);reflectedLight.directDiffuse*=mix(mix(.4,.08,wd),1.,uSnow);reflectedLight.indirectDiffuse*=mix(mix(1.,.5,wd),1.,uSnow);');};
 }
 
 /* ════════════════════════════════════════════════════════════════════════
@@ -741,7 +784,7 @@ function buildWall(bin,x1,z1,x2,z2,{h=5,thick=1.2,mat='wallRed',cap=true}={}){
   const L=Math.hypot(x2-x1,z2-z1),ry=Math.atan2(-(z2-z1),x2-x1),m=(y)=>M4((x1+x2)/2,y,(z1+z2)/2,ry);
   if(mat==='wallRed')bin.add('dado',boxGeo(L+.02,.95,thick+.1,L/1.6,thick/1.6,1),m(.475));   // 青灰下碱
   bin.add(mat,boxGeo(L,h,thick,L/10,thick/10,mat==='wallRed'?1:h/10),m(h/2));
-  if(cap){bin.add('roofDim',capGeo(L+.3,thick+1.3,.6),m(h));bin.add('ridge',new THREE.BoxGeometry(L+.3,.18,.24),m(h+.62));}
+  if(cap){bin.add('wallCap',capGeo(L+.3,thick+1.3,.6),m(h));bin.add('ridge',new THREE.BoxGeometry(L+.3,.18,.24),m(h+.62));}
 }
 function createOuterWall({hx=190,hz=260,h=9,thick=6}={}){
   const noShadow=g=>{g.traverse(o=>{if(o.name==='part:merlon')o.castShadow=false;});return g;};   // 垛口不投影：月光下的锯齿影子会在墙脚地面上排成一串"短划"
@@ -899,6 +942,7 @@ function createLanterns({spots=[],strings=[]}={}){
     blending:THREE.AdditiveBlending,depthWrite:false,transparent:true});
   const gm1=glowMat(L.glowSize,L.glowIntensity,2.6,220,1),gm2=glowMat(L.glowSize*3.4,L.hazeIntensity,1.8,340,2);
   const glow=new THREE.Points(gg,gm1); glow.frustumCulled=false; glow.name='glow'; group.add(glow);
+  group.userData.haze=gm2;
   const haze=new THREE.Points(gg,gm2); haze.frustumCulled=false; haze.name='haze'; group.add(haze);
   // 地面光斑
   const poolMat=new THREE.MeshBasicMaterial({map:TEX.glow,color:new THREE.Color(L.color).multiplyScalar(L.poolIntensity),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,fog:false});
@@ -1222,9 +1266,9 @@ const GLSL_NOISE=`
 function createSky(moonDir){
   const g=new THREE.Group();
   const mat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,
-    uniforms:{uZenith:{value:new THREE.Color(CONFIG.sky.zenith)},uHorizon:{value:new THREE.Color(CONFIG.sky.horizon)},uGlow:{value:new THREE.Color(CONFIG.sky.cityGlow)},uMoon:{value:moonDir.clone()},uTime:{value:0}},
+    uniforms:{uSnow:SNOW,uZenith:{value:new THREE.Color(CONFIG.sky.zenith)},uHorizon:{value:new THREE.Color(CONFIG.sky.horizon)},uGlow:{value:new THREE.Color(CONFIG.sky.cityGlow)},uMoon:{value:moonDir.clone()},uTime:{value:0}},
     vertexShader:`varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-    fragmentShader:`uniform vec3 uZenith,uHorizon,uGlow,uMoon;uniform float uTime;varying vec3 vDir;${GLSL_NOISE}
+    fragmentShader:`uniform vec3 uZenith,uHorizon,uGlow,uMoon;uniform float uTime,uSnow;varying vec3 vDir;${GLSL_NOISE}
       void main(){vec3 d=normalize(vDir);float y=d.y;
         vec3 col=mix(uHorizon,uZenith,pow(smoothstep(0.,.75,y),.6));
         col+=uGlow*exp(-abs(y-.02)*11.)*(.8+.3*vnoise(vec2(atan(d.z,d.x)*5.,1.)));
@@ -1247,12 +1291,15 @@ function createSky(moonDir){
         col+=halo*(1.-c*.5);
         col+=vec3(.85,.9,1.)*star*(1.-c);
         col=mix(col,ccol,c*.8);
-        col=mix(col,mix(uHorizon*1.04,uHorizon*.80,smoothstep(0.,.05,y)),hill1*.9);
+        {float oc=fbm(d.xz/(max(y,0.)+.25)*.8+vec2(uTime*.01,uTime*.004));                 // 雪夜阴云
+         vec3 ov=mix(vec3(.15,.145,.16),vec3(.075,.078,.095),smoothstep(0.,.7,y))*(.62+.75*oc*oc)+uGlow*1.3*exp(-max(y,0.)*2.6);
+         col=mix(col,ov,uSnow);}
+        col=mix(col,mix(uHorizon*1.04,uHorizon*.80,smoothstep(0.,.05,y)),hill1*.9*(1.-uSnow*.6));
         col=mix(col,mix(uHorizon,uHorizon*.66,smoothstep(0.,.022,y)),hill2*.9);
         gl_FragColor=vec4(col,1.);}`});
   const dome=new THREE.Mesh(new THREE.SphereGeometry(4200,48,24),mat);dome.frustumCulled=false;dome.renderOrder=-10;g.add(dome);
   const moon=new THREE.Mesh(new THREE.PlaneGeometry(235,235),new THREE.MeshBasicMaterial({map:TEX.moon,transparent:true,fog:false,depthWrite:false,color:new THREE.Color(1.5,1.55,1.7)}));
-  moon.position.copy(moonDir).multiplyScalar(3900);moon.lookAt(0,0,0);moon.renderOrder=-9;g.add(moon);
+  moon.position.copy(moonDir).multiplyScalar(3900);moon.lookAt(0,0,0);moon.renderOrder=-9;moon.name='moonDisc';g.add(moon);
   g.userData.update=(t,camera)=>{mat.uniforms.uTime.value=t;g.position.copy(camera.position);};
   return g;
 }
@@ -1272,6 +1319,31 @@ function createMist(){
         gl_FragColor=vec4(mix(uCol,uWarm,inside*.35),a*.24);}`});
   [[2.2,1100],[6.5,1100],[13,1000]].forEach(([y,s],i)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(s,s).rotateX(-Math.PI/2),mat(i*7.3));m.position.y=y;m.renderOrder=3+i;g.add(m);});
   g.userData.update=t=>g.children.forEach(m=>m.material.uniforms.uTime.value=t);
+  return g;
+}
+/** 降雪：两层粒子盒子跟着相机走（mod 循环），位置只由 uTime 决定 */
+function createSnowfall(){
+  const g=new THREE.Group();g.visible=false;
+  const layer=(n,box,size,alpha,fade,fall)=>{
+    const seed=new Float32Array(n*4);for(let i=0;i<n*4;i++)seed[i]=rand();
+    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(n*3),3));geo.setAttribute('aSeed',new THREE.BufferAttribute(seed,4));
+    const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+      uniforms:{uTime:{value:0},uScale:{value:600},uCam:{value:new THREE.Vector3()},uBox:{value:new THREE.Vector3(...box)},uSize:{value:size},uAlpha:{value:alpha},uFade:{value:fade},uFall:{value:fall},uSnow:SNOW},
+      vertexShader:`attribute vec4 aSeed;uniform float uTime,uScale,uSize,uAlpha,uFade,uFall,uSnow;uniform vec3 uCam,uBox;varying float vA;varying float vS;
+        void main(){vec3 p=aSeed.xyz*uBox;float w=aSeed.w;
+          p.y-=uTime*uFall*(.7+.6*w);
+          p.x+=uTime*.55+sin(uTime*(.6+w*.5)+w*60.)*.9;
+          p.z+=uTime*.18+cos(uTime*(.5+w*.4)+w*37.)*.9;
+          vec3 o=uCam-uBox*.5;o.y=max(o.y,-6.);p=mod(p-o,uBox)+o;
+          vec4 mv=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;
+          float d=-mv.z,s=uSize*(.55+.9*w)*uScale/max(d,.05);
+          vA=uAlpha*uSnow*smoothstep(.6,2.5,d)*exp(-d*uFade)*clamp(s/1.6,.15,1.)*mix(1.,.28,smoothstep(7.,46.,s));
+          vS=1.7+.4*smoothstep(4.,18.,s);gl_PointSize=clamp(s*1.25,1.,56.);}`,
+      fragmentShader:`varying float vA;varying float vS;void main(){vec2 q=(gl_PointCoord-.5)*2.;q.x*=1.25;q.y*=1.25/vS;float r=length(q);float a=smoothstep(1.,.15,r);gl_FragColor=vec4(vec3(.80,.85,.96)*a*vA,1.);}`});
+    const pts=new THREE.Points(geo,mat);pts.frustumCulled=false;pts.renderOrder=6;g.add(pts);return mat;};
+  const mats=[layer(26000,[80,44,80],.085,.62,.012,1.0),layer(9000,[420,240,420],.2,.05,.0055,1.15)];
+  g.userData.update=(t,camera,pxH)=>{if(!g.visible)return;const sc=pxH/(2*Math.tan(camera.fov*Math.PI/360));
+    for(const m of mats){m.uniforms.uTime.value=t;m.uniforms.uScale.value=sc;m.uniforms.uCam.value.copy(camera.position);}};
   return g;
 }
 /** 远处冉冉升起的孔明灯 */
@@ -1460,16 +1532,56 @@ const STEPS=[
     place('Trees',createTrees(trees));}],
   ['点亮万家灯火',()=>{place('City',createCity());place('JingshanHill',createHill());}],
   ['升起明月与薄雾',()=>{place('Sky',createSky(moonDir));place('Mist',createMist());place('SkyLanterns',createSkyLanterns());place('Lighting',createLighting(moonDir));}],
+  ['备下初雪',()=>{place('Snowfall',createSnowfall());prepareSnow();setWeather(Q.get('snow')==='1');}],
 ];
+
+/* ════════════════════════════════════════════════════════════════════════
+   雪夜：天气切换 setWeather(true|false)。积雪参数集中在 prepareSnow() 里
+   ════════════════════════════════════════════════════════════════════════ */
+const WEATHER={};
+function prepareSnow(){
+  const P={roof:{lo:.12,hi:.4,cover:.97,keep:.22,ribs:1,col:[.9,.92,.98]},roofDim:{lo:.12,hi:.4,cover:.97,keep:.22,ribs:1,col:[.9,.92,.98]},wallCap:{lo:.12,hi:.4,cover:.95,keep:.3,col:[.55,.58,.64]},ridge:{lo:.3,hi:.75,cover:.85},
+    paving:{lo:.7,hi:.92,cover:.94,b0:-.2,b1:.3,col:[.8,.85,.95]},stone:{lo:.7,hi:.92,cover:.95},earth:{lo:.6,hi:.9,cover:1},hill:{lo:.5,hi:.85,cover:1},
+    bank:{lo:.7,hi:.92,cover:.95},brick:{lo:.7,hi:.92,cover:.95},merlon:{lo:.7,hi:.92,cover:.95},riser:{lo:.7,hi:.92,cover:.9},
+    asphalt:{lo:.7,hi:.92,cover:.9,b0:-.25,b1:.3},soil5:{lo:.7,hi:.92,cover:.55,b0:.35,b1:.7},water:{lo:.7,hi:.92,cover:.8,b0:.2,b1:.75,col:[.8,.84,.92],ns:.18}};
+  for(const [k,o] of Object.entries(P))if(MAT[k])addSnow(MAT[k],o);
+  scene.traverse(ob=>{if(!ob.isMesh)return;const m=ob.material;
+    if(ob.name==='water'&&m!==MAT.water){addSnow(m,P.water);return;}
+    if(ob.parent&&ob.parent.name==='Trees'){addSnow(m,{lo:.3,hi:.8,cover:.6,b0:.2,b1:.55,keep:.4,col:[.72,.76,.84]});return;}
+    if(ob.parent&&ob.parent.name==='Ground'&&m!==MAT.paving&&m!==MAT.earth&&m.isMeshStandardMaterial&&!m.transparent){addSnow(m,{lo:.7,hi:.92,cover:.86,b0:-.25,b1:.32,col:[.8,.85,.95]});return;}   // 御道：薄一些的雪
+    if(!m.transparent)addSnow(m,{lo:.72,hi:.94,cover:.9});});
+  const L=components.Lighting.children,hemi=L.find(o=>o.isHemisphereLight),moon=L.find(o=>o.isDirectionalLight);
+  WEATHER.points=L.filter(o=>o.isPointLight).map(l=>[l,l.intensity]);
+  Object.assign(WEATHER,{hemi,moon,clear:{hemiSky:hemi.color.clone(),hemiGround:hemi.groundColor.clone(),hemiI:hemi.intensity,moonC:moon.color.clone(),moonI:moon.intensity,
+    fog:scene.fog.color.clone(),fogD:scene.fog.density,bg:scene.background.clone(),exp:renderer.toneMappingExposure,
+    water:{c:MAT.water.color.clone(),r:MAT.water.roughness,o:MAT.water.opacity},hut:MAT.hutong.color.clone()}});
+}
+function setWeather(snow){
+  const c=WEATHER.clear;if(!c)return;SNOW.value=snow?1:0;
+  const sky=components.Sky.children.find(o=>o.name==='moonDisc');if(sky)sky.visible=!snow;
+  components.Snowfall.visible=snow;components.SkyLanterns.visible=!snow;
+  WEATHER.hemi.color.copy(snow?new THREE.Color(0x56658a):c.hemiSky);WEATHER.hemi.groundColor.copy(snow?new THREE.Color(0x4a4440):c.hemiGround);WEATHER.hemi.intensity=snow?1.25:c.hemiI;
+  WEATHER.moon.color.copy(snow?new THREE.Color(0x9aa8c4):c.moonC);WEATHER.moon.intensity=snow?.42:c.moonI;
+  scene.fog.color.copy(snow?new THREE.Color(0x2c3342):c.fog);scene.fog.density=snow?.0029:c.fogD;scene.background.copy(scene.fog.color);
+  renderer.toneMappingExposure=snow?.98:c.exp;
+  for(const [l,i0] of WEATHER.points)l.intensity=i0*(snow?(i0>200?.14:.2):1);
+  for(const n of['pools','wallWash']){const m=components.Lanterns.children.find(o=>o.name===n);if(m){m.userData.c0=m.userData.c0||m.material.color.clone();m.material.color.copy(m.userData.c0).multiplyScalar(snow?.32:1);}}
+  MAT.gold.emissiveIntensity=snow?.12:.5;
+  {const h=components.Lanterns.userData.haze;h.userData.i0=h.userData.i0??h.uniforms.uInt.value;h.uniforms.uInt.value=h.userData.i0*(snow?.4:1);}
+  components.Ground.traverse(o=>{if(o.isMesh&&o.material.isMeshBasicMaterial&&o.material.map===TEX.grime)o.visible=!snow;});   // 积雪盖住地面污渍   // 雪面反照率高，暖光要收
+  MAT.water.color.copy(snow?new THREE.Color(0x2a3444):c.water.c);MAT.water.roughness=snow?.18:c.water.r;MAT.water.opacity=snow?.74:c.water.o;MAT.water.normalScale.setScalar(snow?.04:.2);
+  MAT.hutong.color.copy(snow?new THREE.Color(0x4a5266):c.hut);
+  const b=document.getElementById('snowBtn');if(b)b.textContent=snow?'晴夜':'落雪';
+}
 
 /* ════════════════════════════════════════════════════════════════════════
    15. 后期：辉光 + 冷暖分离调色 + 暗角
    ════════════════════════════════════════════════════════════════════════ */
-const GradeShader={uniforms:{tDiffuse:{value:null},uTime:{value:0}},
+const GradeShader={uniforms:{tDiffuse:{value:null},uTime:{value:0},uSnow:SNOW,uWB:{value:new THREE.Vector3(1,1,1)}},
   vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-  fragmentShader:`uniform sampler2D tDiffuse;uniform float uTime;varying vec2 vUv;
-    void main(){vec3 c=clamp(texture2D(tDiffuse,vUv).rgb,0.,60.);float l=dot(c,vec3(.2126,.7152,.0722));
-      c*=mix(vec3(.74,1.0,1.22),vec3(1.08,1.0,.90),smoothstep(0.02,.5,l));   // 暗部偏青蓝，亮部偏暖
+  fragmentShader:`uniform sampler2D tDiffuse;uniform float uTime,uSnow;uniform vec3 uWB;varying vec2 vUv;
+    void main(){vec3 c=clamp(texture2D(tDiffuse,vUv).rgb,0.,60.)*uWB;float l=dot(c,vec3(.2126,.7152,.0722));
+      c*=mix(mix(vec3(.74,1.0,1.22),vec3(.9,.98,1.08),uSnow),vec3(1.08,1.0,.90),smoothstep(0.02,.5,l));   // 暗部偏青蓝，亮部偏暖（雪夜减半）
       c=mix(vec3(l),c,1.12);
       vec2 q=vUv-.5;float v=smoothstep(.95,.25,length(q*vec2(1.05,1.25)));c*=mix(.42,1.,v);
       float n=fract(sin(dot(vUv*vec2(1920.,1080.)+uTime,vec2(12.9898,78.233)))*43758.5453);c+=(n-.5)*.006;
@@ -1513,12 +1625,41 @@ const VIEWS=[
   {name:'社稷坛',pos:[-112,36,470],target:[-124,2,406]},
 ];
 let tween=null;
+/* ════════════════════════════════════════════════════════════════════════
+   影片：竖屏 9:16 雪夜短片的分镜（?film=1&snow=1，由 __filmFrame(镜头, 秒) 逐帧驱动）
+   每个镜头：时长、镜头焦距（垂直视角 fov）、相机机位 p 与注视点 t 的关键帧（Catmull-Rom 平滑插值）
+   ════════════════════════════════════════════════════════════════════════ */
+const FILM_SHOTS=[
+  {name:'红墙夹道（开场钩子）',dur:4.2,fov:48,keys:[{p:[148.4,1.7,7],t:[148,6.4,-120]},{p:[148.4,1.85,1],t:[148,6.1,-125]},{p:[148.4,2.0,-5],t:[148,5.8,-130]}]},
+  {name:'景山俯瞰·雪落宫城',dur:6.4,fov:40,exp:1.25,keys:[{p:[0,150,-482],t:[0,4,-212]},{p:[0,128,-452],t:[0,9,-185]},{p:[0,108,-424],t:[0,14,-160]}]},
+  {name:'太和殿·升',     dur:6.0,fov:50,wb:[.76,.97,1.14],keys:[{p:[-6,2.2,130],t:[0,7,40]},{p:[-3,12,118],t:[0,14,30]},{p:[0,27,108],t:[0,19,20]}]},
+  {name:'檐下宫灯',      dur:4.4,fov:42,keys:[{p:[40,12.6,54],t:[6,17,21]},{p:[32,12.8,52.5],t:[-2,17.4,21]},{p:[24,13,51],t:[-10,17.8,21]}]},
+  {name:'角楼·冰河',     dur:5.6,fov:32,exp:1.12,keys:[{p:[-246,2.4,-309],t:[-194,9,-264]},{p:[-236,2.9,-318],t:[-193,10,-263]},{p:[-224,3.6,-326],t:[-192,11,-262]}]},
+  {name:'承天门（片尾）',  dur:7.4,fov:44,keys:[{p:[-26,3.6,522],t:[0,12,468]},{p:[-33,10,548],t:[0,14,468]},{p:[-40,22,590],t:[0,21,468]}]},
+];
+FILM_SHOTS.reduce((acc,sh)=>{sh.t0=acc;return acc+sh.dur;},0);
+const _cr=(a,b,c,d,u)=>{const u2=u*u,u3=u2*u;return .5*((2*b)+(-a+c)*u+(2*a-5*b+4*c-d)*u2+(-a+3*b-3*c+d)*u3);};
+function filmPose(keys,e){
+  const n=keys.length-1,f=Math.min(n-1e-6,e*n),i=Math.floor(f),u=f-i,P=k=>keys[Math.max(0,Math.min(n,k))];
+  const at=(k)=>[0,1,2].map(j=>_cr(P(i-1)[k][j],P(i)[k][j],P(i+1)[k][j],P(i+2)[k][j],u));
+  return {p:at('p'),t:at('t')};
+}
+window.__filmFrame=(si,tl)=>{
+  const sh=FILM_SHOTS[si],u=Math.min(1,Math.max(0,tl/sh.dur)),e=lerp(u,u*u*(3-2*u),.55);
+  const {p,t}=filmPose(sh.keys,e),T=sh.t0+tl;
+  const hx=Math.sin(T*.9)*.06+Math.sin(T*2.3)*.025,hy=Math.sin(T*1.1+1.)*.05+Math.sin(T*2.9)*.02;   // 轻微手持感
+  camera.fov=sh.fov;camera.updateProjectionMatrix();renderer.toneMappingExposure=sh.exp||.98;grade.uniforms.uWB.value.set(...(sh.wb||[1,1,1]));
+  camera.position.set(p[0]+hx,p[1]+hy,p[2]);camera.lookAt(t[0],t[1],t[2]);camera.updateMatrixWorld();
+  frame(T+3);
+};
+window.__FILM_SHOTS=FILM_SHOTS;
 function setView(i,instant){
   const v=VIEWS[i];if(!v)return;controls.autoRotate=false;
   if(instant){camera.position.set(...v.pos);controls.target.set(...v.target);controls.update();return;}
   tween={t:0,p0:camera.position.clone(),t0:controls.target.clone(),p1:new THREE.Vector3(...v.pos),t1:new THREE.Vector3(...v.target)};
 }
 VIEWS.forEach((v,i)=>{const b=document.createElement('button');b.textContent=v.name;b.onclick=()=>setView(i);document.getElementById('views').appendChild(b);});
+{const b=document.createElement('button');b.id='snowBtn';b.textContent='落雪';b.style.borderColor='rgba(200,220,255,.5)';b.onclick=()=>setWeather(!SNOW.value);document.getElementById('views').appendChild(b);}
 setView(+(Q.get('view')||0),true);
 window.__setView=i=>{setView(i,true);};
 
@@ -1538,15 +1679,16 @@ async function boot(){
   frame(0);await nextFrame();
   $('bar').firstElementChild.style.width='100%';$('pct').textContent='100%';
   $('loading').classList.add('done');$('hud').classList.add('on');
-  renderer.setAnimationLoop(loop);
+  if(!FILM) renderer.setAnimationLoop(loop);
   window.__ready=true;
 }
 const clock=new THREE.Clock();let fpsAcc=0,fpsN=0,slow=0;
 function frame(t){
   const pxH=innerHeight*pixelRatio;
   MOONV.value.copy(moonDir).transformDirection(camera.matrixWorldInverse);
+  UPV.value.set(0,1,0).transformDirection(camera.matrixWorldInverse);
   for(const u of updaters) u(t,camera,pxH);
-  grade.uniforms.uTime.value=SHOT?0:t;
+  grade.uniforms.uTime.value=(SHOT&&!FILM)?0:t;
   composer.render();
 }
 function loop(){
