@@ -422,7 +422,7 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
         cx = x + (i - 2.5) * w / 6.5
         boxz(mb, cx - 1.1, y - d / 2 - 0.05, 0, cx + 1.1, y - d / 2 + 0.6, 2.0, mat=3)
     # 叠灯: rows of lanterns packed over the peaks' front faces (a mountain made of lanterns)
-    lan_pts, lan_cols = [], []
+    lan_pts, lan_cols, rows_ = [], [], []
     for pi_, ((dx, dy, R, H), ph) in enumerate(zip(peaks, phs)):
         z = 2.9
         row = 0
@@ -430,17 +430,24 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
             t0 = z / H
             arc = 2 * math.pi
             n = max(3, int(arc * _crag(R, H, t0, 0.0, ph) / r.uniform(1.05, 1.35)))
+            seg_ = []
             for j in range(n):
                 a = j / n * arc + (0.5 / n * arc if row % 2 else 0.0) + r.uniform(-0.04, 0.04)
                 # rows follow tilted strata; gullies between the ridges stay dark (pine and rock)
                 zz = z + 0.7 * math.sin(a + ph) * (1 - t0)
-                if zz > H - 0.8 or math.sin(3 * a + ph) < -0.5 or r.random() < 0.12:
+                if zz > H - 0.8 or math.sin(3 * a + ph) < -0.5:
+                    if len(seg_) > 1:
+                        rows_.append(seg_)
+                    seg_ = []
+                    continue
+                if r.random() < 0.12:
                     continue
                 t = zz / H
                 rad = _crag(R, H, t, a, ph)
                 px = x + dx + (rad + 0.3) * math.cos(a)
                 py = y + dy + (rad + 0.3) * math.sin(a) * 0.8
                 lan_pts.append((px, py, zz + r.uniform(-0.15, 0.15)))
+                seg_.append((x + dx + (rad + 0.34) * math.cos(a), y + dy + (rad + 0.34) * math.sin(a) * 0.8, zz + 0.6))
                 # colour in patches (strings of one colour), not in regular rows
                 patch = math.sin(2.1 * a + 1.7 * pi_) + math.sin(0.55 * zz + 2.3 * a + ph)
                 if patch > 1.15:
@@ -450,6 +457,8 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
                 else:
                     c = r.choice(['red'] * 7 + ['yellow', 'white', 'green'])
                 lan_cols.append(c)
+            if len(seg_) > 1:
+                rows_.append(seg_)
             z += 1.28
             row += 1
     # summit pavilion
@@ -462,7 +471,8 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
             cyl(mb, (x + sx * 1.6, y + 1.5 + sy * 1.6, pz), 0.15, 3.0, n=8, mat=2)
     Roof('zanjian', 2.7, 2.7, 0.0, 0.8, scale=0.4, finial=True, beasts=0).build(rb, M=T(x, y + 1.5, pz + 3.2))
     rb.obj(name + '_pavroof', roof_mats('y'), C)
-    mb.obj(name + '_mass', [mats.mat('aoshan_pine'), mats.mat('pine'), mats.mat('verm'), mats.mat('black')], C)
+    ob_ = mb.obj(name + '_mass', [mats.mat('aoshan_pine'), mats.mat('pine'), mats.mat('paint'), mats.mat('window_warm')], C)
+    ob_['glow'] = 0.05                        # the six gate openings glow dimly from lanterns inside
     P = np.array(lan_pts)
     cols = np.array(lan_cols)
     lit = r.random(len(P)) < 0.11
@@ -471,8 +481,14 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
         for sz in (0.45, 0.6, 0.85):
             sel = (cols == c) & (size == sz)
             if sel.any():
-                hang(f'{name}_lan_{c}_{int(sz * 100)}', P[sel] + np.array([0, 0, 0.55 * sz / 0.6]), C, 'shadeng', c, sz,
+                hang(f'{name}_lan_{c}_{int(sz * 100)}', P[sel] + np.array([0, 0, 0.6]), C, 'shadeng', c, sz,
                      seed + hash(c) % 100 + int(sz * 10), power=0.0)
+    # the lanterns hang from timber poles that follow the strata (the mountain is a built frame)
+    pm_ = MB()
+    ring6 = [(0.045 * math.cos(t_), 0.045 * math.sin(t_)) for t_ in np.linspace(0, 2 * math.pi, 7)[:-1]]
+    for seg_ in rows_:
+        sweep(pm_, ring6, np.array(seg_), mat=0, caps=True)
+    pm_.obj(name + '_poles', [mats.mat('wood_dark')], C)
     # big feature lanterns on the lower ledges
     low = np.where(P[:, 2] < h * 0.45)[0]
     big = r.choice(low, min(18, len(low)), replace=False)
@@ -570,22 +586,6 @@ def _aoshan_extras(name, x, y, w, d, h, C, r):
     front of the base, silk banners at the corners, and the haze glow shell."""
     from mathutils import Matrix
     yf = y - d / 2                                     # south face of the base platform
-    mb = MB()
-    toY = Matrix.Rotation(math.pi / 2, 4, 'X')        # lathe axis (+z) -> -y
-    # neck rising out of the platform, head, open jaw
-    lathe(mb, [(0.0, 0.0), (1.5, 0.0), (1.45, 1.2), (1.25, 2.4), (1.1, 3.2), (0.0, 3.25)], n=16, mat=0,
-          M=Matrix.Translation((x, yf + 0.8, 1.6)) @ Matrix.Rotation(math.radians(70), 4, 'X'))
-    lathe(mb, [(0.0, 0.0), (0.7, 0.15), (1.15, 0.8), (1.2, 1.6), (0.95, 2.5), (0.55, 3.1), (0.0, 3.3)], n=16, mat=0,
-          M=Matrix.Translation((x, yf - 1.6, 3.4)) @ toY @ Matrix.Diagonal((1.0, 0.85, 1.0, 1.0)))
-    lathe(mb, [(0.0, 0.0), (0.6, 0.2), (0.85, 0.9), (0.7, 1.9), (0.3, 2.5), (0.0, 2.6)], n=14, mat=0,
-          M=Matrix.Translation((x, yf - 1.9, 2.75)) @ Matrix.Rotation(math.radians(98), 4, 'X') @ Matrix.Diagonal((1.0, 0.6, 1.0, 1.0)))
-    for sx in (-1, 1):                                  # horns and gilt brows
-        sweep(mb, [(0.09 * math.cos(t_), 0.09 * math.sin(t_)) for t_ in np.linspace(0, 2 * math.pi, 7)[:-1]],
-              [(x + sx * 0.55, yf - 2.2, 4.3), (x + sx * 0.8, yf - 1.6, 5.1), (x + sx * 0.95, yf - 0.7, 5.5)], mat=1, caps=True)
-        boxz(mb, x + sx * 0.75 - 0.25, yf - 3.3, 4.05, x + sx * 0.75 + 0.25, yf - 2.6, 4.25, mat=1)
-    mb.obj(name + '_ao_head', [mats.mat('turtle'), mats.mat('gold')], C)
-    # glowing eyes
-    hang(name + '_ao_eyes', [(x - 0.75, yf - 3.05, 4.25), (x + 0.75, yf - 3.05, 4.25)], C, 'shadeng', 'yellow', 0.42, 77, power=25.0)
     # dragon lantern (龍燈) on poles along the front of the base, head toward +x and a pearl ahead
     t = np.linspace(0, 1, 34)
     px = x - w * 0.42 + t * w * 0.8

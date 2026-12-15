@@ -24,10 +24,17 @@ were modelled, and the list of assumptions.
   - Painted beams: 和璽-type dragon painting and Ming 旋子 painting.
   - Roofs (`fc/roof.py`): curved 庑殿 / 歇山 / 攢尖 / 盝頂 roofs with ridge beasts and 正吻.
   - 須彌座 terraces with balustrades and 螭首 spouts.
+  - Stairs with nosed treads, darker risers and 垂帶 balustrades ending in 抱鼓石; the
+    三台 flights cascade onto projecting landings; carved 御路 slabs (cloud dragon over
+    海水江崖).
+  - 柱礎 column bases, 團龍 door panels, 平板枋 cloud bands.
 - **Festival**
   - About 2 000 lanterns and lamp stands.
-  - The 鳌山 lantern mountain in the 午門 forecourt.
-  - Officials in Ming 常服 (robe colours by rank), 大漢將軍 guards, lantern processions.
+  - The 鳌山 lantern mountain in the 午門 forecourt: peaks of pine-dressed timber frames,
+    about 800 lanterns of three sizes hung from poles in colour patches, a dragon lantern,
+    silk banners, and the glow it throws on the plaza and the haze.
+  - Officials in Ming 常服 (robe colours by rank, wide sleeves, three poses) standing in loose
+    ranks, eunuch attendants, 大漢將軍 guards, lantern processions.
 - **Light**
   - Full moon at 21:30 on 22 February 1644.
   - Stars and cirrus; lantern light that actually lights the buildings.
