@@ -18,7 +18,8 @@ def moon_dir(az=MOON_AZ, el=MOON_EL):
 
 
 def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(0.006, 0.011, 0.030), glow=(0.0, 0.0, 0.0),
-          star_gain=6.0, mist_start=30.0, mist_depth=1400.0, clouds=0.0, cam_gain=1.0, falloff='LINEAR'):
+          star_gain=6.0, mist_start=30.0, mist_depth=1400.0, clouds=0.0, cam_gain=1.0, falloff='LINEAR',
+          star_cut=0.985, moon_glow=0.035):
     w = bpy.data.worlds.get('Night') or bpy.data.worlds.new('Night')
     try:
         w.use_nodes = True
@@ -42,6 +43,8 @@ def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(
     dm = b.vmath('DOT_PRODUCT', dn, tuple(md), out=1)
     dmc = b.math('MAXIMUM', dm, 0.0)
     halo = b.math('ADD', b.math('MULTIPLY', b.math('POWER', dmc, 60.0), 0.10), b.math('MULTIPLY', b.math('POWER', dmc, 900.0), 0.6))
+    # broad moonlit-haze brightening across the whole moon side of the dome
+    halo = b.math('ADD', halo, b.math('MULTIPLY', b.math('ADD', b.math('POWER', dmc, 4.0), b.math('MULTIPLY', b.math('POWER', dmc, 18.0), 1.5)), moon_glow))
     sky = b.mixc(1.0, sky, b.comb(b.math('MULTIPLY', halo, 0.80), b.math('MULTIPLY', halo, 0.86), b.math('MULTIPLY', halo, 1.0)), 'ADD')
     # stars (camera rays only)
     vor = b.N.new('ShaderNodeTexVoronoi')
@@ -51,7 +54,8 @@ def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(
     vor.inputs['Randomness'].default_value = 1.0
     st = b.maprange(vor.outputs['Distance'], 0.0, 0.07, 1.0, 0.0)
     rnd = b.sep(vor.outputs['Color'])[0]
-    br = b.math('POWER', rnd, 11.0)
+    # under a full moon only the brightest few stars survive: most cells stay empty
+    br = b.math('POWER', b.maprange(rnd, star_cut, 1.0, 0.0, 1.0), 2.2)
     star = b.math('MULTIPLY', b.math('MULTIPLY', st, br), star_gain)
     star = b.math('MULTIPLY', star, b.maprange(zc, 0.03, 0.25, 0, 1))
     star = b.math('MULTIPLY', star, b.maprange(dm, 0.97, 0.995, 1, 0))
@@ -173,7 +177,8 @@ def render_settings(engine='CYCLES', res=(1920, 1080), samples=64, pct=100, fps=
     return sc
 
 
-def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignette=0.35, grade=True):
+def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignette=0.35, grade=True, shadow_desat=0.0,
+               desat_lo=0.02, desat_hi=0.16, desat_tint=(0.93, 0.98, 1.08)):
     sc = bpy.context.scene
     ng = bpy.data.node_groups.get('FC_Comp')
     if ng:
@@ -183,6 +188,30 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
     sc.compositing_node_group = ng
     N, L = ng.nodes, ng.links
     rl = N.new('CompositorNodeRLayers')
+    img = rl.outputs['Image']
+    # night vision: surfaces lit only by the moon lose most of their colour (and lean cool);
+    # flame-lit surfaces keep their warmth. Geometry only, before the fog, so sky and haze stay navy.
+    if shadow_desat > 0:
+        bw = N.new('CompositorNodeRGBToBW')
+        L.new(img, bw.inputs['Image'])
+        mr = N.new('ShaderNodeMapRange')
+        L.new(bw.outputs['Val'], mr.inputs[0])
+        mr.inputs[1].default_value = desat_lo
+        mr.inputs[2].default_value = desat_hi
+        mr.inputs[3].default_value = shadow_desat
+        mr.inputs[4].default_value = 0.0
+        grey = N.new('ShaderNodeMix')
+        grey.data_type = 'RGBA'
+        grey.blend_type = 'MULTIPLY'
+        grey.inputs[0].default_value = 1.0
+        L.new(bw.outputs['Val'], grey.inputs[6])
+        grey.inputs[7].default_value = (*desat_tint, 1.0)
+        dm = N.new('ShaderNodeMix')
+        dm.data_type = 'RGBA'
+        L.new(mr.outputs[0], dm.inputs[0])
+        L.new(img, dm.inputs[6])
+        L.new(grey.outputs[2], dm.inputs[7])
+        img = dm.outputs[2]
     # fog: mix toward fog colour by mist, on geometry only (alpha-weighted)
     mf = N.new('ShaderNodeMath')
     mf.operation = 'MULTIPLY'
@@ -195,7 +224,7 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
     mix = N.new('ShaderNodeMix')
     mix.data_type = 'RGBA'
     L.new(ma.outputs[0], mix.inputs[0])
-    L.new(rl.outputs['Image'], mix.inputs[6])
+    L.new(img, mix.inputs[6])
     mix.inputs[7].default_value = (*fog_color, 1.0)
     cur = mix.outputs[2]
     # the film is transparent: put the sky (Environment pass: stars and cirrus stay crisp,

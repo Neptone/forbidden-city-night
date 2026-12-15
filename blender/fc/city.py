@@ -35,7 +35,11 @@ def m_tile_city(name):
     col = b.mixc(tone, (0.040, 0.042, 0.046), (0.085, 0.086, 0.088))
     col = b.mixc(b.math('MULTIPLY', rib, 0.25), col, (0.11, 0.11, 0.11))
     nrm = b.bump(rib, 0.35, 0.02)
-    b.out(b.principled(base=col, rough=0.8, normal=nrm))
+    # lingering snow in the tile channels and in patches, varying from roof to roof
+    cov = b.maprange(rnd, 0.0, 1.0, 0.25, 0.75)
+    ch = b.math('SUBTRACT', 1.0, rib)
+    col, rough, _ = mats._snow(b, col, 0.8, cover=0.45, up=(0.3, 0.55), scale=0.06, joint=b.math('MULTIPLY', ch, cov), joint_w=1.0)
+    b.out(b.principled(base=col, rough=rough, normal=nrm))
     return m
 
 
@@ -389,13 +393,9 @@ def build(C, zones, lakes, seed=17):
                 if r.random() < 0.6:
                     q = p0 + d * (t + r.uniform(-2, 2)) + nrm * side * (off + r.uniform(-1.5, 1.5))
                     L.append((q[0], q[1], r.uniform(3.4, 5.0)))
-    strip((-2400.0, -1205.0), (-270.0, -1205.0), 17.0)
-    strip((270.0, -1205.0), (2400.0, -1205.0), 17.0)
-    for xa in (-1600.0, 1600.0):
-        strip((xa, -1900.0), (xa, 1540.0), 14.0)
-    L = np.array(L)
-    instance('City_avenue_lanterns', proto_street_lantern(), L, None, np.full(len(L), 1.2), C, attrs={'wrnd': r.random(len(L))})
-    print(f'[city] trees {len(T_)} avenue lanterns {len(L)}')
+    # (avenue lantern strips removed: from the air any line of lights reads as a modern ring road;
+    #  the city's light now comes only from lit windows and gate lanterns, clustered by compound)
+    print(f'[city] trees {len(T_)}')
     return P
 
 
@@ -498,9 +498,47 @@ def palace_fill(C, seed=23):
                 P[k].append((sx * (x0 + x1) / 2, y + L / 2, 0.0))
                 Q[k].append(math.pi / 2 * sx * -1)
                 y += L + 6.0
+    # roof colour by rank: yellow for the palaces, green for the princes' lodgings (南三所 type),
+    # grey for service yards, storehouses and duty rooms
+    def recolour(ob, roof):
+        o2 = ob.copy()
+        o2.data = ob.data.copy()
+        o2.name = ob.name + '_' + roof
+        for i, m_ in enumerate(o2.data.materials):
+            if m_ and m_.name == 'tile_palace':
+                o2.data.materials[i] = mats.mat('tile_palace_green' if roof == 'tile_green' else roof)
+            elif m_ and m_.name == 'ridge_y':
+                o2.data.materials[i] = mats.mat('ridge_gray' if roof == 'tile_city' else 'ridge_green')
+        proto_coll().objects.link(o2)
+        return o2
+    variants = {}
     n = 0
+    tree_pts = []
     for k, ob in enumerate(protos):
-        if P[k]:
-            instance(f'Palace_fill_{k}', ob, np.array(P[k]), quat_z(np.array(Q[k])), None, C, attrs={'wrnd': r.random(len(P[k]))})
-            n += len(P[k])
-    print(f'[palace_fill] compounds {n}')
+        if not P[k]:
+            continue
+        Pk, Qk = np.array(P[k]), np.array(Q[k])
+        duty = k >= len(PALACE_SIZES)
+        roof = r.choice(['tile_palace', 'tile_city', 'tile_green'], len(Pk), p=([0.35, 0.65, 0.0] if duty else [0.55, 0.3, 0.15]))
+        for rf in ('tile_palace', 'tile_city', 'tile_green'):
+            sel = roof == rf
+            if not sel.any():
+                continue
+            o = ob if rf == 'tile_palace' else variants.setdefault((k, rf), recolour(ob, rf))
+            m = int(sel.sum())
+            S = np.c_[np.ones(m), r.uniform(0.94, 1.0, m), r.uniform(0.88, 1.16, m)]
+            instance(f'Palace_fill_{k}_{rf}', o, Pk[sel], quat_z(Qk[sel]), S, C, attrs={'wrnd': r.random(m)})
+            n += m
+        if not duty:                              # old pines / cypresses in some courtyards
+            for p in Pk:
+                if r.random() < 0.45:
+                    W, D = PALACE_SIZES[k]
+                    for _ in range(int(r.integers(1, 4))):
+                        tree_pts.append((p[0] + r.uniform(-W * 0.3, W * 0.3), p[1] - D * r.uniform(0.18, 0.32), 0.0))
+    if tree_pts:
+        from . import dressing
+        T_ = np.array(tree_pts)
+        kind = r.random(len(T_))
+        dressing.trees('Palace_fill_pines', T_[kind < 0.5], 'pine', C, seed=81, scale=(0.6, 0.85))
+        dressing.trees('Palace_fill_cypress', T_[kind >= 0.5], 'cypress', C, seed=82, scale=(0.55, 0.8))
+    print(f'[palace_fill] compounds {n}, court trees {len(tree_pts)}')

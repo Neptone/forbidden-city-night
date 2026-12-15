@@ -81,6 +81,45 @@ def paving(mb, x0, y0, x1, y1, z=0.0, mat=0):
     mb.add(V, [(0, 1, 2, 3)], UV=[(x0, y0), (x1, y0), (x1, y1), (x0, y1)], mat=mat)
 
 
+def snow_banks(mb, hw, y0, y1, z, mat, seed=0, skip=()):
+    """Snow shovelled off the swept imperial way, banked in low uneven ridges along both kerbs."""
+    from .core import grid
+    r = rng(seed)
+    lo, hi = min(y0, y1), max(y0, y1)
+    n = max(int((hi - lo) / 0.6), 2)
+    ys = np.linspace(lo, hi, n)
+    keep = np.ones(n, bool)
+    for (a, b) in skip:
+        keep &= ~((ys > a) & (ys < b))
+    ph = r.uniform(0, 10, 4)
+    amp = (0.07 + 0.05 * np.sin(ys / 7.0 + ph[0]) + 0.03 * np.sin(ys / 2.3 + ph[1])).clip(0.0, None)
+    amp *= (np.sin(ys / 19.0 + ph[2]) + r.uniform(-0.2, 0.2, n) > -0.75)        # gaps where carts crossed
+    us = np.linspace(0, 1, 7)
+    for sx in (-1, 1):
+        wid = 0.75 + 0.3 * np.sin(ys / 5.0 + ph[3] + sx)
+        runs, cur = [], []
+        for k in range(n):
+            if keep[k]:
+                cur.append(k)
+            elif cur:
+                runs.append(cur)
+                cur = []
+        if cur:
+            runs.append(cur)
+        for run in runs:
+            if len(run) < 2:
+                continue
+            P = np.zeros((len(run), len(us), 3))
+            for a, k in enumerate(run):
+                x0 = sx * (hw + 0.05)
+                xs = x0 + sx * us * wid[k]
+                hgt = amp[k] * (np.sin(np.pi * us) ** 0.8) * (1 - 0.35 * us)
+                P[a, :, 0] = xs
+                P[a, :, 1] = ys[k]
+                P[a, :, 2] = z + hgt - 0.01
+            grid(mb, P, mat=mat, smooth=True, flip=(sx > 0))
+
+
 def simple_platform(mb, cx, cy, hx, hy, h, mat_side=0, mat_top=1, xumi=True):
     poly = parts.rect(cx, cy, hx, hy)
     if xumi and h > 0.6:
@@ -564,9 +603,9 @@ def south_axis(C):
     for sx in (1, -1):
         n = 72
         L = Y['qianbu1'] - Y['qianbu0']
-        Hall(f'Qianbulang_{sx}', sx * 42, (Y['qianbu0'] + Y['qianbu1']) / 2, 0.6, rz=(-math.pi / 2 if sx > 0 else math.pi / 2),
-             bw=[L / n] * n, bd=[3.4, 3.4], ch=4.0, roof='xuanshan', gallery='front', dg=None, ove=1.2, doors=0, beasts=0, glow=0.03,
-             paint='xuanzi', s0=0.36, slopes=(0.5, 0.6, 0.7)).build(C)
+        H[f'qianbu_{sx}'] = Hall(f'Qianbulang_{sx}', sx * 42, (Y['qianbu0'] + Y['qianbu1']) / 2, 0.6, rz=(-math.pi / 2 if sx > 0 else math.pi / 2),
+                                 bw=[L / n] * n, bd=[3.4, 3.4], ch=4.0, roof='xuanshan', gallery='front', dg=None, ove=1.2, doors=0, beasts=0,
+                                 glow=0.03, paint='xuanzi', s0=0.36, slopes=(0.5, 0.6, 0.7)).build(C)
     # T-square red walls
     mb = MB()
     wall_loop(mb, [(-52, Y['daming'] + 9), (-52, Y['tianjie'] - 22), (-232, Y['tianjie'] - 22), (-232, Y['tianjie'] + 22),
@@ -580,9 +619,9 @@ def south_axis(C):
     wall_loop(mb, [(60, Y['duan'] + 15), (60, -578)], h=7.0, closed=False)
     mb.obj('South_walls', wall_mats(), C)
     for sx in (1, -1):
-        Hall(f'Chaofang_{sx}', sx * 54, (Y['duan'] + 15 - 578) / 2, 0.5, rz=(-math.pi / 2 if sx > 0 else math.pi / 2), bw=[3.6] * 70,
-             bd=[3.0, 3.0], ch=3.8, roof='xuanshan', gallery='front', dg=None, ove=1.1, doors=0, beasts=0, glow=0.05, paint='xuanzi',
-             s0=0.36, slopes=(0.5, 0.6, 0.7), tile='y').build(C)
+        H[f'chaofang_{sx}'] = Hall(f'Chaofang_{sx}', sx * 54, (Y['duan'] + 15 - 578) / 2, 0.5, rz=(-math.pi / 2 if sx > 0 else math.pi / 2),
+                                   bw=[3.6] * 70, bd=[3.0, 3.0], ch=3.8, roof='xuanshan', gallery='front', dg=None, ove=1.1, doors=0, beasts=0,
+                                   glow=0.05, paint='xuanzi', s0=0.36, slopes=(0.5, 0.6, 0.7), tile='y').build(C)
     # outer Golden Water River with 5 + 2 bridges and 華表 / lions
     mb = MB()
     xs = np.linspace(-232, 232, 80)
@@ -602,8 +641,8 @@ def south_axis(C):
                       closed=False, chishou=False, gaps=gaps, scale=0.85)
     mb.obj('Jinshui_outer', M_mat(['marble', 'ice']), C)
     dressing.objects('Huabiao_S', 'huabiao', [(-34, Y['chengtian'] - 62, 0), (34, Y['chengtian'] - 62, 0)], 0.0, C)
-    dressing.objects('Huabiao_N', 'huabiao', [(-34, Y['chengtian'] + 40, 0), (34, Y['chengtian'] + 40, 0)], 0.0, C)
-    dressing.objects('Lions_CT', 'lion', [(-16, Y['chengtian'] - 52, 0), (16, Y['chengtian'] - 52, 0)], [math.pi, math.pi], C)
+    dressing.objects('Huabiao_N', 'huabiao', [(-34, Y['chengtian'] + 40, 0), (34, Y['chengtian'] + 40, 0)], math.pi, C)
+    dressing.objects('Lions_CT', 'lion_stone', [(-16, Y['chengtian'] - 52, 0), (16, Y['chengtian'] - 52, 0)], [-math.pi / 2, -math.pi / 2], C)
     return H
 
 
@@ -905,6 +944,63 @@ def terrain(C):
     dressing.trees('Foot_pine', G[k < 0.45], 'pine', C, seed=16, scale=(0.75, 1.15))
     dressing.trees('Foot_cypress', G[(k >= 0.45) & (k < 0.7)], 'cypress', C, seed=17, scale=(0.7, 1.05))
     dressing.trees('Foot_bare', G[k >= 0.7], 'bare', C, seed=18, scale=(0.8, 1.3))
+    distant_hills(C)
+    moat_bounce(C)
+
+
+def distant_hills(C):
+    """西山 and the 燕山 front range: a dark ridge line low on the W, NW and N horizon (20-45 km),
+    just enough to break the ruler-straight horizon through the haze."""
+    from .core import grid
+    r = rng(1644)
+    az = np.radians(np.linspace(200.0, 420.0, 400))            # from SSW through W and N to ENE
+    ph = r.uniform(0, 2 * math.pi, 6)
+    a = np.degrees(az) % 360
+    west = np.exp(-((((a - 285 + 180) % 360) - 180) / 45.0) ** 2)
+    north = np.exp(-((((a - 10 + 180) % 360) - 180) / 40.0) ** 2)
+    dist = 21000 + 20000 * north + 6000 * (1 - west)
+    hgt = (180 + 520 * west + 700 * north) * (0.62 + 0.22 * np.sin(az * 9 + ph[0]) + 0.12 * np.sin(az * 23 + ph[1])
+                                              + 0.06 * np.sin(az * 57 + ph[2]))
+    fade = np.clip((a - 200) / 25.0, 0, 1) * np.clip((420 - np.degrees(az)) / 25.0, 0, 1)
+    hgt = hgt * fade + 5.0
+    ks = np.linspace(0, 1, 6)
+    P = np.zeros((len(az), len(ks), 3))
+    for j, k in enumerate(ks):                                 # profile: crest at k=0, foot spreading outward/inward
+        d = dist - 4000 * (1 - k) * (0.6 + 0.4 * west)
+        P[:, j, 0] = np.sin(az) * d
+        P[:, j, 1] = np.cos(az) * d
+        P[:, j, 2] = hgt * (k ** 1.4) - 2.0
+    mb = MB()
+    grid(mb, P, mat=0, smooth=True, flip=True)
+    P2 = P[:, ::-1, :].copy()                                  # back slope
+    for j, k in enumerate(ks[::-1]):
+        d = dist + 5000 * (1 - k)
+        P2[:, j, 0] = np.sin(az) * d
+        P2[:, j, 1] = np.cos(az) * d
+    grid(mb, P2, mat=0, smooth=True, flip=True)
+    mb.obj('Distant_hills', [mats.mat('black')], C)
+
+
+def moat_bounce(C):
+    """Moonlit ice and snow on the moat throw a faint cool light back onto the shaded north and west
+    faces of the palace wall (a stand-in for the bounce the path tracer under-samples at night)."""
+    X, Yw = WALL_X, WALL_Y
+    for nm, loc, rot, size in (('N', (0, Yw + 28.0, 1.5), (-math.pi / 2, 0, 0), (2 * X + 100, 9.0)),
+                               ('W', (-X - 28.0, 0, 1.5), (0, -math.pi / 2, 0), (9.0, 2 * Yw + 100))):
+        ld = bpy.data.lights.new('Moat_bounce_' + nm, 'AREA')
+        ld.shape = 'RECTANGLE'
+        ld.size, ld.size_y = size
+        ld.energy = 9000.0
+        ld.color = (0.62, 0.74, 1.0)
+        ob = bpy.data.objects.new('Moat_bounce_' + nm, ld)
+        ob.location = loc
+        ob.rotation_euler = rot
+        for attr in ('visible_camera', 'visible_glossy', 'visible_transmission'):
+            try:
+                setattr(ob, attr, False)
+            except Exception:
+                pass
+        C.objects.link(ob)
 
 
 def hill_height(x, y):
@@ -957,10 +1053,11 @@ def moat_and_ground(C):
     mb = MB()
     paving(mb, -X, -Yw, X, Yw, 0.0, 0)
     # 御路 along the axis
-    for (y0, y1) in [(-471, Y['huangji_men'] - 16.5), (Y['huangji_men'] + 16.5, Y['santai_s'] - 22), (Y['santai_n'] + 22, Y['qianqing_men'] - 9.5),
-                     (290, 335)]:
+    for k, (y0, y1) in enumerate([(-471, Y['huangji_men'] - 16.5), (Y['huangji_men'] + 16.5, Y['santai_s'] - 22),
+                                  (Y['santai_n'] + 22, Y['qianqing_men'] - 9.5), (290, 335)]):
         paving(mb, -3.2, y0, 3.2, y1, 0.03, 1)
-    mb.obj('Ground_palace', M_mat(['pave', 'imperial_path']), C)
+        snow_banks(mb, 3.2, y0, y1, 0.03, 2, seed=k, skip=[(-381, -359)])
+    mb.obj('Ground_palace', M_mat(['pave', 'imperial_path', 'snow']), C)
     # southern approach paving
     mb = MB()
     paving(mb, -WA, -578.5, WA, -WALL_Y, 0.02, 0)          # 午門 forecourt between the arms
@@ -968,9 +1065,10 @@ def moat_and_ground(C):
     paving(mb, -60, Y['duan'] - 15, 60, Y['chengtian'] + 20, 0.02, 0)
     paving(mb, -232, Y['tianjie'] - 22, 232, Y['chengtian'] - 20, 0.02, 0)
     paving(mb, -52, Y['daming'] + 9, 52, Y['tianjie'] - 22, 0.02, 0)
-    for (y0, y1) in [(-WALL_Y, Y['duan'] + 15), (Y['duan'] - 15, Y['chengtian'] + 20), (Y['chengtian'] - 20, Y['daming'] + 9)]:
+    for k, (y0, y1) in enumerate([(-WALL_Y, Y['duan'] + 15), (Y['duan'] - 15, Y['chengtian'] + 20), (Y['chengtian'] - 20, Y['daming'] + 9)]):
         paving(mb, -3.6, y0, 3.6, y1, 0.04, 1)
-    mb.obj('Ground_south', M_mat(['pave', 'imperial_path']), C)
+        snow_banks(mb, 3.6, y0, y1, 0.04, 2, seed=10 + k, skip=[(Y['wai_jinshui'] - 10, Y['wai_jinshui'] + 10), (-650, -606)])
+    mb.obj('Ground_south', M_mat(['pave', 'imperial_path', 'snow']), C)
     # 西苑 lakes (frozen): 北海/中海/南海 as rough polygons
     mb = MB()
     lakes = [[(-560, 200), (-700, 120), (-820, 300), (-860, 700), (-760, 1250), (-620, 1300), (-560, 900), (-600, 500)],
@@ -1030,15 +1128,21 @@ def festival(C, H, gates):
     L = coll('Lanterns', C)
     from .core import xform as xf
     # 1. palace lanterns under the front eaves of halls (one per bay) — and back eaves of main halls
-    def eave_lanterns(h, back=False, kind='gongdeng', color='red', scale=None):
+    def eave_lanterns(h, back=False, kind='gongdeng', color='red', scale=None, every=1, seed=0):
         I = h.info
         xs, ys = I['xs'], I['ys']
         sc = scale if scale else float(np.clip(I['ch'] / 6.0, 0.8, 1.4))
         zb = I['zbb'] - 0.9 * sc
         pts = []
+        rr = rng(seed)
         for side in ((-1, 1) if back else (-1,)):
             yy = ys[0] - 1.1 if side < 0 else ys[-1] + 1.1
-            for a, b in zip(xs[:-1], xs[1:]):
+            k = int(rr.integers(0, every))
+            for i, (a, b) in enumerate(zip(xs[:-1], xs[1:])):
+                if every > 1:
+                    if i < k:
+                        continue
+                    k = i + every + int(rr.integers(-1, 2))
                 pts.append(((a + b) / 2, yy, zb))
         P = xf(np.array(pts), h.M)
         dressing.hang(h.name + '_lan', P, L, kind, color, sc, seed=hash(h.name) % 1000, yaw=h.rz)
@@ -1048,33 +1152,39 @@ def festival(C, H, gates):
             eave_lanterns(H[k], back=k in ('huangji', 'qianqing', 'huangji_men'))
     for k, g in gates.items():
         eave_lanterns(g, back=True, kind='shadeng', color='red')
-    # 2. lantern stands lining the imperial way, both sides, every 12 m
-    segs = [(-466, Y['huangji_men'] - 24, 9.0), (Y['huangji_men'] + 22, Y['santai_s'] - 26, 11.0), (Y['santai_n'] + 26, Y['qianqing_men'] - 12, 9.0),
-            (-575, Y['duan'] + 18, 9.0), (Y['duan'] - 18, Y['chengtian'] + 44, 9.0), (Y['tianjie'] - 30, Y['daming'] + 12, 9.0)]
-    P, yaw = [], []
-    for (y0, y1, off) in segs:
-        lo, hi = min(y0, y1), max(y0, y1)
-        for y in np.arange(lo + 8, hi - 4, 36.0):
-            for sx in (-1, 1):
-                P.append((sx * off, y, 0.0))
-                yaw.append(-math.pi / 2 if sx < 0 else math.pi / 2)
-    dressing.lamp_posts('AxisLamps', P, np.array(yaw), L)
-    # 3. tall lantern poles (天燈) in the main courtyards
-    poles = [(-60, -240, 0), (60, -240, 0), (-60, -170, 0), (60, -170, 0), (-40, -420, 0), (40, -420, 0),
-             (-28, 125, 0), (28, 125, 0), (-24, 270, 0), (24, 270, 0), (-30, Y['duan'] + 60, 0), (30, Y['duan'] + 60, 0),
-             (-30, -760, 0), (30, -760, 0)]
-    dressing.lantern_poles('Poles', poles, L)
-    # 4. lanterns along the 三台 balustrades (every ~6 m on the top tier, front side)
-    P = []
-    for x in np.arange(-56, 57, 7.0):
-        if abs(x) < 10:
-            continue
-        P.append((x, Y['santai_s'] + 8.4 + 0.2, 8.13 + 2.6))
-    dressing.hang('Santai_lan', P, L, 'shadeng', 'red', 0.7, seed=4)
-    # 5. 午門 / 承天門 / 端門 platform parapets: rows of red lanterns
-    for (yy, hx, z) in ((-506.5 - 0.6, 62, 12 + 2.4), (Y['duan'] - 15.6, 59, 12 + 2.4), (Y['chengtian'] - 20.6, 59, 13 + 2.4)):
-        P = [(x, yy, z) for x in np.arange(-hx + 2, hx - 1, 4.0) if abs(x) > 34]
-        dressing.hang(f'Parapet_lan_{int(yy)}', P, L, 'shadeng', 'red', 0.8, seed=int(-yy))
+    # the 千步廊 and the 朝房 galleries: palace lanterns under the eaves every few bays
+    for k in ('qianbu_1', 'qianbu_-1', 'chaofang_1', 'chaofang_-1'):
+        if k in H:
+            eave_lanterns(H[k], kind='gongdeng', color='red', scale=0.85, every=4, seed=len(k) * 7 + (1 if '-' in k else 0))
+    # 2. festival lantern masts (燈杆) and silk-dressed lantern racks (彩架) - sparse, irregular, at the
+    #    approaches; the 皇極殿 courtyard stays bare (no lamps in the great court).
+    r = rng(71)
+    tian = [(-27, Y['duan'] + 58, 0), (28, Y['duan'] + 64, 0), (-33, -738, 0), (32, -744, 0), (-40, -421, 0), (41, -417, 0)]
+    dressing.tiandeng('Tiandeng', tian, L, seed=72)
+    rack_pts, rack_yaw = [], []
+    for (y, x) in ((Y['daming'] + 140, 11.0), (Y['daming'] + 404, 11.5), (Y['chengtian'] + 52, 13.0), (Y['duan'] - 40, 12.5),
+                   (-454, 14.0)):
+        for sx in (-1, 1):
+            rack_pts.append((sx * x, y + r.uniform(-3, 3), 0.0))
+            rack_yaw.append(-sx * math.pi / 2)              # front (local -y) faces the axis
+    dressing.racks('Racks', rack_pts, rack_yaw, L, seed=73)
+    # 3. 三台: two lantern stands at the head of the central stairs (top tier) instead of a row of dots
+    st = [(-11.2, Y['santai_s'] + 10.2, 8.13), (11.6, Y['santai_s'] + 9.8, 8.13)]
+    dressing.racks('Santai_stand', st, [0.0, 0.0], L, seed=74, w=2.6, h=3.6, n=1, scale=0.95)
+    # 4. 午門 / 端門 / 承天門: big palace lanterns hung over the parapet from bracket arms, irregularly spaced
+    def spaced(a, b):
+        out, t = [], a + r.uniform(0.5, 4.0)
+        while t < b - 0.5:
+            out.append(t)
+            t += r.uniform(8.0, 14.5)
+        return out
+    runs = [('wu_s', [(x, -506.5, 13.2) for x in spaced(-36, 36)], 0.0),
+            ('wu_e', [(38.0, y, 13.2) for y in spaced(-572, -511)], -math.pi / 2),
+            ('wu_w', [(-38.0, y, 13.2) for y in spaced(-572, -511)], math.pi / 2),
+            ('duan', [(x, Y['duan'] - 15.0, 13.2) for x in spaced(-58, 58)], 0.0),
+            ('chengtian', [(x, Y['chengtian'] - 20.0, 14.2) for x in spaced(-58, 58)], 0.0)]
+    for k, (nm, P, yw) in enumerate(runs):
+        dressing.bracket_lanterns(f'Parapet_lan_{nm}', P, yw, L, seed=40 + k, scale=1.0 + 0.08 * (k % 2))
     # 6. 鳌山 in the 午門 forecourt (south part), facing north toward the tower
     dressing.aoshan('Aoshan', 0, -628, L, w=40, d=16, h=21)
     # 7. lantern market street east of 東華門 (燈市), and lit hutong lanes
@@ -1114,12 +1224,13 @@ def build_all(parent=None, lod='full'):
     if lod == 'full':
         city(coll('City', root))
     gates.update({'duan': S['duan'], 'chengtian': S['chengtian'], 'wumen': H['wumen']})
+    H.update({k: v for k, v in S.items() if k.startswith(('qianbu_', 'chaofang_'))})
     festival(root, H, gates)
     from . import people
     people.populate(root, Y)
     # bronze vats and incense burners in the main courtyards
     dressing.objects('Vats', 'vat', [(-48, -150, 0), (48, -150, 0), (-30, 130, 0), (30, 130, 0), (-50, -280, 0), (50, -280, 0)], 0.0, C_main)
     dressing.objects('Incense', 'incense', [(-20, Y['huangji'] - 24, 8.13), (20, Y['huangji'] - 24, 8.13)], 0.0, C_main)
-    dressing.objects('Lions_HJM', 'lion', [(-12, Y['huangji_men'] - 24, 0), (12, Y['huangji_men'] - 24, 0)], [math.pi, math.pi], C_main)
-    dressing.objects('Lions_QQM', 'lion', [(-14, Y['qianqing_men'] - 14, 0), (14, Y['qianqing_men'] - 14, 0)], [math.pi, math.pi], C_main)
+    dressing.objects('Lions_HJM', 'lion', [(-12, Y['huangji_men'] - 24, 0), (12, Y['huangji_men'] - 24, 0)], [-math.pi / 2, -math.pi / 2], C_main)
+    dressing.objects('Lions_QQM', 'lion', [(-14, Y['qianqing_men'] - 14, 0), (14, Y['qianqing_men'] - 14, 0)], [-math.pi / 2, -math.pi / 2], C_main)
     return root, H
