@@ -1,0 +1,1084 @@
+"""Site layout of the late-Ming (1627-1644) Forbidden City and its southern approach.
+Metres, palace centre = origin, +y north, z = 0 at courtyard level.
+
+Ming names: 皇極殿 (Qing 太和殿, rebuilt 1627), 中極殿 (中和殿), 建極殿 (保和殿),
+皇極門 (太和門), 玄武門 (神武門), 承天門 (天安門), 大明門, 萬歲山 (景山).
+"""
+import math
+import numpy as np
+import bpy
+from .core import MB, box, boxz, cyl, lathe, sweep, prism, xform, coll, T, rng, instance, quat_z
+from . import parts, hall, roof as roofm, mats, dressing
+from .hall import Hall
+
+# key y-coordinates
+Y = dict(
+    zhengyang=-1965, daming=-1835, qianbu0=-1810, qianbu1=-1232, tianjie=-1205,
+    chengtian=-1110, wai_jinshui=-1150, duan=-866, wu=-489, wu_front=-576,
+    jinshui=-362, huangji_men=-299, huangji=-99, zhongji=-45, jianji=1, santai_s=-139, santai_n=33,
+    qianqing_men=96, qianqing=161, jiaotai=201, kunning=241, kunning_men=281, qinan=352, xuanwu=480,
+    wansui=800,
+)
+WALL_X, WALL_Y = 376.5, 480.5     # outer faces of the palace wall
+WALL_H = 10.0
+
+_world = {}
+
+
+def M_mat(names):
+    return [mats.mat(n) for n in names]
+
+
+# ───────────────────────────────────────────────────────────── generic pieces
+def red_wall(mb, p0, p1, h=6.5, t=1.4, coping=True, base=0.9, z=0.0):
+    """Courtyard wall: red plaster, grey base, yellow-tiled coping (slots: 0 red, 1 base, 2 coping)."""
+    parts.beam(mb, p0, p1, z, z + base, t + 0.1, 1)
+    parts.beam(mb, p0, p1, z + base, z + h, t, 0)
+    if coping:
+        p0, p1 = np.array(p0, float), np.array(p1, float)
+        d = p1 - p0
+        L = np.linalg.norm(d)
+        u = d / L
+        n = np.array([u[1], -u[0]])
+        a = p0 - u * 0.3
+        b = p1 + u * 0.3
+        w = t / 2 + 0.45
+        V = np.array([(*(a + n * w), z + h + 0.05), (*(b + n * w), z + h + 0.05), (*(b - n * w), z + h + 0.05), (*(a - n * w), z + h + 0.05),
+                      (*a, z + h + 0.75), (*b, z + h + 0.75)], float)
+        F = [(0, 1, 5, 4), (2, 3, 4, 5), (0, 4, 3), (1, 2, 5), (3, 2, 1, 0)]
+        UV = []
+        for f in F:
+            for i in f:
+                v = V[i]
+                UV.append((np.dot(v[:2] - a, u) * 3.0, v[2] * 3.0))
+        mb.add(V, F, UV=UV, mat=2)
+        parts.beam(mb, p0, p1, z + h + 0.68, z + h + 0.95, 0.3, 2)
+
+
+def wall_mats():
+    return M_mat(['wall_red', 'wall_base', 'ridge_y'])
+
+
+def wall_loop(mb, pts, h=6.5, t=1.4, closed=True, gaps=()):
+    """pts polyline; gaps: list of (segment_index, s0, s1) metres to leave open (gates)."""
+    P = [np.array(p, float) for p in pts]
+    n = len(P)
+    segs = range(n) if closed else range(n - 1)
+    for i in segs:
+        a, b = P[i], P[(i + 1) % n]
+        L = np.linalg.norm(b - a)
+        u = (b - a) / L
+        cuts = sorted([(g[1], g[2]) for g in gaps if g[0] == i])
+        s = 0.0
+        for c0, c1 in cuts + [(L, L)]:
+            if c0 - s > 0.5:
+                red_wall(mb, a + u * s, a + u * c0, h, t)
+            s = c1
+
+
+def paving(mb, x0, y0, x1, y1, z=0.0, mat=0):
+    V = np.array([(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], float)
+    mb.add(V, [(0, 1, 2, 3)], UV=[(x0, y0), (x1, y0), (x1, y1), (x0, y1)], mat=mat)
+
+
+def simple_platform(mb, cx, cy, hx, hy, h, mat_side=0, mat_top=1, xumi=True):
+    poly = parts.rect(cx, cy, hx, hy)
+    if xumi and h > 0.6:
+        parts.poly_profile(mb, poly, parts.XUMI, 0, h, mat_side, scale_o=min(h, 2.0))
+    else:
+        parts.poly_profile(mb, poly, [(0, 0), (0, 1)], 0, h, mat_side)
+    parts.poly_cap(mb, poly, h, mat_top)
+    return poly
+
+
+def stair(mb, cx, cy_edge, z0, z1, width, direction=-1, yulu=0.0, mat=0, rot=0.0, pivot=(0, 0)):
+    M = None
+    if rot:
+        M = T(pivot[0], pivot[1], 0, rot) @ T(-pivot[0], -pivot[1], 0)
+    return parts.stairs(mb, cx, cy_edge, z0, z1, width, direction=direction, yulu=yulu, mat=mat, yulu_mat=mat, M=M)
+
+
+# ───────────────────────────────────────────────────────────── hall presets (Ming)
+def build_halls(C):
+    H = {}
+    # ---------------- 皇極殿 (1627 rebuild; 9 bays + 斜廊, 重檐庑殿) on the 三台
+    H['huangji'] = Hall('Huangji_Dian', 0, Y['huangji'], 8.13, bw=[5.6, 6.6, 7.0, 7.0, 8.4, 7.0, 7.0, 6.6, 5.6], bd=[5.6, 8.0, 8.4, 8.0, 5.6],
+                        ch=7.8, roof='wudian', double=True, gallery='around', dg=(3, 0.12), dg2=(3, 0.135), ove=2.4, ove2=2.9,
+                        plaque='huangji_dian', beasts=9, push=1.6, glow=0.9, slopes=(0.5, 0.65, 0.8, 0.95, 1.1)).build(C)
+    # ---------------- 中極殿: square, single-eave pyramid with gilt finial
+    H['zhongji'] = Hall('Zhongji_Dian', 0, Y['zhongji'], 8.13, bw=[4.2, 5.0, 5.4, 5.0, 4.2], bd=[4.2, 5.0, 5.4, 5.0, 4.2], ch=6.6,
+                        roof='zanjian', gallery='around', dg=(2, 0.1), ove=2.2, plaque='zhongji_dian', beasts=7, finial=True,
+                        glow=0.7, doors=5, slopes=(0.55, 0.7, 0.85, 1.0)).build(C)
+    # ---------------- 建極殿: 9 bays, 重檐歇山
+    H['jianji'] = Hall('Jianji_Dian', 0, Y['jianji'], 8.13, bw=[4.6, 5.2, 5.6, 5.8, 7.2, 5.8, 5.6, 5.2, 4.6], bd=[4.6, 5.4, 5.6, 5.4, 4.6],
+                       ch=7.0, roof='xieshan', double=True, gallery='around', dg=(2, 0.11), dg2=(3, 0.12), ove=2.2, ove2=2.6,
+                       plaque='jianji_dian', beasts=9, glow=0.8, slopes=(0.5, 0.65, 0.8, 0.95, 1.05)).build(C)
+    # ---------------- 皇極門: 9 x 4, 重檐歇山, on 须弥座 3.44 m
+    H['huangji_men'] = Hall('Huangji_Men', 0, Y['huangji_men'], 3.44, bw=[5.0, 5.8, 6.2, 6.4, 8.0, 6.4, 6.2, 5.8, 5.0], bd=[5.2, 5.8, 5.8, 5.2],
+                            ch=7.0, roof='xieshan', double=True, gallery='frontback', gate=True, doors=3, dg=(2, 0.11), dg2=(3, 0.12),
+                            ove=2.2, ove2=2.6, plaque='huangji_men', beasts=7, glow=0.0, slopes=(0.5, 0.65, 0.8, 0.95, 1.05)).build(C)
+    # flanking gates of 皇極門 (弘政門 / 宣治門)
+    for sx, nm in ((1, 'Hongzheng_Men'), (-1, 'Xuanzhi_Men')):
+        H[nm] = Hall(nm, sx * 72, Y['huangji_men'], 1.5, bw=[4.0, 4.6, 4.0], bd=[3.6, 3.6], ch=5.0, roof='xieshan', gallery='frontback',
+                     gate=True, doors=1, dg=(2, 0.08), ove=1.4, beasts=5, glow=0.0).build(C)
+    # ---------------- 乾清門: 5 bays 单檐歇山 on 1.5 m 须弥座
+    H['qianqing_men'] = Hall('Qianqing_Men', 0, Y['qianqing_men'], 1.5, bw=[4.6, 5.2, 6.0, 5.2, 4.6], bd=[4.8, 4.8, 4.8], ch=6.2,
+                             roof='xieshan', gallery='frontback', gate=True, doors=3, dg=(2, 0.1), ove=2.0, plaque='qianqing_men',
+                             beasts=7, glow=0.0).build(C)
+    # ---------------- 乾清宮: 9 bays 重檐庑殿 on white platform 2.6 m
+    H['qianqing'] = Hall('Qianqing_Gong', 0, Y['qianqing'], 2.9, bw=[4.2, 4.8, 5.2, 5.4, 6.4, 5.4, 5.2, 4.8, 4.2], bd=[4.2, 5.6, 5.8, 5.6, 4.2],
+                         ch=6.8, roof='wudian', double=True, gallery='around', dg=(2, 0.11), dg2=(3, 0.12), ove=2.2, ove2=2.6,
+                         plaque='qianqing_gong', beasts=9, push=1.2, glow=1.0, doors=5, slopes=(0.5, 0.65, 0.8, 0.95, 1.1)).build(C)
+    # ---------------- 交泰殿: small square 单檐攒尖
+    H['jiaotai'] = Hall('Jiaotai_Dian', 0, Y['jiaotai'], 2.9, bw=[3.6, 4.4, 3.6], bd=[3.6, 4.4, 3.6], ch=5.4, roof='zanjian', gallery='none',
+                        dg=(2, 0.09), ove=1.8, plaque='jiaotai_dian', beasts=7, finial=True, glow=0.8, doors=3).build(C)
+    # ---------------- 坤寧宮 (Ming form: 9 bays, central door) 重檐庑殿
+    H['kunning'] = Hall('Kunning_Gong', 0, Y['kunning'], 2.9, bw=[4.0, 4.6, 5.0, 5.2, 6.0, 5.2, 5.0, 4.6, 4.0], bd=[4.0, 5.2, 5.4, 5.2, 4.0],
+                        ch=6.4, roof='wudian', double=True, gallery='around', dg=(2, 0.1), dg2=(3, 0.11), ove=2.0, ove2=2.4,
+                        plaque='kunning_gong', beasts=9, push=1.0, glow=0.9, doors=5).build(C)
+    H['kunning_men'] = Hall('Kunning_Men', 0, Y['kunning_men'], 0.9, bw=[4.2, 5.4, 4.2], bd=[4.0, 4.0], ch=5.2, roof='xieshan', gallery='frontback',
+                            gate=True, doors=1, dg=(2, 0.08), ove=1.6, plaque='kunning_men', beasts=5, glow=0.0).build(C)
+    # ---------------- 欽安殿 (garden): 5 x 3 重檐盝顶 on platform with railings
+    H['qinan'] = Hall('Qinan_Dian', 0, Y['qinan'], 1.6, bw=[4.2, 4.8, 5.6, 4.8, 4.2], bd=[4.2, 5.0, 4.2], ch=6.0, roof='luding', double=True,
+                      gallery='around', dg=(2, 0.09), dg2=(2, 0.1), ove=1.8, ove2=2.1, plaque='qinan_dian', beasts=7, glow=0.7, top_t=0.72).build(C)
+    # ---------------- 文樓 / 武樓 (文昭閣 / 武成閣): two-storey look, 重檐歇山, facing the courtyard
+    H['wenlou'] = Hall('Wen_Lou', 112, -205, 1.5, bw=[4.2, 4.6, 4.8, 5.2, 4.8, 4.6, 4.2], bd=[4.2, 4.6, 4.2], ch=7.2, roof='xieshan', rz=math.pi / 2,
+                       double=True, gallery='around', dg=(2, 0.09), dg2=(2, 0.1), ove=1.8, plaque='wenzhao_ge', beasts=7, glow=0.6).build(C)
+    H['wulou'] = Hall('Wu_Lou', -112, -205, 1.5, bw=[4.2, 4.6, 4.8, 5.2, 4.8, 4.6, 4.2], bd=[4.2, 4.6, 4.2], ch=7.2, roof='xieshan', rz=-math.pi / 2,
+                      double=True, gallery='around', dg=(2, 0.09), dg2=(2, 0.1), ove=1.8, plaque='wucheng_ge', beasts=7, glow=0.6).build(C)
+    # ---------------- 會極門 / 歸極門 (east/west gates of the 午門 courtyard)
+    H['huiji_men'] = Hall('Huiji_Men', 86, -392, 1.2, bw=[4.4, 5.2, 4.4], bd=[4.4, 4.4], ch=5.6, roof='xieshan', rz=math.pi / 2, gallery='frontback',
+                          gate=True, doors=3, dg=(2, 0.09), ove=1.8, plaque='huiji_men', beasts=7, glow=0.0).build(C)
+    H['guiji_men'] = Hall('Guiji_Men', -86, -392, 1.2, bw=[4.4, 5.2, 4.4], bd=[4.4, 4.4], ch=5.6, roof='xieshan', rz=-math.pi / 2, gallery='frontback',
+                          gate=True, doors=3, dg=(2, 0.09), ove=1.8, plaque='guiji_men', beasts=7, glow=0.0).build(C)
+    # ---------------- 景運門 / 隆宗門 on the 乾清門 transverse courtyard
+    H['jingyun_men'] = Hall('Jingyun_Men', 118, Y['qianqing_men'] - 4, 1.0, bw=[4.0, 5.0, 4.0], bd=[4.0, 4.0], ch=5.0, roof='xieshan', rz=math.pi / 2,
+                            gallery='frontback', gate=True, doors=1, dg=(2, 0.08), ove=1.5, plaque='jingyun_men', beasts=5, glow=0.0).build(C)
+    H['longzong_men'] = Hall('Longzong_Men', -118, Y['qianqing_men'] - 4, 1.0, bw=[4.0, 5.0, 4.0], bd=[4.0, 4.0], ch=5.0, roof='xieshan', rz=-math.pi / 2,
+                             gallery='frontback', gate=True, doors=1, dg=(2, 0.08), ove=1.5, plaque='longzong_men', beasts=5, glow=0.0).build(C)
+    # ---------------- 文華殿 / 武英殿 (single-eave 歇山 halls in walled compounds)
+    H['wenhua'] = Hall('Wenhua_Dian', 220, -318, 1.6, bw=[4.4, 5.0, 6.0, 5.0, 4.4], bd=[4.4, 5.2, 4.4], ch=6.0, roof='xieshan', gallery='front',
+                       dg=(2, 0.09), ove=1.8, plaque='wenhua_dian', beasts=7, glow=0.8).build(C)
+    H['wuying'] = Hall('Wuying_Dian', -220, -318, 1.6, bw=[4.4, 5.0, 6.0, 5.0, 4.4], bd=[4.4, 5.2, 4.4], ch=6.0, roof='xieshan', gallery='front',
+                       dg=(2, 0.09), ove=1.8, plaque='wuying_dian', beasts=7, glow=0.8).build(C)
+    return H
+
+
+def corridors(C):
+    """廊庑: long single-eave galleries enclosing the main courtyards (open toward the courtyard)."""
+    out = []
+
+    def run(name, x, y0, y1, facing, depth=8.0, bay=4.2, z=0.9, tile='y'):
+        n = max(3, int(round(abs(y1 - y0) / bay)))
+        bw = [abs(y1 - y0) / n] * n
+        rz = math.pi / 2 if facing == 'west' else -math.pi / 2  # facing: direction of the open front
+        h = Hall(name, x, (y0 + y1) / 2, z, rz=rz, bw=bw, bd=[depth / 2, depth / 2], ch=4.4, roof='xuanshan', gallery='front', dg=None,
+                 ove=1.3, doors=0, beasts=0, glow=0.35, tile=tile, paint='xuanzi', s0=0.36, slopes=(0.5, 0.6, 0.72))
+        h.s['doors'] = 0
+        return h.build(C)
+
+    def runx(name, y, x0, x1, facing, depth=8.0, bay=4.2, z=0.9):
+        n = max(3, int(round(abs(x1 - x0) / bay)))
+        bw = [abs(x1 - x0) / n] * n
+        rz = 0.0 if facing == 'south' else math.pi
+        h = Hall(name, (x0 + x1) / 2, y, z, rz=rz, bw=bw, bd=[depth / 2, depth / 2], ch=4.4, roof='xuanshan', gallery='front', dg=None,
+                 ove=1.3, doors=0, beasts=0, glow=0.35, paint='xuanzi', s0=0.36, slopes=(0.5, 0.6, 0.72))
+        return h.build(C)
+    # 皇極殿 courtyard: east & west galleries (broken by 文樓/武樓)
+    for sx, side in ((1, 'east'), (-1, 'west')):
+        facing = 'west' if sx > 0 else 'east'
+        out.append(run(f'Lang_HJ_{side}_s', sx * 116, -286, -222, facing))
+        out.append(run(f'Lang_HJ_{side}_n', sx * 116, -188, -120, facing))
+        # 午門 courtyard galleries
+        out.append(run(f'Lang_WM_{side}_s', sx * 90, -466, -404, facing))
+        out.append(run(f'Lang_WM_{side}_n', sx * 90, -380, -312, facing))
+        # 乾清宮 courtyard galleries
+        out.append(run(f'Lang_QQ_{side}', sx * 66, Y['qianqing_men'] + 14, Y['kunning_men'] - 8, facing, depth=7.0, bay=3.8))
+    # gallery between 皇極門 flank gates and courtyard corners (south side of 皇極殿 courtyard, east/west of the gate)
+    for sx in (1, -1):
+        out.append(runx(f'Lang_HJM_{sx}', Y['huangji_men'] + 6, sx * 82, sx * 112, 'north'))
+    return out
+
+
+# ───────────────────────────────────────────────────────────── 三台
+def santai(C):
+    mb = MB()
+    # 土-shaped plan (half, x>=0), CCW for the full polygon
+    half = [(0, Y['santai_s']), (65, Y['santai_s']), (65, -60), (46, -60), (46, -24), (56, -24), (56, Y['santai_n']), (0, Y['santai_n'])]
+    full = half[:-1] + [(-x, y) for (x, y) in reversed(half[1:-1])]
+    full = [p for p in full]
+    poly0 = np.array(full[:len(full)])
+    # ensure CCW
+    area = 0.5 * np.sum(poly0[:, 0] * np.roll(poly0[:, 1], -1) - np.roll(poly0[:, 0], -1) * poly0[:, 1])
+    if area < 0:
+        poly0 = poly0[::-1]
+    th = 8.13 / 3
+    rails = []
+    for k in range(3):
+        poly = parts.offset_poly(poly0, -4.2 * k)
+        z0 = th * k
+        parts.poly_profile(mb, poly, parts.XUMI, z0, th, 0, scale_o=1.6)
+        parts.poly_cap(mb, poly, z0 + th, 1)
+        rp = parts.offset_poly(poly, -0.35)
+        # stair openings: centre + two side stairs on the south, and north centre
+        gaps = [(-9.5, 9.5, Y['santai_s'] - 30, Y['santai_s'] + 14.5), (-36, -26, Y['santai_s'] - 30, Y['santai_s'] + 14.5),
+                (26, 36, Y['santai_s'] - 30, Y['santai_s'] + 14.5), (-9.5, 9.5, Y['santai_n'] - 14.5, Y['santai_n'] + 30)]
+        rails += parts.railing(f'Santai_rail_{k}', rp, z0 + th, C, spacing=1.55, gaps=gaps)
+    # south stairs (three flights per tier): centre with 御路
+    for k in range(3):
+        z0 = th * k
+        y_edge = Y['santai_s'] + 4.2 * k
+        L = (th / 0.15) * 0.34
+        parts.stairs(mb, 0, y_edge, z0, z0 + th, 15.0, direction=-1, yulu=5.0, mat=0, yulu_mat=0, run_per_step=0.34)
+        for sx in (-1, 1):
+            parts.stairs(mb, sx * 31, y_edge, z0, z0 + th, 8.0, direction=-1, mat=0, run_per_step=0.34)
+        # north central stair with the great carved 御路 slab
+        parts.stairs(mb, 0, Y['santai_n'] - 4.2 * k, z0, z0 + th, 15.0, direction=1, yulu=6.0, mat=0, yulu_mat=0, run_per_step=0.34)
+    ob = mb.obj('Santai', M_mat(['marble', 'pave']), C)
+    return ob
+
+
+# ───────────────────────────────────────────────────────────── platforms for halls/gates
+def hall_platforms(C, H):
+    mb = MB()
+    # 皇極門 须弥座 platform with stairs (3 south + 3 north)
+    simple_platform(mb, 0, Y['huangji_men'], 36, 16.5, 3.44, 0, 1)
+    parts.railing('HJM_rail', parts.offset_poly(parts.rect(0, Y['huangji_men'], 36, 16.5), -0.3), 3.44, C, spacing=1.5,
+                  gaps=[(-9, 9, -400, 400), (-22, -15, -400, 400), (15, 22, -400, 400)])
+    for d, ye in ((-1, Y['huangji_men'] - 16.5), (1, Y['huangji_men'] + 16.5)):
+        parts.stairs(mb, 0, ye, 0, 3.44, 13, direction=d, yulu=4.0, mat=0, yulu_mat=0, run_per_step=0.34)
+        for sx in (-1, 1):
+            parts.stairs(mb, sx * 18.5, ye, 0, 3.44, 6, direction=d, mat=0, run_per_step=0.34)
+    # flank gates
+    for sx in (1, -1):
+        simple_platform(mb, sx * 72, Y['huangji_men'], 10, 6.5, 1.5, 0, 1)
+        for d in (-1, 1):
+            parts.stairs(mb, sx * 72, Y['huangji_men'] + d * 6.5, 0, 1.5, 6, direction=d, mat=0)
+    # 乾清門 platform + stairs + 丹陛 raised walkway to 乾清宮
+    simple_platform(mb, 0, Y['qianqing_men'], 18, 9.5, 1.5, 0, 1)
+    parts.railing('QQM_rail', parts.offset_poly(parts.rect(0, Y['qianqing_men'], 18, 9.5), -0.3), 1.5, C, gaps=[(-8, 8, -400, 400)])
+    parts.stairs(mb, 0, Y['qianqing_men'] - 9.5, 0, 1.5, 12, direction=-1, yulu=3.5, mat=0, yulu_mat=0)
+    # 后三宫 shared platform (乾清宮 / 交泰殿 / 坤寧宮 sit on one I-shaped platform in the Ming layout)
+    poly = [(-32, 140), (32, 140), (32, 178), (12, 178), (12, 222), (30, 222), (30, 258), (-30, 258), (-30, 222), (-12, 222), (-12, 178), (-32, 178)]
+    parts.poly_profile(mb, poly, parts.XUMI, 0, 2.9, 0, scale_o=1.6)
+    parts.poly_cap(mb, poly, 2.9, 1)
+    parts.railing('HSG_rail', parts.offset_poly(np.array(poly, float), -0.3), 2.9, C, gaps=[(-6, 6, 100, 145), (-6, 6, 250, 300)])
+    # 丹陛橋 from 乾清門 to the platform
+    boxz(mb, -6, Y['qianqing_men'] + 9.5, 0, 6, 140, 1.5, mat=0)
+    V = np.array([(-6, 128, 1.5), (6, 128, 1.5), (6, 140, 2.9), (-6, 140, 2.9)])
+    mb.add(V, [(0, 1, 2, 3)], mat=1)
+    parts.railing('Danbi_rail_w', [(-5.8, Y['qianqing_men'] + 10), (-5.8, 127)], 1.5, C, closed=False, chishou=False)
+    parts.railing('Danbi_rail_e', [(5.8, Y['qianqing_men'] + 10), (5.8, 127)], 1.5, C, closed=False, chishou=False)
+    parts.stairs(mb, 0, 258, 0, 2.9, 10, direction=1, mat=0)
+    # 坤寧門 platform
+    simple_platform(mb, 0, Y['kunning_men'], 10, 6, 0.9, 0, 1, xumi=False)
+    # 欽安殿 platform with railings
+    simple_platform(mb, 0, Y['qinan'], 17, 11, 1.6, 0, 1)
+    parts.railing('QA_rail', parts.offset_poly(parts.rect(0, Y['qinan'], 17, 11), -0.3), 1.6, C, gaps=[(-4, 4, 0, 330)])
+    parts.stairs(mb, 0, Y['qinan'] - 11, 0, 1.6, 6, direction=-1, mat=0)
+    # 文樓 / 武樓 platforms
+    for sx in (1, -1):
+        simple_platform(mb, sx * 112, -205, 10, 20, 1.5, 0, 1)
+        simple_platform(mb, sx * 86, -392, 7, 9, 1.2, 0, 1, xumi=False)
+        simple_platform(mb, sx * 118, Y['qianqing_men'] - 4, 6.5, 8, 1.0, 0, 1, xumi=False)
+        simple_platform(mb, sx * 220, -318, 16, 9, 1.6, 0, 1)
+    mb.obj('Platforms', M_mat(['marble', 'pave']), C)
+
+
+# ───────────────────────────────────────────────────────────── palace walls, gates, corner towers
+def palace_wall(C):
+    """紫禁城 wall: 10 m, battered, red; crenellated outer parapet; inner parapet."""
+    mb = MB()
+    hb, ht = 8.6 / 2, 6.66 / 2  # half thickness base/top
+    X, Yw = WALL_X - hb, WALL_Y - hb  # centreline
+    # loops with gate gaps: south (午門), north (玄武門), east (東華門), west (西華門)
+    def seg(p0, p1, gaps):
+        p0, p1 = np.array(p0, float), np.array(p1, float)
+        L = np.linalg.norm(p1 - p0)
+        u = (p1 - p0) / L
+        s = 0
+        for g0, g1 in sorted(gaps) + [(L, L)]:
+            if g0 - s > 1:
+                _wall_piece(mb, p0 + u * s, p0 + u * g0, hb, ht)
+            s = g1
+    # south wall: gap for 午門 platform (x ±63)
+    seg((-X, -Yw), (X, -Yw), [(X - 63, X + 63)])
+    seg((X, -Yw), (X, Yw), [(Yw - 335 - 14, Yw - 335 + 14)])  # 東華門 at y=-335
+    seg((X, Yw), (-X, Yw), [(X - 22, X + 22)])  # 玄武門 x ±22
+    seg((-X, Yw), (-X, -Yw), [(Yw + 335 - 14, Yw + 335 + 14)])
+    mb.obj('Palace_Wall', M_mat(['wall_red', 'brick_gray', 'ridge_y', 'pave']), C)
+
+
+def _wall_piece(mb, a, b, hb, ht, H=WALL_H):
+    a, b = np.array(a, float), np.array(b, float)
+    d = b - a
+    L = np.linalg.norm(d)
+    u = d / L
+    n = np.array([u[1], -u[0]])
+    # orientation: outward normal points away from the palace centre
+    mid = (a + b) / 2
+    if np.dot(n, mid) < 0:
+        n = -n
+    V = np.array([(*(a + n * hb), 0), (*(b + n * hb), 0), (*(b + n * ht), H), (*(a + n * ht), H),
+                  (*(a - n * hb), 0), (*(b - n * hb), 0), (*(b - n * ht), H), (*(a - n * ht), H)], float)
+    F = [(0, 1, 2, 3), (5, 4, 7, 6), (3, 2, 6, 7), (4, 0, 3, 7), (1, 5, 6, 2)]
+    if np.cross(np.r_[u, 0], np.r_[n, 0])[2] > 0:
+        F = [tuple(reversed(f)) for f in F]
+    UV = []
+    for f in F:
+        for i in f:
+            v = V[i]
+            UV.append((np.dot(v[:2] - a, u), v[2]))
+    mb.add(V, F, UV=UV, mat=0)
+    # walkway top paving
+    # outer crenellated parapet (垛口)
+    o0 = a + n * (ht - 0.3)
+    o1 = b + n * (ht - 0.3)
+    parts.beam(mb, o0, o1, H, H + 1.0, 0.6, 0)
+    k = int(L / 4.0)
+    for i in range(k):
+        s0 = (i + 0.2) / k * L
+        s1 = (i + 0.75) / k * L
+        parts.beam(mb, o0 + u * s0, o0 + u * s1, H + 1.0, H + 1.9, 0.6, 0)
+        parts.beam(mb, o0 + u * s0 - u * 0.05, o0 + u * s1 + u * 0.05, H + 1.9, H + 2.05, 0.75, 1)
+    # inner parapet (宇墙)
+    i0 = a - n * (ht - 0.25)
+    i1 = b - n * (ht - 0.25)
+    parts.beam(mb, i0, i1, H, H + 1.1, 0.5, 0)
+    parts.beam(mb, i0, i1, H + 1.1, H + 1.25, 0.65, 1)
+
+
+def gate_tower(C, name, x, y, rz, plat, tower, arches, plaque=None, plat_mat='wall_red', parapet=True):
+    """Platform with arched tunnels + tower hall on top. plat=(hx,hy,h)."""
+    hx, hy, h = plat
+    mb = MB()
+    M = T(x, y, 0, rz)
+    parts.gate_platform(mb, hx, hy, h, arches, 0, 1, 2, batter=0.03 * h, M=M, parapet=parapet, mat_cap=3)
+    mb.obj(name + '_platform', M_mat([plat_mat, 'brick_gray', 'pave', 'ridge_y']), C)
+    t = dict(tower)
+    t.setdefault('plaque', plaque)
+    hh = Hall(name + '_tower', x, y, h + 0.5, rz=rz, **t).build(C)
+    # tower base platform (low)
+    mb2 = MB()
+    xs, ys = hh.xs, hh.ys
+    simple_platform(mb2, 0, 0, xs[-1] + 1.6, ys[-1] + 1.6, 0.5, 0, 1, xumi=False)
+    ob = mb2.obj(name + '_tplat', M_mat(['marble', 'pave']), C)
+    ob.matrix_world = T(x, y, h, rz)
+    parts.railing(name + '_balc', parts.offset_poly(parts.rect(0, 0, xs[-1] + 1.4, ys[-1] + 1.4), 0), h + 0.5, C, M=T(x, y, 0, rz), scale=0.9,
+                  chishou=False, gaps=[(-4, 4, -100, -ys[-1] - 0.5)])
+    return hh
+
+
+def wumen(C):
+    """午門: U-shaped 墩台 12 m; main tower 9x5 重檐庑殿; four 阙亭 重檐攒尖; 雁翅樓 along the arms."""
+    mb = MB()
+    h = 12.0
+    yc = -489.0
+    # central block x ±63, y -506.5..-471.5 with three arches
+    parts.gate_platform(mb, 63, 17.5, h, [(0, 6.0, 7.0), (-13, 5.0, 6.0), (13, 5.0, 6.0)], 0, 1, 2, batter=0.35, M=T(0, yc, 0), parapet=True, mat_cap=3)
+    # arms
+    for sx in (-1, 1):
+        cx = sx * 50.5
+        parts.gate_platform(mb, 12.5, 35, h, [], 0, 1, 2, batter=0.35, M=T(cx, -541.5, 0), parapet=True, mat_cap=3)
+    mb.obj('Wumen_platform', M_mat(['wall_red', 'brick_gray', 'pave', 'ridge_y']), C)
+    hh = Hall('Wumen_tower', 0, yc, h + 0.5, bw=[5.2, 5.8, 6.4, 6.8, 7.6, 6.8, 6.4, 5.8, 5.2], bd=[4.4, 5.2, 5.6, 5.2, 4.4], ch=7.2, roof='wudian',
+              double=True, gallery='around', dg=(2, 0.11), dg2=(3, 0.12), ove=2.2, ove2=2.7, plaque='wu_men', beasts=9, push=1.4, glow=0.6,
+              doors=5, slopes=(0.5, 0.65, 0.8, 0.95, 1.1)).build(C)
+    mb2 = MB()
+    simple_platform(mb2, 0, yc, 31, 14.5, 0.5, 0, 1, xumi=False)
+    for sx in (-1, 1):
+        for yy in (-516.0, -566.0):
+            Hall(f'Wumen_que_{sx}_{int(-yy)}', sx * 50.5, yy, h + 0.5, bw=[3.6, 4.0, 3.6], bd=[3.6, 4.0, 3.6], ch=5.6, roof='zanjian', double=True,
+                 gallery='around', dg=(2, 0.08), dg2=(2, 0.09), ove=1.6, finial=True, beasts=7, glow=0.5).build(C)
+            simple_platform(mb2, sx * 50.5, yy, 7.5, 7.5, 0.5, 0, 1, xumi=False)
+        # 雁翅樓 along the arm between the 阙亭 (13 bays, 单檐庑殿 hip, facing inward)
+        Hall(f'Wumen_yanchi_{sx}', sx * 50.5, -541.0, h + 0.5, rz=(math.pi / 2 if sx > 0 else -math.pi / 2), bw=[2.9] * 13, bd=[3.6, 3.6, 3.6],
+             ch=4.8, roof='wudian', gallery='front', dg=(2, 0.07), ove=1.4, beasts=5, glow=0.5, doors=13, push=0.5).build(C)
+        simple_platform(mb2, sx * 50.5, -541.0, 7.0, 20.0, 0.5, 0, 1, xumi=False)
+        # connecting galleries from the main tower to the north 阙亭
+        Hall(f'Wumen_link_{sx}', sx * 39.0, -516.0, h + 0.5, bw=[2.6] * 6, bd=[3.2, 3.2], ch=4.4, roof='xuanshan', gallery='frontback', dg=None,
+             ove=1.2, beasts=0, glow=0.4, doors=0, paint='xuanzi').build(C)
+    mb2.obj('Wumen_tplats', M_mat(['marble', 'pave']), C)
+    return hh
+
+
+def corner_tower(C, x, y, rz):
+    """角樓: cross-ridged three-eave tower on the wall corner (simplified composition)."""
+    z = WALL_H
+    nm = f'Jiaolou_{int(np.sign(x))}_{int(np.sign(y))}'
+    core = Hall(nm + '_core', x, y, z, rz=rz, bw=[3.2, 4.6, 3.2], bd=[3.2, 4.6, 3.2], ch=4.6, roof='xieshan', double=True, gallery='around',
+                dg=(2, 0.07), dg2=(2, 0.08), ove=1.4, beasts=7, glow=0.3, doors=3).build(C)
+    # cross ridge: a second 歇山 roof rotated 90° at the same height
+    r = core.info['roof']
+    rb = MB()
+    r2 = roofm.Roof('xieshan', r.A, r.B, r.z0, r.ove, scale=r.sc, beasts=7)
+    r2.build(rb, M=None)
+    ob = rb.obj(nm + '_cross', roofm.roof_mats('y'), C)
+    ob.matrix_world = T(x, y, z, rz + math.pi / 2)
+    # four 抱厦 porches facing outward/sideways
+    for k in range(4):
+        a = rz + k * math.pi / 2
+        dx, dy = -math.sin(a) * 8.2, -math.cos(a) * 8.2
+        Hall(f'{nm}_baosha{k}', x + dx * 0.0 + math.sin(a) * 0 + (dx), y + dy, z, rz=a + 0.0, bw=[2.6, 3.8, 2.6], bd=[2.8], ch=3.8,
+             roof='xieshan', gallery='none', dg=(2, 0.06), ove=1.2, beasts=5, glow=0.2, doors=1).build(C)
+    return core
+
+
+# ───────────────────────────────────────────────────────────── inner Golden Water River + bridges
+def jinshui_inner(C):
+    mb = MB()
+    xs = np.linspace(-92, 92, 60)
+    yc = -340 - 30 * (1 - (xs / 92) ** 2)  # bow toward the south
+    w = 12.0
+    depth = 3.2
+    # channel: walls + ice
+    L = np.stack([xs, yc + w / 2], 1)
+    R = np.stack([xs, yc - w / 2], 1)
+    for side, line in ((1, L), (-1, R)):
+        for a, b in zip(line[:-1], line[1:]):
+            parts.beam(mb, a, b, -depth, 0.0, 0.6, 0)
+    # ice surface
+    V = []
+    for (x, y) in zip(xs, yc):
+        V += [(x, y - w / 2 + 0.3, -depth + 0.6), (x, y + w / 2 - 0.3, -depth + 0.6)]
+    V = np.array(V)
+    n = len(xs)
+    F = [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(n - 1)]
+    mb.add(V, F, UV=[(V[j][0], V[j][1]) for f in F for j in f], mat=1)
+    # marble railings along both banks with gaps at bridges
+    bridges = [0.0, -12.0, 12.0, -23.0, 23.0]
+    bw = [7.0, 5.0, 5.0, 4.0, 4.0]
+    gaps = [(bx - wd / 2 - 0.6, bx + wd / 2 + 0.6, -500, -200) for bx, wd in zip(bridges, bw)]
+    for side in (1, -1):
+        pts = [(x, y + side * (w / 2 + 0.3)) for x, y in zip(xs[::3], yc[::3])]
+        parts.railing(f'JS_rail_{side}', pts, 0.0, C, closed=False, chishou=False, gaps=gaps, scale=0.85)
+    # arched bridges
+    for bx, wd in zip(bridges, bw):
+        y0 = -340 - 30 * (1 - (bx / 92) ** 2)
+        _bridge(mb, C, bx, y0, wd, w + 4.0, 1.4, f'JSB_{int(bx)}')
+    mb.obj('Jinshui_inner', M_mat(['marble', 'ice']), C)
+
+
+def _bridge(mb, C, x, y, wd, span, rise, name, M=None, rail=True):
+    """Single-arch marble bridge along y."""
+    ys = np.linspace(-span / 2, span / 2, 17)
+    zs = rise * np.cos(ys / (span / 2) * math.pi / 2) ** 0.8
+    top = [(x - wd / 2, y + yy, z) for yy, z in zip(ys, zs)]
+    for sx in (-1, 1):
+        pts = np.array([(x + sx * wd / 2, y + yy, z) for yy, z in zip(ys, zs)])
+        bot = pts.copy()
+        bot[:, 2] = np.minimum(zs - 0.7 - 1.6 * np.cos(ys / (span / 2) * math.pi / 2), -0.5)
+        P = np.stack([pts, bot], 1)
+        from .core import grid
+        grid(mb, P, mat=0, smooth=False, flip=(sx < 0))
+    # deck
+    D = np.array([[(x - wd / 2, y + yy, z), (x + wd / 2, y + yy, z)] for yy, z in zip(ys, zs)])
+    from .core import grid
+    grid(mb, D, mat=0, smooth=True)
+    if rail:
+        for sx in (-1, 1):
+            pts = [(x + sx * (wd / 2 - 0.15), y + yy) for yy in ys[::4]]
+            # railings follow the arch: place posts with z from the deck
+            for i, yy in enumerate(ys[::4]):
+                pass
+            parts.railing(f'{name}_rail{sx}', [(x + sx * (wd / 2 - 0.15), y - span / 2), (x + sx * (wd / 2 - 0.15), y + span / 2)],
+                          float(rise * 0.55), C, closed=False, chishou=False, scale=0.85, spacing=1.8)
+
+
+# ───────────────────────────────────────────────────────────── southern approach
+def south_axis(C):
+    H = {}
+    # 端門: like 承天門 (9 x 5, 重檐歇山) on a 12 m red platform with 5 arches
+    H['duan'] = gate_tower(C, 'Duan_Men', 0, Y['duan'], 0.0, (60, 15, 12.0),
+                           dict(bw=[4.6, 5.4, 5.8, 6.2, 8.0, 6.2, 5.8, 5.4, 4.6], bd=[4.4, 5.2, 5.6, 5.2, 4.4], ch=6.8, roof='xieshan', double=True,
+                                gallery='around', dg=(2, 0.1), dg2=(3, 0.11), ove=2.0, ove2=2.5, beasts=9, glow=0.5, doors=5),
+                           [(0, 6.0, 7.0), (-14, 5.0, 6.0), (14, 5.0, 6.0), (-27, 4.2, 5.0), (27, 4.2, 5.0)], plaque='duan_men')
+    # 承天門 (1465 rebuild): 9 x 5 重檐歇山 on 13 m platform with 5 arches
+    H['chengtian'] = gate_tower(C, 'Chengtian_Men', 0, Y['chengtian'], 0.0, (60, 20, 13.0),
+                                dict(bw=[4.8, 5.6, 6.0, 6.4, 8.4, 6.4, 6.0, 5.6, 4.8], bd=[4.6, 5.6, 6.0, 5.6, 4.6], ch=7.2, roof='xieshan',
+                                     double=True, gallery='around', dg=(2, 0.11), dg2=(3, 0.12), ove=2.2, ove2=2.7, beasts=9, glow=0.6, doors=5),
+                                [(0, 6.5, 7.5), (-14, 5.5, 6.5), (14, 5.5, 6.5), (-27, 4.5, 5.5), (27, 4.5, 5.5)], plaque='chengtian_men')
+    # 大明門: single-storey three-arch gate, 单檐歇山 (brick, red)
+    mb = MB()
+    parts.gate_platform(mb, 20, 9, 9.0, [(0, 5.0, 4.6), (-11, 4.2, 4.0), (11, 4.2, 4.0)], 0, 1, 2, batter=0.2, M=T(0, Y['daming'], 0),
+                        parapet=False)
+    mb.obj('Daming_body', M_mat(['wall_red', 'brick_gray', 'pave']), C)
+    rb = MB()
+    roofm.Roof('xieshan', 23.0, 12.0, 9.4, 2.0, scale=0.9, beasts=7).build(rb, M=T(0, Y['daming'], 0))
+    rb.obj('Daming_roof', roofm.roof_mats('y'), C)
+    mbp = MB()
+    # plaque board on 大明門
+    from .hall import body_mats
+    V = np.array([(-1.6, Y['daming'] - 9.3, 5.9), (1.6, Y['daming'] - 9.3, 5.9), (1.6, Y['daming'] - 9.2, 8.6), (-1.6, Y['daming'] - 9.2, 8.6)])
+    mbp.add(V, [(0, 1, 2, 3)], UV=[(0, 0), (1, 0), (1, 1), (0, 1)], mat=0)
+    mbp.obj('Daming_plaque', [mats.plaque_mat('daming_men')], C)
+    # 長安左門 / 長安右門 at the ends of the T crossbar
+    for sx, nm in ((1, 'Changan_Zuo'), (-1, 'Changan_You')):
+        mb = MB()
+        parts.gate_platform(mb, 16, 7, 8.0, [(0, 4.6, 4.2), (-9, 3.8, 3.6), (9, 3.8, 3.6)], 0, 1, 2, batter=0.2, M=T(sx * 232, Y['tianjie'], math.pi / 2),
+                            parapet=False)
+        mb.obj(nm + '_body', M_mat(['wall_red', 'brick_gray', 'pave']), C)
+        rb = MB()
+        roofm.Roof('xieshan', 18.5, 9.5, 8.4, 1.8, scale=0.8, beasts=5).build(rb, M=T(sx * 232, Y['tianjie'], 0, math.pi / 2))
+        rb.obj(nm + '_roof', roofm.roof_mats('y'), C)
+    # 千步廊: two long galleries flanking the imperial way
+    for sx in (1, -1):
+        n = 72
+        L = Y['qianbu1'] - Y['qianbu0']
+        Hall(f'Qianbulang_{sx}', sx * 42, (Y['qianbu0'] + Y['qianbu1']) / 2, 0.6, rz=(math.pi / 2 if sx > 0 else -math.pi / 2),
+             bw=[L / n] * n, bd=[3.4, 3.4], ch=4.0, roof='xuanshan', gallery='front', dg=None, ove=1.2, doors=0, beasts=0, glow=0.25,
+             paint='xuanzi', s0=0.36, slopes=(0.5, 0.6, 0.7)).build(C)
+    # T-square red walls
+    mb = MB()
+    wall_loop(mb, [(-52, Y['daming'] + 9), (-52, Y['tianjie'] - 22), (-232, Y['tianjie'] - 22), (-232, Y['tianjie'] + 22),
+                   (-60, Y['tianjie'] + 22), (-60, Y['chengtian'] - 20)], h=6.0, closed=False)
+    wall_loop(mb, [(52, Y['daming'] + 9), (52, Y['tianjie'] - 22), (232, Y['tianjie'] - 22), (232, Y['tianjie'] + 22),
+                   (60, Y['tianjie'] + 22), (60, Y['chengtian'] - 20)], h=6.0, closed=False)
+    # 端門 courtyard walls and 午門 approach (朝房 galleries along both sides)
+    wall_loop(mb, [(-60, Y['chengtian'] + 20), (-60, Y['duan'] - 15)], h=7.0, closed=False)
+    wall_loop(mb, [(60, Y['chengtian'] + 20), (60, Y['duan'] - 15)], h=7.0, closed=False)
+    wall_loop(mb, [(-60, Y['duan'] + 15), (-60, -578)], h=7.0, closed=False)
+    wall_loop(mb, [(60, Y['duan'] + 15), (60, -578)], h=7.0, closed=False)
+    mb.obj('South_walls', wall_mats(), C)
+    for sx in (1, -1):
+        Hall(f'Chaofang_{sx}', sx * 54, (Y['duan'] + 15 - 578) / 2, 0.5, rz=(math.pi / 2 if sx > 0 else -math.pi / 2), bw=[3.6] * 70,
+             bd=[3.0, 3.0], ch=3.8, roof='xuanshan', gallery='front', dg=None, ove=1.1, doors=0, beasts=0, glow=0.2, paint='xuanzi',
+             s0=0.36, slopes=(0.5, 0.6, 0.7), tile='y').build(C)
+    # outer Golden Water River with 5 + 2 bridges and 華表 / lions
+    mb = MB()
+    xs = np.linspace(-232, 232, 80)
+    yc = np.full_like(xs, Y['wai_jinshui'])
+    w = 14.0
+    for side in (1, -1):
+        for a, b in zip(xs[:-1], xs[1:]):
+            parts.beam(mb, (a, Y['wai_jinshui'] + side * w / 2), (b, Y['wai_jinshui'] + side * w / 2), -3.0, 0.0, 0.6, 0)
+    paving(mb, -232, Y['wai_jinshui'] - w / 2 + 0.3, 232, Y['wai_jinshui'] + w / 2 - 0.3, -2.4, 1)
+    bxs = [0, -11, 11, -21, 21, -60, 60]
+    bws = [7.5, 6.0, 6.0, 5.0, 5.0, 5.0, 5.0]
+    for bx, bw_ in zip(bxs, bws):
+        _bridge(mb, C, bx, Y['wai_jinshui'], bw_, w + 4, 1.5, f'WJB_{bx}')
+    gaps = [(bx - wd / 2 - 0.6, bx + wd / 2 + 0.6, -5000, 5000) for bx, wd in zip(bxs, bws)]
+    for side in (1, -1):
+        parts.railing(f'WJ_rail_{side}', [(-232, Y['wai_jinshui'] + side * (w / 2 + 0.3)), (232, Y['wai_jinshui'] + side * (w / 2 + 0.3))], 0.0, C,
+                      closed=False, chishou=False, gaps=gaps, scale=0.85)
+    mb.obj('Jinshui_outer', M_mat(['marble', 'ice']), C)
+    dressing.objects('Huabiao_S', 'huabiao', [(-34, Y['chengtian'] - 62, 0), (34, Y['chengtian'] - 62, 0)], 0.0, C)
+    dressing.objects('Huabiao_N', 'huabiao', [(-34, Y['chengtian'] + 40, 0), (34, Y['chengtian'] + 40, 0)], 0.0, C)
+    dressing.objects('Lions_CT', 'lion', [(-16, Y['chengtian'] - 52, 0), (16, Y['chengtian'] - 52, 0)], [math.pi, math.pi], C)
+    return H
+
+
+def zhengyang(C):
+    """正陽門 city gate with 箭樓 and 甕城, and the inner-city south wall."""
+    y = Y['zhengyang']
+    gate_tower(C, 'Zhengyang_Men', 0, y, 0.0, (50, 16, 13.0),
+               dict(bw=[4.6, 5.6, 6.0, 7.0, 6.0, 5.6, 4.6], bd=[4.6, 6.0, 4.6], ch=7.0, roof='xieshan', double=True, gallery='around',
+                    dg=(2, 0.1), dg2=(2, 0.11), ove=2.0, ove2=2.4, beasts=7, glow=0.3, doors=3, tile='g' if False else 'y'),
+               [(0, 6.0, 7.0)], plaque='zhengyang_men', plat_mat='brick_gray')
+    mb = MB()
+    # 箭樓 fortress block with arrow windows
+    yj = y - 118
+    boxz(mb, -40, yj - 14, 0, 40, yj + 14, 13.0, mat=0)
+    boxz(mb, -31, yj - 10, 13.0, 31, yj + 10, 26.0, mat=0)
+    for row in range(4):
+        for i in range(12):
+            boxz(mb, -28 + i * 5.1, yj - 10.08, 14.0 + row * 3.0, -27.0 + i * 5.1, yj - 9.9, 15.2 + row * 3.0, mat=2)
+    # 甕城 walls
+    wall_pts = [(-50, y - 16), (-70, y - 60), (-50, yj - 14), (50, yj - 14), (70, y - 60), (50, y - 16)]
+    for a, b in zip(wall_pts[:-1], wall_pts[1:]):
+        _wall_piece_gray(mb, a, b)
+    # inner-city south wall east and west
+    _wall_piece_gray(mb, (-50, y), (-3300, y), H=12.0)
+    _wall_piece_gray(mb, (50, y), (3300, y), H=12.0)
+    mb.obj('Zhengyang_misc', M_mat(['brick_gray', 'pave', 'black']), C)
+    rb = MB()
+    roofm.Roof('xieshan', 33.0, 12.0, 27.5, 1.8, scale=0.9, beasts=7).build(rb, M=T(0, yj, 0))
+    rb.obj('Jianlou_roof', roofm.roof_mats('gray'), C)
+
+
+def _wall_piece_gray(mb, a, b, H=11.0, hb=7.0, ht=5.5):
+    a, b = np.array(a, float), np.array(b, float)
+    d = b - a
+    L = np.linalg.norm(d)
+    u = d / L
+    n = np.array([u[1], -u[0]])
+    V = np.array([(*(a + n * hb), 0), (*(b + n * hb), 0), (*(b + n * ht), H), (*(a + n * ht), H),
+                  (*(a - n * hb), 0), (*(b - n * hb), 0), (*(b - n * ht), H), (*(a - n * ht), H)], float)
+    F = [(0, 1, 2, 3), (5, 4, 7, 6), (3, 2, 6, 7), (4, 0, 3, 7), (1, 5, 6, 2)]
+    UV = [(np.dot(V[i][:2] - a, u), V[i][2]) for f in F for i in f]
+    mb.add(V, F, UV=UV, mat=0)
+    o0, o1 = a + n * (ht - 0.3), b + n * (ht - 0.3)
+    parts.beam(mb, o0, o1, H, H + 1.0, 0.6, 0)
+    k = int(L / 4.5)
+    for i in range(k):
+        s0, s1 = (i + 0.2) / k * L, (i + 0.72) / k * L
+        parts.beam(mb, o0 + u * s0, o0 + u * s1, H + 1.0, H + 1.9, 0.6, 0)
+
+
+# ───────────────────────────────────────────────────────────── 太廟 / 社稷壇
+def taimiao(C):
+    cx, cy = 240.0, -800.0
+    mb = MB()
+    wall_loop(mb, [(100, -1085), (380, -1085), (380, -585), (100, -585)], h=7.0, gaps=[(3, 230, 250)])
+    wall_loop(mb, [(170, -905), (310, -905), (310, -645), (170, -645)], h=6.0, gaps=[(0, 62, 78)])
+    mb.obj('Taimiao_walls', wall_mats(), C)
+    mb = MB()
+    poly = parts.rect(cx, cy, 44, 22)
+    for k in range(3):
+        p = parts.offset_poly(np.array(poly, float), -3.0 * k)
+        parts.poly_profile(mb, p, parts.XUMI, 1.1 * k, 1.1, 0, scale_o=1.0)
+        parts.poly_cap(mb, p, 1.1 * (k + 1), 1)
+    parts.stairs(mb, cx, cy - 22, 0, 3.3, 10, direction=-1, yulu=3.0, mat=0, yulu_mat=0)
+    simple_platform(mb, cx, -740, 34, 14, 1.8, 0, 1)
+    simple_platform(mb, cx, -690, 34, 14, 1.8, 0, 1)
+    simple_platform(mb, cx, -878, 18, 8, 1.4, 0, 1)
+    mb.obj('Taimiao_plat', M_mat(['marble', 'pave']), C)
+    Hall('Taimiao_Qian', cx, cy, 3.3, bw=[4.6, 5.0, 5.4, 5.8, 7.2, 5.8, 5.4, 5.0, 4.6], bd=[4.6, 5.6, 6.0, 5.6, 4.6], ch=7.4, roof='wudian', double=True,
+         gallery='around', dg=(2, 0.11), dg2=(3, 0.12), ove=2.2, ove2=2.6, plaque='taimiao', beasts=9, push=1.2, glow=0.4,
+         slopes=(0.5, 0.65, 0.8, 0.95, 1.05)).build(C)
+    for yy, nm in ((-740, 'Zhong'), (-690, 'Hou')):
+        Hall(f'Taimiao_{nm}', cx, yy, 1.8, bw=[4.2, 4.6, 5.0, 5.6, 5.0, 4.6, 4.2], bd=[4.4, 5.6, 4.4], ch=6.4, roof='wudian', gallery='front',
+             dg=(2, 0.1), ove=2.0, beasts=7, glow=0.3).build(C)
+    Hall('Taimiao_Jimen', cx, -878, 1.4, bw=[4.2, 4.6, 5.4, 4.6, 4.2], bd=[4.2, 4.2], ch=5.6, roof='xieshan', gallery='frontback', gate=True,
+         doors=3, dg=(2, 0.09), ove=1.8, beasts=7, glow=0.0).build(C)
+    # ancient cypress groves
+    r = rng(7)
+    P = []
+    for gx in np.arange(112, 372, 13.0):
+        for gy in np.arange(-1075, -595, 13.0):
+            if 165 < gx < 315 and -910 < gy < -640:
+                continue
+            P.append((gx + r.normal(0, 2), gy + r.normal(0, 2), 0))
+    dressing.trees('Taimiao_cypress', P, 'cypress', C, seed=1)
+
+
+def shejitan(C):
+    cx, cy = -240.0, -820.0
+    mb = MB()
+    wall_loop(mb, [(-380, -1085), (-100, -1085), (-100, -585), (-380, -585)], h=7.0, gaps=[(2, 130, 150)])
+    mb.obj('Sheji_walls', wall_mats(), C)
+    mb = MB()
+    # 壝墙: low square wall with glazed tile tops in four colours (approx.: red wall, coloured coping)
+    for k in range(3):
+        s = 8.0 - 1.8 * k
+        boxz(mb, cx - s, cy - s, 0.5 * k, cx + s, cy + s, 0.5 * (k + 1), mat=0)
+    # five-coloured soil top
+    cols = [(0, 0, 2), (0, 1, 3), (1, 0, 4), (0, -1, 5), (-1, 0, 6)]
+    s = 4.4 / 2
+    for (dx, dy, m) in cols:
+        boxz(mb, cx + dx * s * 0.0 - s + dx * 0, cy - s, 1.5, cx + s, cy + s, 1.52, mat=2)
+    ob = mb.obj('Sheji_altar', M_mat(['marble', 'pave', 'ground']), C)
+    mb = MB()
+    s = 31.0
+    for (a, b) in [((cx - s, cy - s), (cx + s, cy - s)), ((cx + s, cy - s), (cx + s, cy + s)), ((cx + s, cy + s), (cx - s, cy + s)), ((cx - s, cy + s), (cx - s, cy - s))]:
+        a, b = np.array(a), np.array(b)
+        mid = (a + b) / 2
+        u = (b - a) / np.linalg.norm(b - a)
+        red_wall(mb, a, mid - u * 3, h=1.6, t=0.7)
+        red_wall(mb, mid + u * 3, b, h=1.6, t=0.7)
+    mb.obj('Sheji_wei', wall_mats(), C)
+    mb = MB()
+    simple_platform(mb, cx, -735, 24, 12, 1.2, 0, 1)
+    mb.obj('Sheji_plat', M_mat(['marble', 'pave']), C)
+    Hall('Sheji_Baidian', cx, -735, 1.2, bw=[4.6, 5.0, 5.8, 5.0, 4.6], bd=[4.6, 5.4, 4.6], ch=6.6, roof='xieshan', gallery='around',
+         dg=(2, 0.1), ove=2.0, beasts=7, glow=0.3).build(C)
+    r = rng(9)
+    P = []
+    for gx in np.arange(-372, -108, 13.0):
+        for gy in np.arange(-1075, -595, 13.0):
+            if -285 < gx < -195 and -865 < gy < -715:
+                continue
+            if -270 < gx < -210 and -760 < gy < -700:
+                continue
+            P.append((gx + r.normal(0, 2), gy + r.normal(0, 2), 0))
+    dressing.trees('Sheji_cypress', P, 'cypress', C, seed=2)
+
+
+# ───────────────────────────────────────────────────────────── palace compounds (fill)
+def compound(C, name, cx, cy, w, d, front='south', hall_bays=5, side_halls=True, rear=True, glow=0.6, seed=0, tile='y'):
+    """Generic walled courtyard palace: gate, front hall, rear hall, side halls."""
+    mb = MB()
+    hx, hy = w / 2, d / 2
+    rz = 0.0 if front == 'south' else math.pi
+    sgn = 1 if front == 'south' else -1
+    pts = [(cx - hx, cy - hy), (cx + hx, cy - hy), (cx + hx, cy + hy), (cx - hx, cy + hy)]
+    seg_idx = 0 if front == 'south' else 2
+    wall_loop(mb, pts, h=5.5, t=1.2, gaps=[(seg_idx, hx - 4, hx + 4)])
+    paving(mb, cx - hx + 1, cy - hy + 1, cx + hx - 1, cy + hy - 1, 0.02, 3)
+    mb.obj(name + '_walls', wall_mats() + [mats.mat('pave')], C)
+    r = rng(seed)
+    bay = 3.6 + r.uniform(-0.2, 0.3)
+    bws = [bay] * hall_bays
+    bws[hall_bays // 2] += 0.8
+    Hall(name + '_gate', cx, cy - sgn * (hy - 2.5), 0.6, rz=rz, bw=[3.0, 4.0, 3.0], bd=[2.8, 2.8], ch=4.0, roof='xuanshan', gallery='frontback',
+         gate=True, doors=1, dg=None, ove=1.1, beasts=3, glow=0.0, paint='xuanzi', tile=tile).build(C)
+    Hall(name + '_front', cx, cy - sgn * d * 0.08, 0.9, rz=rz, bw=bws, bd=[3.6, 4.6, 3.6], ch=4.8, roof='xieshan', gallery='front', dg=(1, 0.07),
+         ove=1.5, beasts=5, glow=glow * r.uniform(0.4, 1.2), doors=3, tile=tile).build(C)
+    if rear:
+        Hall(name + '_rear', cx, cy + sgn * (hy - 9), 0.6, rz=rz, bw=bws, bd=[3.4, 4.2, 3.4], ch=4.4, roof='yingshan' if r.random() < 0.5 else 'xuanshan',
+             gallery='front', dg=None, ove=1.2, beasts=3, glow=glow * r.uniform(0.3, 1.2), doors=3, paint='xuanzi', tile=tile).build(C)
+    if side_halls:
+        for sx in (-1, 1):
+            Hall(name + f'_side{sx}', cx + sx * (hx - 7), cy - sgn * d * 0.2, 0.5, rz=(-sx * math.pi / 2), bw=[3.4] * 3, bd=[3.0, 3.6], ch=4.0,
+                 roof='xuanshan', gallery='front', dg=None, ove=1.1, beasts=0, glow=glow * r.uniform(0.2, 1.0), doors=1, paint='xuanzi', tile=tile).build(C)
+
+
+def palace_fill(C):
+    """東西六宮 and other courtyard compounds; inner dividing walls."""
+    k = 0
+    # 東六宮 / 西六宮: 2 columns x 3 rows of ~50 m courtyards
+    for sx in (1, -1):
+        for col in range(2):
+            for row in range(3):
+                cx = sx * (100 + col * 56)
+                cy = 160 + row * 62
+                compound(C, f'Liugong_{sx}_{col}_{row}', cx, cy, 50, 54, seed=k, glow=0.7)
+                k += 1
+    # 乾東/西五所 (north of six palaces)
+    for sx in (1, -1):
+        for i in range(5):
+            compound(C, f'Wusuo_{sx}_{i}', sx * (90 + i * 24), 395, 22, 40, rear=False, side_halls=False, seed=50 + i, glow=0.4)
+    # eastern zone (慈慶宮 etc.) and western zone (慈寧宮, 仁壽宮, etc.)
+    for sx in (1, -1):
+        for i, (cy, d) in enumerate([(-160, 90), (-50, 100), (70, 110), (190, 100), (330, 120)]):
+            compound(C, f'Zone_{sx}_{i}', sx * 290, cy, 120, d - 8, seed=100 + i + (10 if sx > 0 else 0), glow=0.5)
+        # 南三所 area / 内阁 / storehouses south
+        compound(C, f'South_{sx}', sx * 290, -400, 120, 120, seed=140 + (1 if sx > 0 else 0), glow=0.3)
+    # inner dividing walls with lanes (長街)
+    mb = MB()
+    for sx in (1, -1):
+        wall_loop(mb, [(sx * 66, Y['qianqing_men'] + 6), (sx * 66, 290)], h=7.0, closed=False)
+        wall_loop(mb, [(sx * 228, -460), (sx * 228, 460)], h=7.0, closed=False, gaps=[(0, 120, 135), (0, 580, 596)])
+        wall_loop(mb, [(sx * 120, -470), (sx * 120, -300)], h=7.0, closed=False)
+        wall_loop(mb, [(sx * 122, -110), (sx * 122, 60)], h=7.0, closed=False)
+    # courtyard south/north walls of 后三宫 and garden
+    wall_loop(mb, [(-66, 290), (66, 290)], h=6.0, closed=False, gaps=[(0, 60, 72)])
+    wall_loop(mb, [(-66, 440), (66, 440)], h=6.0, closed=False, gaps=[(0, 60, 72)])
+    wall_loop(mb, [(-66, 290), (-66, 440)], h=6.0, closed=False)
+    wall_loop(mb, [(66, 290), (66, 440)], h=6.0, closed=False)
+    # 乾清門 courtyard walls connecting to galleries
+    wall_loop(mb, [(-118, Y['qianqing_men'] + 6), (-10, Y['qianqing_men'] + 6)], h=7.0, closed=False)
+    wall_loop(mb, [(10, Y['qianqing_men'] + 6), (118, Y['qianqing_men'] + 6)], h=7.0, closed=False)
+    # 皇極門 line walls
+    wall_loop(mb, [(-118, Y['huangji_men']), (-82, Y['huangji_men'])], h=7.0, closed=False)
+    wall_loop(mb, [(82, Y['huangji_men']), (118, Y['huangji_men'])], h=7.0, closed=False)
+    mb.obj('Inner_walls', wall_mats(), C)
+
+
+# ───────────────────────────────────────────────────────────── garden (宮後苑)
+def garden(C):
+    mb = MB()
+    # 堆秀山 rockery (Wanli 1583) at the north-east, with a small pavilion
+    r = rng(21)
+    for i in range(40):
+        c = (r.uniform(20, 55), r.uniform(405, 432), r.uniform(0, 9))
+        dressing._blob(mb, c, (r.uniform(2, 5), r.uniform(2, 4), r.uniform(2, 4)), r, mat=0, n=10)
+    mb.obj('Duixiu_rock', [mats.mat('rock')], C)
+    Hall('Yujing_Ting', 38, 420, 11.5, bw=[3.0], bd=[3.0], ch=2.8, roof='zanjian', gallery='none', dg=None, ove=0.9, finial=True, beasts=3,
+         glow=0.4, doors=1).build(C)
+    # pavilions (浮碧亭 / 澄瑞亭 style) — square pavilions on platforms
+    for sx in (1, -1):
+        Hall(f'Garden_ting_{sx}', sx * 40, 330, 0.8, bw=[2.4, 3.6, 2.4], bd=[2.4, 3.6, 2.4], ch=3.6, roof='xieshan', gallery='around', dg=(1, 0.06),
+             ove=1.2, beasts=5, glow=0.3, doors=3).build(C)
+        Hall(f'Garden_ting2_{sx}', sx * 42, 380, 0.6, bw=[5.0], bd=[5.0], ch=3.4, roof='zanjian', gallery='none', dg=(1, 0.06), ove=1.1,
+             finial=True, beasts=3, glow=0.2, doors=1).build(C)
+    # ancient cypress & pines
+    P = []
+    for x in np.arange(-58, 60, 9.0):
+        for y in np.arange(298, 436, 9.0):
+            if abs(x) < 20 and 335 < y < 368:
+                continue
+            if abs(x) < 4:
+                continue
+            if r.random() < 0.55:
+                P.append((x + r.normal(0, 1.5), y + r.normal(0, 1.5), 0))
+    P = np.array(P)
+    sel = r.random(len(P)) < 0.6
+    dressing.trees('Garden_cypress', P[sel], 'cypress', C, seed=3, scale=(0.6, 0.95))
+    dressing.trees('Garden_pine', P[~sel], 'pine', C, seed=4, scale=(0.6, 0.9))
+    # pebble paths: paving
+    mb = MB()
+    paving(mb, -66, 290, 66, 440, 0.02, 0)
+    mb.obj('Garden_ground', [mats.mat('ground')], C)
+
+
+# ───────────────────────────────────────────────────────────── 萬歲山, moat, ground, lakes
+def terrain(C):
+    mb = MB()
+    # 萬歲山: five summits along an E-W ridge
+    nx, ny = 160, 80
+    xs = np.linspace(-300, 300, nx)
+    ys = np.linspace(Y['wansui'] - 150, Y['wansui'] + 150, ny)
+    X, Yg = np.meshgrid(xs, ys, indexing='ij')
+    Z = np.zeros_like(X)
+    peaks = [(0, 45.0, 60), (-70, 32.0, 50), (70, 32.0, 50), (-135, 22.0, 45), (135, 22.0, 45)]
+    for px, ph, pr in peaks:
+        d = np.hypot((X - px) / (pr * 1.6), (Yg - Y['wansui']) / pr)
+        Z = np.maximum(Z, ph * np.exp(-d ** 2 * 1.2))
+    ridge = 18.0 * np.exp(-((Yg - Y['wansui']) / 55) ** 2) * np.clip(1 - np.abs(X) / 230, 0, 1)
+    Z = np.maximum(Z, ridge)
+    r = rng(5)
+    from .tex import fbm
+    n = fbm(nx, ny, 3, 4, 4)
+    Z *= 0.9 + 0.2 * n
+    P = np.stack([X, Yg, Z], -1)
+    from .core import grid
+    grid(mb, P, mat=0, smooth=True)
+    _world['hill'] = (xs, ys, Z)
+    mb.obj('Wansui_Shan', [mats.mat('ground')], C)
+    # trees on the hill (pines / cypress / bare)
+    P = []
+    for i in range(1400):
+        x = r.uniform(-280, 280)
+        y = r.uniform(Y['wansui'] - 140, Y['wansui'] + 140)
+        z = hill_height(x, y)
+        if z > 2.0:
+            P.append((x, y, z - 0.3))
+    P = np.array(P)
+    k = r.random(len(P))
+    dressing.trees('Hill_pine', P[k < 0.5], 'pine', C, seed=6, scale=(0.7, 1.1))
+    dressing.trees('Hill_cypress', P[(k >= 0.5) & (k < 0.75)], 'cypress', C, seed=7, scale=(0.6, 1.0))
+    dressing.trees('Hill_bare', P[k >= 0.75], 'bare', C, seed=8, scale=(0.8, 1.3))
+
+
+def hill_height(x, y):
+    if 'hill' not in _world:
+        return 0.0
+    xs, ys, Z = _world['hill']
+    i = np.clip(np.searchsorted(xs, x) - 1, 0, len(xs) - 2)
+    j = np.clip(np.searchsorted(ys, y) - 1, 0, len(ys) - 2)
+    fx = (x - xs[i]) / (xs[i + 1] - xs[i])
+    fy = (y - ys[j]) / (ys[j + 1] - ys[j])
+    fx, fy = np.clip(fx, 0, 1), np.clip(fy, 0, 1)
+    return float(Z[i, j] * (1 - fx) * (1 - fy) + Z[i + 1, j] * fx * (1 - fy) + Z[i, j + 1] * (1 - fx) * fy + Z[i + 1, j + 1] * fx * fy)
+
+
+def moat_and_ground(C):
+    mb = MB()
+    # moat (筒子河): 52 m wide, 20 m outside the wall, frozen
+    o0, o1 = 20.0, 72.0
+    X, Yw = WALL_X, WALL_Y
+    outer = parts.rect(0, 0, X + o1, Yw + o1)
+    inner = parts.rect(0, 0, X + o0, Yw + o0)
+    # ice: four strips
+    z = -3.2
+    for (x0, y0, x1, y1) in [(-X - o1, -Yw - o1, X + o1, -Yw - o0), (-X - o1, Yw + o0, X + o1, Yw + o1),
+                             (-X - o1, -Yw - o0, -X - o0, Yw + o0), (X + o0, -Yw - o0, X + o1, Yw + o0)]:
+        paving(mb, x0, y0, x1, y1, z, 1)
+    # banks: vertical stone walls
+    parts.poly_profile(mb, inner, [(0, 0), (0, 1)], z - 0.5, 3.7, 2)
+    parts.poly_profile(mb, outer[::-1], [(0, 0), (0, 1)], z - 0.5, 3.7, 2)
+    # ground: big plane with a hole is complex — use pieces around the moat + inside walls
+    big = 6000.0
+    for (x0, y0, x1, y1) in [(-big, -big, big, -Yw - o1), (-big, Yw + o1, big, big), (-big, -Yw - o1, -X - o1, Yw + o1), (X + o1, -Yw - o1, big, Yw + o1)]:
+        paving(mb, x0, y0, x1, y1, 0.0, 0)
+    # strip between wall and moat
+    for (x0, y0, x1, y1) in [(-X - o0, -Yw - o0, X + o0, -Yw), (-X - o0, Yw, X + o0, Yw + o0), (-X - o0, -Yw, -X, Yw), (X, -Yw, X + o0, Yw)]:
+        paving(mb, x0, y0, x1, y1, 0.0, 0)
+    mb.obj('Ground_outer', M_mat(['ground', 'ice', 'stone_gray']), C)
+    # inside the palace: paved courtyards everywhere (one big quad), imperial path on axis
+    mb = MB()
+    paving(mb, -X, -Yw, X, Yw, 0.0, 0)
+    # 御路 along the axis
+    for (y0, y1) in [(-471, Y['huangji_men'] - 16.5), (Y['huangji_men'] + 16.5, Y['santai_s'] - 22), (Y['santai_n'] + 22, Y['qianqing_men'] - 9.5),
+                     (290, 335)]:
+        paving(mb, -3.2, y0, 3.2, y1, 0.03, 1)
+    mb.obj('Ground_palace', M_mat(['pave', 'imperial_path']), C)
+    # southern approach paving
+    mb = MB()
+    paving(mb, -60, -578, 60, Y['duan'] + 15, 0.02, 0)
+    paving(mb, -60, Y['duan'] - 15, 60, Y['chengtian'] + 20, 0.02, 0)
+    paving(mb, -232, Y['tianjie'] - 22, 232, Y['chengtian'] - 20, 0.02, 0)
+    paving(mb, -52, Y['daming'] + 9, 52, Y['tianjie'] - 22, 0.02, 0)
+    for (y0, y1) in [(-578, Y['duan'] + 15), (Y['duan'] - 15, Y['chengtian'] + 20), (Y['chengtian'] - 20, Y['daming'] + 9)]:
+        paving(mb, -3.6, y0, 3.6, y1, 0.04, 1)
+    mb.obj('Ground_south', M_mat(['pave', 'imperial_path']), C)
+    # 西苑 lakes (frozen): 北海/中海/南海 as rough polygons
+    mb = MB()
+    lakes = [[(-560, 200), (-700, 120), (-820, 300), (-860, 700), (-760, 1250), (-620, 1300), (-560, 900), (-600, 500)],
+             [(-560, -500), (-720, -520), (-800, -200), (-760, 120), (-640, 160), (-580, -100)],
+             [(-560, -980), (-760, -960), (-800, -700), (-700, -560), (-580, -600)]]
+    for lk in lakes:
+        parts.poly_cap(mb, lk, -1.2, 0)
+        parts.poly_profile(mb, lk[::-1] if False else lk, [(0, 0), (0, 1)], -1.6, 1.6, 1)
+    mb.obj('Xiyuan_lakes', M_mat(['ice', 'stone_gray']), C)
+    _world['lakes'] = lakes
+
+
+def corner_towers(C):
+    for sx in (1, -1):
+        for sy in (1, -1):
+            corner_tower(C, sx * (WALL_X - 6), sy * (WALL_Y - 6), 0.0 if sy < 0 else math.pi)
+
+
+def side_gates(C):
+    out = {}
+    out['donghua'] = gate_tower(C, 'Donghua_Men', WALL_X - 4.3, -335, math.pi / 2, (20, 9, 10.0),
+                                dict(bw=[3.8, 4.4, 5.2, 4.4, 3.8], bd=[3.6, 4.4, 3.6], ch=5.4, roof='wudian', double=True, gallery='around',
+                                     dg=(2, 0.08), dg2=(2, 0.09), ove=1.6, beasts=7, glow=0.3, doors=3),
+                                [(0, 5.0, 6.0)], plaque='donghua_men')
+    out['xihua'] = gate_tower(C, 'Xihua_Men', -WALL_X + 4.3, -335, -math.pi / 2, (20, 9, 10.0),
+                              dict(bw=[3.8, 4.4, 5.2, 4.4, 3.8], bd=[3.6, 4.4, 3.6], ch=5.4, roof='wudian', double=True, gallery='around',
+                                   dg=(2, 0.08), dg2=(2, 0.09), ove=1.6, beasts=7, glow=0.3, doors=3),
+                              [(0, 5.0, 6.0)], plaque='xihua_men')
+    out['xuanwu'] = gate_tower(C, 'Xuanwu_Men', 0, WALL_Y - 4.3, math.pi, (22, 9, 10.0),
+                               dict(bw=[4.0, 4.6, 5.0, 5.6, 5.0, 4.6, 4.0], bd=[3.8, 4.6, 3.8], ch=5.8, roof='wudian', double=True, gallery='around',
+                                    dg=(2, 0.09), dg2=(2, 0.1), ove=1.7, beasts=7, glow=0.3, doors=3),
+                               [(0, 5.2, 6.0), (-10, 4.2, 5.0), (10, 4.2, 5.0)], plaque='xuanwu_men')
+    return out
+
+
+# ───────────────────────────────────────────────────────────── city (hutongs)
+def city(C, seed=17, extent=(-2300, 2300, -2150, 2600), cell=24.0):
+    """Courtyard houses of the inner city as instanced grey-tiled blocks with lit windows."""
+    r = rng(seed)
+    # prototypes: 3 house sizes (walls + gable roof), roof 'gray'
+    pobs = []
+    for k, (w, d, h) in enumerate([(11, 7, 3.6), (14, 8, 4.0), (9, 6, 3.4)]):
+        mb = MB()
+        boxz(mb, -w / 2, -d / 2, 0, w / 2, d / 2, h, mat=8)
+        rr = roofm.Roof('yingshan', w / 2 + 0.3, d / 2 + 0.6, h - 0.1, 0.7, scale=0.6, pitch=0.3, ridge=True, beasts=0, s0=0.4,
+                        slopes=(0.55, 0.65, 0.75))
+        rr.build(mb, M=None)
+        # window strip (lit paper) on the south face
+        V = np.array([(-w * 0.3, -d / 2 - 0.02, 1.0), (w * 0.3, -d / 2 - 0.02, 1.0), (w * 0.3, -d / 2 - 0.02, 2.4), (-w * 0.3, -d / 2 - 0.02, 2.4)])
+        mb.add(V, [(0, 1, 2, 3)], mat=9)
+        mats_list = [mats.mat('tile_gray'), mats.mat('tile_gray'), mats.mat('ridge_gray'), mats.mat('rafter'), mats.mat('paint'),
+                     mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('house_wall'), mats.mat('window_warm')]
+        from .core import proto_coll
+        ob = mb.obj(f'proto_house_{k}', mats_list, proto_coll())
+        ob['glow'] = 1.0
+        pobs.append(ob)
+    # reserved zones (no houses)
+    lakes = _world.get('lakes', [])
+    zones = [(-WALL_X - 90, WALL_X + 90, -WALL_Y - 90, WALL_Y + 90),       # palace + moat
+             (-400, 400, -1110, -560), (-70, 70, -2000, -1100), (-260, 260, -1240, -1150),  # southern imperial zone
+             (-320, 320, 560, 980),                                        # 萬歲山
+             (-900, -520, -1000, 1350),                                    # 西苑
+             (-75, 75, -2120, -1940)]
+    xs = np.arange(extent[0], extent[1], cell)
+    ys = np.arange(extent[2], extent[3], cell)
+    P, Q, K, G = [], [], [], []
+    for x in xs:
+        if abs((x % 240) - 120) > 112:   # N-S avenues every 240 m
+            continue
+        for y in ys:
+            if abs((y % 80) - 40) > 34:  # E-W hutong lanes every 80 m
+                continue
+            bad = False
+            for (x0, x1, y0, y1) in zones:
+                if x0 < x < x1 and y0 < y < y1:
+                    bad = True
+                    break
+            if bad or r.random() < 0.08:
+                continue
+            P.append((x + r.uniform(-3, 3), y + r.uniform(-3, 3), 0.0))
+            Q.append(r.choice([0.0, 0.0, 0.0, math.pi, math.pi / 2, -math.pi / 2]))
+            K.append(r.integers(0, 3))
+    P = np.array(P)
+    Q = np.array(Q)
+    K = np.array(K)
+    for k in range(3):
+        sel = K == k
+        instance(f'City_houses_{k}', pobs[k], P[sel], quat_z(Q[sel]), np.repeat(r.uniform(0.85, 1.15, sel.sum())[:, None], 3, 1), C)
+    _world['houses'] = P
+    return P
+
+
+# ───────────────────────────────────────────────────────────── festival lanterns
+def festival(C, H, gates):
+    """Lantern Festival dressing along the axis and on the buildings."""
+    L = coll('Lanterns', C)
+    from .core import xform as xf
+    # 1. palace lanterns under the front eaves of halls (one per bay) — and back eaves of main halls
+    def eave_lanterns(h, back=False, kind='gongdeng', color='red', scale=None):
+        I = h.info
+        xs, ys = I['xs'], I['ys']
+        sc = scale if scale else float(np.clip(I['ch'] / 6.0, 0.8, 1.4))
+        zb = I['zbb'] - 0.9 * sc
+        pts = []
+        for side in ((-1, 1) if back else (-1,)):
+            yy = ys[0] - 1.1 if side < 0 else ys[-1] + 1.1
+            for a, b in zip(xs[:-1], xs[1:]):
+                pts.append(((a + b) / 2, yy, zb))
+        P = xf(np.array(pts), h.M)
+        dressing.hang(h.name + '_lan', P, L, kind, color, sc, seed=hash(h.name) % 1000, yaw=h.rz)
+    for k in ('huangji', 'zhongji', 'jianji', 'huangji_men', 'qianqing_men', 'qianqing', 'jiaotai', 'kunning', 'kunning_men', 'qinan',
+              'wenlou', 'wulou', 'huiji_men', 'guiji_men', 'jingyun_men', 'longzong_men', 'wenhua', 'wuying'):
+        if k in H:
+            eave_lanterns(H[k], back=k in ('huangji', 'qianqing', 'huangji_men'))
+    for k, g in gates.items():
+        eave_lanterns(g, back=True, kind='shadeng', color='red')
+    # 2. lantern stands lining the imperial way, both sides, every 12 m
+    segs = [(-466, Y['huangji_men'] - 24, 9.0), (Y['huangji_men'] + 22, Y['santai_s'] - 26, 11.0), (Y['santai_n'] + 26, Y['qianqing_men'] - 12, 9.0),
+            (-575, Y['duan'] + 18, 9.0), (Y['duan'] - 18, Y['chengtian'] + 44, 9.0), (Y['tianjie'] - 30, Y['daming'] + 12, 9.0)]
+    P, yaw = [], []
+    for (y0, y1, off) in segs:
+        lo, hi = min(y0, y1), max(y0, y1)
+        for y in np.arange(lo + 6, hi - 4, 12.0):
+            for sx in (-1, 1):
+                P.append((sx * off, y, 0.0))
+                yaw.append(-math.pi / 2 if sx < 0 else math.pi / 2)
+    dressing.lamp_posts('AxisLamps', P, np.array(yaw), L)
+    # 3. tall lantern poles (天燈) in the main courtyards
+    poles = [(-60, -240, 0), (60, -240, 0), (-60, -170, 0), (60, -170, 0), (-40, -420, 0), (40, -420, 0),
+             (-28, 125, 0), (28, 125, 0), (-24, 270, 0), (24, 270, 0), (-30, Y['duan'] + 60, 0), (30, Y['duan'] + 60, 0),
+             (-30, -760, 0), (30, -760, 0)]
+    dressing.lantern_poles('Poles', poles, L)
+    # 4. lanterns along the 三台 balustrades (every ~6 m on the top tier, front side)
+    P = []
+    for x in np.arange(-56, 57, 7.0):
+        if abs(x) < 10:
+            continue
+        P.append((x, Y['santai_s'] + 8.4 + 0.2, 8.13 + 2.6))
+    dressing.hang('Santai_lan', P, L, 'shadeng', 'red', 0.7, seed=4)
+    # 5. 午門 / 承天門 / 端門 platform parapets: rows of red lanterns
+    for (yy, hx, z) in ((-506.5 - 0.6, 62, 12 + 2.4), (Y['duan'] - 15.6, 59, 12 + 2.4), (Y['chengtian'] - 20.6, 59, 13 + 2.4)):
+        P = [(x, yy, z) for x in np.arange(-hx + 2, hx - 1, 4.0) if abs(x) > 34]
+        dressing.hang(f'Parapet_lan_{int(yy)}', P, L, 'shadeng', 'red', 0.8, seed=int(-yy))
+    # 6. 鳌山 in the 午門 forecourt (south part), facing north toward the tower
+    dressing.aoshan('Aoshan', 0, -628, L, w=40, d=16, h=21)
+    # 7. lantern market street east of 東華門 (燈市), and lit hutong lanes
+    P = []
+    r = rng(33)
+    for x in np.arange(WALL_X + 80, WALL_X + 1200, 6.0):
+        for side in (-1, 1):
+            P.append((x, -335 + side * 9 + r.normal(0, 0.4), 4.0 + r.normal(0, 0.3)))
+    P = np.array(P)
+    cols = r.choice(['red', 'red', 'yellow', 'white'], len(P))
+    for c in ('red', 'yellow', 'white'):
+        dressing.hang(f'Dengshi_{c}', P[cols == c], L, 'shadeng', c, 0.7, seed=hash(c) % 99, power=60.0)
+    return L
+
+
+def build_all(parent=None, lod='full'):
+    root = coll('ForbiddenCity', parent)
+    C_main = coll('Axis', root)
+    H = build_halls(C_main)
+    corridors(coll('Corridors', root))
+    santai(C_main)
+    hall_platforms(C_main, H)
+    jinshui_inner(C_main)
+    Cw = coll('Walls', root)
+    palace_wall(Cw)
+    H['wumen'] = wumen(coll('Wumen', root))
+    corner_towers(coll('Corner', root))
+    gates = side_gates(coll('Gates', root))
+    S = south_axis(coll('South', root))
+    zhengyang(coll('Zhengyang', root))
+    taimiao(coll('Taimiao', root))
+    shejitan(coll('Sheji', root))
+    palace_fill(coll('Fill', root))
+    garden(coll('Garden', root))
+    terrain(coll('Terrain', root))
+    moat_and_ground(coll('Ground', root))
+    if lod == 'full':
+        city(coll('City', root))
+    gates.update({'duan': S['duan'], 'chengtian': S['chengtian'], 'wumen': H['wumen']})
+    festival(root, H, gates)
+    # bronze vats and incense burners in the main courtyards
+    dressing.objects('Vats', 'vat', [(-48, -150, 0), (48, -150, 0), (-30, 130, 0), (30, 130, 0), (-50, -280, 0), (50, -280, 0)], 0.0, C_main)
+    dressing.objects('Incense', 'incense', [(-20, Y['huangji'] - 24, 8.13), (20, Y['huangji'] - 24, 8.13)], 0.0, C_main)
+    dressing.objects('Lions_HJM', 'lion', [(-12, Y['huangji_men'] - 24, 0), (12, Y['huangji_men'] - 24, 0)], [math.pi, math.pi], C_main)
+    dressing.objects('Lions_QQM', 'lion', [(-14, Y['qianqing_men'] - 14, 0), (14, Y['qianqing_men'] - 14, 0)], [math.pi, math.pi], C_main)
+    return root, H

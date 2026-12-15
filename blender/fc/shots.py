@@ -1,0 +1,223 @@
+"""Camera tour: 11 shots, 3 minutes at 24 fps.  Each shot is a smooth spline through
+camera positions and look-at targets with eased timing.  Shots are baked to one
+camera as keyframes (frame 1 .. N) so the .blend renders with `blender -b -a`."""
+import math
+import numpy as np
+import bpy
+from mathutils import Vector, Matrix
+from . import env
+from .site import Y
+
+FPS = 24
+HANDLE = 12  # extra frames rendered at each shot end for dissolves
+
+# (name, seconds, lens, [(u, cam_xyz, target_xyz)], dissolve_out_s)
+SHOTS = [
+    ('S01_zhengyang_aerial', 16.0, 32, [
+        (0.00, (0, Y['zhengyang'] - 260, 120), (0, Y['zhengyang'] + 400, 20)),
+        (0.55, (0, Y['zhengyang'] - 60, 95), (0, Y['daming'] + 300, 10)),
+        (1.00, (0, Y['zhengyang'] + 120, 70), (0, Y['tianjie'] + 120, 12))], 1.0),
+    ('S02_qianbulang', 14.0, 30, [
+        (0.00, (0, Y['daming'] + 30, 9.0), (0, Y['daming'] + 200, 7.0)),
+        (0.50, (-6, (Y['daming'] + Y['qianbu1']) / 2, 7.5), (0, Y['qianbu1'] + 20, 8.0)),
+        (1.00, (0, Y['qianbu1'] + 10, 10.0), (0, Y['chengtian'], 18.0))], 1.0),
+    ('S03_chengtian', 16.0, 28, [
+        (0.00, (-48, Y['wai_jinshui'] - 70, 4.0), (0, Y['chengtian'], 16)),
+        (0.50, (-20, Y['wai_jinshui'] - 30, 8.0), (0, Y['chengtian'], 20)),
+        (1.00, (18, Y['wai_jinshui'] - 8, 26.0), (0, Y['chengtian'] + 10, 24))], 1.0),
+    ('S04_duanmen_aoshan', 18.0, 30, [
+        (0.00, (0, Y['duan'] + 30, 6.0), (0, -620, 12)),
+        (0.45, (-10, -700, 10.0), (0, -628, 12)),
+        (1.00, (0, -664, 34.0), (0, Y['wu'], 26))], 1.0),
+    ('S05_wumen_over', 16.0, 28, [
+        (0.00, (0, -596, 40.0), (0, Y['wu'], 30)),
+        (0.45, (0, -500, 52.0), (0, -400, 10)),
+        (1.00, (0, -420, 20.0), (0, Y['huangji_men'], 12))], 1.0),
+    ('S06_huangji_plaza', 18.0, 26, [
+        (0.00, (0, Y['huangji_men'] - 34, 14.0), (0, Y['huangji_men'], 14)),
+        (0.35, (0, Y['huangji_men'] + 2, 20.0), (0, Y['huangji'], 18)),
+        (1.00, (0, Y['santai_s'] - 70, 26.0), (0, Y['huangji'], 22))], 1.0),
+    ('S07_yulu_porch', 16.0, 30, [
+        (0.00, (-3, Y['santai_s'] - 30, 3.0), (0, Y['huangji'], 16)),
+        (0.50, (-2, Y['santai_s'] + 2, 10.5), (0, Y['huangji'], 16)),
+        (1.00, (-8, Y['huangji'] - 26, 11.0), (2, Y['huangji'] - 18, 15.5))], 1.0),
+    ('S08_over_three_halls', 16.0, 30, [
+        (0.00, (30, Y['huangji'] - 40, 46.0), (0, Y['zhongji'], 20)),
+        (0.50, (12, Y['zhongji'], 48.0), (0, Y['qianqing_men'], 10)),
+        (1.00, (0, Y['jianji'] + 40, 30.0), (0, Y['qianqing'], 16))], 1.0),
+    ('S09_qianqing', 16.0, 28, [
+        (0.00, (0, Y['qianqing_men'] - 6, 6.0), (0, Y['qianqing'], 12)),
+        (0.50, (-14, Y['qianqing_men'] + 22, 9.0), (0, Y['qianqing'], 14)),
+        (1.00, (-30, Y['qianqing'] - 30, 22.0), (0, Y['kunning'], 12))], 1.0),
+    ('S10_garden', 14.0, 30, [
+        (0.00, (-30, 300, 6.0), (0, Y['qinan'], 8)),
+        (0.50, (-18, 318, 8.0), (0, Y['qinan'], 9)),
+        (1.00, (0, 322, 14.0), (0, 470, 16))], 1.0),
+    ('S11_wansui_finale', 20.0, 30, [
+        (0.00, (0, Y['wansui'] - 60, 52.0), (0, 300, 10)),
+        (0.50, (0, Y['wansui'] - 10, 62.0), (0, 0, 5)),
+        (1.00, (0, Y['wansui'] + 40, 80.0), (0, -200, 0))], 0.0),
+]
+
+
+def ease(u):
+    return u * u * (3 - 2 * u)
+
+
+def catmull(P, u):
+    """Centripetal-ish Catmull-Rom through points P at parameter u in [0,1] (uniform knots)."""
+    P = np.asarray(P, float)
+    n = len(P)
+    if n == 1:
+        return P[0]
+    if n == 2:
+        return P[0] * (1 - u) + P[1] * u
+    seg = min(int(u * (n - 1)), n - 2)
+    t = u * (n - 1) - seg
+    p0 = P[max(seg - 1, 0)]
+    p1 = P[seg]
+    p2 = P[seg + 1]
+    p3 = P[min(seg + 2, n - 1)]
+    if seg == 0:
+        p0 = 2 * p1 - p2
+    if seg + 2 > n - 1:
+        p3 = 2 * p2 - p1
+    t2, t3 = t * t, t * t * t
+    return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3)
+
+
+def shot_eval(shot, u):
+    name, dur, lens, keys, _ = shot
+    us = np.array([k[0] for k in keys])
+    # map eased u through the key parameter spacing
+    ue = ease(u) if len(keys) > 1 else 0
+    # remap: keys are at us; find equivalent uniform-knot parameter
+    k = np.interp(ue, us, np.linspace(0, 1, len(keys)))
+    cam = catmull([kk[1] for kk in keys], k)
+    tgt = catmull([kk[2] for kk in keys], k)
+    return cam, tgt, lens
+
+
+def frames_for(shot):
+    return int(round(shot[1] * FPS))
+
+
+def timeline():
+    """List of (shot_index, frame_start, n_frames) on the edit timeline (handles appended)."""
+    out = []
+    f = 1
+    for i, s in enumerate(SHOTS):
+        n = frames_for(s)
+        out.append((i, f, n))
+        f += n
+    return out
+
+
+def cam_matrix(cam, tgt, roll=0.0):
+    d = Vector(tgt) - Vector(cam)
+    q = d.to_track_quat('-Z', 'Y')
+    M = q.to_matrix().to_4x4()
+    M.translation = Vector(cam)
+    return M
+
+
+def setup(bake=True):
+    """Create the tour camera; bake all shots to keyframes on one camera, one after another
+    (each shot renders HANDLE extra frames past its end for dissolves)."""
+    sc = bpy.context.scene
+    ob = env.camera('TourCam', 30.0)
+    ob.data.dof.use_dof = False
+    sc.frame_start = 1
+    if not bake:
+        return ob
+    f = 1
+    markers = []
+    locs, rots, lens = [], [], []
+    for i, s in enumerate(SHOTS):
+        n = frames_for(s) + (HANDLE if s[4] > 0 else 0)
+        markers.append((s[0], f))
+        for j in range(n):
+            u = min(j / max(frames_for(s) - 1, 1), 1.0 + HANDLE / max(frames_for(s), 1))
+            uc = min(u, 1.0)
+            cam, tgt, ln = shot_eval(s, uc)
+            if u > 1.0:  # continue with the end velocity for handles
+                c2, t2, _ = shot_eval(s, 1.0)
+                c1, t1, _ = shot_eval(s, 1.0 - 1.0 / frames_for(s))
+                ex = (u - 1.0) * frames_for(s)
+                cam = c2 + (c2 - c1) * ex
+                tgt = t2 + (t2 - t1) * ex
+            M = cam_matrix(cam, tgt)
+            locs.append(tuple(M.translation))
+            rots.append(tuple(M.to_euler('XYZ')))
+            lens.append(ln)
+        f += n
+    sc.frame_end = f - 1
+    # write keyframes quickly through fcurves
+    ob.animation_data_clear()
+    ob.location = locs[0]
+    ob.rotation_euler = rots[0]
+    for idx, attr in enumerate(('location', 'rotation_euler')):
+        data = locs if attr == 'location' else rots
+        # unwrap euler angles for continuity
+        arr = np.array(data)
+        if attr == 'rotation_euler':
+            arr = np.unwrap(arr, axis=0)
+        for ax in range(3):
+            ob.keyframe_insert(attr, index=ax, frame=1)
+    act = ob.animation_data.action
+    fcs = _fcurves(act)
+    for fc in fcs:
+        path, ax = fc.data_path, fc.array_index
+        arr = np.array(locs if path == 'location' else rots)
+        if path == 'rotation_euler':
+            arr = np.unwrap(arr, axis=0)
+        vals = arr[:, ax]
+        fc.keyframe_points.clear()
+        fc.keyframe_points.add(len(vals))
+        co = np.empty(2 * len(vals))
+        co[0::2] = np.arange(1, len(vals) + 1)
+        co[1::2] = vals
+        fc.keyframe_points.foreach_set('co', co)
+        fc.keyframe_points.foreach_set('interpolation', [1] * len(vals))  # LINEAR
+        fc.update()
+    # lens
+    cam = ob.data
+    cam.lens = lens[0]
+    cam.keyframe_insert('lens', frame=1)
+    for fc in _fcurves(cam.animation_data.action):
+        fc.keyframe_points.clear()
+        fc.keyframe_points.add(len(lens))
+        co = np.empty(2 * len(lens))
+        co[0::2] = np.arange(1, len(lens) + 1)
+        co[1::2] = lens
+        fc.keyframe_points.foreach_set('co', co)
+        fc.keyframe_points.foreach_set('interpolation', [1] * len(lens))
+        fc.update()
+    for nm, fr in markers:
+        m = sc.timeline_markers.new(nm, frame=fr)
+    return ob
+
+
+def _fcurves(act):
+    """Blender 4.4+/5.x layered actions: collect fcurves from all channelbags."""
+    try:
+        return list(act.fcurves)
+    except Exception:
+        pass
+    out = []
+    for layer in act.layers:
+        for strip in layer.strips:
+            for cb in strip.channelbags:
+                out += list(cb.fcurves)
+    return out
+
+
+def shot_frames():
+    """Return [(name, first_frame, n_frames_incl_handles)] matching setup()."""
+    f = 1
+    out = []
+    for s in SHOTS:
+        n = frames_for(s) + (HANDLE if s[4] > 0 else 0)
+        out.append((s[0], f, n))
+        f += n
+    return out

@@ -1,0 +1,259 @@
+"""Night environment: sky with stars, full moon (light + disc), render settings
+and compositor (aerial fog from mist, bloom, grade, vignette)."""
+import math
+import numpy as np
+import bpy
+from mathutils import Vector
+from .mats import NB, mat, T, new_mat
+from .core import coll
+
+# 崇祯十七年正月十五 (22 Feb 1644), ~21:30 Beijing: full moon high in the south-east
+MOON_AZ = 128.0   # degrees from north, clockwise
+MOON_EL = 38.0
+
+
+def moon_dir(az=MOON_AZ, el=MOON_EL):
+    a, e = math.radians(az), math.radians(el)
+    return Vector((math.sin(a) * math.cos(e), math.cos(a) * math.cos(e), math.sin(e)))
+
+
+def world(strength=1.0, az=MOON_AZ, el=MOON_EL):
+    w = bpy.data.worlds.get('Night') or bpy.data.worlds.new('Night')
+    try:
+        w.use_nodes = True
+    except Exception:
+        pass
+    b = NB(w.node_tree)
+    md = moon_dir(az, el)
+    tc = b.N.new('ShaderNodeTexCoord')
+    d = tc.outputs['Generated']
+    dn = b.vmath('NORMALIZE', d)
+    s = b.sep(dn)
+    zc = s[2]
+    # sky gradient: brighter, greyer near the horizon (moonlit haze), deep blue at zenith
+    el = b.math('MAXIMUM', zc, 0.0)
+    g = b.math('POWER', el, 0.45)
+    hor = (0.050, 0.062, 0.090)
+    zen = (0.006, 0.011, 0.030)
+    sky = b.mixc(g, hor, zen)
+    # moon halo
+    dm = b.vmath('DOT_PRODUCT', dn, tuple(md), out=1)
+    dmc = b.math('MAXIMUM', dm, 0.0)
+    halo = b.math('ADD', b.math('MULTIPLY', b.math('POWER', dmc, 60.0), 0.10), b.math('MULTIPLY', b.math('POWER', dmc, 900.0), 0.6))
+    sky = b.mixc(1.0, sky, b.comb(b.math('MULTIPLY', halo, 0.80), b.math('MULTIPLY', halo, 0.86), b.math('MULTIPLY', halo, 1.0)), 'ADD')
+    # stars (camera rays only)
+    vor = b.N.new('ShaderNodeTexVoronoi')
+    vor.feature = 'F1'
+    b.set(vor.inputs['Vector'], dn)
+    vor.inputs['Scale'].default_value = 420.0
+    vor.inputs['Randomness'].default_value = 1.0
+    st = b.maprange(vor.outputs['Distance'], 0.0, 0.06, 1.0, 0.0)
+    rnd = b.sep(vor.outputs['Color'])[0]
+    br = b.math('POWER', rnd, 14.0)
+    star = b.math('MULTIPLY', b.math('MULTIPLY', st, br), 6.0)
+    star = b.math('MULTIPLY', star, b.maprange(zc, 0.03, 0.25, 0, 1))
+    star = b.math('MULTIPLY', star, b.maprange(dm, 0.97, 0.995, 1, 0))
+    lp = b.N.new('ShaderNodeLightPath')
+    star = b.math('MULTIPLY', star, lp.outputs['Is Camera Ray'])
+    sky = b.mixc(1.0, sky, b.comb(star, star, b.math('MULTIPLY', star, 1.1)), 'ADD')
+    # ground below horizon (for reflections): dark
+    below = b.math('LESS_THAN', zc, 0.0)
+    sky = b.mixc(below, sky, (0.01, 0.012, 0.016))
+    bg = b.n('ShaderNodeBackground', Strength=strength)
+    b.link(sky, bg.inputs['Color'])
+    o = b.N.new('ShaderNodeOutputWorld')
+    b.link(bg.outputs[0], o.inputs['Surface'])
+    bpy.context.scene.world = w
+    w.mist_settings.start = 30.0
+    w.mist_settings.depth = 1400.0
+    w.mist_settings.falloff = 'QUADRATIC'
+    return w
+
+
+def moon(parent=None, energy=0.5, az=MOON_AZ, el=MOON_EL, disc_deg=1.25, dist=9000.0):
+    C = coll('Sky', parent)
+    md = moon_dir(az, el)
+    L = bpy.data.lights.get('Moon') or bpy.data.lights.new('Moon', 'SUN')
+    L.energy = energy
+    L.color = (0.74, 0.82, 1.0)
+    L.angle = math.radians(0.55)
+    try:
+        L.cycles.max_bounces = 3
+    except Exception:
+        pass
+    ob = bpy.data.objects.get('Moon') or bpy.data.objects.new('Moon', L)
+    if ob.name not in C.objects:
+        C.objects.link(ob)
+    ob.rotation_euler = md.to_track_quat('Z', 'Y').to_euler()
+    # visible disc
+    me = bpy.data.meshes.new('MoonDisc')
+    r = dist * math.tan(math.radians(disc_deg) / 2)
+    me.from_pydata([(-r, -r, 0), (r, -r, 0), (r, r, 0), (-r, r, 0)], [], [(0, 1, 2, 3)])
+    uv = me.uv_layers.new()
+    for i, l in enumerate(me.loops):
+        uv.data[i].uv = [(0, 0), (1, 0), (1, 1), (0, 1)][l.vertex_index]
+    me.materials.append(mat('moon'))
+    disc = bpy.data.objects.new('MoonDisc', me)
+    C.objects.link(disc)
+    disc.location = md * dist
+    disc.rotation_euler = (-md).to_track_quat('-Z', 'Y').to_euler()
+    disc.visible_shadow = False
+    disc.visible_diffuse = False
+    disc.visible_glossy = True
+    disc.visible_transmission = False
+    disc.visible_volume_scatter = False
+    return ob, disc
+
+
+def render_settings(engine='CYCLES', res=(1920, 1080), samples=64, pct=100, fps=24, denoise=True, persistent=True):
+    sc = bpy.context.scene
+    sc.render.engine = engine
+    sc.render.resolution_x, sc.render.resolution_y = res
+    sc.render.resolution_percentage = pct
+    sc.render.fps = fps
+    sc.render.film_transparent = False
+    sc.render.use_persistent_data = persistent
+    sc.view_settings.view_transform = 'AgX'
+    try:
+        sc.view_settings.look = 'AgX - Medium High Contrast'
+    except Exception:
+        pass
+    sc.view_settings.exposure = 0.0
+    sc.view_settings.gamma = 1.0
+    if engine == 'CYCLES':
+        c = sc.cycles
+        c.device = 'CPU'
+        c.samples = samples
+        c.use_adaptive_sampling = True
+        c.adaptive_threshold = 0.02
+        c.use_denoising = denoise
+        try:
+            c.denoiser = 'OPENIMAGEDENOISE'
+            c.denoising_input_passes = 'RGB_ALBEDO_NORMAL'
+            c.denoising_prefilter = 'ACCURATE'
+        except Exception:
+            pass
+        c.max_bounces = 6
+        c.diffuse_bounces = 2
+        c.glossy_bounces = 2
+        c.transmission_bounces = 2
+        c.transparent_max_bounces = 6
+        c.volume_bounces = 0
+        c.caustics_reflective = False
+        c.caustics_refractive = False
+        c.sample_clamp_indirect = 4.0
+        c.blur_glossy = 1.0
+        try:
+            c.use_light_tree = True
+        except Exception:
+            pass
+        c.use_auto_tile = True
+        c.tile_size = 1024
+    vl = sc.view_layers[0]
+    vl.use_pass_mist = True
+    vl.use_pass_z = True
+    return sc
+
+
+def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignette=0.35, grade=True):
+    sc = bpy.context.scene
+    ng = bpy.data.node_groups.get('FC_Comp')
+    if ng:
+        bpy.data.node_groups.remove(ng)
+    ng = bpy.data.node_groups.new('FC_Comp', 'CompositorNodeTree')
+    ng.interface.new_socket('Image', in_out='OUTPUT', socket_type='NodeSocketColor')
+    sc.compositing_node_group = ng
+    N, L = ng.nodes, ng.links
+    rl = N.new('CompositorNodeRLayers')
+    # fog: mix toward fog colour by mist
+    mf = N.new('ShaderNodeMath')
+    mf.operation = 'MULTIPLY'
+    L.new(rl.outputs['Mist'], mf.inputs[0])
+    mf.inputs[1].default_value = fog_max
+    mix = N.new('ShaderNodeMix')
+    mix.data_type = 'RGBA'
+    L.new(mf.outputs[0], mix.inputs[0])
+    L.new(rl.outputs['Image'], mix.inputs[6])
+    mix.inputs[7].default_value = (*fog_color, 1.0)
+    cur = mix.outputs[2]
+    # bloom
+    if glare > 0:
+        gl = N.new('CompositorNodeGlare')
+        gl.inputs['Type'].default_value = 'Bloom'
+        try:
+            gl.inputs['Quality'].default_value = 'High'
+        except Exception:
+            pass
+        gl.inputs['Threshold'].default_value = 0.9
+        gl.inputs['Strength'].default_value = glare
+        gl.inputs['Size'].default_value = 0.6 if gl.inputs['Size'].type == 'VALUE' else gl.inputs['Size'].default_value
+        L.new(cur, gl.inputs['Image'])
+        cur = gl.outputs['Image']
+        # wide soft halo (fog glow) for lanterns in mist
+        g2 = N.new('CompositorNodeGlare')
+        g2.inputs['Type'].default_value = 'Fog Glow'
+        g2.inputs['Threshold'].default_value = 1.4
+        g2.inputs['Strength'].default_value = glare * 0.45
+        L.new(cur, g2.inputs['Image'])
+        cur = g2.outputs['Image']
+    if grade:
+        cb = N.new('CompositorNodeColorBalance')
+        try:
+            cb.inputs['Type'].default_value = 'Lift/Gamma/Gain'
+        except Exception:
+            pass
+        # inputs: Lift (color), Gamma (color), Gain (color) — names duplicated (float/color variants)
+        def setc(name, val):
+            for s in cb.inputs:
+                if s.name == name and s.type == 'RGBA':
+                    s.default_value = (*val, 1.0)
+        setc('Lift', (0.985, 1.0, 1.03))
+        setc('Gamma', (1.0, 1.0, 1.02))
+        setc('Gain', (1.03, 1.0, 0.97))
+        L.new(cur, cb.inputs['Image'])
+        cur = cb.outputs['Image']
+    if vignette > 0:
+        em = N.new('CompositorNodeEllipseMask')
+        em.inputs['Size'].default_value = (0.92, 0.92) if len(em.inputs['Size'].default_value) == 2 else em.inputs['Size'].default_value
+        bl = N.new('CompositorNodeBlur')
+        try:
+            bl.inputs['Size'].default_value = (220, 220)
+        except Exception:
+            pass
+        L.new(em.outputs['Mask'], bl.inputs['Image'])
+        mv = N.new('ShaderNodeMapRange')
+        L.new(bl.outputs['Image'], mv.inputs[0])
+        mv.inputs[3].default_value = 1.0 - vignette
+        mv.inputs[4].default_value = 1.0
+        mm = N.new('ShaderNodeMix')
+        mm.data_type = 'RGBA'
+        mm.blend_type = 'MULTIPLY'
+        mm.inputs[0].default_value = 1.0
+        L.new(cur, mm.inputs[6])
+        L.new(mv.outputs[0], mm.inputs[7])
+        cur = mm.outputs[2]
+    out = N.new('NodeGroupOutput')
+    L.new(cur, out.inputs[0])
+    return ng
+
+
+def camera(name='Cam', lens=35.0, sensor=36.0, clip_end=30000.0):
+    cam = bpy.data.cameras.get(name) or bpy.data.cameras.new(name)
+    cam.lens = lens
+    cam.sensor_width = sensor
+    cam.clip_start = 0.1
+    cam.clip_end = clip_end
+    ob = bpy.data.objects.get(name) or bpy.data.objects.new(name, cam)
+    if ob.name not in bpy.context.scene.collection.objects:
+        bpy.context.scene.collection.objects.link(ob)
+    bpy.context.scene.camera = ob
+    return ob
+
+
+def look_at(ob, loc, tgt, roll=0.0):
+    ob.location = loc
+    d = Vector(tgt) - Vector(loc)
+    q = d.to_track_quat('-Z', 'Y')
+    ob.rotation_euler = q.to_euler()
+    if roll:
+        ob.rotation_euler.rotate_axis('Z', roll)

@@ -1,0 +1,797 @@
+"""Procedural materials (Cycles / EEVEE compatible)."""
+import os
+import bpy
+from . import tex
+
+_cache = {}
+
+
+class NB:
+    """Tiny node-graph helper."""
+
+    def __init__(self, tree, clear=True):
+        self.t = tree
+        self.N = tree.nodes
+        self.L = tree.links
+        if clear:
+            for n in list(self.N):
+                self.N.remove(n)
+
+    def link(self, out, inp):
+        self.L.new(out, inp)
+
+    def n(self, typ, *args, **kw):
+        nd = self.N.new(typ)
+        props = kw.pop('props', {})
+        for k, v in props.items():
+            setattr(nd, k, v)
+        for i, v in enumerate(args):
+            if v is not None:
+                self.set(nd.inputs[i], v)
+        for k, v in kw.items():
+            key = k.replace('_', ' ')
+            sock = nd.inputs.get(key) if key in nd.inputs else nd.inputs[k]
+            self.set(sock, v)
+        return nd
+
+    def set(self, sock, v):
+        if isinstance(v, bpy.types.NodeSocket):
+            self.L.new(v, sock)
+        elif isinstance(v, bpy.types.Node):
+            self.L.new(v.outputs[0], sock)
+        else:
+            if isinstance(v, (tuple, list)) and len(v) == 3 and sock.type == 'RGBA':
+                v = (*v, 1.0)
+            sock.default_value = v
+
+    # common helpers --------------------------------------------------------
+    def math(self, op, a, b=0.0, c=0.0, clamp=False):
+        nd = self.N.new('ShaderNodeMath')
+        nd.operation = op
+        nd.use_clamp = clamp
+        self.set(nd.inputs[0], a)
+        self.set(nd.inputs[1], b)
+        if len(nd.inputs) > 2:
+            self.set(nd.inputs[2], c)
+        return nd.outputs[0]
+
+    def vmath(self, op, a, b=(0, 0, 0), out=0):
+        nd = self.N.new('ShaderNodeVectorMath')
+        nd.operation = op
+        self.set(nd.inputs[0], a)
+        self.set(nd.inputs[1], b)
+        return nd.outputs[out]
+
+    def mixc(self, fac, a, b, blend='MIX'):
+        nd = self.N.new('ShaderNodeMix')
+        nd.data_type = 'RGBA'
+        nd.blend_type = blend
+        self.set(nd.inputs[0], fac)
+        self.set(nd.inputs[6], a)
+        self.set(nd.inputs[7], b)
+        return nd.outputs[2]
+
+    def mixf(self, fac, a, b):
+        nd = self.N.new('ShaderNodeMix')
+        nd.data_type = 'FLOAT'
+        self.set(nd.inputs[0], fac)
+        self.set(nd.inputs[2], a)
+        self.set(nd.inputs[3], b)
+        return nd.outputs[0]
+
+    def maprange(self, v, a, b, c, d, interp='LINEAR', clamp=True):
+        nd = self.N.new('ShaderNodeMapRange')
+        nd.interpolation_type = interp
+        nd.clamp = clamp
+        for i, x in enumerate((v, a, b, c, d)):
+            self.set(nd.inputs[i], x)
+        return nd.outputs[0]
+
+    def noise(self, vec=None, scale=5.0, detail=4.0, rough=0.5, dist=0.0, out='Factor', dims='3D'):
+        nd = self.N.new('ShaderNodeTexNoise')
+        nd.noise_dimensions = dims
+        if vec is not None:
+            self.set(nd.inputs['Vector'], vec)
+        nd.inputs['Scale'].default_value = scale
+        nd.inputs['Detail'].default_value = detail
+        nd.inputs['Roughness'].default_value = rough
+        nd.inputs['Distortion'].default_value = dist
+        return nd.outputs[out]
+
+    def white(self, vec, dims='3D', out='Value'):
+        nd = self.N.new('ShaderNodeTexWhiteNoise')
+        nd.noise_dimensions = dims
+        self.set(nd.inputs['Vector'], vec)
+        return nd.outputs[out]
+
+    def coord(self, kind='Object'):
+        if not hasattr(self, '_tc'):
+            self._tc = self.N.new('ShaderNodeTexCoord')
+        return self._tc.outputs[kind]
+
+    def geom(self, out):
+        if not hasattr(self, '_geo'):
+            self._geo = self.N.new('ShaderNodeNewGeometry')
+        return self._geo.outputs[out]
+
+    def sep(self, v):
+        nd = self.N.new('ShaderNodeSeparateXYZ')
+        self.set(nd.inputs[0], v)
+        return nd.outputs
+
+    def comb(self, x, y, z):
+        nd = self.N.new('ShaderNodeCombineXYZ')
+        self.set(nd.inputs[0], x)
+        self.set(nd.inputs[1], y)
+        self.set(nd.inputs[2], z)
+        return nd.outputs[0]
+
+    def attr(self, name, kind='GEOMETRY', out='Color'):
+        nd = self.N.new('ShaderNodeAttribute')
+        nd.attribute_type = kind
+        nd.attribute_name = name
+        return nd.outputs[out]
+
+    def img(self, path, vec=None, colorspace='sRGB', interp='Cubic', ext='REPEAT', out='Color'):
+        nd = self.N.new('ShaderNodeTexImage')
+        im = bpy.data.images.load(path, check_existing=True)
+        im.colorspace_settings.name = colorspace
+        nd.image = im
+        nd.interpolation = interp
+        nd.extension = ext
+        if vec is not None:
+            self.set(nd.inputs['Vector'], vec)
+        return nd.outputs[out]
+
+    def bump(self, height, strength=0.5, dist=0.02, normal=None):
+        nd = self.N.new('ShaderNodeBump')
+        nd.inputs['Strength'].default_value = strength
+        nd.inputs['Distance'].default_value = dist
+        self.set(nd.inputs['Height'], height)
+        if normal is not None:
+            self.set(nd.inputs['Normal'], normal)
+        return nd.outputs[0]
+
+    def ramp(self, fac, stops):
+        nd = self.N.new('ShaderNodeValToRGB')
+        self.set(nd.inputs[0], fac)
+        el = nd.color_ramp.elements
+        while len(el) > len(stops):
+            el.remove(el[-1])
+        while len(el) < len(stops):
+            el.new(0.5)
+        for e, (pos, c) in zip(el, stops):
+            e.position = pos
+            e.color = (*c, 1.0) if len(c) == 3 else c
+        return nd.outputs[0]
+
+    def principled(self, **kw):
+        nd = self.N.new('ShaderNodeBsdfPrincipled')
+        for k, v in kw.items():
+            key = {'base': 'Base Color', 'rough': 'Roughness', 'metal': 'Metallic', 'normal': 'Normal',
+                   'coat': 'Coat Weight', 'coat_rough': 'Coat Roughness', 'spec': 'Specular IOR Level',
+                   'emit': 'Emission Color', 'emit_s': 'Emission Strength', 'alpha': 'Alpha',
+                   'sss': 'Subsurface Weight', 'trans': 'Transmission Weight', 'sheen': 'Sheen Weight'}.get(k, k)
+            self.set(nd.inputs[key], v)
+        return nd
+
+    def out(self, surf, disp=None):
+        o = self.N.new('ShaderNodeOutputMaterial')
+        self.set(o.inputs['Surface'], surf)
+        return o
+
+
+def new_mat(name):
+    m = bpy.data.materials.get(name)
+    if m:
+        bpy.data.materials.remove(m)
+    m = bpy.data.materials.new(name)
+    try:
+        m.use_nodes = True
+    except Exception:
+        pass
+    return m
+
+
+def mat(name):
+    if name in _cache:
+        return _cache[name]
+    fn = globals().get('m_' + name)
+    if fn is None:
+        raise KeyError(name)
+    m = fn(name)
+    _cache[name] = m
+    return m
+
+
+def reset():
+    _cache.clear()
+
+
+def T(name):
+    return os.path.join(tex.CACHE, name)
+
+
+# ─────────────────────────────────────────────────────────── roofs
+def _glaze_color(b, base_hi, base_lo, scale_obj=0.08):
+    obj = b.coord('Object')
+    big = b.noise(obj, scale_obj, 4, 0.6)
+    streak_v = b.vmath('MULTIPLY', obj, (1.0, 1.0, 0.15))
+    streak = b.noise(streak_v, 0.9, 3, 0.55)
+    c = b.mixc(b.maprange(big, 0.3, 0.7, 0, 1), base_lo, base_hi)
+    dirt = b.maprange(streak, 0.45, 0.75, 1.0, 0.62)
+    return b.mixc(1.0, c, b.comb(dirt, dirt, dirt), 'MULTIPLY'), big
+
+
+def m_tile_y(name, hi=(0.70, 0.43, 0.075), lo=(0.50, 0.27, 0.04)):
+    """筒瓦 glazed ribs. UV: v = metres along the rib."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    uv = b.sep(b.coord('UV'))
+    # UV u = rib_id*10 + profile position, v = metres along the rib
+    seg = b.math('FLOOR', b.math('DIVIDE', uv[1], 0.385))
+    rib = b.math('FLOOR', b.math('DIVIDE', uv[0], 10.0))
+    rnd = b.white(b.comb(seg, rib, b.n('ShaderNodeObjectInfo').outputs['Random']))
+    col, big = _glaze_color(b, hi, lo)
+    col = b.mixc(b.math('MULTIPLY', rnd, 0.45), col, b.mixc(0.5, lo, (0.36, 0.2, 0.04)))
+    fr = b.math('FRACT', b.math('DIVIDE', uv[1], 0.385))
+    joint = b.maprange(fr, 0.0, 0.07, 0.0, 1.0, 'SMOOTHSTEP')
+    nrm = b.bump(joint, 0.6, 0.02)
+    rough = b.maprange(big, 0.2, 0.8, 0.16, 0.42)
+    bs = b.principled(base=col, rough=rough, coat=0.35, coat_rough=0.06, spec=0.55, normal=nrm)
+    b.out(bs)
+    return m
+
+
+def m_tile_y_pan(name):
+    """板瓦 base surface between ribs: darker, grooved along slope."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    uv = b.sep(b.coord('UV'))
+    col, big = _glaze_color(b, (0.46, 0.27, 0.05), (0.28, 0.15, 0.03))
+    fr = b.math('FRACT', b.math('DIVIDE', uv[1], 0.26))
+    lap = b.maprange(fr, 0.0, 0.12, 0.0, 1.0, 'SMOOTHSTEP')
+    nrm = b.bump(lap, 0.5, 0.015)
+    bs = b.principled(base=col, rough=b.maprange(big, 0.2, 0.8, 0.3, 0.6), coat=0.15, coat_rough=0.12, normal=nrm)
+    b.out(bs)
+    return m
+
+
+def m_tile_gray(name):
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    obj = b.coord('Object')
+    n = b.noise(obj, 0.3, 4, 0.6)
+    col = b.mixc(n, (0.055, 0.058, 0.062), (0.09, 0.092, 0.095))
+    uv = b.sep(b.coord('UV'))
+    fr = b.math('FRACT', b.math('DIVIDE', uv[1], 0.22))
+    nrm = b.bump(b.maprange(fr, 0, 0.1, 0, 1, 'SMOOTHSTEP'), 0.5, 0.01)
+    b.out(b.principled(base=col, rough=0.82, normal=nrm))
+    return m
+
+
+def m_tile_green(name):
+    return m_tile_y(name, hi=(0.10, 0.30, 0.12), lo=(0.05, 0.16, 0.07))
+
+
+def m_tile_green_pan(name):
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    col, big = _glaze_color(b, (0.06, 0.18, 0.08), (0.03, 0.09, 0.04))
+    b.out(b.principled(base=col, rough=0.45, coat=0.15))
+    return m
+
+
+def m_ridge_y(name):
+    """Ridges / 正吻 / beasts: glazed yellow, smoother."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    col, big = _glaze_color(b, (0.72, 0.45, 0.08), (0.52, 0.30, 0.05), 0.15)
+    b.out(b.principled(base=col, rough=b.maprange(big, 0.2, 0.8, 0.14, 0.38), coat=0.4, coat_rough=0.05, spec=0.55))
+    return m
+
+
+def m_ridge_gray(name):
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    b.out(b.principled(base=(0.07, 0.07, 0.075), rough=0.75))
+    return m
+
+
+def m_ridge_green(name):
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    col, big = _glaze_color(b, (0.10, 0.30, 0.12), (0.05, 0.17, 0.07), 0.15)
+    b.out(b.principled(base=col, rough=0.25, coat=0.4))
+    return m
+
+
+def m_rafter(name):
+    """Eave underside: green rafters on red boards (UV u = metres across)."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    uv = b.sep(b.coord('UV'))
+    fr = b.math('FRACT', b.math('DIVIDE', uv[0], 0.32))
+    raf = b.math('LESS_THAN', b.math('ABSOLUTE', b.math('SUBTRACT', fr, 0.5)), 0.24)
+    col = b.mixc(raf, (0.22, 0.03, 0.02), (0.035, 0.12, 0.08))
+    h = b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', fr, 0.5)), 0.18, 0.26, 1, 0, 'SMOOTHSTEP')
+    b.out(b.principled(base=col, rough=0.65, normal=b.bump(h, 0.8, 0.05)))
+    return m
+
+
+def m_paint(name, color=(0.30, 0.035, 0.02), rough=0.55):
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    obj = b.coord('Object')
+    n = b.noise(obj, 1.5, 5, 0.6)
+    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), color, tuple(x * 0.7 for x in color))
+    b.out(b.principled(base=c, rough=b.maprange(n, 0, 1, rough - 0.1, rough + 0.15), coat=0.12))
+    return m
+
+
+def m_verm(name):
+    """朱红 lacquer for columns, frames, doors."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    obj = b.coord('Object')
+    n = b.noise(obj, 2.0, 6, 0.6)
+    n2 = b.noise(b.vmath('MULTIPLY', obj, (1, 1, 0.08)), 6.0, 3, 0.5)
+    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.40, 0.035, 0.018), (0.30, 0.025, 0.014))
+    c = b.mixc(b.maprange(n2, 0.55, 0.75, 0, 0.5), c, (0.22, 0.05, 0.03))
+    nrm = b.bump(n2, 0.08, 0.01)
+    b.out(b.principled(base=c, rough=b.maprange(n, 0, 1, 0.32, 0.55), coat=0.25, coat_rough=0.2, normal=nrm))
+    return m
+
+
+def m_wall_red(name):
+    """红墙 plaster: iron-oxide red, mottled, vertical rain streaks."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    obj = b.coord('Object')
+    pos = b.geom('Position')
+    n = b.noise(pos, 0.35, 6, 0.65)
+    streak = b.noise(b.vmath('MULTIPLY', pos, (1.6, 1.6, 0.07)), 1.0, 4, 0.6)
+    c = b.mixc(b.maprange(n, 0.25, 0.75, 0, 1), (0.30, 0.055, 0.035), (0.22, 0.035, 0.025))
+    c = b.mixc(b.maprange(streak, 0.5, 0.75, 0, 0.55), c, (0.12, 0.04, 0.03))
+    patch = b.noise(pos, 1.6, 3, 0.5)
+    c = b.mixc(b.maprange(patch, 0.62, 0.68, 0, 0.35), c, (0.38, 0.13, 0.09))
+    fine = b.noise(pos, 40.0, 3, 0.7)
+    nrm = b.bump(fine, 0.15, 0.01)
+    b.out(b.principled(base=c, rough=0.9, normal=nrm))
+    return m
+
+
+def m_wall_base(name):
+    """下碱: smooth-ground gray brick (干摆) base of walls."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.geom('Position')
+    br = b.n('ShaderNodeTexBrick', pos, (0.16, 0.16, 0.16), (0.12, 0.12, 0.125), (0.22, 0.22, 0.21), 1.0, 0.004, 0.2, 0.0, 0.48, 0.12,
+             props={'offset': 0.5, 'squash': 1.0})
+    # project on dominant axis: use x+y for horizontal
+    n = b.noise(pos, 2, 4, 0.6)
+    c = b.mixc(b.maprange(n, 0.2, 0.8, 0, 1), br.outputs['Color'], (0.09, 0.09, 0.09), 'MULTIPLY')
+    b.out(b.principled(base=c, rough=0.7, normal=b.bump(br.outputs['Factor'], 0.3, 0.01)))
+    return m
+
+
+def m_marble(name):
+    """汉白玉 white marble: warm grey-white, worn, dirt in crevices."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.geom('Position')
+    n = b.noise(pos, 0.8, 6, 0.6)
+    n2 = b.noise(pos, 7.0, 4, 0.6)
+    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.66, 0.65, 0.61), (0.55, 0.54, 0.50))
+    ao = b.n('ShaderNodeAmbientOcclusion', props={'samples': 8, 'only_local': True})
+    ao.inputs['Distance'].default_value = 0.35
+    c = b.mixc(b.maprange(ao.outputs['AO'], 0.2, 1.0, 0.75, 0.0), c, (0.22, 0.21, 0.19))
+    c = b.mixc(b.maprange(n2, 0.55, 0.8, 0, 0.3), c, (0.4, 0.39, 0.36))
+    b.out(b.principled(base=c, rough=b.maprange(n2, 0, 1, 0.38, 0.6), normal=b.bump(n2, 0.12, 0.01)))
+    return m
+
+
+def m_stone_gray(name):
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.geom('Position')
+    n = b.noise(pos, 1.2, 6, 0.6)
+    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.22, 0.22, 0.21), (0.15, 0.15, 0.145))
+    b.out(b.principled(base=c, rough=0.7, normal=b.bump(b.noise(pos, 12, 4), 0.15, 0.01)))
+    return m
+
+
+def m_pave(name):
+    """Courtyard paving: grey bricks laid in courses (海墁), with worn lime joints."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.geom('Position')
+    s = b.sep(pos)
+    v = b.comb(s[0], s[1], 0.0)
+    br = b.N.new('ShaderNodeTexBrick')
+    br.offset = 0.5
+    b.set(br.inputs['Vector'], v)
+    br.inputs['Color1'].default_value = (0.115, 0.113, 0.108, 1)
+    br.inputs['Color2'].default_value = (0.085, 0.084, 0.082, 1)
+    br.inputs['Mortar'].default_value = (0.16, 0.155, 0.145, 1)
+    br.inputs['Scale'].default_value = 1.0
+    br.inputs['Mortar Size'].default_value = 0.012
+    br.inputs['Mortar Smooth'].default_value = 0.3
+    br.inputs['Bias'].default_value = 0.0
+    br.inputs['Brick Width'].default_value = 0.96
+    br.inputs['Row Height'].default_value = 0.48
+    n = b.noise(pos, 0.05, 5, 0.7)
+    wear = b.noise(pos, 0.6, 4, 0.6)
+    c = b.mixc(b.maprange(n, 0.3, 0.7, 0.85, 1.15), br.outputs['Color'], (1, 1, 1), 'MULTIPLY')
+    c = b.mixc(1.0, c, b.comb(b.maprange(n, 0.3, 0.7, 0.8, 1.2), b.maprange(n, 0.3, 0.7, 0.8, 1.2), b.maprange(n, 0.3, 0.7, 0.8, 1.2)), 'MULTIPLY')
+    rough = b.maprange(wear, 0.35, 0.7, 0.45, 0.85)
+    h = b.math('SUBTRACT', 1.0, br.outputs['Factor'])
+    b.out(b.principled(base=c, rough=rough, normal=b.bump(h, 0.35, 0.01)))
+    return m
+
+
+def m_imperial_path(name):
+    """御路 stone slabs on the axis."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.geom('Position')
+    s = b.sep(pos)
+    br = b.N.new('ShaderNodeTexBrick')
+    br.offset = 0.0
+    b.set(br.inputs['Vector'], b.comb(s[0], s[1], 0.0))
+    br.inputs['Color1'].default_value = (0.36, 0.355, 0.33, 1)
+    br.inputs['Color2'].default_value = (0.30, 0.295, 0.27, 1)
+    br.inputs['Mortar'].default_value = (0.12, 0.12, 0.11, 1)
+    br.inputs['Scale'].default_value = 1.0
+    br.inputs['Mortar Size'].default_value = 0.008
+    br.inputs['Brick Width'].default_value = 1.9
+    br.inputs['Row Height'].default_value = 1.3
+    n = b.noise(pos, 0.5, 5, 0.6)
+    c = b.mixc(b.maprange(n, 0.3, 0.7, 0.8, 1.1), br.outputs['Color'], (1, 1, 1), 'MULTIPLY')
+    b.out(b.principled(base=c, rough=b.maprange(n, 0, 1, 0.4, 0.7), normal=b.bump(b.math('SUBTRACT', 1, br.outputs['Factor']), 0.3, 0.01)))
+    return m
+
+
+def m_brick_gray(name):
+    """City-wall brick (城砖) on vertical faces (box UVs in metres)."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    uv = b.coord('UV')
+    br = b.N.new('ShaderNodeTexBrick')
+    br.offset = 0.5
+    b.set(br.inputs['Vector'], uv)
+    br.inputs['Color1'].default_value = (0.13, 0.13, 0.13, 1)
+    br.inputs['Color2'].default_value = (0.10, 0.10, 0.105, 1)
+    br.inputs['Mortar'].default_value = (0.19, 0.19, 0.18, 1)
+    br.inputs['Scale'].default_value = 1.0
+    br.inputs['Mortar Size'].default_value = 0.01
+    br.inputs['Brick Width'].default_value = 0.48
+    br.inputs['Row Height'].default_value = 0.12
+    pos = b.geom('Position')
+    n = b.noise(pos, 0.3, 5, 0.65)
+    c = b.mixc(b.maprange(n, 0.3, 0.7, 0.7, 1.15), br.outputs['Color'], (1, 1, 1), 'MULTIPLY')
+    b.out(b.principled(base=c, rough=0.85, normal=b.bump(b.math('SUBTRACT', 1, br.outputs['Factor']), 0.4, 0.01)))
+    return m
+
+
+def m_gold(name):
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    n = b.noise(b.coord('Object'), 8, 4, 0.6)
+    b.out(b.principled(base=b.mixc(n, (0.95, 0.62, 0.22), (0.75, 0.45, 0.15)), metal=1.0, rough=b.maprange(n, 0, 1, 0.2, 0.42)))
+    return m
+
+
+def m_bronze(name):
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.coord('Object')
+    n = b.noise(pos, 3, 5, 0.6)
+    pat = b.maprange(b.noise(pos, 1.2, 4, 0.6), 0.5, 0.7, 0, 1)
+    col = b.mixc(pat, (0.22, 0.15, 0.08), (0.10, 0.16, 0.12))
+    b.out(b.principled(base=col, metal=b.mixf(pat, 0.95, 0.3), rough=b.maprange(n, 0, 1, 0.3, 0.6)))
+    return m
+
+
+def m_dougong(name):
+    """Painted brackets: colour from per-corner attribute 'Col' (blue/green/gold)."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    col = b.attr('Col')
+    n = b.noise(b.coord('Object'), 3, 4, 0.6)
+    col = b.mixc(1.0, col, b.comb(b.maprange(n, 0, 1, 0.8, 1.1), b.maprange(n, 0, 1, 0.8, 1.1), b.maprange(n, 0, 1, 0.8, 1.1)), 'MULTIPLY')
+    b.out(b.principled(base=col, rough=0.6))
+    return m
+
+
+def m_vcol(name):
+    """Generic vertex-coloured paint."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    b.out(b.principled(base=b.attr('Col'), rough=0.6))
+    return m
+
+
+def _image_paint(name, img, gold_mask=None, rough=0.5, tile=False):
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    c = b.img(T(img))
+    if gold_mask:
+        g = b.img(T(gold_mask), colorspace='Non-Color')
+        bs = b.principled(base=c, metal=b.math('MULTIPLY', b.sep(g)[0], 0.9), rough=b.mixf(b.sep(g)[0], rough, 0.25), normal=b.bump(b.sep(g)[0], 0.4, 0.004))
+    else:
+        bs = b.principled(base=c, rough=rough)
+    b.out(bs)
+    return m
+
+
+def m_hexi_a(name):
+    return _image_paint(name, 'hexi_a.png', 'hexi_a_gold.png')
+
+
+def m_hexi_b(name):
+    return _image_paint(name, 'hexi_b.png', 'hexi_b_gold.png')
+
+
+def m_xuanzi_a(name):
+    return _image_paint(name, 'xuanzi_a.png', 'xuanzi_a_gold.png')
+
+
+def m_xuanzi_b(name):
+    return _image_paint(name, 'xuanzi_b.png', 'xuanzi_b_gold.png')
+
+
+def m_pingban(name):
+    return _image_paint(name, 'pingban.png')
+
+
+def m_ceiling(name):
+    return _image_paint(name, 'ceiling.png', rough=0.7)
+
+
+def m_shanhua(name):
+    return _image_paint(name, 'shanhua.png', rough=0.6)
+
+
+def _leaf(name, kind):
+    """Lattice doors/windows. UV: u in leaves (0..n), v 0..1 bottom->top.
+    Paper glows from inside; strength from object property 'glow'."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    uv = b.coord('UV')
+    c = b.img(T(f'leaf_{kind}_col.png'), uv)
+    e = b.sep(b.img(T(f'leaf_{kind}_emit.png'), uv, 'Non-Color'))[0]
+    h = b.sep(b.img(T(f'leaf_{kind}_hgt.png'), uv, 'Non-Color'))[0]
+    glow = b.attr('glow', 'INSTANCER', 'Factor')
+    glow2 = b.attr('glow', 'OBJECT', 'Factor')
+    g = b.math('MAXIMUM', glow, glow2)
+    pos = b.geom('Position')
+    flick = b.noise(pos, 0.6, 2, 0.5)
+    es = b.math('MULTIPLY', b.math('MULTIPLY', e, g), b.maprange(flick, 0.3, 0.7, 0.55, 1.25))
+    paper = b.mixc(e, c, (0.85, 0.80, 0.68))
+    bs = b.principled(base=paper, rough=b.mixf(e, 0.45, 0.9), coat=b.mixf(e, 0.2, 0.0), emit=(1.0, 0.56, 0.24), emit_s=b.math('MULTIPLY', es, 2.2),
+                      normal=b.bump(h, 0.6, 0.012))
+    b.out(bs)
+    return m
+
+
+def m_leaf_door(name):
+    return _leaf(name, 'door')
+
+
+def m_leaf_win(name):
+    return _leaf(name, 'win')
+
+
+def m_gate_door(name):
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    uv = b.coord('UV')
+    c = b.img(T('gate_door_col.png'), uv)
+    h = b.sep(b.img(T('gate_door_hgt.png'), uv, 'Non-Color'))[0]
+    gold = b.maprange(h, 0.55, 0.7, 0, 1)
+    b.out(b.principled(base=c, metal=b.math('MULTIPLY', gold, 0.9), rough=b.mixf(gold, 0.45, 0.28), coat=0.2, normal=b.bump(h, 0.9, 0.05)))
+    return m
+
+
+def plaque_mat(key):
+    name = 'plaque_' + key
+    if name in _cache:
+        return _cache[name]
+    path = tex.plaque(key)
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    c = b.img(path)
+    s = b.sep(c)
+    goldness = b.maprange(b.math('SUBTRACT', s[0], s[2]), 0.25, 0.45, 0, 1)
+    b.out(b.principled(base=c, metal=b.math('MULTIPLY', goldness, 0.85), rough=b.mixf(goldness, 0.5, 0.25),
+                       normal=b.bump(goldness, 0.5, 0.01)))
+    _cache[name] = m
+    return m
+
+
+# ─────────────────────────────────────────────────────────── light sources
+def m_lantern_silk(name, color=(1.0, 0.2, 0.06), strength=5.0):
+    """Red silk lantern skin lit from inside (candle). 'Col' attribute modulates ribs."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    uv = b.sep(b.coord('UV'))
+    ribs = b.math('POWER', b.math('ABSOLUTE', b.math('SINE', b.math('MULTIPLY', uv[0], 37.7))), 6.0)
+    obj = b.coord('Object')
+    # brighter near the middle height (candle), varying per lantern
+    rnd = b.n('ShaderNodeObjectInfo').outputs['Random']
+    rnd2 = b.attr('lan_rnd', 'INSTANCER', 'Factor')
+    k = b.maprange(b.math('ADD', rnd, rnd2), 0, 2, 0.7, 1.25)
+    zf = b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', uv[1], 0.5)), 0.0, 0.5, 1.0, 0.45)
+    es = b.math('MULTIPLY', b.math('MULTIPLY', zf, k), b.maprange(ribs, 0, 1, 1.0, 0.55))
+    e = b.n('ShaderNodeEmission', Color=color, Strength=strength)
+    b.link(b.math('MULTIPLY', es, strength), e.inputs['Strength'])
+    tr = b.n('ShaderNodeBsdfTranslucent', Color=(0.9, 0.2, 0.08))
+    mix = b.n('ShaderNodeAddShader')
+    b.link(e.outputs[0], mix.inputs[0])
+    b.link(tr.outputs[0], mix.inputs[1])
+    b.out(mix)
+    return m
+
+
+def m_lantern_yellow(name):
+    return m_lantern_silk(name, (1.0, 0.55, 0.16), 3.5)
+
+
+def m_lantern_white(name):
+    return m_lantern_silk(name, (1.0, 0.78, 0.5), 3.0)
+
+
+def m_lantern_green(name):
+    return m_lantern_silk(name, (0.35, 1.0, 0.45), 2.5)
+
+
+def m_lantern_panel(name):
+    """宫灯 painted silk panels (image)."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    c = b.img(T('lan_fu.png'), b.coord('UV'))
+    e = b.n('ShaderNodeEmission')
+    b.link(c, e.inputs['Color'])
+    e.inputs['Strength'].default_value = 5.0
+    b.out(e)
+    return m
+
+
+def m_candle(name):
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    b.out(b.n('ShaderNodeEmission', Color=(1.0, 0.55, 0.2), Strength=40.0))
+    return m
+
+
+def m_window_warm(name):
+    """Generic lit paper window for distant/simple buildings."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.geom('Position')
+    n = b.noise(pos, 0.25, 2, 0.5)
+    glow = b.attr('glow', 'OBJECT', 'Factor')
+    s = b.math('MULTIPLY', b.maprange(n, 0.3, 0.7, 0.3, 1.4), b.math('MULTIPLY', glow, 4.0))
+    e = b.n('ShaderNodeEmission', Color=(1.0, 0.55, 0.24))
+    b.link(s, e.inputs['Strength'])
+    b.out(e)
+    return m
+
+
+# ─────────────────────────────────────────────────────────── nature
+def m_ice(name):
+    """Frozen moat / river: black glossy ice with cracks and frost patches."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.geom('Position')
+    vor = b.N.new('ShaderNodeTexVoronoi')
+    vor.feature = 'DISTANCE_TO_EDGE'
+    b.set(vor.inputs['Vector'], pos)
+    vor.inputs['Scale'].default_value = 0.35
+    crack = b.maprange(vor.outputs['Distance'], 0.0, 0.025, 1, 0)
+    frost = b.maprange(b.noise(pos, 0.12, 6, 0.7), 0.5, 0.72, 0, 1)
+    col = b.mixc(frost, (0.012, 0.016, 0.02), (0.32, 0.34, 0.37))
+    col = b.mixc(b.math('MULTIPLY', crack, 0.6), col, (0.25, 0.27, 0.3))
+    rough = b.mixf(frost, 0.04, 0.6)
+    rough = b.mixf(crack, rough, 0.35)
+    nrm = b.bump(b.noise(pos, 2.0, 3, 0.5), 0.05, 0.01)
+    b.out(b.principled(base=col, rough=rough, spec=0.5, normal=nrm))
+    return m
+
+
+def m_water(name):
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.geom('Position')
+    n = b.noise(b.vmath('MULTIPLY', pos, (1, 3, 1)), 1.5, 4, 0.5)
+    b.out(b.principled(base=(0.01, 0.012, 0.012), rough=0.03, normal=b.bump(n, 0.08, 0.02)))
+    return m
+
+
+def m_foliage(name, c1=(0.016, 0.042, 0.022), c2=(0.03, 0.06, 0.03)):
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.coord('Object')
+    n = b.noise(pos, 6, 5, 0.7)
+    col = b.mixc(n, c1, c2)
+    nrm = b.bump(b.noise(pos, 30, 3, 0.7), 0.9, 0.05)
+    b.out(b.principled(base=col, rough=0.75, sheen=0.3, normal=nrm))
+    return m
+
+
+def m_pine(name):
+    return m_foliage(name, (0.012, 0.035, 0.02), (0.025, 0.05, 0.028))
+
+
+def m_bark(name):
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.coord('Object')
+    n = b.noise(b.vmath('MULTIPLY', pos, (4, 4, 0.6)), 4, 5, 0.7)
+    b.out(b.principled(base=b.mixc(n, (0.04, 0.032, 0.026), (0.08, 0.065, 0.05)), rough=0.9, normal=b.bump(n, 0.6, 0.02)))
+    return m
+
+
+def m_ground(name):
+    """Packed earth / old brick outside the courts, lightly frosted."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.geom('Position')
+    n = b.noise(pos, 0.08, 6, 0.65)
+    n2 = b.noise(pos, 1.5, 4, 0.6)
+    col = b.mixc(n, (0.07, 0.06, 0.05), (0.11, 0.095, 0.08))
+    frost = b.maprange(n2, 0.6, 0.75, 0, 0.4)
+    col = b.mixc(frost, col, (0.25, 0.26, 0.28))
+    b.out(b.principled(base=col, rough=0.92, normal=b.bump(n2, 0.3, 0.02)))
+    return m
+
+
+def m_rock(name):
+    """Taihu rock / hill stone."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.coord('Object')
+    n = b.noise(pos, 3, 6, 0.7, 0.5)
+    b.out(b.principled(base=b.mixc(n, (0.12, 0.12, 0.115), (0.22, 0.22, 0.21)), rough=0.8, normal=b.bump(n, 0.8, 0.05)))
+    return m
+
+
+def m_house_wall(name):
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.geom('Position')
+    n = b.noise(pos, 0.5, 4, 0.6)
+    b.out(b.principled(base=b.mixc(n, (0.09, 0.09, 0.095), (0.13, 0.13, 0.13)), rough=0.85))
+    return m
+
+
+def m_moon(name):
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    c = b.img(T('moon.png'), b.coord('UV'), ext='CLIP')
+    a = b.img(T('moon.png'), b.coord('UV'), ext='CLIP', out='Alpha')
+    e = b.n('ShaderNodeEmission', Strength=60.0)
+    b.link(b.mixc(1.0, c, (1.0, 0.97, 0.9), 'MULTIPLY'), e.inputs['Color'])
+    tr = b.n('ShaderNodeBsdfTransparent')
+    mx = b.n('ShaderNodeMixShader')
+    b.link(a, mx.inputs[0])
+    b.link(tr.outputs[0], mx.inputs[1])
+    b.link(e.outputs[0], mx.inputs[2])
+    b.out(mx)
+    m.blend_method = 'HASHED' if hasattr(m, 'blend_method') else None
+    return m
+
+
+def m_black(name):
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    b.out(b.principled(base=(0.01, 0.01, 0.01), rough=0.9))
+    return m
+
+
+def m_cloth_dark(name):
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    b.out(b.principled(base=(0.04, 0.02, 0.02), rough=0.9, sheen=0.5))
+    return m

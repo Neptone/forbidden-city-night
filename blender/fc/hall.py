@@ -1,0 +1,267 @@
+"""Timber-frame hall assembler (殿/门/楼): columns, painted beams, brackets,
+walls, lattice bays, porch ceilings, plaques and single or double-eave roofs."""
+import math
+import numpy as np
+from .core import MB, box, boxz, cyl, T, xform, coll, quat_z
+from . import parts, roof as roofm, mats
+
+# body material slots
+B_VERM, B_WALL, B_BASE, B_HEXA, B_HEXB, B_RED, B_PING, B_DOOR, B_WIN, B_CEIL, B_STONE, B_GATE, B_MARBLE, B_PLAQ, B_VCOL = range(15)
+
+
+def body_mats(paint='hexi', plaque=None):
+    a, b = ('hexi_a', 'hexi_b') if paint == 'hexi' else ('xuanzi_a', 'xuanzi_b')
+    L = [mats.mat('verm'), mats.mat('wall_red'), mats.mat('wall_base'), mats.mat(a), mats.mat(b), mats.mat('paint'),
+         mats.mat('pingban'), mats.mat('leaf_door'), mats.mat('leaf_win'), mats.mat('ceiling'), mats.mat('stone_gray'),
+         mats.mat('gate_door'), mats.mat('marble'), mats.plaque_mat(plaque) if plaque else mats.mat('paint'), mats.mat('vcol')]
+    return L
+
+
+def grid_from_bays(b):
+    t = np.concatenate([[0], np.cumsum(b)])
+    return t - t[-1] / 2
+
+
+DEFAULT = dict(bw=[5.0] * 5, bd=[5.0] * 3, ch=5.5, cr=None, roof='xieshan', double=False, gallery='none', dg=(2, 0.08), dg2=None,
+               ove=1.6, ove2=None, paint='hexi', doors=3, back_doors=False, plaque=None, beasts=5, tile='y', glow=0.6,
+               gate=False, s0=0.32, slopes=(0.5, 0.65, 0.75, 0.9), push=0.0, scale=None, finial=False, wall_all=False,
+               top_t=0.8, open_front=False, side_windows=False)
+
+
+class Hall:
+    def __init__(self, name, x, y, z=0.0, rz=0.0, **kw):
+        s = dict(DEFAULT)
+        s.update(kw)
+        self.s = s
+        self.name = name
+        self.M = T(x, y, z, rz)
+        self.x, self.y, self.z, self.rz = x, y, z, rz
+        self.xs = grid_from_bays(s['bw'])
+        self.ys = grid_from_bays(s['bd'])
+        if s['cr'] is None:
+            s['cr'] = max(0.18, s['ch'] * 0.055)
+        if s['scale'] is None:
+            s['scale'] = float(np.clip(s['ch'] / 7.5, 0.55, 1.25))
+        self.info = {}
+
+    # ─────────────────────────────────────────────────────────── build
+    def build(self, parent):
+        s = self.s
+        C = coll(self.name, parent)
+        self.C = C
+        mb = MB()
+        rb = MB()
+        xs, ys = self.xs, self.ys
+        ch, cr, sc = s['ch'], s['cr'], s['scale']
+        e1, pad, e2, pb = 0.11 * ch, 0.045 * ch, 0.07 * ch, 0.035 * ch
+        zbb = ch - e1 - pad - e2  # beam band bottom
+        gal = s['gallery']
+        # ------------------------------------------------ column rings
+        outer = parts.ring_points(xs, ys)
+        cols = list(outer)
+        if gal == 'around':
+            inner_xs, inner_ys = xs[1:-1], ys[1:-1]
+        elif gal == 'front':
+            inner_xs, inner_ys = xs, ys[1:]
+        else:
+            inner_xs, inner_ys = xs, ys
+        if gal in ('around', 'front'):
+            cols += [p for p in parts.ring_points(inner_xs, inner_ys) if p not in cols]
+        if gal == 'frontback':
+            ym = ys[len(ys) // 2]
+            cols += [(x_, ym) for x_ in xs]
+        hcol = ch
+        for (cx, cy) in cols:
+            cyl(mb, (cx, cy, 0.0), cr, hcol, n=16, mat=B_VERM)
+            cyl(mb, (cx, cy, 0.0), cr * 1.45, 0.14, n=16, mat=B_STONE, r2=cr * 1.25)
+        # ------------------------------------------------ beam band on the outer ring
+        dep = cr * 1.6
+        for (a, b) in parts.ring_edges(xs, ys):
+            parts.beam(mb, a, b, ch - e1, ch, dep, B_HEXA)
+            parts.beam(mb, a, b, ch - e1 - pad, ch - e1, dep * 0.7, B_RED)
+            parts.beam(mb, a, b, zbb, ch - e1 - pad, dep * 0.9, B_HEXB)
+            if s['dg']:
+                parts.beam(mb, a, b, ch, ch + pb, dep * 1.2, B_PING)
+        # ------------------------------------------------ walls + door line
+        tw = max(0.5, cr * 2.6)
+        if gal == 'around':
+            wx, wy = inner_xs, inner_ys
+        elif gal == 'front':
+            wx, wy = xs, ys[1:]
+        else:
+            wx, wy = xs, ys
+        door_y = wy[0]
+        zw_top = zbb if gal not in ('around', 'front') else zbb
+        hb = min(1.2, 0.18 * zw_top)  # 下碱 height
+        # side + back walls
+        def wall(p0, p1, z0, z1):
+            parts.beam(mb, p0, p1, z0, z0 + hb, tw * 1.05, B_BASE)
+            parts.beam(mb, p0, p1, z0 + hb, z1, tw, B_WALL)
+        if gal != 'frontback':
+            wall((wx[0], wy[0]), (wx[0], wy[-1]), 0, zw_top)
+            wall((wx[-1], wy[0]), (wx[-1], wy[-1]), 0, zw_top)
+            if not s['back_doors']:
+                wall((wx[0], wy[-1]), (wx[-1], wy[-1]), 0, zw_top)
+            if gal in ('around', 'front'):
+                # inner beam band over door line + inner ring top
+                for (a, b) in parts.ring_edges(wx, wy):
+                    parts.beam(mb, a, b, zbb - 0.05, zbb + e2 * 0.8, dep * 0.8, B_HEXB)
+        else:
+            wall((xs[0], ys[0]), (xs[0], ys[-1]), 0, zbb)
+            wall((xs[-1], ys[0]), (xs[-1], ys[-1]), 0, zbb)
+            door_y = ys[len(ys) // 2]
+            parts.beam(mb, (xs[0], door_y), (xs[-1], door_y), zbb - 0.05, zbb + e2 * 0.8, dep * 0.8, B_HEXB)
+        # door-line bays
+        nb = len(wx) - 1
+        center = nb // 2
+        nd = s['doors']
+        door_bays = set(range(center - nd // 2, center + nd // 2 + 1)) if nd < nb else set(range(nb))
+        sill = 0.28
+        zt = zw_top
+        transom = 0.16 * (zt - sill) if zt - sill > 4.0 else 0.0
+        bay_lines = [(door_y, -1)]
+        if s['back_doors']:
+            bay_lines.append((wy[-1], 1))
+        if s['side_windows'] and gal != 'frontback':
+            pass
+        for (yl, outw) in bay_lines:
+            for i in range(nb):
+                x0, x1 = wx[i] + cr * 0.9, wx[i + 1] - cr * 0.9
+                # frame: 下槛, 上槛
+                boxz(mb, x0, yl - 0.12, 0, x1, yl + 0.12, sill, mat=B_VERM)
+                boxz(mb, x0, yl - 0.1, zt - transom - 0.18, x1, yl + 0.1, zt - transom, mat=B_VERM)
+                if s['gate'] and i in door_bays:
+                    # plank gate doors (2 leaves) with studs
+                    V = np.array([(x0, yl, sill), (x1, yl, sill), (x1, yl, zt - transom - 0.18), (x0, yl, zt - transom - 0.18)])
+                    F = [(0, 1, 2, 3)] if outw < 0 else [(1, 0, 3, 2)]
+                    UV = [(0, 0), (2, 0), (2, 1), (0, 1)] if outw < 0 else [(2, 0), (0, 0), (0, 1), (2, 1)]
+                    mb.add(V, F, UV=UV, mat=B_GATE)
+                    # door leaves slightly ajar shading: a recessed dark gap line
+                    boxz(mb, (x0 + x1) / 2 - 0.03, yl - 0.02, sill, (x0 + x1) / 2 + 0.03, yl + 0.02, zt - transom - 0.18, mat=B_VERM)
+                elif s['gate']:
+                    wall((x0 - cr * 0.9, yl), (x1 + cr * 0.9, yl), 0, zt)
+                    continue
+                elif i in door_bays:
+                    parts.leaf_bay(mb, x0, x1, yl + 0.04 * outw, sill, zt - transom - 0.18, 'door', B_DOOR, B_WIN, outward=outw)
+                else:
+                    kw_h = min(1.05, 0.22 * zt)
+                    boxz(mb, x0, yl - tw * 0.4, 0, x1, yl + tw * 0.4, kw_h, mat=B_BASE)
+                    boxz(mb, x0, yl - 0.1, kw_h, x1, yl + 0.1, kw_h + 0.14, mat=B_VERM)
+                    parts.leaf_bay(mb, x0, x1, yl + 0.04 * outw, kw_h + 0.14, zt - transom - 0.18, 'win', B_DOOR, B_WIN, outward=outw)
+                if transom > 0:
+                    parts.leaf_bay(mb, x0, x1, yl + 0.04 * outw, zt - transom, zt - 0.05, 'win', B_DOOR, B_WIN, outward=outw, nleaf=max(2, int(round((x1 - x0) / 1.6))))
+        # ------------------------------------------------ porch ceilings
+        zc = ch + (pb if s['dg'] else 0) - 0.02
+        if gal in ('front', 'frontback', 'around'):
+            strips = []
+            if gal in ('front', 'around'):
+                strips.append((xs[0], ys[0], xs[-1], wy[0]))
+            if gal == 'frontback':
+                strips.append((xs[0], ys[0], xs[-1], ys[-1]))
+            if gal == 'around':
+                strips += [(xs[0], wy[-1], xs[-1], ys[-1]), (xs[0], wy[0], wx[0], wy[-1]), (wx[-1], wy[0], xs[-1], wy[-1])]
+            for (ax, ay, bx, by) in strips:
+                V = np.array([(ax, ay, zc), (bx, ay, zc), (bx, by, zc), (ax, by, zc)])
+                cs = 0.9 * sc
+                UV = [(ax / cs, ay / cs), (bx / cs, ay / cs), (bx / cs, by / cs), (ax / cs, by / cs)]
+                mb.add(V, [(3, 2, 1, 0)], UV=[UV[3], UV[2], UV[1], UV[0]], mat=B_CEIL)
+        # ------------------------------------------------ brackets + roof(s)
+        z_cur = ch + (pb if s['dg'] else 0)
+        if s['dg']:
+            st, dk = s['dg']
+            hdg = parts.dougong_height(st, dk)
+            pdg = parts.dougong_proj(st, dk)
+            parts.dougong_ring(self.name + '_dg1', xs, ys, z_cur, st, dk, self.M, C)
+            # 栱垫板 red boards between sets
+            for (a, b) in parts.ring_edges(xs, ys):
+                parts.beam(mb, a, b, z_cur, z_cur + hdg * 0.8, 0.12, B_RED)
+        else:
+            hdg, pdg = 0.25, 0.25
+            boxz(mb, xs[0] - 0.2, ys[0] - 0.2, z_cur, xs[-1] + 0.2, ys[-1] + 0.2, z_cur + 0.25, mat=B_RED) if False else None
+        z_dt = z_cur + hdg
+        ove = s['ove']
+        fh = 0.17 * sc
+        lift_to_surface = fh + 0.2 * sc + 0.12
+        A = xs[-1] + pdg + ove
+        B = ys[-1] + pdg + ove
+        z0 = z_dt + lift_to_surface - s['s0'] * ove
+        rmats = roofm.roof_mats(s['tile'])
+        if not s['double']:
+            r = roofm.Roof(s['roof'], A, B, z0, ove, s0=s['s0'], slopes=s['slopes'], push=s['push'], scale=sc,
+                           beasts=s['beasts'], finial=s['finial'], top_t=s['top_t'])
+            r.build(rb, M=None)
+            self.info.update(z_eave=z0, z_top=r.ztop, roof=r)
+            plaque_z = (zbb + z_dt) / 2
+            plaque_y = ys[0] - dep * 0.6
+            plaque_top = z_dt + 0.2
+        else:
+            # lower skirt from outer ring to inner ring
+            ix, iy = xs[1], ys[1]
+            Aw = xs[-2] + tw * 0.5
+            Bw = ys[-2] + tw * 0.5
+            marg = min(A - Aw, B - Bw)
+            Bw2 = B - marg
+            Aw2 = A - marg
+            ts = marg / B
+            r1 = roofm.Roof('skirt', A, B, z0, ove, s0=s['s0'], slopes=(0.5, 0.58, 0.62), scale=sc, skirt_t=ts, beasts=max(3, s['beasts'] - 2))
+            r1.build(rb, M=None)
+            z_w = r1.ztop
+            # clerestory band on the inner ring
+            st2, dk2 = s['dg2'] if s['dg2'] else s['dg']
+            hdg2 = parts.dougong_height(st2, dk2)
+            pdg2 = parts.dougong_proj(st2, dk2)
+            ixs, iys = xs[1:-1], ys[1:-1]
+            ch2 = z_w + 0.5 * sc + e1 + pad + e2
+            for (cx, cy) in parts.ring_points(ixs, iys):
+                cyl(mb, (cx, cy, z_w - 1.0), cr * 0.95, ch2 - z_w + 1.0, n=16, mat=B_VERM)
+            for (a, b) in parts.ring_edges(ixs, iys):
+                parts.beam(mb, a, b, z_w - 1.0, z_w + 0.5 * sc, tw * 0.8, B_RED)
+                parts.beam(mb, a, b, ch2 - e1, ch2, dep, B_HEXA)
+                parts.beam(mb, a, b, ch2 - e1 - pad, ch2 - e1, dep * 0.7, B_RED)
+                parts.beam(mb, a, b, z_w + 0.5 * sc, ch2 - e1 - pad, dep * 0.9, B_HEXB)
+                parts.beam(mb, a, b, ch2, ch2 + pb, dep * 1.2, B_PING)
+            parts.dougong_ring(self.name + '_dg2', ixs, iys, ch2 + pb, st2, dk2, self.M, C)
+            for (a, b) in parts.ring_edges(ixs, iys):
+                parts.beam(mb, a, b, ch2 + pb, ch2 + pb + hdg2 * 0.8, 0.12, B_RED)
+            z_dt2 = ch2 + pb + hdg2
+            ove2 = s['ove2'] if s['ove2'] else ove * 1.1
+            A2 = ixs[-1] + pdg2 + ove2
+            B2 = iys[-1] + pdg2 + ove2
+            z02 = z_dt2 + lift_to_surface - s['s0'] * ove2
+            r2 = roofm.Roof(s['roof'], A2, B2, z02, ove2, s0=s['s0'], slopes=s['slopes'], push=s['push'], scale=sc * 1.05,
+                            beasts=s['beasts'], finial=s['finial'], top_t=s['top_t'])
+            r2.build(rb, M=None)
+            self.info.update(z_eave=z0, z_eave2=z02, z_top=r2.ztop, roof=r2, roof1=r1, z_w=z_w)
+            plaque_z = (z_w + z_dt2) / 2 + 0.3
+            plaque_y = iys[0] - dep * 0.7
+            plaque_top = z_dt2 + 0.4
+        # ------------------------------------------------ plaque (匾额)
+        if s['plaque']:
+            bwc = s['bw'][len(s['bw']) // 2]
+            pw = float(np.clip(0.3 * bwc, 0.9, 2.2)) * (1.0 if not s['double'] else 1.05)
+            ph = pw * 2.25
+            pz1 = plaque_top
+            pz0 = pz1 - ph
+            tilt = math.radians(12)
+            yb = plaque_y - 0.35
+            # frame box tilted: top pushed back
+            V = np.array([(-pw / 2, yb, pz0), (pw / 2, yb, pz0), (pw / 2, yb + ph * math.sin(tilt) * 0.3, pz1), (-pw / 2, yb + ph * math.sin(tilt) * 0.3, pz1)])
+            V[:2, 1] -= ph * math.sin(tilt) * 0.7
+            back = V.copy()
+            back[:, 1] += 0.22
+            F = [(0, 1, 2, 3)]
+            mb.add(V, F, UV=[(0, 0), (1, 0), (1, 1), (0, 1)], mat=B_PLAQ)
+            Vb = np.vstack([V, back])
+            mb.add(Vb, [(4, 7, 6, 5), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)], mat=B_VERM)
+            self.info['plaque'] = (0, yb, pz0, pz1)
+        # ------------------------------------------------ objects
+        body = mb.obj(self.name + '_body', body_mats(s['paint'], s['plaque']), C)
+        body.matrix_world = self.M
+        body['glow'] = s['glow']
+        rob = rb.obj(self.name + '_roof', rmats, C)
+        rob.matrix_world = self.M
+        self.info.update(xs=xs, ys=ys, ch=ch, zbb=zbb, door_y=door_y, wx=wx, wy=wy, z_dt=z_dt, pdg=pdg, A=A, B=B)
+        return self
+
+    def world(self, p):
+        return xform(np.atleast_2d(np.asarray(p, float)), self.M)

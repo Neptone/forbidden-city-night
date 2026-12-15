@@ -1,0 +1,463 @@
+"""Building parts: brackets (斗拱), beams (额枋), columns, walls, lattice bays,
+platforms (须弥座 / 三台), railings (栏杆), stairs, arched gate platforms (墩台)."""
+import math
+import numpy as np
+import bpy
+from mathutils.geometry import tessellate_polygon
+from mathutils import Vector
+from .core import MB, box, boxz, cyl, lathe, sweep, prism, xform, instance, proto_coll, quat_z, quat_from_axes, grid, T, _BOXF
+from . import mats
+
+BLUE = (0.035, 0.07, 0.20, 1)
+GREEN = (0.025, 0.14, 0.085, 1)
+GOLDC = (0.50, 0.33, 0.10, 1)
+REDC = (0.28, 0.03, 0.02, 1)
+DARK = (0.02, 0.02, 0.025, 1)
+
+_protos = {}
+
+
+# ───────────────────────────────────────────────────────── brackets (斗拱)
+def dougong_proto(steps=3, dk=0.12, corner=False):
+    """One bracket set. Local frame: x along the wall, -y outward, z up; base at z=0.
+    steps = 踩 outward steps (2→五踩, 3→七踩)."""
+    key = ('dg', steps, round(dk, 3), corner)
+    if key in _protos:
+        return _protos[key]
+    mb = MB()
+    d = dk
+    lv = 1.4 * d  # height per tier (拱 height)
+    # 大斗
+    box(mb, (0, 0, 1.0 * d), (3.2 * d, 3.2 * d, 2.0 * d), col=GREEN)
+    box(mb, (0, 0, 2.3 * d), (3.0 * d, 3.0 * d, 0.6 * d), col=GOLDC)
+    z = 2.0 * d
+    for k in range(steps + 1):
+        colk = BLUE if k % 2 == 0 else GREEN
+        # projecting arm (翘/昂) along y, growing outward each tier
+        out = (k + 1) * 3.0 * d
+        inn = (k + 1) * 2.0 * d
+        box(mb, (0, (inn - out) / 2, z + lv / 2), (1.0 * d, out + inn, lv), col=GREEN if k % 2 else BLUE)
+        # crosswise arms (拱) at each step position up to k
+        for s in range(k + 1):
+            y = -s * 3.0 * d
+            ln = (6.2 if (k - s) % 2 == 0 else 9.2) * d
+            box(mb, (0, y, z + lv / 2), (ln, 1.0 * d, lv * 0.9), col=colk)
+            # small blocks (升) at arm ends
+            for sx in (-1, 1):
+                box(mb, (sx * (ln / 2 - 0.65 * d), y, z + lv + 0.3 * d), (1.3 * d, 1.4 * d, 0.6 * d), col=GREEN)
+        # 昂 beak at the outer end of upper tiers
+        if k >= 1:
+            yb = -out
+            V = np.array([(-0.5 * d, yb, z + lv), (0.5 * d, yb, z + lv), (0.5 * d, yb - 1.8 * d, z - 0.6 * d), (-0.5 * d, yb - 1.8 * d, z - 0.6 * d),
+                          (-0.5 * d, yb, z), (0.5 * d, yb, z)], float)
+            F = [(0, 1, 2, 3), (4, 3, 2, 5), (0, 3, 4), (1, 5, 2), (0, 4, 5, 1)]
+            mb.add(V, F, col=GOLDC if k == steps else GREEN)
+        z += lv + 0.6 * d
+    # 挑檐枋 / top beam piece and 耍头
+    box(mb, (0, -steps * 3.0 * d, z + 0.6 * d), (11.0 * d, 1.2 * d, 1.2 * d), col=BLUE)
+    box(mb, (0, 0, z + 0.6 * d), (11.0 * d, 1.4 * d, 1.2 * d), col=GREEN)
+    box(mb, (0, -(steps + 1) * 1.5 * d, z + 0.6 * d), (1.0 * d, (steps + 1) * 4.0 * d, 1.2 * d), col=GREEN)
+    if corner:
+        # add diagonal arm
+        Vd = MB()
+        box(Vd, (0, -(steps + 1) * 2.0 * d, z * 0.6), (1.1 * d, (steps + 1) * 4.0 * d, z * 0.8), col=GREEN)
+        for a in (math.radians(45),):
+            from mathutils import Matrix
+            mb.extend(Vd, M=Matrix.Rotation(a, 4, 'Z'))
+            mb.extend(Vd, M=Matrix.Rotation(-a, 4, 'Z'))
+    ob = mb.obj(f'proto_dg_{steps}_{dk:.3f}_{int(corner)}', [mats.mat('dougong')], proto_coll())
+    ob['height'] = z + 1.2 * d
+    ob['proj'] = (steps + 1) * 3.0 * d
+    _protos[key] = ob
+    return ob
+
+
+def dougong_height(steps, dk):
+    return 2.0 * dk + (steps + 1) * (1.4 * dk + 0.6 * dk) + 1.2 * dk
+
+
+def dougong_proj(steps, dk):
+    return steps * 3.0 * dk + 1.8 * dk
+
+
+def dougong_ring(name, xs, ys, z, steps, dk, M, coll, per_bay=None, sides=(0, 1, 2, 3)):
+    """Place bracket sets around a rectangular column ring (xs: column x's, ys: column y's).
+    M: building->world matrix. Returns instancer object."""
+    P, Q = [], []
+    sp = 11.0 * dk
+    xmin, xmax, ymin, ymax = xs[0], xs[-1], ys[0], ys[-1]
+
+    def line(a, b, fixed, axis, outward_angle):
+        # columns along this side
+        cols = xs if axis == 0 else ys
+        for c0, c1 in zip(cols[:-1], cols[1:]):
+            n = max(1, int(round((c1 - c0) / sp)) - 1) if per_bay is None else per_bay
+            for i in range(n + 1):
+                t = c0 + (c1 - c0) * i / (n + 1)
+                if axis == 0:
+                    P.append((t, fixed, z))
+                else:
+                    P.append((fixed, t, z))
+                Q.append(outward_angle)
+    # outward direction: proto -y is outward
+    if 0 in sides:
+        line(None, None, ymin, 0, 0.0)            # front: outward -y
+    if 1 in sides:
+        line(None, None, ymax, 0, math.pi)        # back: outward +y
+    if 2 in sides:
+        line(None, None, xmin, 1, -math.pi / 2)   # left: outward -x
+    if 3 in sides:
+        line(None, None, xmax, 1, math.pi / 2)    # right: outward +x
+    # corners
+    for cx, cy in ((xmin, ymin), (xmax, ymin), (xmin, ymax), (xmax, ymax)):
+        P.append((cx, cy, z))
+        Q.append(math.atan2(-cy, -cx) + math.pi / 2 if False else (math.atan2(cy, cx) + math.pi / 2))
+    P = np.array(P, float)
+    ang = np.array(Q, float)
+    # transform to world
+    from .core import xform as xf
+    Pw = xf(P, M)
+    Mrot = np.array(M)[:3, :3]
+    rz = math.atan2(Mrot[1, 0], Mrot[0, 0])
+    q = quat_z(ang + rz)
+    proto = dougong_proto(steps, dk)
+    return instance(name, proto, Pw, q, None, coll)
+
+
+# ───────────────────────────────────────────────────────── beams with per-bay painting
+def beam(mb, p0, p1, z0, z1, depth, mat, flip=False):
+    """Box beam from p0 to p1 (2D points) between z0..z1, front/back faces UV-mapped 0..1."""
+    p0 = np.array(p0, float)
+    p1 = np.array(p1, float)
+    d = p1 - p0
+    L = np.linalg.norm(d)
+    if L < 1e-6:
+        return
+    t = d / L
+    n = np.array([t[1], -t[0]])  # right-hand normal
+    h = depth / 2
+    a0, a1 = p0 + n * h, p1 + n * h
+    b0, b1 = p0 - n * h, p1 - n * h
+    V = np.array([(*a0, z0), (*a1, z0), (*a1, z1), (*a0, z1), (*b0, z0), (*b1, z0), (*b1, z1), (*b0, z1)], float)
+    F = [(0, 1, 2, 3), (5, 4, 7, 6), (3, 2, 6, 7), (4, 5, 1, 0), (4, 0, 3, 7), (1, 5, 6, 2)]
+    uvf = [(0, 0), (1, 0), (1, 1), (0, 1)]
+    uvb = [(1, 0), (0, 0), (0, 1), (1, 1)]
+    blank = [(0.5, 0.5)] * 4
+    UV = uvf + uvb + blank + blank + blank + blank
+    mb.add(V, F, UV=UV, mat=mat)
+
+
+def ring_points(xs, ys):
+    """Column positions along the perimeter of a grid, CCW from front-left."""
+    pts = [(x, ys[0]) for x in xs] + [(xs[-1], y) for y in ys[1:]] + [(x, ys[-1]) for x in xs[-2::-1]] + [(xs[0], y) for y in ys[-2:0:-1]]
+    return pts
+
+
+def ring_edges(xs, ys):
+    pts = ring_points(xs, ys)
+    return list(zip(pts, pts[1:] + pts[:1]))
+
+
+# ───────────────────────────────────────────────────────── platform mouldings
+XUMI = [(0.00, 0.00), (0.00, 0.12), (-0.02, 0.12), (-0.02, 0.26), (-0.05, 0.27), (-0.09, 0.34), (-0.12, 0.39), (-0.14, 0.40),
+        (-0.14, 0.62), (-0.12, 0.63), (-0.09, 0.68), (-0.05, 0.75), (-0.02, 0.77), (0.0, 0.78), (0.0, 1.0)]
+
+
+def poly_profile(mb, poly, prof, z0, h, mat, scale_o=None, M=None, closed=True, uvscale=1.0):
+    """Extrude a vertical profile [(offset, zfrac)] along a CCW polygon with mitred corners."""
+    P = np.asarray(poly, float)
+    n = len(P)
+    so = h if scale_o is None else scale_o
+    rows = []
+    for i in range(n):
+        p = P[i]
+        pp = P[i - 1] if closed or i > 0 else P[i] - (P[i + 1] - P[i])
+        pn = P[(i + 1) % n] if closed or i < n - 1 else P[i] + (P[i] - P[i - 1])
+        d0 = p - pp
+        d1 = pn - p
+        d0 /= np.linalg.norm(d0)
+        d1 /= np.linalg.norm(d1)
+        n0 = np.array([d0[1], -d0[0]])
+        n1 = np.array([d1[1], -d1[0]])
+        m = n0 + n1
+        m /= np.linalg.norm(m)
+        k = 1.0 / max(np.dot(m, n0), 0.2)
+        rows.append([(p[0] + m[0] * o * so * k, p[1] + m[1] * o * so * k, z0 + zf * h) for o, zf in prof])
+    R = np.array(rows)  # (n, np, 3)
+    npf = len(prof)
+    V = R.reshape(-1, 3)
+    F, UV = [], []
+    edges = range(n) if closed else range(n - 1)
+    seg = np.concatenate([[0], np.cumsum(np.hypot(np.diff(np.array([q[0] for q in prof])) * so, np.diff(np.array([q[1] for q in prof])) * h))])
+    run = 0.0
+    for i in edges:
+        j = (i + 1) % n
+        L = np.linalg.norm(P[j] - P[i])
+        for k in range(npf - 1):
+            a, b = i * npf + k, j * npf + k
+            F.append((a, b, b + 1, a + 1))
+            UV += [(run, seg[k]), (run + L, seg[k]), (run + L, seg[k + 1]), (run, seg[k + 1])]
+        run += L
+    UV = np.array(UV) * uvscale
+    mb.add(V if M is None else xform(V, M), F, UV=UV, mat=mat)
+    return R
+
+
+def poly_cap(mb, poly, z, mat, M=None, uvscale=1.0):
+    pts = [Vector((p[0], p[1], z)) for p in poly]
+    tris = tessellate_polygon([pts])
+    V = np.array([(p[0], p[1], z) for p in poly], float)
+    F = [(t[0], t[1], t[2]) for t in tris]
+    # ensure upward normals
+    F2 = []
+    for a, b, c in F:
+        n = np.cross(V[b] - V[a], V[c] - V[a])
+        F2.append((a, b, c) if n[2] >= 0 else (a, c, b))
+    UV = [(V[i][0] * uvscale, V[i][1] * uvscale) for f in F2 for i in f]
+    mb.add(V if M is None else xform(V, M), F2, UV=UV, mat=mat)
+
+
+def offset_poly(poly, d):
+    """Offset a CCW polygon outward by d (negative = inward), mitred."""
+    P = np.asarray(poly, float)
+    n = len(P)
+    out = []
+    for i in range(n):
+        d0 = P[i] - P[i - 1]
+        d1 = P[(i + 1) % n] - P[i]
+        d0 /= np.linalg.norm(d0)
+        d1 /= np.linalg.norm(d1)
+        n0 = np.array([d0[1], -d0[0]])
+        n1 = np.array([d1[1], -d1[0]])
+        m = n0 + n1
+        m /= np.linalg.norm(m)
+        k = 1.0 / max(np.dot(m, n0), 0.2)
+        out.append(P[i] + m * d * k)
+    return np.array(out)
+
+
+def rect(cx, cy, hx, hy):
+    return [(cx - hx, cy - hy), (cx + hx, cy - hy), (cx + hx, cy + hy), (cx - hx, cy + hy)]
+
+
+# ───────────────────────────────────────────────────────── railings (栏杆)
+def railing_protos(scale=1.0):
+    key = ('rail', round(scale, 2))
+    if key in _protos:
+        return _protos[key]
+    s = scale
+    # 望柱 post with 云龙 head (lathe)
+    mb = MB()
+    box(mb, (0, 0, 0.55 * s), (0.2 * s, 0.2 * s, 1.1 * s))
+    lathe(mb, [(0.13 * s, 1.1 * s), (0.135 * s, 1.16 * s), (0.11 * s, 1.2 * s), (0.125 * s, 1.27 * s), (0.12 * s, 1.36 * s), (0.08 * s, 1.44 * s), (0.03 * s, 1.5 * s), (0.0, 1.52 * s)], n=12)
+    post = mb.obj('proto_rail_post', [mats.mat('marble')], proto_coll())
+    # 栏板 panel of unit length 1 along x (scaled per span): 寻杖 rail + 净瓶 + 华板
+    mb = MB()
+    box(mb, (0, 0, 0.08 * s), (1.0, 0.12 * s, 0.16 * s))                # 地栿
+    box(mb, (0, 0, 0.36 * s), (1.0, 0.1 * s, 0.36 * s))                 # 华板
+    box(mb, (0, 0, 0.56 * s), (1.0, 0.13 * s, 0.05 * s))
+    for xx in (-0.33, 0.0, 0.33):                                        # 净瓶
+        box(mb, (xx, 0, 0.7 * s), (0.08, 0.09 * s, 0.24 * s))
+    box(mb, (0, 0, 0.86 * s), (1.0, 0.13 * s, 0.09 * s))                # 寻杖
+    panel = mb.obj('proto_rail_panel', [mats.mat('marble')], proto_coll())
+    # 螭首 dragon-head spout
+    mb = MB()
+    V = np.array([(-0.12, 0, -0.1), (0.12, 0, -0.1), (0.12, 0, 0.12), (-0.12, 0, 0.12), (-0.08, -0.75, -0.05), (0.08, -0.75, -0.05), (0.07, -0.72, 0.1), (-0.07, -0.72, 0.1)], float) * s
+    mb.add(V, _BOXF)
+    chi = mb.obj('proto_chishou', [mats.mat('marble')], proto_coll())
+    _protos[key] = (post, panel, chi)
+    return post, panel, chi
+
+
+def railing(name, poly, z, coll, M=None, spacing=1.6, closed=True, scale=1.0, chishou=True, gaps=()):
+    """Balustrade along a polygon (in building/local coords), returns instancer objects.
+    gaps: list of (x0,x1,y0,y1) boxes where no railing is placed (stair openings)."""
+    post, panel, chi = railing_protos(scale)
+    P = np.asarray(poly, float)
+    n = len(P)
+    posts, pq, panels, panq, pans = [], [], [], [], []
+    chis, chq = [], []
+    edges = range(n) if closed else range(n - 1)
+
+    def ingap(p):
+        for (x0, x1, y0, y1) in gaps:
+            if x0 <= p[0] <= x1 and y0 <= p[1] <= y1:
+                return True
+        return False
+    for i in edges:
+        a, b = P[i], P[(i + 1) % n]
+        L = np.linalg.norm(b - a)
+        k = max(1, int(round(L / spacing)))
+        d = (b - a) / L
+        ang = math.atan2(d[1], d[0])
+        for j in range(k):
+            p0 = a + d * L * j / k
+            p1 = a + d * L * (j + 1) / k
+            pm = (p0 + p1) / 2
+            if not ingap(p0):
+                posts.append((*p0, z))
+                pq.append(ang)
+                if chishou:
+                    chis.append((*p0, z - 0.05 * scale))
+                    chq.append(ang)
+            if not ingap(pm) and not ingap(p0) and not ingap(p1):
+                panels.append((*pm, z))
+                panq.append(ang)
+                pans.append((L / k - 0.2 * scale, 1, 1))
+        if not closed and i == n - 2 and not ingap(b):
+            posts.append((*b, z))
+            pq.append(ang)
+    out = []
+    if M is not None:
+        Mrot = np.array(M)[:3, :3]
+        rz = math.atan2(Mrot[1, 0], Mrot[0, 0])
+    else:
+        rz = 0.0
+    f = (lambda A: xform(np.array(A, float), M)) if M is not None else (lambda A: np.array(A, float))
+    if posts:
+        out.append(instance(name + '_posts', post, f(posts), quat_z(np.array(pq) + rz), None, coll))
+    if panels:
+        out.append(instance(name + '_panels', panel, f(panels), quat_z(np.array(panq) + rz), np.array(pans), coll))
+    if chis:
+        out.append(instance(name + '_chi', chi, f(chis), quat_z(np.array(chq) + rz), None, coll))
+    return out
+
+
+# ───────────────────────────────────────────────────────── stairs
+def stairs(mb, cx, y_top, z0, z1, width, run_per_step=0.32, rise=0.15, direction=-1, mat=0, side_mat=None, yulu=0.0, yulu_mat=None, M=None):
+    """Straight stair descending from y_top (at z1) toward direction (-1: -y) down to z0.
+    yulu: width of a central carved ramp (御路) — steps split either side."""
+    H = z1 - z0
+    n = max(1, int(round(H / rise)))
+    rh = H / n
+    run = run_per_step
+    L = n * run
+    if yulu > 0:
+        parts = [(cx - width / 2, cx - yulu / 2), (cx + yulu / 2, cx + width / 2)]
+    else:
+        parts = [(cx - width / 2, cx + width / 2)]
+    for (xa, xb) in parts:
+        for i in range(n):
+            zt = z1 - i * rh
+            y0 = y_top + direction * i * run
+            y1 = y0 + direction * run
+            boxz(mb, xa, min(y0, y1), z0, xb, max(y0, y1), zt, mat=mat, M=M)
+    # side walls (垂带)
+    sm = mat if side_mat is None else side_mat
+    for xs in (cx - width / 2 - 0.35, cx + width / 2):
+        V = np.array([(xs, y_top, z0), (xs, y_top + direction * L, z0), (xs, y_top + direction * L, z0 + 0.25), (xs, y_top, z1 + 0.15),
+                      (xs + 0.35, y_top, z0), (xs + 0.35, y_top + direction * L, z0), (xs + 0.35, y_top + direction * L, z0 + 0.25), (xs + 0.35, y_top, z1 + 0.15)], float)
+        F = [(0, 1, 2, 3), (5, 4, 7, 6), (3, 2, 6, 7), (4, 5, 1, 0), (0, 3, 7, 4), (1, 5, 6, 2)]
+        if direction > 0:
+            F = [tuple(reversed(f)) for f in F]
+        mb.add(V if M is None else xform(V, M), F, mat=sm)
+    if yulu > 0:
+        ym = yulu_mat if yulu_mat is not None else mat
+        V = np.array([(cx - yulu / 2, y_top, z1 + 0.02), (cx + yulu / 2, y_top, z1 + 0.02), (cx + yulu / 2, y_top + direction * L, z0 + 0.1), (cx - yulu / 2, y_top + direction * L, z0 + 0.1)], float)
+        if direction > 0:
+            V = V[[1, 0, 3, 2]]
+        Vb = V.copy()
+        Vb[:, 2] = z0
+        mb.add(np.vstack([V, Vb]) if M is None else xform(np.vstack([V, Vb]), M), [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], mat=ym)
+    return L
+
+
+# ───────────────────────────────────────────────────────── lattice bays
+def leaf_bay(mb, x0, x1, y, z0, z1, kind, mat_door, mat_win, outward=-1, M=None, nleaf=None):
+    """Lattice door/window panel in the plane y=const between x0..x1, z0..z1, facing outward (-y)."""
+    w = x1 - x0
+    if nleaf is None:
+        nleaf = max(2, int(round(w / 1.25)))
+        if kind == 'door' and nleaf % 2:
+            nleaf += 1
+    V = np.array([(x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1)], float)
+    F = [(0, 1, 2, 3)] if outward < 0 else [(1, 0, 3, 2)]
+    if outward < 0:
+        UV = [(0, 0), (nleaf, 0), (nleaf, 1), (0, 1)]
+    else:
+        UV = [(nleaf, 0), (0, 0), (0, 1), (nleaf, 1)]
+    mb.add(V if M is None else xform(V, M), F, UV=UV, mat=mat_door if kind == 'door' else mat_win)
+    # mullions between leaves (thin raised stiles) for silhouette
+    return nleaf
+
+
+# ───────────────────────────────────────────────────────── arched platform (墩台)
+def arch_loop(cx, w, hs, nseg=14):
+    """Arch outline (x,z) CCW: rectangle up to springline hs, semicircle top."""
+    r = w / 2
+    pts = [(cx - r, 0.0), (cx + r, 0.0)]
+    for i in range(nseg + 1):
+        a = math.pi * i / nseg
+        pts.append((cx + r * math.cos(a), hs + r * math.sin(a)))
+    pts.append((cx - r, 0.0))
+    # remove duplicate closing
+    out = []
+    for p in pts:
+        if not out or (abs(out[-1][0] - p[0]) > 1e-6 or abs(out[-1][1] - p[1]) > 1e-6):
+            out.append(p)
+    if abs(out[0][0] - out[-1][0]) < 1e-6 and abs(out[0][1] - out[-1][1]) < 1e-6:
+        out.pop()
+    return out
+
+
+def face_with_arches(mb, x0, x1, y, z0, z1, arches, mat, outward=-1, batter=0.0, M=None, uv_mode='box'):
+    """Vertical wall face (plane y) with arched holes. arches: list of (cx, w, hs)."""
+    outer = [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
+    loops = [outer] + [[(p[0], z0 + p[1]) for p in arch_loop(cx, w, hs)][::-1] for (cx, w, hs) in arches]
+    vl = []
+    allpts = []
+    for lp in loops:
+        vl.append([Vector((p[0], p[1], 0.0)) for p in lp])
+        allpts += lp
+    tris = tessellate_polygon(vl)
+    V = np.array([(p[0], y + outward * batter * (1 - (p[1] - z0) / max(z1 - z0, 1e-6)), p[1]) for p in allpts], float)
+    F = []
+    for a, b, c in tris:
+        nrm = np.cross(V[b] - V[a], V[c] - V[a])
+        F.append((a, b, c) if nrm[1] * outward > 0 else (a, c, b))
+    UV = [(V[i][0], V[i][2]) for f in F for i in f]
+    mb.add(V if M is None else xform(V, M), F, UV=UV, mat=mat)
+
+
+def arch_tunnel(mb, cx, w, hs, y0, y1, z0, mat, M=None):
+    lp = arch_loop(cx, w, hs, 16)
+    # only the curved + side walls (skip floor edge)
+    pts = [(p[0], z0 + p[1]) for p in lp]
+    n = len(pts)
+    V = []
+    for y in (y0, y1):
+        for p in pts:
+            V.append((p[0], y, p[1]))
+    V = np.array(V, float)
+    F = []
+    for i in range(n):
+        j = (i + 1) % n
+        if pts[i][1] <= z0 + 1e-6 and pts[j][1] <= z0 + 1e-6:
+            continue
+        F.append((i, n + i, n + j, j))
+    UV = None
+    mb.add(V if M is None else xform(V, M), F, mat=mat)
+
+
+def gate_platform(mb, hx, hy, h, arches, mat_wall, mat_tunnel, mat_top, batter=0.5, M=None, cap_mat=None, parapet=True, mat_cap=None):
+    """Rectangular 墩台 centred at origin (|x|<=hx, |y|<=hy, 0..h) with arched tunnels through y."""
+    b = batter
+    face_with_arches(mb, -hx - b, hx + b, -hy, 0, h, arches, mat_wall, outward=-1, batter=b, M=M)
+    face_with_arches(mb, -hx - b, hx + b, hy, 0, h, arches, mat_wall, outward=1, batter=b, M=M)
+    # side faces (battered)
+    for sx in (-1, 1):
+        V = np.array([(sx * (hx + b), -hy - b, 0), (sx * (hx + b), hy + b, 0), (sx * hx, hy, h), (sx * hx, -hy, h)], float)
+        F = [(0, 1, 2, 3)] if sx > 0 else [(3, 2, 1, 0)]
+        mb.add(V if M is None else xform(V, M), F, UV=[(V[i][1], V[i][2]) for i in F[0]], mat=mat_wall)
+    # top
+    V = np.array([(-hx, -hy, h), (hx, -hy, h), (hx, hy, h), (-hx, hy, h)], float)
+    mb.add(V if M is None else xform(V, M), [(0, 1, 2, 3)], mat=mat_top)
+    for (cx, w, hs) in arches:
+        arch_tunnel(mb, cx, w, hs, -hy - b * 0.0, hy + b * 0.0, 0.0, mat_tunnel, M=M)
+    if parapet:
+        # low parapet (宇墙) with coping around the top
+        pt = 0.5
+        ph = 1.1
+        for (ax, ay, bx, by) in [(-hx, -hy, hx, -hy + pt), (-hx, hy - pt, hx, hy), (-hx, -hy, -hx + pt, hy), (hx - pt, -hy, hx, hy)]:
+            boxz(mb, ax, ay, h, bx, by, h + ph, mat=mat_wall, M=M)
+            boxz(mb, ax - 0.06, ay - 0.06, h + ph, bx + 0.06, by + 0.06, h + ph + 0.18, mat=mat_cap if mat_cap is not None else mat_wall, M=M)
