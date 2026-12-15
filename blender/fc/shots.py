@@ -17,10 +17,10 @@ SHOTS = [
         (0.00, (0, Y['zhengyang'] - 260, 120), (0, Y['zhengyang'] + 400, 20)),
         (0.55, (0, Y['zhengyang'] - 60, 95), (0, Y['daming'] + 300, 10)),
         (1.00, (0, Y['zhengyang'] + 120, 70), (0, Y['tianjie'] + 120, 12))], 1.0),
-    ('S02_qianbulang', 14.0, 30, [
-        (0.00, (0, Y['daming'] + 30, 9.0), (0, Y['daming'] + 200, 7.0)),
-        (0.50, (-6, (Y['daming'] + Y['qianbu1']) / 2, 7.5), (0, Y['qianbu1'] + 20, 8.0)),
-        (1.00, (0, Y['qianbu1'] + 10, 10.0), (0, Y['chengtian'], 18.0))], 1.0),
+    ('S02_qianbulang', 14.0, 30, [            # slow glide up the 天街 behind a lantern procession
+        (0.00, (-3, Y['daming'] + 30, 8.0), (0, Y['daming'] + 260, 6.0)),
+        (0.50, (-5, Y['daming'] + 120, 6.5), (0, Y['chengtian'], 10.0)),
+        (1.00, (-2, Y['daming'] + 215, 5.5), (0, Y['chengtian'], 14.0))], 1.0),
     ('S03_chengtian', 16.0, 28, [
         (0.00, (-48, Y['wai_jinshui'] - 70, 4.0), (0, Y['chengtian'], 16)),
         (0.50, (-20, Y['wai_jinshui'] - 30, 8.0), (0, Y['chengtian'], 20)),

@@ -1034,6 +1034,8 @@ def build_all(parent=None, lod='full'):
         city(coll('City', root))
     gates.update({'duan': S['duan'], 'chengtian': S['chengtian'], 'wumen': H['wumen']})
     festival(root, H, gates)
+    from . import people
+    people.populate(root, Y)
     # bronze vats and incense burners in the main courtyards
     dressing.objects('Vats', 'vat', [(-48, -150, 0), (48, -150, 0), (-30, 130, 0), (30, 130, 0), (-50, -280, 0), (50, -280, 0)], 0.0, C_main)
     dressing.objects('Incense', 'incense', [(-20, Y['huangji'] - 24, 8.13), (20, Y['huangji'] - 24, 8.13)], 0.0, C_main)

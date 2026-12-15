@@ -570,7 +570,7 @@ class Roof:
         L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
         Ltot = L[-1]
         nb = self.beasts
-        sp = 0.42 * self.sc
+        sp = 0.5 * self.sc
         Lb = Ltot - (nb + 1.6) * sp  # position of 垂兽
         prof = self._ridge_prof(hh, hw)
         sweep(mb, prof, path[L <= Lb + 0.01] if (L <= Lb + 0.01).sum() >= 2 else path[:2], mat=S_RIDGE, caps=True, M=M)
@@ -588,12 +588,12 @@ class Roof:
             return pt, dv
         if Lb > 0:
             pt, dv = at(Lb)
-            self._beast(mb, M, pt + np.array([0, 0, 0.55 * hh]), dv, hh * 1.25, big=True)
+            self._beast(mb, M, pt + np.array([0, 0, 0.55 * hh]), dv, hh * 1.5, big=True)
         for i in range(nb):
             pt, dv = at(Lb + (i + 1.1) * sp)
-            self._beast(mb, M, pt + np.array([0, 0, 0.38 * hh]), dv, hh * 0.62)
+            self._beast(mb, M, pt + np.array([0, 0, 0.38 * hh]), dv, hh * 0.8)
         pt, dv = at(Ltot - 0.2 * sp)
-        self._beast(mb, M, pt + np.array([0, 0, 0.38 * hh]), dv, hh * 0.85, rider=True)
+        self._beast(mb, M, pt + np.array([0, 0, 0.38 * hh]), dv, hh * 1.05, rider=True)
         # 套兽 under the corner + corner beam
         tipP = self.P(2 if sx < 0 else 3, sy * self.B * 0.999, 0.0)
         cdir = np.array([sx, sy, 0.0]) / math.sqrt(2)
@@ -645,7 +645,7 @@ class Roof:
 
     def _wen(self, mb, M, x, zt, h, sx):
         """正吻 (ridge-end dragon) silhouette extruded; mouth grips the ridge, faces inward."""
-        H = 2.35 * h
+        H = 2.6 * h
         sil = [(-0.42, 0.0), (0.30, 0.0), (0.34, 0.25), (0.30, 0.55), (0.36, 0.75), (0.44, 0.9), (0.38, 1.0), (0.22, 1.03),
                (0.10, 0.95), (0.14, 0.86), (0.24, 0.86), (0.18, 0.78), (0.02, 0.80), (-0.12, 0.72), (-0.18, 0.56),
                (-0.32, 0.5), (-0.40, 0.42), (-0.24, 0.36), (-0.22, 0.2), (-0.42, 0.12)]

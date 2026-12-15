@@ -1,0 +1,92 @@
+# The Forbidden City, Lantern Festival 1644 — Blender reconstruction
+
+A night-time reconstruction of the Ming palace (c. 1627–1644, before the fire of June 1644)
+built entirely from Python. Every building, ornament, texture, person and sound is generated
+in code (Blender 5.x `bpy` + numpy + PIL). Nothing is downloaded, scanned or modelled by hand.
+
+See [RESEARCH.md](RESEARCH.md) for the historical sources, the Ming-vs-Qing differences that
+were modelled, and the list of assumptions.
+
+## What is in the scene
+
+- **Axis**
+  - The full central axis, from 正陽門 and 大明門 through the 千步廊, 承天門, 端門 and 午門.
+  - The outer court: 皇極門, the three-tier 三台 with 皇極殿 / 中極殿 / 建極殿.
+  - The inner court: 乾清門, 乾清宮 / 交泰殿 / 坤寧宮.
+  - 宮後苑 and 玄武門, then 萬歲山.
+- **Around the axis**
+  - Walls and corner towers, the frozen moat.
+  - 太廟 and 社稷壇.
+  - The palace courtyard compounds.
+  - About 20 000 instanced courtyard houses of the inner city.
+- **Details**
+  - Hall generator (`fc/hall.py`): bay grids, columns, 斗栱 rings, lattice doors.
+  - Painted beams: 和璽-type dragon painting and Ming 旋子 painting.
+  - Roofs (`fc/roof.py`): curved 庑殿 / 歇山 / 攢尖 / 盝頂 roofs with ridge beasts and 正吻.
+  - 須彌座 terraces with balustrades and 螭首 spouts.
+- **Festival**
+  - About 2 000 lanterns and lamp stands.
+  - The 鳌山 lantern mountain in the 午門 forecourt.
+  - Officials in Ming 常服 (robe colours by rank), 大漢將軍 guards, lantern processions.
+- **Light**
+  - Full moon at 21:30 on 22 February 1644.
+  - Stars and cirrus; lantern light that actually lights the buildings.
+  - AgX grade, mist, bloom.
+
+## Building the scene
+
+```bash
+/opt/bpyenv/bin/python build.py --out cache/fc_full.blend
+```
+
+About one minute on 4 CPU cores; the saved `.blend` is about 280 MB and is not committed.
+Use `--lod lite` to skip the city for faster ground-level work.
+
+## Rendering the film
+
+The tour is 11 shots, 180 s at 24 fps (`fc/shots.py`). Each shot carries 12 extra handle
+frames for cross-dissolves, so the render range is 4 440 frames.
+
+```bash
+# 4K master on NVIDIA GPUs (frames already rendered are skipped; machines can share the folder)
+blender -b cache/fc_full.blend -P render/render_film.py -- --out frames_4k --res 3840x2160 --spp 128 --device OPTIX
+python render/ambience.py render/ambience.wav
+python render/assemble.py frames_4k film_4k.mp4 --codec libx265 --crf 16 --audio render/ambience.wav
+
+# CPU preview: 960x540, every 2nd frame, motion-interpolated back to 24 fps
+python render/render_film.py --blend cache/fc_full.blend --out frames_prev --res 960x540 --spp 8 --step 2
+python render/assemble.py frames_prev preview.mp4 --size 1920x1080 --audio render/ambience.wav
+```
+
+`--shots S04,S05` renders single shots; `--frames 1200-1300` renders a range.
+
+### Render cost (measured on this machine, estimated for GPUs)
+
+Measured: 8.2 s per frame at 960×540, 8 samples, on 4 CPU cores (the heaviest 鳌山 shot).
+That is about 2 s per sample per megapixel. Peak memory is about 10 GB.
+
+| Target | Per frame | 4 440 frames |
+|---|---|---|
+| Preview 960×540, 8 spp, 12 fps + interpolation (4 CPU cores) | 8 s | about 5 h |
+| 1080p, 32 spp, 4 CPU cores | about 2.2 min | about 6.5 days |
+| **4K, 128 spp, 4 CPU cores** | about 35 min | about 3.5 months |
+| 4K, 128 spp, one RTX 4090 (OptiX, est. 30–50× a 4-core CPU) | 40–70 s | 50–85 h |
+| 4K, 64 spp + OIDN, four RTX 4090s | 20–35 s ÷ 4 | 6–11 h |
+
+The 4K master is therefore a GPU job. This repository includes everything needed to run it.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `fc/core.py` | Mesh builder, primitives, geometry-nodes instancing |
+| `fc/site.py` | Plan of the palace and the southern approach, all buildings placed |
+| `fc/hall.py`, `fc/roof.py`, `fc/parts.py` | Timber halls, roofs, terraces, railings, stairs, gate platforms |
+| `fc/mats.py`, `fc/tex.py` | Shader materials and procedurally drawn textures (beam painting, lattices, plaques, moon) |
+| `fc/dressing.py` | Lanterns, lights, lamp stands, trees, the 鳌山 |
+| `fc/people.py` | Officials, guards, lantern processions |
+| `fc/city.py` | Inner-city courtyard houses, the Imperial City wall, palace compounds |
+| `fc/env.py`, `fc/look.py` | Sky, moon, render settings, compositor, look parameters |
+| `fc/shots.py` | The 11-shot camera tour |
+| `render/` | Film render, edit/encode and soundtrack scripts |
+| `tests/` | Isolated piece renders, review cameras, timing |

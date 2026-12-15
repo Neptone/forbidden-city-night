@@ -19,6 +19,17 @@ core.boxz(mb, -300, -900, -0.1, 300, -300, 0.0)
 mb.obj('ground', [mats.mat('pave')], C)
 if piece == 'aoshan':
     dressing.aoshan('Aoshan', 0, -628, C, w=40, d=16, h=21)
+if piece == 'people':
+    from fc import people
+    import numpy as np
+    r = core.rng(2)
+    P = [(x, y, 0) for x in np.arange(-6, 7, 1.6) for y in (-626, -623.8)]
+    people.crowd(C, 'Off', P, (0, -640), 5)
+    people.guards(C, 'Gd', [(-9, -628, 0), (9, -628, 0)], [0.0, 0.0])
+    people.procession(C, C, 'Bear', (0, -633, 0), math.pi / 2, 2, (1, 100), files=(0.0,), seed=1)
+    for x in (-5, 5):
+        lt = bpy.data.lights.new('l', 'POINT'); lt.energy = 300; lt.color = (1, 0.45, 0.2); lt.shadow_soft_size = 0
+        o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (x, -630, 3.5)
 cam = env.camera('Cam', float(kw.get('lens', 28)))
 env.moon()
 env.render_settings('CYCLES', (960, 540), samples=int(kw.get('spp', 16)))

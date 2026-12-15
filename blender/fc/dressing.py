@@ -357,17 +357,25 @@ def objects(name, kind, P, yaw, coll_, scale=None):
 
 
 # ─────────────────────────────────────────────────────────── 鳌山 lantern mountain
-def _peak(mb, cx, cy, R, H, r, mat=0, nr=14, nl=9, lean=0.0):
-    """Irregular faceted cone (a mountain peak dressed in pine boughs)."""
+def _crag(R, H, t, a, ph):
+    """Radius of a 鳌山 peak at height fraction t and azimuth a: tapering mass with
+    three main ridges and gullies (angular lobes) and terraced ledges."""
+    base = R * max(1 - t ** 1.35, 0.0) ** 0.8
+    ridges = 1 + 0.17 * math.sin(3 * a + ph) + 0.09 * math.sin(7 * a + 2 * ph)
+    ledges = 1 + 0.10 * math.sin(t * math.pi * 5 + ph)
+    return base * ridges * ledges + 0.2
+
+
+def _peak(mb, cx, cy, R, H, r, mat=0, nr=26, nl=15, lean=0.0, ph=0.0):
+    """Craggy peak (timber frame dressed in pine boughs and rockwork)."""
     V = []
     for i in range(nl + 1):
         t = i / nl
         z = H * t
-        rad = R * max(1 - t ** 1.5, 0.0) ** 0.85 + 0.2
         for j in range(nr):
             a = 2 * math.pi * (j + 0.5 * (i % 2)) / nr
-            k = 1 + 0.22 * (r.random() - 0.5) * (1 - t * 0.5)
-            V.append((cx + rad * k * math.cos(a) + lean * t * H * 0.1, cy + rad * k * math.sin(a) * 0.8, z))
+            rad = _crag(R, H, t, a, ph) * (1 + 0.12 * (r.random() - 0.5) * (1 - t * 0.5))
+            V.append((cx + rad * math.cos(a) + lean * t * H * 0.1, cy + rad * math.sin(a) * 0.8, z))
     V.append((cx + lean * H * 0.1, cy, H + 0.6))
     F = []
     for i in range(nl):
@@ -391,8 +399,9 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
     # peaks: (dx, dy, base radius, height)
     peaks = [(0.0, 1.5, 9.5, h * 1.12), (-12.5, 0.5, 7.5, h * 0.66), (12.0, 1.0, 7.8, h * 0.72), (-21.0, 0.0, 5.8, h * 0.44),
              (21.0, 0.5, 5.6, h * 0.40), (-6.0, -4.0, 5.0, h * 0.34), (6.5, -3.5, 5.2, h * 0.38)]
-    for (dx, dy, R, H) in peaks:
-        _peak(mb, x + dx, y + dy, R, H, r, mat=0)
+    phs = r.uniform(0, 2 * math.pi, len(peaks))
+    for (dx, dy, R, H), ph in zip(peaks, phs):
+        _peak(mb, x + dx, y + dy, R, H, r, mat=0, ph=ph)
     # base platform (timber skirt) with six dark gate openings (六门)
     boxz(mb, x - w / 2, y - d / 2, 0, x + w / 2, y + d / 2, 2.2, mat=2)
     for i in range(6):
@@ -400,19 +409,24 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
         boxz(mb, cx - 1.1, y - d / 2 - 0.05, 0, cx + 1.1, y - d / 2 + 0.6, 2.0, mat=3)
     # 叠灯: rows of lanterns packed over the peaks' front faces (a mountain made of lanterns)
     lan_pts, lan_cols = [], []
-    for pi_, (dx, dy, R, H) in enumerate(peaks):
+    for pi_, ((dx, dy, R, H), ph) in enumerate(zip(peaks, phs)):
         z = 2.9
         row = 0
         while z < H - 0.8:
-            t = z / H
-            rad = R * max(1 - t ** 1.5, 0.0) ** 0.85 + 0.2
+            t0 = z / H
             arc = 2 * math.pi
-            n = max(3, int(arc * rad / r.uniform(1.05, 1.35)))
+            n = max(3, int(arc * _crag(R, H, t0, 0.0, ph) / r.uniform(1.05, 1.35)))
             for j in range(n):
                 a = j / n * arc + (0.5 / n * arc if row % 2 else 0.0) + r.uniform(-0.04, 0.04)
+                # rows follow tilted strata; gullies between the ridges stay dark (pine and rock)
+                zz = z + 0.7 * math.sin(a + ph) * (1 - t0)
+                if zz > H - 0.8 or math.sin(3 * a + ph) < -0.5 or r.random() < 0.12:
+                    continue
+                t = zz / H
+                rad = _crag(R, H, t, a, ph)
                 px = x + dx + (rad + 0.3) * math.cos(a)
                 py = y + dy + (rad + 0.3) * math.sin(a) * 0.8
-                lan_pts.append((px, py, z + r.uniform(-0.15, 0.15)))
+                lan_pts.append((px, py, zz + r.uniform(-0.15, 0.15)))
                 # colour bands: red body, golden rows every 4th, a few white/green accents
                 if row % 4 == 2:
                     c = 'yellow'

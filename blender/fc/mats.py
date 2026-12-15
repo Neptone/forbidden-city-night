@@ -639,7 +639,7 @@ def shadow_pass(b, shader_out, tint=(0.92, 0.92, 0.92)):
     return mx.outputs[0]
 
 
-def m_lantern_silk(name, color=(1.0, 0.27, 0.05), strength=3.8):
+def m_lantern_silk(name, color=(1.0, 0.27, 0.05), strength=3.1):
     """Red silk lantern skin lit from inside (candle). 'Col' attribute modulates ribs."""
     m = new_mat(name)
     b = NB(m.node_tree)
@@ -652,7 +652,15 @@ def m_lantern_silk(name, color=(1.0, 0.27, 0.05), strength=3.8):
     k = b.maprange(b.math('ADD', rnd, rnd2), 0, 2, 0.7, 1.25)
     zf = b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', uv[1], 0.5)), 0.0, 0.5, 1.0, 0.45)
     es = b.math('MULTIPLY', b.math('MULTIPLY', zf, k), b.maprange(ribs, 0, 1, 1.0, 0.55))
-    e = b.n('ShaderNodeEmission', Color=color, Strength=strength)
+    # candle-lit silk: hotter and more golden where the shell faces the viewer, deep
+    # saturated colour toward the silhouette (more silk in the line of sight)
+    lw = b.n('ShaderNodeLayerWeight', Blend=0.35)
+    cen = b.math('POWER', b.math('SUBTRACT', 1.0, lw.outputs['Facing']), 1.5)
+    c_hot = (1.0, min(1.0, color[1] * 1.45 + 0.06), min(1.0, color[2] * 1.8 + 0.02))
+    c_rim = (color[0] * 0.85, color[1] * 0.55, color[2] * 0.45)
+    es = b.math('MULTIPLY', es, b.maprange(cen, 0, 1, 0.5, 1.12))
+    e = b.n('ShaderNodeEmission', Strength=strength)
+    b.link(b.mixc(cen, c_rim, c_hot), e.inputs['Color'])
     b.link(b.math('MULTIPLY', es, strength), e.inputs['Strength'])
     tr = b.n('ShaderNodeBsdfTranslucent', Color=(0.9, 0.2, 0.08))
     mix = b.n('ShaderNodeAddShader')
@@ -663,15 +671,15 @@ def m_lantern_silk(name, color=(1.0, 0.27, 0.05), strength=3.8):
 
 
 def m_lantern_yellow(name):
-    return m_lantern_silk(name, (1.0, 0.52, 0.10), 3.0)
+    return m_lantern_silk(name, (1.0, 0.52, 0.10), 2.5)
 
 
 def m_lantern_white(name):
-    return m_lantern_silk(name, (1.0, 0.70, 0.38), 2.4)
+    return m_lantern_silk(name, (1.0, 0.70, 0.38), 2.0)
 
 
 def m_lantern_green(name):
-    return m_lantern_silk(name, (0.35, 1.0, 0.45), 2.5)
+    return m_lantern_silk(name, (0.35, 1.0, 0.45), 2.1)
 
 
 def m_lantern_panel(name):
@@ -724,7 +732,7 @@ def m_ice(name):
     snow = b.math('MAXIMUM', b.math('MULTIPLY', snow, 0.85), b.math('MULTIPLY', drift, 0.6))
     clear = b.maprange(b.noise(pos, 0.03, 3, 0.5), 0.6, 0.72, 0, 1)
     ice = b.mixc(clear, (0.16, 0.18, 0.2), (0.035, 0.045, 0.055))
-    col = b.mixc(snow, ice, (0.62, 0.64, 0.68))
+    col = b.mixc(snow, ice, (0.44, 0.46, 0.50))
     col = b.mixc(b.math('MULTIPLY', crack, b.math('SUBTRACT', 1.0, snow)), col, (0.32, 0.34, 0.37))
     rough = b.mixf(clear, 0.55, 0.12)
     rough = b.mixf(snow, rough, 0.9)
@@ -866,7 +874,7 @@ def m_aoshan_pine(name):
     col = b.mixc(n2, (0.010, 0.030, 0.014), (0.030, 0.060, 0.026))
     col = b.mixc(b.maprange(n, 0.58, 0.8, 0, 0.6), col, (0.07, 0.09, 0.035))
     col = b.mixc(b.maprange(n, 0.2, 0.36, 0.7, 0), col, (0.004, 0.008, 0.004))
-    b.out(b.principled(base=col, rough=0.88, sheen=0.4, normal=b.bump(n, 1.0, 0.12)))
+    b.out(b.principled(base=col, rough=0.88, normal=b.bump(n, 1.0, 0.12)))
     return m
 
 

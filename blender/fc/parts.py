@@ -260,10 +260,22 @@ def railing_protos(scale=1.0):
         box(mb, (xx, 0, 0.7 * s), (0.08, 0.09 * s, 0.24 * s))
     box(mb, (0, 0, 0.86 * s), (1.0, 0.13 * s, 0.09 * s))                # 寻杖
     panel = mb.obj('proto_rail_panel', [mats.mat('marble')], proto_coll())
-    # 螭首 dragon-head spout
+    # 螭首 dragon-head spout: lofted head tapering to a snout, brow ridge, slightly raised tip.
+    # It sits in the 上枋 just below the deck and projects ~0.8 m beyond the tier edge.
     mb = MB()
-    V = np.array([(-0.12, 0, -0.1), (0.12, 0, -0.1), (0.12, 0, 0.12), (-0.12, 0, 0.12), (-0.08, -0.75, -0.05), (0.08, -0.75, -0.05), (0.07, -0.72, 0.1), (-0.07, -0.72, 0.1)], float) * s
-    mb.add(V, _BOXF)
+    secs = [(0.0, 0.30, -0.20, 0.10), (-0.36, 0.30, -0.20, 0.12), (-0.58, 0.28, -0.18, 0.17), (-0.74, 0.25, -0.16, 0.12),
+            (-0.95, 0.19, -0.13, 0.08), (-1.10, 0.13, -0.08, 0.06), (-1.17, 0.07, -0.03, 0.04)]
+    V, F = [], []
+    for (y, w, zb, zt) in secs:
+        V += [(-w / 2 * s, y * s, zb * s), (w / 2 * s, y * s, zb * s), (w / 2 * s, y * s, zt * s), (-w / 2 * s, y * s, zt * s)]
+    for i in range(len(secs) - 1):
+        a, b = 4 * i, 4 * (i + 1)
+        for e in range(4):
+            F.append((a + e, a + (e + 1) % 4, b + (e + 1) % 4, b + e))
+    F.append((0, 3, 2, 1))
+    m = 4 * (len(secs) - 1)
+    F.append((m, m + 1, m + 2, m + 3))
+    mb.add(np.array(V, float), F, smooth=True)
     chi = mb.obj('proto_chishou', [mats.mat('marble')], proto_coll())
     _protos[key] = (post, panel, chi)
     return post, panel, chi
@@ -276,7 +288,7 @@ def railing(name, poly, z, coll, M=None, spacing=1.6, closed=True, scale=1.0, ch
     P = np.asarray(poly, float)
     n = len(P)
     posts, pq, panels, panq, pans = [], [], [], [], []
-    chis, chq = [], []
+    chis, chq, chs = [], [], []
     edges = range(n) if closed else range(n - 1)
 
     def ingap(p):
@@ -297,9 +309,19 @@ def railing(name, poly, z, coll, M=None, spacing=1.6, closed=True, scale=1.0, ch
             if not ingap(p0):
                 posts.append((*p0, z))
                 pq.append(ang)
-                if chishou:
-                    chis.append((*p0, z - 0.05 * scale))
+                if chishou and j > 0:
+                    chis.append((*p0, z - 0.12 * scale))
                     chq.append(ang)
+                    chs.append((1.0, 1.0, 1.0))
+                elif chishou and (closed or i > 0):
+                    dp = a - P[i - 1]
+                    dp = dp / (np.linalg.norm(dp) + 1e-9)
+                    turn = dp[0] * d[1] - dp[1] * d[0]
+                    if turn > 0:            # convex corner of a CCW outline: big diagonal 螭首
+                        bis = math.atan2(dp[1] + d[1], dp[0] + d[0])
+                        chis.append((*p0, z - 0.14 * scale))
+                        chq.append(bis)
+                        chs.append((1.5, 1.6, 1.5))
             if not ingap(pm) and not ingap(p0) and not ingap(p1):
                 panels.append((*pm, z))
                 panq.append(ang)
@@ -319,7 +341,7 @@ def railing(name, poly, z, coll, M=None, spacing=1.6, closed=True, scale=1.0, ch
     if panels:
         out.append(instance(name + '_panels', panel, f(panels), quat_z(np.array(panq) + rz), np.array(pans), coll))
     if chis:
-        out.append(instance(name + '_chi', chi, f(chis), quat_z(np.array(chq) + rz), None, coll))
+        out.append(instance(name + '_chi', chi, f(chis), quat_z(np.array(chq) + rz), np.array(chs), coll))
     return out
 
 

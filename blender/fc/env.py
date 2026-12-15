@@ -47,11 +47,11 @@ def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(
     vor = b.N.new('ShaderNodeTexVoronoi')
     vor.feature = 'F1'
     b.set(vor.inputs['Vector'], dn)
-    vor.inputs['Scale'].default_value = 420.0
+    vor.inputs['Scale'].default_value = 260.0
     vor.inputs['Randomness'].default_value = 1.0
-    st = b.maprange(vor.outputs['Distance'], 0.0, 0.06, 1.0, 0.0)
+    st = b.maprange(vor.outputs['Distance'], 0.0, 0.07, 1.0, 0.0)
     rnd = b.sep(vor.outputs['Color'])[0]
-    br = b.math('POWER', rnd, 14.0)
+    br = b.math('POWER', rnd, 11.0)
     star = b.math('MULTIPLY', b.math('MULTIPLY', st, br), star_gain)
     star = b.math('MULTIPLY', star, b.maprange(zc, 0.03, 0.25, 0, 1))
     star = b.math('MULTIPLY', star, b.maprange(dm, 0.97, 0.995, 1, 0))
@@ -125,7 +125,7 @@ def render_settings(engine='CYCLES', res=(1920, 1080), samples=64, pct=100, fps=
     sc.render.resolution_x, sc.render.resolution_y = res
     sc.render.resolution_percentage = pct
     sc.render.fps = fps
-    sc.render.film_transparent = False
+    sc.render.film_transparent = True      # sky comes from the (un-denoised) Environment pass, see compositor()
     sc.render.use_persistent_data = persistent
     sc.view_settings.view_transform = 'AgX'
     try:
@@ -166,6 +166,7 @@ def render_settings(engine='CYCLES', res=(1920, 1080), samples=64, pct=100, fps=
     vl = sc.view_layers[0]
     vl.use_pass_mist = True
     vl.use_pass_z = True
+    vl.use_pass_environment = True
     return sc
 
 
@@ -179,17 +180,28 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
     sc.compositing_node_group = ng
     N, L = ng.nodes, ng.links
     rl = N.new('CompositorNodeRLayers')
-    # fog: mix toward fog colour by mist
+    # fog: mix toward fog colour by mist, on geometry only (alpha-weighted)
     mf = N.new('ShaderNodeMath')
     mf.operation = 'MULTIPLY'
     L.new(rl.outputs['Mist'], mf.inputs[0])
     mf.inputs[1].default_value = fog_max
+    ma = N.new('ShaderNodeMath')
+    ma.operation = 'MULTIPLY'
+    L.new(mf.outputs[0], ma.inputs[0])
+    L.new(rl.outputs['Alpha'], ma.inputs[1])
     mix = N.new('ShaderNodeMix')
     mix.data_type = 'RGBA'
-    L.new(mf.outputs[0], mix.inputs[0])
+    L.new(ma.outputs[0], mix.inputs[0])
     L.new(rl.outputs['Image'], mix.inputs[6])
     mix.inputs[7].default_value = (*fog_color, 1.0)
     cur = mix.outputs[2]
+    # the film is transparent: put the sky (Environment pass: stars and cirrus stay crisp,
+    # the denoiser never sees them) behind the denoised, fogged geometry
+    if sc.render.film_transparent and 'Environment' in rl.outputs:
+        ao = N.new('CompositorNodeAlphaOver')
+        L.new(rl.outputs['Environment'], ao.inputs['Background'])
+        L.new(cur, ao.inputs['Foreground'])
+        cur = ao.outputs[0]
     # bloom
     if glare > 0:
         gl = N.new('CompositorNodeGlare')

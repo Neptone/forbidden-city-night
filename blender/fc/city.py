@@ -52,7 +52,7 @@ def m_window_city(name):
     b.link(b.math('MULTIPLY', rnd, 97.0), nd.inputs['W'])
     v = nd.outputs['Value']
     c = nd.outputs['Color']
-    lit = b.math('GREATER_THAN', v, 0.62)
+    lit = b.math('GREATER_THAN', v, 0.72)
     lvl = b.maprange(b.sep(c)[0], 0, 1, 0.35, 1.3)
     s = b.math('MULTIPLY', b.math('MULTIPLY', lit, lvl), 0.9)
     warm = b.mixc(b.sep(c)[1], (1.0, 0.42, 0.14), (1.0, 0.55, 0.22))
@@ -312,6 +312,40 @@ def imperial_wall(C, gaps_extra=()):
              gate=True, doors=3, dg=(2, 0.08), ove=1.7, beasts=5, glow=0.0).build(C)
 
 
+def proto_tree_lite(seed=0):
+    """Low-poly bare winter tree (槐/枣) for courtyards seen from afar (~250 verts)."""
+    from .core import sweep
+    r = rng(900 + seed)
+    mb = MB()
+
+    def branch(p, d, L, rad, depth):
+        pts = [np.array(p, float)]
+        dd = np.array(d, float)
+        for i in range(2):
+            dd = dd + r.normal(0, 0.2, 3)
+            dd[2] += 0.08
+            dd /= np.linalg.norm(dd)
+            pts.append(pts[-1] + dd * L / 2)
+        prof = [(rad * math.cos(a), rad * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 5)[:-1]]
+        sweep(mb, prof, np.array(pts), up=(1, 0.3, 0.2), mat=0, caps=False)
+        if depth == 0:
+            return
+        for j in range(3 if depth > 1 else 4):
+            nd = dd + r.normal(0, 0.7, 3)
+            nd[2] = abs(nd[2]) + 0.35
+            nd /= np.linalg.norm(nd)
+            branch(pts[-1] if j == 0 else pts[1], nd, L * r.uniform(0.55, 0.75), rad * 0.55, depth - 1)
+    branch((0, 0, 0), (0, 0, 1), 3.6, 0.22, 2)
+    return mb.obj(f'proto_tree_lite_{seed}', [mats.mat('bark')], proto_coll())
+
+
+def proto_street_lantern():
+    from .core import lathe
+    mb = MB()
+    lathe(mb, [(0.0, -0.32), (0.16, -0.26), (0.22, -0.12), (0.22, 0.02), (0.16, 0.14), (0.0, 0.2)], n=6, mat=S_LAN, smooth=False)
+    return mb.obj('proto_street_lantern', city_mats(), proto_coll())
+
+
 def build(C, zones, lakes, seed=17):
     protos = compound_protos()
     P, K = layout(zones, lakes, seed=seed)
@@ -324,6 +358,27 @@ def build(C, zones, lakes, seed=17):
             continue
         instance(f'City_court_{k}', ob, P[sel], quat_z(rot[sel]), None, C, attrs={'wrnd': r.random(sel.sum())})
     print(f'[city] compounds {n}')
+    # a bare tree in about a third of the courtyards
+    sel = r.random(n) < 0.35
+    T_ = P[sel] + np.c_[r.uniform(-4, 4, sel.sum()), r.uniform(-3, 3, sel.sum()), np.zeros(sel.sum())]
+    grp = r.integers(0, 3, len(T_))
+    for v in range(3):
+        g = grp == v
+        instance(f'City_trees_{v}', proto_tree_lite(v), T_[g], quat_z(r.uniform(0, 2 * math.pi, g.sum())),
+                 r.uniform(0.8, 1.35, g.sum()), C)
+    # festival lanterns strung along the main avenues (glow only)
+    L = []
+    for (y, x0, x1) in ((-1205.0, -2400.0, -270.0), (-1205.0, 270.0, 2400.0)):
+        for x in np.arange(x0, x1, 8.0):
+            for side in (-1, 1):
+                L.append((x + r.uniform(-0.5, 0.5), y + side * 17.0, 4.2 + r.uniform(-0.2, 0.2)))
+    for xa in (-1600.0, 1600.0):
+        for y in np.arange(-1900.0, 1540.0, 8.0):
+            for side in (-1, 1):
+                L.append((xa + side * 14.0, y + r.uniform(-0.5, 0.5), 4.2 + r.uniform(-0.2, 0.2)))
+    L = np.array(L)
+    instance('City_avenue_lanterns', proto_street_lantern(), L, None, np.full(len(L), 1.2), C, attrs={'wrnd': r.random(len(L))})
+    print(f'[city] trees {len(T_)} avenue lanterns {len(L)}')
     return P
 
 
