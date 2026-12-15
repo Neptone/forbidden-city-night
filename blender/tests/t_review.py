@@ -1,0 +1,49 @@
+"""Render the fixed review views: python t_review.py <blend> <outdir> [w h spp] [views=a,b] [expo=x]"""
+import sys, os, time
+sys.path.insert(0, '/home/user/blender')
+import bpy, addon_utils
+from mathutils import Vector
+args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
+blend, outdir = args[:2]
+pos = [a for a in args[2:] if '=' not in a]
+kw = dict(a.split('=') for a in args[2:] if '=' in a)
+w, h, spp = (int(pos[0]), int(pos[1]), int(pos[2])) if len(pos) >= 3 else (960, 540, 16)
+VIEWS = {
+    'v1_wumen': ((-6, -596, 5), (0, -489, 22), 26),
+    'v2_plaza': ((0, -282, 12), (0, -99, 19), 26),
+    'v3_porch': ((-17, -131, 10.4), (2, -114, 14.5), 28),
+    'v4_aerial': ((430, -720, 230), (0, -120, 0), 35),
+    'v5_roofs': ((46, -66, 21), (0, -22, 15), 30),
+    'v6_wansui': ((0, 765, 62), (0, 0, 4), 30),
+    'v7_aoshan': ((-34, -705, 7), (0, -628, 13), 28),
+    'v8_qianbu': ((-8, -1700, 6), (0, -1400, 9), 30),
+}
+sel = kw['views'].split(',') if 'views' in kw else list(VIEWS)
+addon_utils.enable('cycles', default_set=True)
+bpy.ops.wm.open_mainfile(filepath=blend)
+addon_utils.enable('cycles', default_set=True)
+sc = bpy.context.scene
+from fc import look, city  # noqa: F401  (city registers its material factories)
+if 'remat' in kw:
+    look.rebuild_materials(kw['remat'].split(','))
+lk = {k[5:]: v for k, v in kw.items() if k.startswith('look.')}
+if lk:
+    print('LOOK', look.apply(**lk))
+cam = sc.camera
+cam.animation_data_clear()
+if cam.data.animation_data:
+    cam.data.animation_data_clear()
+sc.render.resolution_x, sc.render.resolution_y = w, h
+sc.cycles.samples = spp
+if 'expo' in kw:
+    sc.view_settings.exposure = float(kw['expo'])
+os.makedirs(outdir, exist_ok=True)
+for name in sel:
+    loc, tgt, lens = VIEWS[name]
+    cam.location = loc
+    cam.rotation_euler = (Vector(tgt) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
+    cam.data.lens = lens
+    sc.render.filepath = os.path.join(outdir, name + '.png')
+    t0 = time.time()
+    bpy.ops.render.render(write_still=True)
+    print('VIEW', name, round(time.time() - t0, 1), flush=True)

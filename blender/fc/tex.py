@@ -362,29 +362,55 @@ def shanhua_texture(W=1024, H=512):
 
 # ───────────────────────────────────────────── moon
 def moon_texture(S=1024, seed=5):
+    """Full moon, near side as seen from the northern hemisphere: the real maria layout
+    (Imbrium, Serenitatis, Tranquillitatis, Crisium, Procellarum, Nubium, ...), Tycho rays."""
     x, y = grid_xy(S, S)
     u = (x - S / 2) / (S / 2)
-    v = (y - S / 2) / (S / 2)
+    v = -(y - S / 2) / (S / 2)          # up = +v
     r = np.hypot(u, v)
     n = fbm(S, S, seed, 6, 4)
-    n2 = fbm(S, S, seed + 1, 6, 3)
-    base = 0.82 + 0.1 * (n - 0.5)
+    n2 = fbm(S, S, seed + 1, 7, 3)
+    n3 = fbm(S, S, seed + 2, 9, 2)
+    base = 0.80 + 0.12 * (n - 0.5) + 0.06 * (n3 - 0.5)
+    # (cx, cy, rx, ry, depth)
+    MARIA = [(-0.30, 0.42, 0.30, 0.25, 0.50),   # Imbrium
+             (-0.62, 0.05, 0.26, 0.48, 0.42),   # Procellarum
+             (-0.45, 0.30, 0.20, 0.25, 0.40),
+             (0.22, 0.36, 0.17, 0.16, 0.50),    # Serenitatis
+             (0.36, 0.06, 0.21, 0.17, 0.52),    # Tranquillitatis
+             (0.74, 0.25, 0.10, 0.08, 0.55),    # Crisium
+             (0.60, -0.12, 0.10, 0.18, 0.42),   # Fecunditatis
+             (0.40, -0.30, 0.08, 0.08, 0.40),   # Nectaris
+             (-0.22, -0.32, 0.18, 0.13, 0.40),  # Nubium
+             (-0.50, -0.38, 0.09, 0.08, 0.42),  # Humorum
+             (0.02, 0.12, 0.10, 0.08, 0.30),    # Vaporum / Sinus Medii
+             (-0.12, 0.70, 0.36, 0.045, 0.25)]  # Frigoris
     maria = np.zeros_like(u)
-    for cx, cy, rx, ry in [(-0.25, -0.3, 0.32, 0.25), (0.15, -0.35, 0.22, 0.2), (0.3, -0.05, 0.2, 0.28), (-0.35, 0.15, 0.2, 0.32), (0.05, 0.25, 0.25, 0.18), (-0.05, -0.05, 0.12, 0.12)]:
-        d = np.hypot((u - cx) / rx, (v - cy) / ry) + 0.35 * (n2 - 0.5)
-        maria = np.maximum(maria, 1 - sstep(0.75, 1.05, d))
-    val = base * (1 - 0.42 * maria)
-    # craters
+    for cx, cy, rx, ry, dep in MARIA:
+        d = np.hypot((u - cx) / rx, (v - cy) / ry) + 0.9 * (n2 - 0.5) + 0.3 * (n3 - 0.5)
+        maria = np.maximum(maria, dep * (1 - sstep(0.55, 1.25, d)) * (0.8 + 0.4 * n3))
+    val = base * (1 - maria)
+    # rays from Tycho and Copernicus, bright craters
     rng = np.random.default_rng(seed)
-    for i in range(60):
-        cx, cy, rr = rng.uniform(-0.9, 0.9), rng.uniform(-0.9, 0.9), rng.uniform(0.01, 0.05)
+    for (cx, cy, R, k) in [(-0.10, -0.70, 1.1, 22), (-0.30, 0.17, 0.45, 14), (-0.55, 0.12, 0.25, 8)]:
+        ang = np.arctan2(v - cy, u - cx)
+        dd = np.hypot(u - cx, v - cy)
+        rays = np.zeros_like(u)
+        for a0 in rng.uniform(-np.pi, np.pi, k):
+            w = rng.uniform(0.04, 0.09)
+            da = np.angle(np.exp(1j * (ang - a0)))
+            rays = np.maximum(rays, np.exp(-(da / w) ** 2) * np.exp(-dd / (R * rng.uniform(0.25, 0.7))))
+        val += 0.07 * rays * (0.5 + n2) * sstep(0.03, 0.15, dd)
+        val += 0.22 * np.exp(-(dd / 0.022) ** 2)
+    for i in range(90):
+        cx, cy, rr = rng.uniform(-0.95, 0.95), rng.uniform(-0.95, 0.95), rng.uniform(0.006, 0.03)
         d = np.hypot(u - cx, v - cy) / rr
-        val += 0.06 * (np.exp(-((d - 1) ** 2) * 20) - 0.5 * (d < 0.9))
-    limb = np.sqrt(np.clip(1 - r ** 2, 0, 1)) ** 0.25
-    val = val * limb
-    a = (1 - sstep(0.995, 1.0, r))
-    rgb = np.stack([val * 255 * 0.98, val * 255 * 0.98, val * 255 * 1.0], -1)
-    return np.dstack([rgb, a * 255])
+        val += 0.025 * (np.exp(-((d - 1) ** 2) * 10) - 0.3 * np.exp(-d ** 2 * 2))
+    limb = np.sqrt(np.clip(1 - r ** 2, 0, 1)) ** 0.18
+    val = np.clip(val * limb, 0, 1.2)
+    a = (1 - sstep(0.993, 1.0, r))
+    rgb = np.stack([val * 255 * 0.99, val * 255 * 0.975, val * 255 * 0.95], -1)
+    return np.dstack([np.clip(rgb, 0, 255), a * 255])
 
 
 # ───────────────────────────────────────────── lantern silk panel (宫灯 painted panel)

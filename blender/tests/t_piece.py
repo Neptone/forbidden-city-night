@@ -1,0 +1,33 @@
+"""Build one dressing piece in isolation and render it at night.
+python t_piece.py <out.png> <piece> [cam=x,y,z tgt=x,y,z lens=28 spp=16 look.k=v]"""
+import sys, os, math, time
+sys.path.insert(0, '/home/user/blender')
+import bpy, addon_utils
+args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
+out, piece = args[:2]
+kw = dict(a.split('=') for a in args[2:])
+addon_utils.enable('cycles', default_set=True)
+bpy.ops.wm.read_factory_settings(use_empty=True)
+addon_utils.enable('cycles', default_set=True)
+from fc import tex, mats, env, core, dressing, look, city
+from mathutils import Vector
+tex.build_all()
+mats.reset()
+C = core.coll('Test')
+mb = core.MB()
+core.boxz(mb, -300, -900, -0.1, 300, -300, 0.0)
+mb.obj('ground', [mats.mat('pave')], C)
+if piece == 'aoshan':
+    dressing.aoshan('Aoshan', 0, -628, C, w=40, d=16, h=21)
+cam = env.camera('Cam', float(kw.get('lens', 28)))
+env.moon()
+env.render_settings('CYCLES', (960, 540), samples=int(kw.get('spp', 16)))
+look.apply(**{k[5:]: v for k, v in kw.items() if k.startswith('look.')})
+loc = Vector([float(v) for v in kw.get('cam', '-34,-705,7').split(',')])
+tgt = Vector([float(v) for v in kw.get('tgt', '0,-628,13').split(',')])
+cam.location = loc
+cam.rotation_euler = (tgt - loc).to_track_quat('-Z', 'Y').to_euler()
+bpy.context.scene.render.filepath = out
+t0 = time.time()
+bpy.ops.render.render(write_still=True)
+print('RENDER_TIME', round(time.time() - t0, 1))

@@ -47,7 +47,7 @@ def proto_gongdeng(color='red'):
             cyl(mb, (x, y, zb - 0.5), 0.03, 0.46, n=6, mat=2, r2=0.012)
         cyl(mb, (0, 0, zb - 0.75), 0.05, 0.57, n=8, mat=2, r2=0.02)
         L = mats.mat('lantern_panel') if color == 'panel' else mats.mat('lantern_silk')
-        return mb.obj('proto_gongdeng_' + color, [L, mats.mat('gold'), mats.mat('cloth_dark')], proto_coll())
+        return mb.obj('proto_gongdeng_' + color, [L, mats.mat('lantern_cap'), mats.mat('cloth_dark')], proto_coll())
     return _p(('gongdeng', color), make)
 
 
@@ -63,11 +63,11 @@ def proto_shadeng(color='red'):
         cyl(mb, (0, 0, -0.16), 0.012, 1.4, n=5, mat=2)
         cyl(mb, (0, 0, -1.3), 0.045, 0.44, n=8, mat=2, r2=0.015)
         mname = {'red': 'lantern_silk', 'yellow': 'lantern_yellow', 'white': 'lantern_white', 'green': 'lantern_green'}[color]
-        return mb.obj('proto_shadeng_' + color, [mats.mat(mname), mats.mat('gold'), mats.mat('cloth_dark')], proto_coll())
+        return mb.obj('proto_shadeng_' + color, [mats.mat(mname), mats.mat('lantern_cap'), mats.mat('cloth_dark')], proto_coll())
     return _p(('shadeng', color), make)
 
 
-LIGHT_COLORS = {'red': (1.0, 0.36, 0.16), 'yellow': (1.0, 0.55, 0.22), 'white': (1.0, 0.68, 0.42), 'green': (0.5, 0.9, 0.45), 'panel': (1.0, 0.42, 0.2)}
+LIGHT_COLORS = {'red': (1.0, 0.42, 0.15), 'yellow': (1.0, 0.55, 0.22), 'white': (1.0, 0.68, 0.42), 'green': (0.5, 0.9, 0.45), 'panel': (1.0, 0.42, 0.2)}
 LIGHT_SCALE = 1.0  # global multiplier (set by build for engine/exposure)
 
 
@@ -85,7 +85,9 @@ def light_rig(name, P, coll_, color=(1.0, 0.4, 0.18), power=120.0, radius=0.25):
     L = bpy.data.lights.new(name + '_L', 'POINT')
     L.energy = power * LIGHT_SCALE
     L.color = color
-    L.shadow_soft_size = radius
+    # zero radius: Cycles tests every BSDF ray against all sphere lights (O(n) MIS loop) —
+    # with ~1200 lantern lights that tripled render time.  Point lights are not intersectable.
+    L.shadow_soft_size = 0.0
     try:
         L.use_soft_falloff = True
     except Exception:
@@ -114,24 +116,27 @@ def hang(name, P, coll_, kind='gongdeng', color='red', scale=1.0, seed=0, yaw=No
 
 
 def proto_lamp_post():
-    """Standing lantern stand (灯架): post with a bent arm and a hanging lantern."""
+    """Wooden lantern stand (燈架): stone footing, square post, braced arm, gilt cap."""
     def make():
         mb = MB()
-        boxz(mb, -0.25, -0.25, 0, 0.25, 0.25, 0.25, mat=1)
-        cyl(mb, (0, 0, 0.25), 0.07, 3.4, n=8, mat=0)
-        # arm
-        boxz(mb, -0.05, -0.05, 3.55, 0.05, 0.9, 3.65, mat=0)
-        return mb.obj('proto_lamppost', [mats.mat('verm'), mats.mat('stone_gray')], proto_coll())
+        boxz(mb, -0.32, -0.32, 0, 0.32, 0.32, 0.38, mat=1)
+        boxz(mb, -0.08, -0.08, 0.38, 0.08, 0.08, 3.75, mat=0)
+        # arm toward +y with a diagonal brace
+        boxz(mb, -0.06, -0.08, 3.38, 0.06, 1.12, 3.52, mat=0)
+        sweep(mb, [(-0.04, -0.04), (0.04, -0.04), (0.04, 0.04), (-0.04, 0.04)], [(0, 0.05, 2.85), (0, 0.62, 3.4)], mat=0, caps=True)
+        lathe(mb, [(0.0, 3.75), (0.14, 3.75), (0.11, 3.85), (0.03, 3.98), (0.0, 4.02)], n=8, mat=2)
+        return mb.obj('proto_lamppost', [mats.mat('wood_dark'), mats.mat('marble'), mats.mat('gold')], proto_coll())
     return _p('lamppost', make)
 
 
-def lamp_posts(name, P, yaw, coll_, color='red', seed=3):
+def lamp_posts(name, P, yaw, coll_, color='red', seed=3, scale=0.72):
     P = np.asarray(P, float).reshape(-1, 3)
     yaw = np.broadcast_to(np.asarray(yaw, float), (len(P),))
     instance(name + '_posts', proto_lamp_post(), P, quat_z(yaw), None, coll_)
-    hooks = P + np.stack([-np.sin(yaw) * 0.82, np.cos(yaw) * 0.82, np.full(len(P), 3.55)], 1)
-    # proto cord is 1.4 m long above hook; lantern hook sits at arm minus 0.05
-    return hang(name + '_lan', hooks - np.array([0, 0, 0.05]) + np.array([0, 0, -0.0]), coll_, 'shadeng', color, 0.8, seed)
+    # the lantern's cord (1.4 m x scale above its hook) ends at the arm
+    hz = 3.38 - 1.4 * scale
+    hooks = P + np.stack([-np.sin(yaw) * 1.0, np.cos(yaw) * 1.0, np.full(len(P), hz)], 1)
+    return hang(name + '_lan', hooks, coll_, 'gongdeng', color, scale, seed, yaw=yaw, power=55.0)
 
 
 def proto_pole():
@@ -352,66 +357,110 @@ def objects(name, kind, P, yaw, coll_, scale=None):
 
 
 # ─────────────────────────────────────────────────────────── 鳌山 lantern mountain
-def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=22.0, seed=11):
-    """Ming Lantern-Festival 'turtle mountain' (鳌山灯): a tiered artificial
-    mountain dressed with pine boughs and hundreds of lanterns, with a small
-    pavilion on top (after 《明宪宗元宵行乐图》 and 《南都繁会图》)."""
+def _peak(mb, cx, cy, R, H, r, mat=0, nr=14, nl=9, lean=0.0):
+    """Irregular faceted cone (a mountain peak dressed in pine boughs)."""
+    V = []
+    for i in range(nl + 1):
+        t = i / nl
+        z = H * t
+        rad = R * max(1 - t ** 1.5, 0.0) ** 0.85 + 0.2
+        for j in range(nr):
+            a = 2 * math.pi * (j + 0.5 * (i % 2)) / nr
+            k = 1 + 0.22 * (r.random() - 0.5) * (1 - t * 0.5)
+            V.append((cx + rad * k * math.cos(a) + lean * t * H * 0.1, cy + rad * k * math.sin(a) * 0.8, z))
+    V.append((cx + lean * H * 0.1, cy, H + 0.6))
+    F = []
+    for i in range(nl):
+        for j in range(nr):
+            a0 = i * nr + j
+            a1 = i * nr + (j + 1) % nr
+            F.append((a0, a1, a1 + nr, a0 + nr))
+    top = len(V) - 1
+    for j in range(nr):
+        F.append((nl * nr + j, nl * nr + (j + 1) % nr, top))
+    mb.add(V, F, mat=mat, smooth=True)
+
+
+def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
+    """Ming Lantern-Festival 鳌山灯: an artificial mountain of timber frames dressed in
+    pine boughs, with peaks, studded with hundreds of lanterns in tiers and a pavilion
+    on the summit (after 《明宪宗元宵行乐图》: 结彩为山, 叠灯万盏)."""
     C = coll(name, coll_)
     r = rng(seed)
     mb = MB()
-    # stepped rocky mass: three tiers of lumpy rock forms
-    tiers = [(w, d, h * 0.42), (w * 0.72, d * 0.8, h * 0.34), (w * 0.42, d * 0.6, h * 0.24)]
-    z = 0.0
+    # peaks: (dx, dy, base radius, height)
+    peaks = [(0.0, 1.5, 9.5, h * 1.12), (-12.5, 0.5, 7.5, h * 0.66), (12.0, 1.0, 7.8, h * 0.72), (-21.0, 0.0, 5.8, h * 0.44),
+             (21.0, 0.5, 5.6, h * 0.40), (-6.0, -4.0, 5.0, h * 0.34), (6.5, -3.5, 5.2, h * 0.38)]
+    for (dx, dy, R, H) in peaks:
+        _peak(mb, x + dx, y + dy, R, H, r, mat=0)
+    # base platform (timber skirt) with six dark gate openings (六门)
+    boxz(mb, x - w / 2, y - d / 2, 0, x + w / 2, y + d / 2, 2.2, mat=2)
+    for i in range(6):
+        cx = x + (i - 2.5) * w / 6.5
+        boxz(mb, cx - 1.1, y - d / 2 - 0.05, 0, cx + 1.1, y - d / 2 + 0.6, 2.0, mat=3)
+    # 叠灯: rows of lanterns packed over the peaks' front faces (a mountain made of lanterns)
     lan_pts, lan_cols = [], []
-    for k, (tw, td, th) in enumerate(tiers):
-        nx = 7 - k * 2
-        for i in range(nx):
-            for j in range(2):
-                cx = x + (i - (nx - 1) / 2) * tw / nx
-                cy = y + (j - 0.5) * td * 0.5
-                s = (tw / nx * 0.75, td * 0.4, th * 0.6)
-                _blob(mb, (cx, cy, z + th * 0.45), s, r, mat=0, n=12)
-        # pine boughs dressing the tier
-        for i in range(int(40 - k * 10)):
-            cx = x + r.uniform(-tw / 2, tw / 2)
-            cy = y + r.uniform(-td / 2, td / 2) * 0.8
-            cz = z + r.uniform(0.3, 0.95) * th
-            _blob(mb, (cx, cy - 0.6, cz), (r.uniform(0.9, 1.8), r.uniform(0.6, 1.2), r.uniform(0.5, 0.9)), r, mat=1, n=8)
-        # lanterns on the front face of the tier
-        nl = int(70 - k * 18)
-        for i in range(nl):
-            lx = x + r.uniform(-tw / 2, tw / 2) * 0.95
-            lz = z + r.uniform(0.15, 1.0) * th
-            ly = y - td * 0.5 * (1.0 - 0.25 * (lz - z) / th) - 0.4
-            lan_pts.append((lx, ly, lz))
-            lan_cols.append(r.choice(['red', 'red', 'red', 'yellow', 'white', 'green']))
-        z += th
+    for pi_, (dx, dy, R, H) in enumerate(peaks):
+        z = 2.9
+        row = 0
+        while z < H - 0.8:
+            t = z / H
+            rad = R * max(1 - t ** 1.5, 0.0) ** 0.85 + 0.2
+            arc = 2 * math.pi
+            n = max(3, int(arc * rad / r.uniform(1.05, 1.35)))
+            for j in range(n):
+                a = j / n * arc + (0.5 / n * arc if row % 2 else 0.0) + r.uniform(-0.04, 0.04)
+                px = x + dx + (rad + 0.3) * math.cos(a)
+                py = y + dy + (rad + 0.3) * math.sin(a) * 0.8
+                lan_pts.append((px, py, z + r.uniform(-0.15, 0.15)))
+                # colour bands: red body, golden rows every 4th, a few white/green accents
+                if row % 4 == 2:
+                    c = 'yellow'
+                else:
+                    c = r.choice(['red'] * 8 + ['white', 'green', 'yellow'])
+                lan_cols.append(c)
+            z += 1.28
+            row += 1
     # summit pavilion
     from .roof import Roof, roof_mats
     rb = MB()
-    pz = z
+    pz = h * 1.12 + 0.4
+    boxz(mb, x - 2.2, y - 0.7, pz - 0.6, x + 2.2, y + 3.7, pz, mat=2)
     for sx in (-1, 1):
         for sy in (-1, 1):
-            cyl(mb, (x + sx * 1.6, y + sy * 1.6, pz), 0.15, 3.0, n=8, mat=2)
-    Roof('zanjian', 2.7, 2.7, 0.0, 0.8, scale=0.4, finial=True, beasts=0).build(rb, M=T(x, y, pz + 3.2))
+            cyl(mb, (x + sx * 1.6, y + 1.5 + sy * 1.6, pz), 0.15, 3.0, n=8, mat=2)
+    Roof('zanjian', 2.7, 2.7, 0.0, 0.8, scale=0.4, finial=True, beasts=0).build(rb, M=T(x, y + 1.5, pz + 3.2))
     rb.obj(name + '_pavroof', roof_mats('y'), C)
-    # front gate arches at the base (six doors 六门) suggested by dark recesses
-    for i in range(6):
-        cx = x + (i - 2.5) * w / 6.5
-        boxz(mb, cx - 1.1, y - d * 0.5 - 0.6, 0, cx + 1.1, y - d * 0.5 + 0.4, 3.2, mat=3)
-    mb.obj(name + '_mass', [mats.mat('rock'), mats.mat('pine'), mats.mat('verm'), mats.mat('black')], C)
+    mb.obj(name + '_mass', [mats.mat('aoshan_pine'), mats.mat('pine'), mats.mat('verm'), mats.mat('black')], C)
     P = np.array(lan_pts)
     cols = np.array(lan_cols)
+    lit = r.random(len(P)) < 0.11
     for c in ('red', 'yellow', 'white', 'green'):
         sel = cols == c
         if sel.any():
-            hang(f'{name}_lan_{c}', P[sel] + np.array([0, 0, 0.9]), C, 'shadeng', c, 0.75, seed + hash(c) % 100)
-    # festoons: lantern strings draped across the face
+            hang(f'{name}_lan_{c}', P[sel] + np.array([0, 0, 0.55]), C, 'shadeng', c, 0.6, seed + hash(c) % 100, power=0.0)
+    # light from a sparse subset (the rest glow without lighting, to keep renders fast)
+    light_rig(f'{name}_lights', P[lit] + np.array([0, -0.3, 0.2]), C, (1.0, 0.45, 0.2), 34.0)
+    print('[aoshan] lanterns', len(P), 'lights', int(lit.sum()))
+    # festoons: lantern strings draped between the peaks across the front
     pts = []
-    for k in range(5):
-        zz = 4.0 + k * 3.6
-        ww = w * (1.0 - k * 0.15)
-        for t in np.linspace(-0.5, 0.5, 26):
-            pts.append((x + t * ww, y - d * 0.55 - 0.5 + k * 0.8, zz - 1.2 * math.cos(t * math.pi * 6) ** 2))
-    hang(name + '_festoon', np.array(pts), C, 'shadeng', 'red', 0.45, seed + 1)
+    for k in range(4):
+        zz = 3.4 + k * 3.4
+        ww = w * (0.95 - k * 0.2)
+        for t in np.linspace(-0.5, 0.5, 30):
+            pts.append((x + t * ww, y - d * 0.5 - 1.2 + k * 1.2, zz + 0.9 - 1.0 * math.cos(t * math.pi * 5) ** 2))
+    hang(name + '_festoon', np.array(pts), C, 'shadeng', 'red', 0.42, seed + 1, power=8.0)
+    # the glowing mountain washes the plaza: one broad soft area light on each face
+    for side, yy, rot in (('S', y - d * 0.75, -math.pi / 2), ('N', y + d * 0.75, math.pi / 2)):
+        L = bpy.data.lights.new(f'{name}_wash_{side}', 'AREA')
+        L.shape = 'RECTANGLE'
+        L.size, L.size_y = w * 0.8, h * 0.5
+        L.energy = 2600.0 if side == 'S' else 1300.0
+        L.color = (1.0, 0.62, 0.38)
+        lo = bpy.data.objects.new(f'{name}_wash_{side}', L)
+        C.objects.link(lo)
+        lo.location = (x, yy, h * 0.3)
+        lo.rotation_euler = (rot, 0.0, 0.0)
+        lo.visible_camera = False
+        lo.visible_glossy = False
     return C

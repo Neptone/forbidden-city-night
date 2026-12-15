@@ -74,7 +74,7 @@ class Roof:
         if kind == 'luding':
             self.t_end = top_t
         self.ztop = z0 + self.zf(self.t_end * B)
-        self.ridge_h = ridge_h if ridge_h is not None else float(np.clip(0.065 * B, 0.3, 1.7))
+        self.ridge_h = ridge_h if ridge_h is not None else float(np.clip(0.08 * B, 0.32, 1.75))
 
     # ───────────────────────────── geometry functions
     def hipx(self, t):

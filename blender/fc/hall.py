@@ -1,7 +1,9 @@
 """Timber-frame hall assembler (殿/门/楼): columns, painted beams, brackets,
 walls, lattice bays, porch ceilings, plaques and single or double-eave roofs."""
 import math
+import bpy
 import numpy as np
+from mathutils import Matrix, Euler
 from .core import MB, box, boxz, cyl, T, xform, coll, quat_z
 from . import parts, roof as roofm, mats
 
@@ -261,6 +263,25 @@ class Hall:
         rob = rb.obj(self.name + '_roof', rmats, C)
         rob.matrix_world = self.M
         self.info.update(xs=xs, ys=ys, ch=ch, zbb=zbb, door_y=door_y, wx=wx, wy=wy, z_dt=z_dt, pdg=pdg, A=A, B=B)
+        if s['glow'] > 0 and not s['gate']:
+            # warm spill from the lit lattice doors onto the porch (the doors' own emission is not light-sampled)
+            Wd = float(wx[-1] - wx[0])
+            Hd = float(zt - transom - sill)
+            L = bpy.data.lights.new(self.name + '_doorglow', 'AREA')
+            L.shape = 'RECTANGLE'
+            L.size, L.size_y = Wd * 0.94, Hd * 0.9
+            L.energy = 0.9 * s['glow'] * Wd * Hd
+            L.color = (1.0, 0.58, 0.28)
+            try:
+                L.spread = math.radians(150)
+            except Exception:
+                pass
+            lo = bpy.data.objects.new(self.name + '_doorglow', L)
+            C.objects.link(lo)
+            lo.matrix_world = self.M @ Matrix.Translation((float(wx[0] + wx[-1]) / 2, float(door_y) - 0.4, sill + Hd / 2)) @ \
+                Euler((-math.pi / 2, 0, 0)).to_matrix().to_4x4()
+            lo.visible_camera = False
+            lo.visible_glossy = False
         return self
 
     def world(self, p):

@@ -1,5 +1,6 @@
 """Procedural materials (Cycles / EEVEE compatible)."""
 import os
+import math
 import bpy
 from . import tex
 
@@ -200,8 +201,17 @@ def mat(name):
     if fn is None:
         raise KeyError(name)
     m = fn(name)
+    if name in NO_EMISSION_SAMPLING:
+        try:
+            m.cycles.emission_sampling = 'NONE'   # glow-only: lit by point/area lights instead
+        except Exception:
+            pass
     _cache[name] = m
     return m
+
+
+NO_EMISSION_SAMPLING = {'lantern_silk', 'lantern_yellow', 'lantern_white', 'lantern_green', 'lantern_panel', 'candle',
+                        'window_warm', 'moon', 'window_city', 'lantern_city', 'leaf_door', 'leaf_win', 'aoshan_silk', 'lantern_cap'}
 
 
 def reset():
@@ -411,9 +421,9 @@ def m_pave(name):
     br = b.N.new('ShaderNodeTexBrick')
     br.offset = 0.5
     b.set(br.inputs['Vector'], v)
-    br.inputs['Color1'].default_value = (0.115, 0.113, 0.108, 1)
-    br.inputs['Color2'].default_value = (0.085, 0.084, 0.082, 1)
-    br.inputs['Mortar'].default_value = (0.16, 0.155, 0.145, 1)
+    br.inputs['Color1'].default_value = (0.20, 0.196, 0.188, 1)
+    br.inputs['Color2'].default_value = (0.145, 0.143, 0.14, 1)
+    br.inputs['Mortar'].default_value = (0.27, 0.262, 0.245, 1)
     br.inputs['Scale'].default_value = 1.0
     br.inputs['Mortar Size'].default_value = 0.012
     br.inputs['Mortar Smooth'].default_value = 0.3
@@ -425,6 +435,11 @@ def m_pave(name):
     c = b.mixc(b.maprange(n, 0.3, 0.7, 0.85, 1.15), br.outputs['Color'], (1, 1, 1), 'MULTIPLY')
     c = b.mixc(1.0, c, b.comb(b.maprange(n, 0.3, 0.7, 0.8, 1.2), b.maprange(n, 0.3, 0.7, 0.8, 1.2), b.maprange(n, 0.3, 0.7, 0.8, 1.2)), 'MULTIPLY')
     rough = b.maprange(wear, 0.35, 0.7, 0.45, 0.85)
+    # hoar frost in patches (February night), thicker in the brick joints
+    fr = b.maprange(b.noise(pos, 0.11, 6, 0.72), 0.52, 0.78, 0.0, 0.6)
+    fr = b.math('MINIMUM', b.math('ADD', fr, b.math('MULTIPLY', br.outputs['Factor'], 0.25)), 0.75)
+    c = b.mixc(fr, c, (0.40, 0.43, 0.48))
+    rough = b.mixf(fr, rough, 0.92)
     h = b.math('SUBTRACT', 1.0, br.outputs['Factor'])
     b.out(b.principled(base=c, rough=rough, normal=b.bump(h, 0.35, 0.01)))
     return m
@@ -567,9 +582,11 @@ def _leaf(name, kind):
     g = b.math('MAXIMUM', glow, glow2)
     pos = b.geom('Position')
     flick = b.noise(pos, 0.6, 2, 0.5)
+    bay = b.noise(b.vmath('MULTIPLY', b.coord('Object'), (0.16, 0.02, 0.02)), 1.0, 1, 0.5)   # uneven: some rooms lit, some dark
     es = b.math('MULTIPLY', b.math('MULTIPLY', e, g), b.maprange(flick, 0.3, 0.7, 0.55, 1.25))
+    es = b.math('MULTIPLY', es, b.maprange(bay, 0.35, 0.65, 0.08, 1.35))
     paper = b.mixc(e, c, (0.85, 0.80, 0.68))
-    bs = b.principled(base=paper, rough=b.mixf(e, 0.45, 0.9), coat=b.mixf(e, 0.2, 0.0), emit=(1.0, 0.56, 0.24), emit_s=b.math('MULTIPLY', es, 2.2),
+    bs = b.principled(base=paper, rough=b.mixf(e, 0.45, 0.9), coat=b.mixf(e, 0.2, 0.0), emit=(1.0, 0.50, 0.17), emit_s=b.math('MULTIPLY', es, 2.2),
                       normal=b.bump(h, 0.6, 0.012))
     b.out(bs)
     return m
@@ -611,7 +628,18 @@ def plaque_mat(key):
 
 
 # ─────────────────────────────────────────────────────────── light sources
-def m_lantern_silk(name, color=(1.0, 0.2, 0.06), strength=5.0):
+def shadow_pass(b, shader_out, tint=(0.92, 0.92, 0.92)):
+    """Let shadow rays through (lights sit inside lanterns): Is Shadow Ray -> Transparent."""
+    lp = b.n('ShaderNodeLightPath')
+    tr = b.n('ShaderNodeBsdfTransparent', Color=tint)
+    mx = b.n('ShaderNodeMixShader')
+    b.link(lp.outputs['Is Shadow Ray'], mx.inputs[0])
+    b.link(shader_out, mx.inputs[1])
+    b.link(tr.outputs[0], mx.inputs[2])
+    return mx.outputs[0]
+
+
+def m_lantern_silk(name, color=(1.0, 0.27, 0.05), strength=3.8):
     """Red silk lantern skin lit from inside (candle). 'Col' attribute modulates ribs."""
     m = new_mat(name)
     b = NB(m.node_tree)
@@ -630,16 +658,16 @@ def m_lantern_silk(name, color=(1.0, 0.2, 0.06), strength=5.0):
     mix = b.n('ShaderNodeAddShader')
     b.link(e.outputs[0], mix.inputs[0])
     b.link(tr.outputs[0], mix.inputs[1])
-    b.out(mix)
+    b.out(shadow_pass(b, mix.outputs[0]))
     return m
 
 
 def m_lantern_yellow(name):
-    return m_lantern_silk(name, (1.0, 0.55, 0.16), 3.5)
+    return m_lantern_silk(name, (1.0, 0.52, 0.10), 3.0)
 
 
 def m_lantern_white(name):
-    return m_lantern_silk(name, (1.0, 0.78, 0.5), 3.0)
+    return m_lantern_silk(name, (1.0, 0.70, 0.38), 2.4)
 
 
 def m_lantern_green(name):
@@ -654,14 +682,14 @@ def m_lantern_panel(name):
     e = b.n('ShaderNodeEmission')
     b.link(c, e.inputs['Color'])
     e.inputs['Strength'].default_value = 5.0
-    b.out(e)
+    b.out(shadow_pass(b, e.outputs[0]))
     return m
 
 
 def m_candle(name):
     m = new_mat(name)
     b = NB(m.node_tree)
-    b.out(b.n('ShaderNodeEmission', Color=(1.0, 0.55, 0.2), Strength=40.0))
+    b.out(shadow_pass(b, b.n('ShaderNodeEmission', Color=(1.0, 0.55, 0.2), Strength=40.0).outputs[0], (1, 1, 1)))
     return m
 
 
@@ -681,22 +709,27 @@ def m_window_warm(name):
 
 # ─────────────────────────────────────────────────────────── nature
 def m_ice(name):
-    """Frozen moat / river: black glossy ice with cracks and frost patches."""
+    """Frozen moat / river in February: matte, wind-scoured grey ice with old snow
+    drifts, a few darker clear patches and pressure cracks."""
     m = new_mat(name)
     b = NB(m.node_tree)
     pos = b.geom('Position')
     vor = b.N.new('ShaderNodeTexVoronoi')
     vor.feature = 'DISTANCE_TO_EDGE'
     b.set(vor.inputs['Vector'], pos)
-    vor.inputs['Scale'].default_value = 0.35
-    crack = b.maprange(vor.outputs['Distance'], 0.0, 0.025, 1, 0)
-    frost = b.maprange(b.noise(pos, 0.12, 6, 0.7), 0.5, 0.72, 0, 1)
-    col = b.mixc(frost, (0.012, 0.016, 0.02), (0.32, 0.34, 0.37))
-    col = b.mixc(b.math('MULTIPLY', crack, 0.6), col, (0.25, 0.27, 0.3))
-    rough = b.mixf(frost, 0.04, 0.6)
-    rough = b.mixf(crack, rough, 0.35)
-    nrm = b.bump(b.noise(pos, 2.0, 3, 0.5), 0.05, 0.01)
-    b.out(b.principled(base=col, rough=rough, spec=0.5, normal=nrm))
+    vor.inputs['Scale'].default_value = 0.22
+    crack = b.maprange(vor.outputs['Distance'], 0.0, 0.03, 1, 0)
+    snow = b.maprange(b.noise(pos, 0.06, 6, 0.65), 0.42, 0.62, 0, 1)
+    drift = b.maprange(b.noise(b.vmath('MULTIPLY', pos, (0.3, 1.0, 1.0)), 0.25, 4, 0.6), 0.45, 0.7, 0, 1)
+    snow = b.math('MAXIMUM', b.math('MULTIPLY', snow, 0.85), b.math('MULTIPLY', drift, 0.6))
+    clear = b.maprange(b.noise(pos, 0.03, 3, 0.5), 0.6, 0.72, 0, 1)
+    ice = b.mixc(clear, (0.16, 0.18, 0.2), (0.035, 0.045, 0.055))
+    col = b.mixc(snow, ice, (0.62, 0.64, 0.68))
+    col = b.mixc(b.math('MULTIPLY', crack, b.math('SUBTRACT', 1.0, snow)), col, (0.32, 0.34, 0.37))
+    rough = b.mixf(clear, 0.55, 0.12)
+    rough = b.mixf(snow, rough, 0.9)
+    nrm = b.bump(b.noise(pos, 1.5, 4, 0.55), 0.15, 0.02)
+    b.out(b.principled(base=col, rough=rough, spec=0.4, normal=nrm))
     return m
 
 
@@ -763,6 +796,92 @@ def m_house_wall(name):
     pos = b.geom('Position')
     n = b.noise(pos, 0.5, 4, 0.6)
     b.out(b.principled(base=b.mixc(n, (0.09, 0.09, 0.095), (0.13, 0.13, 0.13)), rough=0.85))
+    return m
+
+
+def m_aoshan_silk(name):
+    """鳌山 skin: painted silk (青绿山水 rocks, ink texture strokes) on timber frames, lit from inside."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    obj = b.coord('Object')
+    pos = b.geom('Position')
+    n1 = b.noise(pos, 0.18, 3, 0.55)
+    n2 = b.noise(pos, 0.9, 5, 0.6)
+    # palette: malachite green / azurite blue / ochre highlights
+    c = b.ramp(n1, [(0.0, (0.015, 0.20, 0.09)), (0.38, (0.03, 0.30, 0.13)), (0.52, (0.03, 0.10, 0.42)),
+                    (0.66, (0.05, 0.16, 0.50)), (0.80, (0.70, 0.32, 0.05)), (1.0, (0.80, 0.45, 0.08))])
+    # 皴 strokes: stretched noise bands, darker ink
+    wv = b.N.new('ShaderNodeTexWave')
+    wv.wave_type = 'BANDS'
+    wv.bands_direction = 'Z'
+    b.set(wv.inputs['Vector'], pos)
+    wv.inputs['Scale'].default_value = 0.9
+    wv.inputs['Distortion'].default_value = 6.0
+    wv.inputs['Detail'].default_value = 3.0
+    ink = b.maprange(wv.outputs['Fac'], 0.75, 1.0, 0.0, 0.65)
+    c = b.mixc(ink, c, (0.02, 0.03, 0.03))
+    # timber frame ribs showing through the silk
+    s = b.sep(pos)
+    fx = b.math('ABSOLUTE', b.math('SUBTRACT', b.math('FRACT', b.math('DIVIDE', b.math('ADD', s[0], s[1]), 1.6)), 0.5))
+    fz = b.math('ABSOLUTE', b.math('SUBTRACT', b.math('FRACT', b.math('DIVIDE', s[2], 1.3)), 0.5))
+    rib = b.math('MAXIMUM', b.maprange(fx, 0.46, 0.5, 0, 1), b.maprange(fz, 0.47, 0.5, 0, 1))
+    glow = b.maprange(n2, 0.2, 0.8, 0.55, 1.35)
+    glow = b.math('MULTIPLY', glow, b.maprange(rib, 0, 1, 1.0, 0.12))
+    e = b.n('ShaderNodeEmission')
+    b.link(c, e.inputs['Color'])
+    b.link(b.math('MULTIPLY', glow, 0.75), e.inputs['Strength'])
+    diff = b.principled(base=b.mixc(rib, c, (0.03, 0.02, 0.015)), rough=0.8)
+    add = b.n('ShaderNodeAddShader')
+    b.link(e.outputs[0], add.inputs[0])
+    b.link(diff.outputs[0], add.inputs[1])
+    b.out(add)
+    return m
+
+
+def m_wood_dark(name):
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    n = b.noise(b.coord('Object'), 2.0, 4, 0.6)
+    b.out(b.principled(base=b.mixc(n, (0.10, 0.025, 0.018), (0.06, 0.018, 0.014)), rough=0.6))
+    return m
+
+
+def m_lantern_cap(name):
+    """Gilt lantern caps: open-topped in reality (candle vent) -> let shadow rays through."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    n = b.noise(b.coord('Object'), 8, 4, 0.6)
+    g = b.principled(base=b.mixc(n, (0.95, 0.62, 0.22), (0.75, 0.45, 0.15)), metal=1.0, rough=b.maprange(n, 0, 1, 0.25, 0.45))
+    b.out(shadow_pass(b, g.outputs[0], (1, 1, 1)))
+    return m
+
+
+def m_aoshan_pine(name):
+    """Pine and cypress boughs lashed over the 鳌山 frames: dark needles, coarse relief."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.geom('Position')
+    n = b.noise(pos, 2.6, 8, 0.72)
+    n2 = b.noise(pos, 0.25, 3, 0.5)
+    col = b.mixc(n2, (0.010, 0.030, 0.014), (0.030, 0.060, 0.026))
+    col = b.mixc(b.maprange(n, 0.58, 0.8, 0, 0.6), col, (0.07, 0.09, 0.035))
+    col = b.mixc(b.maprange(n, 0.2, 0.36, 0.7, 0), col, (0.004, 0.008, 0.004))
+    b.out(b.principled(base=col, rough=0.88, sheen=0.4, normal=b.bump(n, 1.0, 0.12)))
+    return m
+
+
+def m_tile_palace(name):
+    """Distant yellow glazed roofs (low-poly palace compounds): ribs from UV u (metres along ridge)."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    uv = b.sep(b.coord('UV'))
+    rib = b.math('ABSOLUTE', b.math('SINE', b.math('MULTIPLY', uv[0], 2 * math.pi / 0.3)))
+    rnd = b.attr('wrnd', 'INSTANCER', 'Fac')
+    n = b.noise(b.coord('Object'), 0.4, 4, 0.6)
+    tone = b.math('ADD', b.math('MULTIPLY', rnd, 0.4), b.math('MULTIPLY', n, 0.6))
+    col = b.mixc(tone, (0.36, 0.21, 0.035), (0.58, 0.37, 0.07))
+    col = b.mixc(b.math('MULTIPLY', rib, 0.3), col, (0.16, 0.10, 0.03))
+    b.out(b.principled(base=col, rough=b.maprange(n, 0, 1, 0.22, 0.45), coat=0.3, coat_rough=0.1, normal=b.bump(rib, 0.4, 0.02)))
     return m
 
 

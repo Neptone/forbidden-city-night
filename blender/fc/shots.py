@@ -168,6 +168,8 @@ def setup(bake=True):
     fcs = _fcurves(act)
     for fc in fcs:
         path, ax = fc.data_path, fc.array_index
+        if path not in ('location', 'rotation_euler'):
+            continue
         arr = np.array(locs if path == 'location' else rots)
         if path == 'rotation_euler':
             arr = np.unwrap(arr, axis=0)
@@ -185,6 +187,8 @@ def setup(bake=True):
     cam.lens = lens[0]
     cam.keyframe_insert('lens', frame=1)
     for fc in _fcurves(cam.animation_data.action):
+        if fc.data_path != 'lens':
+            continue  # 5.x: object and camera data can share one slotted action
         fc.keyframe_points.clear()
         fc.keyframe_points.add(len(lens))
         co = np.empty(2 * len(lens))

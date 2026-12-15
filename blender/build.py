@@ -27,10 +27,10 @@ def main(argv=None):
     mats.reset()
     root, H = site.build_all(lod=a.lod)
     print(f'[build] geometry {time.time() - t0:.1f}s')
-    env.world(1.0)
+    from fc import look
     env.moon()
     env.render_settings(a.engine, (3840, 2160), samples=128)
-    env.compositor()
+    look.apply()
     shots.setup()
     n_obj = len(bpy.data.objects)
     n_v = sum(len(o.data.vertices) for o in bpy.data.objects if o.type == 'MESH')

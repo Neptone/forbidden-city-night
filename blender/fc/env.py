@@ -17,7 +17,8 @@ def moon_dir(az=MOON_AZ, el=MOON_EL):
     return Vector((math.sin(a) * math.cos(e), math.cos(a) * math.cos(e), math.sin(e)))
 
 
-def world(strength=1.0, az=MOON_AZ, el=MOON_EL):
+def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(0.006, 0.011, 0.030), glow=(0.0, 0.0, 0.0),
+          star_gain=6.0, mist_start=30.0, mist_depth=1400.0, clouds=0.0):
     w = bpy.data.worlds.get('Night') or bpy.data.worlds.new('Night')
     try:
         w.use_nodes = True
@@ -33,9 +34,10 @@ def world(strength=1.0, az=MOON_AZ, el=MOON_EL):
     # sky gradient: brighter, greyer near the horizon (moonlit haze), deep blue at zenith
     el = b.math('MAXIMUM', zc, 0.0)
     g = b.math('POWER', el, 0.45)
-    hor = (0.050, 0.062, 0.090)
-    zen = (0.006, 0.011, 0.030)
     sky = b.mixc(g, hor, zen)
+    # warm glow low on the horizon: the lantern-lit city reflected by haze
+    gl = b.maprange(zc, 0.0, 0.12, 1.0, 0.0)
+    sky = b.mixc(1.0, sky, b.comb(b.math('MULTIPLY', gl, glow[0]), b.math('MULTIPLY', gl, glow[1]), b.math('MULTIPLY', gl, glow[2])), 'ADD')
     # moon halo
     dm = b.vmath('DOT_PRODUCT', dn, tuple(md), out=1)
     dmc = b.math('MAXIMUM', dm, 0.0)
@@ -50,11 +52,23 @@ def world(strength=1.0, az=MOON_AZ, el=MOON_EL):
     st = b.maprange(vor.outputs['Distance'], 0.0, 0.06, 1.0, 0.0)
     rnd = b.sep(vor.outputs['Color'])[0]
     br = b.math('POWER', rnd, 14.0)
-    star = b.math('MULTIPLY', b.math('MULTIPLY', st, br), 6.0)
+    star = b.math('MULTIPLY', b.math('MULTIPLY', st, br), star_gain)
     star = b.math('MULTIPLY', star, b.maprange(zc, 0.03, 0.25, 0, 1))
     star = b.math('MULTIPLY', star, b.maprange(dm, 0.97, 0.995, 1, 0))
     lp = b.N.new('ShaderNodeLightPath')
     star = b.math('MULTIPLY', star, lp.outputs['Is Camera Ray'])
+    # thin cirrus: streaky noise on the dome, lit by the moon (brighter toward it)
+    cov = 0.0
+    if clouds > 0:
+        cv = b.vmath('MULTIPLY', dn, (1.2, 4.0, 7.0))
+        cn = b.noise(cv, 1.8, 7, 0.62)
+        cn2 = b.noise(b.vmath('MULTIPLY', dn, (6.0, 6.0, 6.0)), 1.0, 4, 0.6)
+        cov = b.math('MULTIPLY', b.maprange(cn, 0.5, 0.78, 0.0, 1.0), b.maprange(cn2, 0.3, 0.7, 0.45, 1.0))
+        cov = b.math('MULTIPLY', cov, b.math('MULTIPLY', b.maprange(zc, 0.02, 0.3, 0.0, 1.0), clouds))
+        lit = b.math('ADD', 0.35, b.math('MULTIPLY', b.math('POWER', dmc, 8.0), 2.5))
+        ccol = b.comb(b.math('MULTIPLY', lit, hor[0] * 0.9), b.math('MULTIPLY', lit, hor[1] * 0.9), b.math('MULTIPLY', lit, hor[2] * 0.85))
+        sky = b.mixc(cov, sky, ccol)
+        star = b.math('MULTIPLY', star, b.math('SUBTRACT', 1.0, cov))
     sky = b.mixc(1.0, sky, b.comb(star, star, b.math('MULTIPLY', star, 1.1)), 'ADD')
     # ground below horizon (for reflections): dark
     below = b.math('LESS_THAN', zc, 0.0)
@@ -64,8 +78,8 @@ def world(strength=1.0, az=MOON_AZ, el=MOON_EL):
     o = b.N.new('ShaderNodeOutputWorld')
     b.link(bg.outputs[0], o.inputs['Surface'])
     bpy.context.scene.world = w
-    w.mist_settings.start = 30.0
-    w.mist_settings.depth = 1400.0
+    w.mist_settings.start = mist_start
+    w.mist_settings.depth = mist_depth
     w.mist_settings.falloff = 'QUADRATIC'
     return w
 
@@ -184,7 +198,7 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
             gl.inputs['Quality'].default_value = 'High'
         except Exception:
             pass
-        gl.inputs['Threshold'].default_value = 0.9
+        gl.inputs['Threshold'].default_value = 1.1
         gl.inputs['Strength'].default_value = glare
         gl.inputs['Size'].default_value = 0.6 if gl.inputs['Size'].type == 'VALUE' else gl.inputs['Size'].default_value
         L.new(cur, gl.inputs['Image'])
@@ -192,8 +206,8 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
         # wide soft halo (fog glow) for lanterns in mist
         g2 = N.new('CompositorNodeGlare')
         g2.inputs['Type'].default_value = 'Fog Glow'
-        g2.inputs['Threshold'].default_value = 1.4
-        g2.inputs['Strength'].default_value = glare * 0.45
+        g2.inputs['Threshold'].default_value = 2.0
+        g2.inputs['Strength'].default_value = glare * 0.35
         L.new(cur, g2.inputs['Image'])
         cur = g2.outputs['Image']
     if grade:
@@ -207,9 +221,9 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
             for s in cb.inputs:
                 if s.name == name and s.type == 'RGBA':
                     s.default_value = (*val, 1.0)
-        setc('Lift', (0.985, 1.0, 1.03))
-        setc('Gamma', (1.0, 1.0, 1.02))
-        setc('Gain', (1.03, 1.0, 0.97))
+        setc('Lift', (1.0, 1.0, 1.0))
+        setc('Gamma', (1.0, 1.0, 1.0))
+        setc('Gain', (1.02, 1.0, 0.98))
         L.new(cur, cb.inputs['Image'])
         cur = cb.outputs['Image']
     if vignette > 0:
