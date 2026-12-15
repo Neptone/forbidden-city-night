@@ -229,11 +229,11 @@ def _glaze_color(b, base_hi, base_lo, scale_obj=0.08):
     streak_v = b.vmath('MULTIPLY', obj, (1.0, 1.0, 0.15))
     streak = b.noise(streak_v, 0.9, 3, 0.55)
     c = b.mixc(b.maprange(big, 0.3, 0.7, 0, 1), base_lo, base_hi)
-    dirt = b.maprange(streak, 0.45, 0.75, 1.0, 0.62)
+    dirt = b.maprange(streak, 0.5, 0.8, 1.0, 0.8)
     return b.mixc(1.0, c, b.comb(dirt, dirt, dirt), 'MULTIPLY'), big
 
 
-def m_tile_y(name, hi=(0.70, 0.43, 0.075), lo=(0.50, 0.27, 0.04)):
+def m_tile_y(name, hi=(0.56, 0.36, 0.085), lo=(0.40, 0.235, 0.05)):
     """筒瓦 glazed ribs. UV: v = metres along the rib."""
     m = new_mat(name)
     b = NB(m.node_tree)
@@ -247,8 +247,8 @@ def m_tile_y(name, hi=(0.70, 0.43, 0.075), lo=(0.50, 0.27, 0.04)):
     fr = b.math('FRACT', b.math('DIVIDE', uv[1], 0.385))
     joint = b.maprange(fr, 0.0, 0.07, 0.0, 1.0, 'SMOOTHSTEP')
     nrm = b.bump(joint, 0.6, 0.02)
-    rough = b.maprange(big, 0.2, 0.8, 0.16, 0.42)
-    bs = b.principled(base=col, rough=rough, coat=0.35, coat_rough=0.06, spec=0.55, normal=nrm)
+    rough = b.maprange(big, 0.2, 0.8, 0.12, 0.36)
+    bs = b.principled(base=col, rough=rough, coat=0.85, coat_rough=0.04, spec=0.7, normal=nrm)
     b.out(bs)
     return m
 
@@ -258,11 +258,11 @@ def m_tile_y_pan(name):
     m = new_mat(name)
     b = NB(m.node_tree)
     uv = b.sep(b.coord('UV'))
-    col, big = _glaze_color(b, (0.46, 0.27, 0.05), (0.28, 0.15, 0.03))
+    col, big = _glaze_color(b, (0.44, 0.28, 0.07), (0.27, 0.16, 0.045))
     fr = b.math('FRACT', b.math('DIVIDE', uv[1], 0.26))
     lap = b.maprange(fr, 0.0, 0.12, 0.0, 1.0, 'SMOOTHSTEP')
     nrm = b.bump(lap, 0.5, 0.015)
-    bs = b.principled(base=col, rough=b.maprange(big, 0.2, 0.8, 0.3, 0.6), coat=0.15, coat_rough=0.12, normal=nrm)
+    bs = b.principled(base=col, rough=b.maprange(big, 0.2, 0.8, 0.3, 0.55), coat=0.35, coat_rough=0.08, normal=nrm)
     b.out(bs)
     return m
 
@@ -362,7 +362,9 @@ def m_wall_red(name):
     n = b.noise(pos, 0.35, 6, 0.65)
     streak = b.noise(b.vmath('MULTIPLY', pos, (1.6, 1.6, 0.07)), 1.0, 4, 0.6)
     c = b.mixc(b.maprange(n, 0.25, 0.75, 0, 1), (0.30, 0.055, 0.035), (0.22, 0.035, 0.025))
-    c = b.mixc(b.maprange(streak, 0.5, 0.75, 0, 0.55), c, (0.12, 0.04, 0.03))
+    c = b.mixc(b.maprange(streak, 0.45, 0.75, 0, 0.7), c, (0.11, 0.035, 0.028))
+    low = b.maprange(b.sep(pos)[2], 0.0, 2.5, 1.0, 0.0)
+    c = b.mixc(b.math('MULTIPLY', low, b.maprange(n, 0.2, 0.8, 0.3, 0.7)), c, (0.10, 0.04, 0.03))
     patch = b.noise(pos, 1.6, 3, 0.5)
     c = b.mixc(b.maprange(patch, 0.62, 0.68, 0, 0.35), c, (0.38, 0.13, 0.09))
     fine = b.noise(pos, 40.0, 3, 0.7)
@@ -392,12 +394,45 @@ def m_marble(name):
     pos = b.geom('Position')
     n = b.noise(pos, 0.8, 6, 0.6)
     n2 = b.noise(pos, 7.0, 4, 0.6)
-    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.66, 0.65, 0.61), (0.55, 0.54, 0.50))
+    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.72, 0.72, 0.70), (0.62, 0.62, 0.60))
     ao = b.n('ShaderNodeAmbientOcclusion', props={'samples': 8, 'only_local': True})
     ao.inputs['Distance'].default_value = 0.35
-    c = b.mixc(b.maprange(ao.outputs['AO'], 0.2, 1.0, 0.75, 0.0), c, (0.22, 0.21, 0.19))
-    c = b.mixc(b.maprange(n2, 0.55, 0.8, 0, 0.3), c, (0.4, 0.39, 0.36))
+    c = b.mixc(b.maprange(ao.outputs['AO'], 0.2, 1.0, 0.8, 0.0), c, (0.20, 0.20, 0.19))
+    c = b.mixc(b.maprange(n2, 0.55, 0.8, 0, 0.25), c, (0.5, 0.5, 0.48))
     b.out(b.principled(base=c, rough=b.maprange(n2, 0, 1, 0.38, 0.6), normal=b.bump(n2, 0.12, 0.01)))
+    return m
+
+
+def m_marble_riser(name):
+    """Stair risers: the same marble, but shaded, dirtier and rougher than the treads, so the
+    tread/riser rhythm survives at a distance."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.geom('Position')
+    n = b.noise(pos, 0.8, 6, 0.6)
+    n2 = b.noise(pos, 7.0, 4, 0.6)
+    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.50, 0.50, 0.48), (0.40, 0.40, 0.385))
+    s = b.sep(pos)
+    streak = b.noise(b.comb(b.math('MULTIPLY', s[0], 3.0), b.math('MULTIPLY', s[1], 3.0), b.math('MULTIPLY', s[2], 0.4)), 4.0, 3, 0.5)
+    c = b.mixc(b.maprange(streak, 0.45, 0.75, 0, 0.5), c, (0.22, 0.21, 0.20))
+    b.out(b.principled(base=c, rough=b.maprange(n2, 0, 1, 0.55, 0.75), normal=b.bump(n2, 0.15, 0.01)))
+    return m
+
+
+def m_yulu(name):
+    """御路 slab: white marble carved in relief with a cloud dragon over sea and cliffs."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.geom('Position')
+    h = b.img(T('yulu_hgt.png'), b.coord('UV'), colorspace='Non-Color', ext='EXTEND')
+    n = b.noise(pos, 0.8, 6, 0.6)
+    n2 = b.noise(pos, 7.0, 4, 0.6)
+    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.78, 0.78, 0.76), (0.68, 0.68, 0.66))
+    # grime settles in the carved ground; raised relief stays polished by hands and feet
+    c = b.mixc(b.maprange(h, 0.25, 0.6, 0.75, 0.0), c, (0.30, 0.30, 0.28))
+    c = b.mixc(b.maprange(n2, 0.55, 0.8, 0, 0.25), c, (0.5, 0.5, 0.48))
+    nm = b.bump(h, 1.0, 0.05, normal=b.bump(n2, 0.1, 0.01))
+    b.out(b.principled(base=c, rough=b.maprange(h, 0.3, 0.9, 0.62, 0.42), normal=nm))
     return m
 
 
@@ -436,9 +471,9 @@ def m_pave(name):
     c = b.mixc(1.0, c, b.comb(b.maprange(n, 0.3, 0.7, 0.8, 1.2), b.maprange(n, 0.3, 0.7, 0.8, 1.2), b.maprange(n, 0.3, 0.7, 0.8, 1.2)), 'MULTIPLY')
     rough = b.maprange(wear, 0.35, 0.7, 0.45, 0.85)
     # hoar frost in patches (February night), thicker in the brick joints
-    fr = b.maprange(b.noise(pos, 0.11, 6, 0.72), 0.52, 0.78, 0.0, 0.6)
-    fr = b.math('MINIMUM', b.math('ADD', fr, b.math('MULTIPLY', br.outputs['Factor'], 0.25)), 0.75)
-    c = b.mixc(fr, c, (0.40, 0.43, 0.48))
+    fr = b.maprange(b.noise(pos, 0.11, 6, 0.72), 0.58, 0.82, 0.0, 0.35)
+    fr = b.math('MINIMUM', b.math('ADD', fr, b.math('MULTIPLY', br.outputs['Factor'], 0.18)), 0.45)
+    c = b.mixc(fr, c, (0.30, 0.32, 0.35))
     rough = b.mixf(fr, rough, 0.92)
     h = b.math('SUBTRACT', 1.0, br.outputs['Factor'])
     b.out(b.principled(base=c, rough=rough, normal=b.bump(h, 0.35, 0.01)))
@@ -454,8 +489,8 @@ def m_imperial_path(name):
     br = b.N.new('ShaderNodeTexBrick')
     br.offset = 0.0
     b.set(br.inputs['Vector'], b.comb(s[0], s[1], 0.0))
-    br.inputs['Color1'].default_value = (0.36, 0.355, 0.33, 1)
-    br.inputs['Color2'].default_value = (0.30, 0.295, 0.27, 1)
+    br.inputs['Color1'].default_value = (0.27, 0.265, 0.25, 1)
+    br.inputs['Color2'].default_value = (0.225, 0.22, 0.205, 1)
     br.inputs['Mortar'].default_value = (0.12, 0.12, 0.11, 1)
     br.inputs['Scale'].default_value = 1.0
     br.inputs['Mortar Size'].default_value = 0.008
@@ -585,6 +620,12 @@ def _leaf(name, kind):
     bay = b.noise(b.vmath('MULTIPLY', b.coord('Object'), (0.16, 0.02, 0.02)), 1.0, 1, 0.5)   # uneven: some rooms lit, some dark
     es = b.math('MULTIPLY', b.math('MULTIPLY', e, g), b.maprange(flick, 0.3, 0.7, 0.55, 1.25))
     es = b.math('MULTIPLY', es, b.maprange(bay, 0.35, 0.65, 0.08, 1.35))
+    # rooms lit or dark in ~2.4 m cells; dim buildings (low glow) are mostly dark
+    cell = b.vmath('FLOOR', b.vmath('MULTIPLY', b.coord('Object'), (0.42, 0.42, 0.2)))
+    wn = b.white(cell)
+    thr = b.math('SUBTRACT', 0.75, b.math('MULTIPLY', b.math('MINIMUM', g, 1.0), 0.6))
+    onoff = b.math('GREATER_THAN', wn, thr)
+    es = b.math('MULTIPLY', es, b.mixf(onoff, 0.04, b.maprange(wn, 0.4, 1.0, 0.6, 1.3)))
     paper = b.mixc(e, c, (0.85, 0.80, 0.68))
     bs = b.principled(base=paper, rough=b.mixf(e, 0.45, 0.9), coat=b.mixf(e, 0.2, 0.0), emit=(1.0, 0.50, 0.17), emit_s=b.math('MULTIPLY', es, 2.2),
                       normal=b.bump(h, 0.6, 0.012))
@@ -649,7 +690,7 @@ def m_lantern_silk(name, color=(1.0, 0.27, 0.05), strength=3.1):
     # brighter near the middle height (candle), varying per lantern
     rnd = b.n('ShaderNodeObjectInfo').outputs['Random']
     rnd2 = b.attr('lan_rnd', 'INSTANCER', 'Factor')
-    k = b.maprange(b.math('ADD', rnd, rnd2), 0, 2, 0.7, 1.25)
+    k = b.maprange(b.math('ADD', rnd, rnd2), 0, 2, 0.45, 1.35)
     zf = b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', uv[1], 0.5)), 0.0, 0.5, 1.0, 0.45)
     es = b.math('MULTIPLY', b.math('MULTIPLY', zf, k), b.maprange(ribs, 0, 1, 1.0, 0.55))
     # candle-lit silk: hotter and more golden where the shell faces the viewer, deep
@@ -675,7 +716,7 @@ def m_lantern_yellow(name):
 
 
 def m_lantern_white(name):
-    return m_lantern_silk(name, (1.0, 0.70, 0.38), 2.0)
+    return m_lantern_silk(name, (1.0, 0.52, 0.18), 1.7)
 
 
 def m_lantern_green(name):
@@ -729,11 +770,11 @@ def m_ice(name):
     crack = b.maprange(vor.outputs['Distance'], 0.0, 0.03, 1, 0)
     snow = b.maprange(b.noise(pos, 0.06, 6, 0.65), 0.42, 0.62, 0, 1)
     drift = b.maprange(b.noise(b.vmath('MULTIPLY', pos, (0.3, 1.0, 1.0)), 0.25, 4, 0.6), 0.45, 0.7, 0, 1)
-    snow = b.math('MAXIMUM', b.math('MULTIPLY', snow, 0.85), b.math('MULTIPLY', drift, 0.6))
+    snow = b.math('MAXIMUM', b.math('MULTIPLY', snow, 0.7), b.math('MULTIPLY', drift, 0.5))
     clear = b.maprange(b.noise(pos, 0.03, 3, 0.5), 0.6, 0.72, 0, 1)
-    ice = b.mixc(clear, (0.16, 0.18, 0.2), (0.035, 0.045, 0.055))
-    col = b.mixc(snow, ice, (0.44, 0.46, 0.50))
-    col = b.mixc(b.math('MULTIPLY', crack, b.math('SUBTRACT', 1.0, snow)), col, (0.32, 0.34, 0.37))
+    ice = b.mixc(clear, (0.11, 0.125, 0.14), (0.03, 0.038, 0.048))
+    col = b.mixc(snow, ice, (0.31, 0.325, 0.36))
+    col = b.mixc(b.math('MULTIPLY', crack, b.math('SUBTRACT', 1.0, snow)), col, (0.24, 0.255, 0.28))
     rough = b.mixf(clear, 0.55, 0.12)
     rough = b.mixf(snow, rough, 0.9)
     nrm = b.bump(b.noise(pos, 1.5, 4, 0.55), 0.15, 0.02)

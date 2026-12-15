@@ -18,7 +18,7 @@ def moon_dir(az=MOON_AZ, el=MOON_EL):
 
 
 def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(0.006, 0.011, 0.030), glow=(0.0, 0.0, 0.0),
-          star_gain=6.0, mist_start=30.0, mist_depth=1400.0, clouds=0.0):
+          star_gain=6.0, mist_start=30.0, mist_depth=1400.0, clouds=0.0, cam_gain=1.0, falloff='LINEAR'):
     w = bpy.data.worlds.get('Night') or bpy.data.worlds.new('Night')
     try:
         w.use_nodes = True
@@ -70,17 +70,20 @@ def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(
         sky = b.mixc(cov, sky, ccol)
         star = b.math('MULTIPLY', star, b.math('SUBTRACT', 1.0, cov))
     sky = b.mixc(1.0, sky, b.comb(star, star, b.math('MULTIPLY', star, 1.1)), 'ADD')
-    # ground below horizon (for reflections): dark
+    # below the horizon: the hazy horizon colour (no visible edge where the world ends)
     below = b.math('LESS_THAN', zc, 0.0)
-    sky = b.mixc(below, sky, (0.01, 0.012, 0.016))
-    bg = b.n('ShaderNodeBackground', Strength=strength)
+    sky = b.mixc(below, sky, hor)
+    # the sky seen directly is brighter than the fill it casts: moonlight stays the key
+    bg = b.n('ShaderNodeBackground')
+    lp2 = b.N.new('ShaderNodeLightPath')
+    b.link(b.mixf(lp2.outputs['Is Camera Ray'], strength, strength * cam_gain), bg.inputs['Strength'])
     b.link(sky, bg.inputs['Color'])
     o = b.N.new('ShaderNodeOutputWorld')
     b.link(bg.outputs[0], o.inputs['Surface'])
     bpy.context.scene.world = w
     w.mist_settings.start = mist_start
     w.mist_settings.depth = mist_depth
-    w.mist_settings.falloff = 'QUADRATIC'
+    w.mist_settings.falloff = falloff
     return w
 
 

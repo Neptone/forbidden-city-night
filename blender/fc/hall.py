@@ -4,7 +4,7 @@ import math
 import bpy
 import numpy as np
 from mathutils import Matrix, Euler
-from .core import MB, box, boxz, cyl, T, xform, coll, quat_z
+from .core import MB, box, boxz, cyl, lathe, T, xform, coll, quat_z
 from . import parts, roof as roofm, mats
 
 # body material slots
@@ -75,7 +75,11 @@ class Hall:
         hcol = ch
         for (cx, cy) in cols:
             cyl(mb, (cx, cy, 0.0), cr, hcol, n=16, mat=B_VERM)
-            cyl(mb, (cx, cy, 0.0), cr * 1.45, 0.14, n=16, mat=B_STONE, r2=cr * 1.25)
+            # 柱础: square stone plinth flush with the floor and a raised 古镜 drum
+            k_ = cr / 0.5
+            boxz(mb, cx - cr * 1.6, cy - cr * 1.6, -0.02, cx + cr * 1.6, cy + cr * 1.6, 0.035 * k_, mat=B_MARBLE)
+            lathe(mb, [(cr * 1.5, 0.0), (cr * 1.5, 0.07 * k_), (cr * 1.4, 0.16 * k_), (cr * 1.22, 0.23 * k_), (cr * 1.02, 0.26 * k_),
+                       (0.0, 0.26 * k_)], n=20, mat=B_MARBLE)
         # ------------------------------------------------ beam band on the outer ring
         dep = cr * 1.6
         for (a, b) in parts.ring_edges(xs, ys):

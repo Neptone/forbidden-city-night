@@ -91,14 +91,19 @@ def _body(mb, h=1.0, waist=0.2, hem=0.31):
 
 
 def _sleeves(mb, clasp=True):
-    """Wide Ming sleeves; hands clasped in front of the chest (holding a 笏) or hanging."""
-    prof = [(0.075 * math.cos(a), 0.075 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 7)[:-1]]
+    """Wide Ming sleeves (琵琶袖): the arm tube plus the big sleeve bag that hangs below it.
+    clasp: hands joined in front of the chest; otherwise arms hanging at the sides."""
+    prof = [(0.08 * math.cos(a), 0.08 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 7)[:-1]]
+    bag = [(0.0, 0.0), (0.06, 0.02), (0.105, 0.1), (0.11, 0.22), (0.085, 0.31), (0.0, 0.33)]
     for sx in (-1, 1):
         if clasp:
             path = np.array([(sx * 0.21, 0.0, 1.36), (sx * 0.27, -0.04, 1.16), (sx * 0.17, -0.2, 1.06), (sx * 0.05, -0.24, 1.07)])
+            M = Matrix.Translation((sx * 0.17, -0.15, 0.76)) @ Matrix.Rotation(sx * 0.12, 4, 'Y') @ Matrix.Diagonal((0.85, 1.35, 1.0, 1.0))
         else:
             path = np.array([(sx * 0.21, 0.0, 1.36), (sx * 0.28, -0.02, 1.12), (sx * 0.27, -0.06, 0.86)])
+            M = Matrix.Translation((sx * 0.29, -0.05, 0.56)) @ Matrix.Diagonal((0.75, 1.3, 1.0, 1.0))
         sweep(mb, prof, path, up=(0, 0, 1), mat=S_ROBE, caps=True, smooth=True)
+        lathe(mb, bag, n=10, mat=S_ROBE, M=M)
 
 
 def _wusha(mb):
@@ -110,16 +115,54 @@ def _wusha(mb):
         box(mb, (sx * 0.21, 0.07, 1.76), (0.2, 0.012, 0.06), mat=S_HAT)
 
 
-def proto_official():
+_PROTOS = {}
+
+
+def proto_official(variant=0):
+    """Official in 常服.  variant 0: holding the 笏 tablet before the chest; 1: hands joined in
+    the sleeves, head a little bowed; 2: arms hanging at the sides."""
+    key = ('official', variant)
+    if key in _PROTOS:
+        return _PROTOS[key]
     mb = MB()
     _body(mb)
-    _sleeves(mb, True)
+    _sleeves(mb, variant != 2)
     _wusha(mb)
     box(mb, (0, -0.158, 1.2), (0.22, 0.012, 0.22), mat=S_GOLD)            # 补子 rank badge
-    box(mb, (0, -0.30, 1.25), (0.065, 0.014, 0.34), mat=S_WOOD,
-        M=Matrix.Translation((0, -0.30, 1.1)) @ Matrix.Rotation(0.35, 4, 'X') @ Matrix.Translation((0, 0.30, -1.1)))  # 笏
+    if variant == 0:
+        box(mb, (0, -0.30, 1.25), (0.065, 0.014, 0.34), mat=S_WOOD,
+            M=Matrix.Translation((0, -0.30, 1.1)) @ Matrix.Rotation(0.35, 4, 'X') @ Matrix.Translation((0, 0.30, -1.1)))  # 笏
     lathe(mb, [(0.0, 0.96), (0.225, 0.96), (0.225, 1.0), (0.0, 1.0)], n=12, mat=S_GOLD, M=SQ)  # 革帶
-    return mb.obj('proto_official', _mats('robe'), proto_coll())
+    ob = mb.obj(f'proto_official_{variant}', _mats('robe'), proto_coll())
+    if variant == 1:                       # bow the head and hat: rotate the top verts about the neck
+        me = ob.data
+        co = np.zeros(len(me.vertices) * 3, np.float32)
+        me.vertices.foreach_get('co', co)
+        co = co.reshape(-1, 3)
+        top = co[:, 2] > 1.46
+        a = 0.22
+        y, z = co[top, 1], co[top, 2] - 1.44
+        co[top, 1] = y * math.cos(a) - z * math.sin(a)
+        co[top, 2] = y * math.sin(a) + z * math.cos(a) + 1.44
+        me.vertices.foreach_set('co', co.ravel())
+        me.update()
+    _PROTOS[key] = ob
+    return ob
+
+
+def proto_eunuch():
+    """Palace eunuch (内使) in a plain dark robe and the rounded 内使帽 cap, hands in sleeves."""
+    if 'eunuch' in _PROTOS:
+        return _PROTOS['eunuch']
+    mb = MB()
+    _body(mb, 0.97)
+    _sleeves(mb, True)
+    lathe(mb, [(0.0, 1.62), (0.108, 1.62), (0.112, 1.68), (0.105, 1.75), (0.08, 1.8), (0.0, 1.82)], n=12, mat=S_HAT)
+    box(mb, (0, 0.1, 1.67), (0.16, 0.02, 0.1), mat=S_HAT)                   # back flap
+    lathe(mb, [(0.0, 0.95), (0.215, 0.95), (0.215, 0.985), (0.0, 0.985)], n=12, mat=S_WOOD, M=SQ)
+    ob = mb.obj('proto_eunuch', _mats('robe'), proto_coll())
+    _PROTOS['eunuch'] = ob
+    return ob
 
 
 def proto_guard():
@@ -165,12 +208,28 @@ def _face(P, target):
     return np.arctan2(d[:, 1], d[:, 0]) + math.pi / 2
 
 
-def crowd(C, name, P, target, seed):
+def crowd(C, name, P, target, seed, kind='official'):
+    """Instanced crowd facing `target`: mixed poses, girth and height, some turned to talk."""
     r = rng(seed)
     P = np.asarray(P, float)
-    yaw = _face(P, target) + r.normal(0, 0.18, len(P))
-    pc = r.choice([0.1, 0.1, 0.55, 0.55, 0.55, 0.85, 0.85], len(P)) + r.uniform(-0.05, 0.05, len(P))
-    instance(name, proto_official(), P, quat_z(yaw), r.uniform(0.95, 1.05, len(P)), C, attrs={'pcol': pc})
+    n = len(P)
+    yaw = _face(P, target) + r.normal(0, 0.22, n)
+    for i in np.where(r.random(n) < 0.1)[0]:           # pairs talking to a neighbour
+        d = np.linalg.norm(P[:, :2] - P[i, :2], axis=1)
+        d[i] = 1e9
+        yaw[i] = _face(P[i:i + 1], P[int(np.argmin(d))])[0] + r.normal(0, 0.2)
+    g = r.uniform(0.92, 1.1, n)
+    S = np.c_[g, g * r.uniform(0.95, 1.05, n), r.uniform(0.93, 1.07, n)]
+    if kind == 'eunuch':
+        pc = r.choice([0.55, 0.9, 0.95], n) + r.uniform(-0.03, 0.03, n)
+        instance(name, proto_eunuch(), P, quat_z(yaw), S, C, attrs={'pcol': pc})
+        return
+    pc = r.choice([0.1, 0.1, 0.55, 0.55, 0.55, 0.85, 0.85], n) + r.uniform(-0.05, 0.05, n)
+    var = r.choice(3, n, p=[0.5, 0.3, 0.2])
+    for v in range(3):
+        sel = var == v
+        if sel.any():
+            instance(f'{name}_{v}', proto_official(v), P[sel], quat_z(yaw[sel]), S[sel], C, attrs={'pcol': pc[sel]})
 
 
 def guards(C, name, P, yaw):
@@ -178,12 +237,15 @@ def guards(C, name, P, yaw):
     instance(name, proto_guard(), P, quat_z(np.asarray(yaw, float)), None, C, attrs={'pcol': np.full(len(P), 0.05)})
 
 
-def block(x0, x1, y0, y1, dx, dy, r, jitter=0.35, keep=1.0):
+def block(x0, x1, y0, y1, dx, dy, r, jitter=0.45, keep=1.0):
+    """Officials stand in ranks (班) by grade, but loosely: wavy rows, uneven gaps."""
     pts = []
+    ph = r.uniform(0, 2 * math.pi)
     for x in np.arange(x0, x1 + 1e-6, dx):
+        wob = 0.6 * math.sin(0.35 * x + ph)
         for y in np.arange(y0, y1 + 1e-6, dy):
-            if r.random() < keep:
-                pts.append((x + r.normal(0, jitter), y + r.normal(0, jitter), 0.0))
+            if r.random() < keep and math.sin(0.5 * x + 0.8 * y + ph) + r.random() > -0.2:
+                pts.append((x + 0.4 * math.sin(0.3 * y + 2 * ph) + r.normal(0, jitter), y + wob + r.normal(0, jitter), 0.0))
     return pts
 
 
@@ -249,6 +311,12 @@ def populate(root, Y):
         P += [(sx * x, y, z) for (x, y, z) in block(30, 44, -652, -606, 2.3, 2.1, r, keep=0.8)]    # 朝房 fronts at x ±49
         P += [(sx * x, y, z) for (x, y, z) in block(11.5, 26, -700, -668, 2.2, 2.0, r, keep=0.75)]  # lamp posts at x ±9
     crowd(C, 'Officials_aoshan', P, (0, -628), 11)
+    # eunuch attendants tending the 鳌山 lanterns, in loose knots along its foot
+    E = []
+    for cx_, cy_ in ((-14, -643.5), (-6, -644.5), (6, -644), (14, -643), (-25.5, -633), (25.5, -632), (-25, -622), (25, -621)):
+        for _ in range(r.integers(2, 5)):
+            E.append((cx_ + r.normal(0, 1.2), cy_ + r.normal(0, 0.8), 0.0))
+    crowd(C, 'Eunuchs_aoshan', E, (0, -628), 12, kind='eunuch')
     # 2. guards flanking the gate openings: 午門 (south face y -506.5), 端門 (-881/-851), 承天門 (-1130)
     G, Gy = [], []
     for (yf, arches, facing) in ((-508.2, [(0, 6.0), (-13, 5.0), (13, 5.0)], math.pi),

@@ -299,21 +299,41 @@ def railing(name, poly, z, coll, M=None, spacing=1.6, closed=True, scale=1.0, ch
     for i in edges:
         a, b = P[i], P[(i + 1) % n]
         L = np.linalg.norm(b - a)
-        k = max(1, int(round(L / spacing)))
         d = (b - a) / L
         ang = math.atan2(d[1], d[0])
-        for j in range(k):
-            p0 = a + d * L * j / k
-            p1 = a + d * L * (j + 1) / k
-            pm = (p0 + p1) / 2
-            if not ingap(p0):
+        # split the edge where it crosses a gap boundary, so the railing ends with a post
+        # exactly at the stair's 垂带 instead of at the nearest regular post
+        ts = {0.0, 1.0}
+        for (x0, x1, y0, y1) in gaps:
+            for ax, vals, lo, hi in ((0, (x0, x1), y0, y1), (1, (y0, y1), x0, x1)):
+                if abs(b[ax] - a[ax]) < 1e-9:
+                    continue
+                for v in vals:
+                    t = (v - a[ax]) / (b[ax] - a[ax])
+                    if 1e-6 < t < 1 - 1e-6:
+                        q = a + (b - a) * t
+                        if lo - 1e-6 <= q[1 - ax] <= hi + 1e-6:
+                            ts.add(t)
+        ts = sorted(ts)
+        segs = list(zip(ts[:-1], ts[1:]))
+        open_ = [not ingap(a + (b - a) * (ta + tb) / 2) and (tb - ta) * L > 0.25 for ta, tb in segs]
+        for si, (ta, tb) in enumerate(segs):
+            if not open_[si]:
+                continue
+            pa, pb = a + (b - a) * ta, a + (b - a) * tb
+            sl = L * (tb - ta)
+            k = max(1, int(round(sl / spacing)))
+            for j in range(k):
+                p0 = pa + (pb - pa) * j / k
+                p1 = pa + (pb - pa) * (j + 1) / k
+                pm = (p0 + p1) / 2
                 posts.append((*p0, z))
                 pq.append(ang)
-                if chishou and j > 0:
+                if chishou and (j > 0 or ta > 0) and not (j == 0 and ta > 0):
                     chis.append((*p0, z - 0.12 * scale))
                     chq.append(ang)
                     chs.append((1.0, 1.0, 1.0))
-                elif chishou and (closed or i > 0):
+                elif chishou and j == 0 and ta == 0 and (closed or i > 0):
                     dp = a - P[i - 1]
                     dp = dp / (np.linalg.norm(dp) + 1e-9)
                     turn = dp[0] * d[1] - dp[1] * d[0]
@@ -322,13 +342,14 @@ def railing(name, poly, z, coll, M=None, spacing=1.6, closed=True, scale=1.0, ch
                         chis.append((*p0, z - 0.14 * scale))
                         chq.append(bis)
                         chs.append((1.5, 1.6, 1.5))
-            if not ingap(pm) and not ingap(p0) and not ingap(p1):
                 panels.append((*pm, z))
                 panq.append(ang)
-                pans.append((L / k - 0.2 * scale, 1, 1))
-        if not closed and i == n - 2 and not ingap(b):
-            posts.append((*b, z))
-            pq.append(ang)
+                pans.append((sl / k - 0.2 * scale, 1, 1))
+            # closing post where the next piece is a gap (or the end of an open polyline)
+            nxt_open = open_[si + 1] if si + 1 < len(segs) else None
+            if (nxt_open is False) or (nxt_open is None and not closed and i == n - 2):
+                posts.append((*pb, z))
+                pq.append(ang)
     out = []
     if M is not None:
         Mrot = np.array(M)[:3, :3]
@@ -346,14 +367,32 @@ def railing(name, poly, z, coll, M=None, spacing=1.6, closed=True, scale=1.0, ch
 
 
 # ───────────────────────────────────────────────────────── stairs
-def stairs(mb, cx, y_top, z0, z1, width, run_per_step=0.32, rise=0.15, direction=-1, mat=0, side_mat=None, yulu=0.0, yulu_mat=None, M=None):
+def _quad(mb, pts, want, mat, M=None, UV=None):
+    """Add a quad, flipping its winding so the normal points along `want`."""
+    V = np.array(pts, float)
+    nrm = np.cross(V[1] - V[0], V[2] - V[1])
+    F = [(0, 1, 2, 3)]
+    if np.dot(nrm, want) < 0:
+        V = V[::-1]
+        if UV is not None:
+            UV = UV[::-1]
+    mb.add(V if M is None else xform(V, M), F, UV=UV, mat=mat)
+
+
+def stairs(mb, cx, y_top, z0, z1, width, run_per_step=0.32, rise=0.15, direction=-1, mat=0, side_mat=None, yulu=0.0, yulu_mat=None,
+           riser_mat=None, M=None):
     """Straight stair descending from y_top (at z1) toward direction (-1: -y) down to z0.
+    Each step is a tread with a 3 cm nosing over a recessed, darker riser (so the flight reads
+    as steps rather than a ramp), closed by 垂带 side walls.
     yulu: width of a central carved ramp (御路) — steps split either side."""
     H = z1 - z0
     n = max(1, int(round(H / rise)))
     rh = H / n
     run = run_per_step
     L = n * run
+    dv = np.array([0.0, float(direction), 0.0])
+    rm = mat if riser_mat is None else riser_mat
+    nose, nt = 0.03, 0.045
     if yulu > 0:
         parts = [(cx - width / 2, cx - yulu / 2), (cx + yulu / 2, cx + width / 2)]
     else:
@@ -363,7 +402,13 @@ def stairs(mb, cx, y_top, z0, z1, width, run_per_step=0.32, rise=0.15, direction
             zt = z1 - i * rh
             y0 = y_top + direction * i * run
             y1 = y0 + direction * run
-            boxz(mb, xa, min(y0, y1), z0, xb, max(y0, y1), zt, mat=mat, M=M)
+            yn = y1 + direction * nose
+            _quad(mb, [(xa, y0, zt), (xb, y0, zt), (xb, yn, zt), (xa, yn, zt)], (0, 0, 1), mat, M)                 # tread
+            _quad(mb, [(xa, yn, zt - nt), (xb, yn, zt - nt), (xb, yn, zt), (xa, yn, zt)], dv, mat, M)              # nosing
+            _quad(mb, [(xa, y1, zt - nt), (xb, y1, zt - nt), (xb, yn, zt - nt), (xa, yn, zt - nt)], (0, 0, -1), mat, M)
+            _quad(mb, [(xa, y1, zt - rh), (xb, y1, zt - rh), (xb, y1, zt - nt), (xa, y1, zt - nt)], dv, rm, M)     # riser
+            for xs, sd in ((xa, -1.0), (xb, 1.0)):                                                                  # step ends
+                _quad(mb, [(xs, y0, z0), (xs, y1, z0), (xs, y1, zt), (xs, y0, zt)], (sd, 0, 0), mat, M)
     # side walls (垂带)
     sm = mat if side_mat is None else side_mat
     for xs in (cx - width / 2 - 0.35, cx + width / 2):
@@ -380,8 +425,67 @@ def stairs(mb, cx, y_top, z0, z1, width, run_per_step=0.32, rise=0.15, direction
             V = V[[1, 0, 3, 2]]
         Vb = V.copy()
         Vb[:, 2] = z0
-        mb.add(np.vstack([V, Vb]) if M is None else xform(np.vstack([V, Vb]), M), [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], mat=ym)
+        # carved top: UV (0..1 across, 1 at the top of the flight -> 0 at its foot)
+        mb.add(V if M is None else xform(V, M), [(0, 3, 2, 1)], UV=[(0, 1), (0, 0), (1, 0), (1, 1)], mat=ym)
+        Vs = np.vstack([V, Vb])
+        mb.add(Vs if M is None else xform(Vs, M), [(4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], mat=mat)
     return L
+
+
+def _shear_box(mb, x, ya, za, yb, zb, w0, w1, t, mat):
+    """Box of thickness t (across x) between (ya,za)-(yb,zb), from w0 to w1 above that sloped
+    line: a rail or panel that follows the pitch of a stair while staying vertical."""
+    V = [(x - t / 2, ya, za + w0), (x + t / 2, ya, za + w0), (x + t / 2, yb, zb + w0), (x - t / 2, yb, zb + w0),
+         (x - t / 2, ya, za + w1), (x + t / 2, ya, za + w1), (x + t / 2, yb, zb + w1), (x - t / 2, yb, zb + w1)]
+    F = [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
+    if yb < ya:
+        F = [tuple(reversed(f)) for f in F]
+    mb.add(np.array(V, float), F, mat=mat)
+
+
+def _rail_post(mb, x, y, z, s, mat):
+    box(mb, (x, y, z + 0.5 * s), (0.2 * s, 0.2 * s, 1.2 * s), mat=mat)
+    lathe(mb, [(0.13 * s, 1.1 * s), (0.135 * s, 1.16 * s), (0.11 * s, 1.2 * s), (0.125 * s, 1.27 * s), (0.12 * s, 1.36 * s),
+               (0.08 * s, 1.44 * s), (0.03 * s, 1.5 * s), (0.0, 1.52 * s)], n=12, c=(x, y, z), mat=mat)
+
+
+def stair_rail(mb, x, pts, mat=0, spacing=1.45, s=1.0, first_post=False, drum=True):
+    """Balustrade along a stair's 垂带 and its landings, at constant x.  pts = [(y, z), ...]
+    are base points from the top down; spans between them are split at ~spacing with 望柱
+    posts, the 栏板 panels are sheared to the pitch (posts and 净瓶 stay vertical), and the
+    foot ends in a 抱鼓石 drum stone.  The first point is normally the end post of the deck
+    railing and is not repeated."""
+    P = [np.array(p, float) for p in pts]
+    if first_post:
+        _rail_post(mb, x, P[0][0], P[0][1], s, mat)
+    for a, b in zip(P[:-1], P[1:]):
+        k = max(1, int(round(abs(b[0] - a[0]) / spacing)))
+        sg = 1.0 if b[0] > a[0] else -1.0
+        for j in range(k):
+            ya, za = a + (b - a) * j / k
+            yb, zb = a + (b - a) * (j + 1) / k
+            # panel between the posts' faces
+            slope = (zb - za) / (yb - ya)
+            pa, pb = ya + sg * 0.1 * s, yb - sg * 0.1 * s
+            qa, qb = za + slope * (pa - ya), za + slope * (pb - ya)
+            _shear_box(mb, x, pa, qa, pb, qb, 0.0, 0.16 * s, 0.12 * s, mat)       # 地栿
+            _shear_box(mb, x, pa, qa, pb, qb, 0.16 * s, 0.54 * s, 0.09 * s, mat)  # 华板
+            _shear_box(mb, x, pa, qa, pb, qb, 0.54 * s, 0.59 * s, 0.13 * s, mat)
+            _shear_box(mb, x, pa, qa, pb, qb, 0.82 * s, 0.91 * s, 0.13 * s, mat)  # 寻杖
+            for f in (1 / 3, 2 / 3):                                              # 净瓶
+                yc = pa + (pb - pa) * f
+                zc = qa + (qb - qa) * f
+                boxz(mb, x - 0.045 * s, yc - 0.045 * s, zc + 0.58 * s, x + 0.045 * s, yc + 0.045 * s, zc + 0.83 * s, mat=mat)
+            _rail_post(mb, x, yb, zb, s, mat)
+    if drum:
+        # 抱鼓石: slab with a drum and a small scroll beyond the foot post
+        y_e, z_e = P[-1]
+        dirn = 1.0 if P[-1][0] > P[-2][0] else -1.0
+        boxz(mb, x - 0.08 * s, min(y_e, y_e + dirn * 0.8 * s), z_e, x + 0.08 * s, max(y_e, y_e + dirn * 0.8 * s), z_e + 0.42 * s, mat=mat)
+        from mathutils import Matrix as _M
+        for (dy, dz, rr) in ((0.42, 0.66, 0.34), (0.86, 0.24, 0.14)):
+            cyl(mb, (0, 0, 0), rr * s, 0.2 * s, n=18, mat=mat,
+                M=_M.Translation((x - 0.1 * s, y_e + dirn * dy * s, z_e + dz * s)) @ _M.Rotation(math.pi / 2, 4, 'Y'))
 
 
 # ───────────────────────────────────────────────────────── lattice bays

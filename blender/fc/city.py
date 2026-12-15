@@ -52,7 +52,8 @@ def m_window_city(name):
     b.link(b.math('MULTIPLY', rnd, 97.0), nd.inputs['W'])
     v = nd.outputs['Value']
     c = nd.outputs['Color']
-    lit = b.math('GREATER_THAN', v, 0.72)
+    # most households are dark (lamp oil was dear); whole compounds stay unlit
+    lit = b.math('MULTIPLY', b.math('GREATER_THAN', v, 0.83), b.math('GREATER_THAN', rnd, 0.35))
     lvl = b.maprange(b.sep(c)[0], 0, 1, 0.35, 1.3)
     s = b.math('MULTIPLY', b.math('MULTIPLY', lit, lvl), 0.9)
     warm = b.mixc(b.sep(c)[1], (1.0, 0.42, 0.14), (1.0, 0.55, 0.22))
@@ -356,7 +357,10 @@ def build(C, zones, lakes, seed=17):
         sel = K == k
         if not sel.any():
             continue
-        instance(f'City_court_{k}', ob, P[sel], quat_z(rot[sel]), None, C, attrs={'wrnd': r.random(sel.sum())})
+        m = sel.sum()
+        # break the copy-paste look: mirrored plans, slightly varied depth and building heights
+        S = np.c_[r.choice([-1.0, 1.0], m), r.uniform(0.95, 1.0, m), r.uniform(0.82, 1.22, m)]
+        instance(f'City_court_{k}', ob, P[sel], quat_z(rot[sel]), S, C, attrs={'wrnd': r.random(m)})
     print(f'[city] compounds {n}')
     # a bare tree in about a third of the courtyards
     sel = r.random(n) < 0.35
@@ -366,16 +370,29 @@ def build(C, zones, lakes, seed=17):
         g = grp == v
         instance(f'City_trees_{v}', proto_tree_lite(v), T_[g], quat_z(r.uniform(0, 2 * math.pi, g.sum())),
                  r.uniform(0.8, 1.35, g.sum()), C)
-    # festival lanterns strung along the main avenues (glow only)
+    # festival lanterns along the main avenues: irregular clusters at shop fronts and
+    # crossings (not continuous lines, which read as modern street lighting)
     L = []
-    for (y, x0, x1) in ((-1205.0, -2400.0, -270.0), (-1205.0, 270.0, 2400.0)):
-        for x in np.arange(x0, x1, 8.0):
+
+    def strip(p0, p1, off, step=6.0):
+        p0, p1 = np.array(p0, float), np.array(p1, float)
+        n_ = int(np.linalg.norm(p1 - p0) / step)
+        d = (p1 - p0) / np.linalg.norm(p1 - p0)
+        nrm = np.array([-d[1], d[0]])
+        ph = r.uniform(0, 10)
+        for i in range(n_):
+            t = i * step
+            busy = math.sin(t / 37.0 + ph) + 0.8 * math.sin(t / 13.0 + 2 * ph)
+            if busy < 0.75 or r.random() < 0.35:
+                continue
             for side in (-1, 1):
-                L.append((x + r.uniform(-0.5, 0.5), y + side * 17.0, 4.2 + r.uniform(-0.2, 0.2)))
+                if r.random() < 0.6:
+                    q = p0 + d * (t + r.uniform(-2, 2)) + nrm * side * (off + r.uniform(-1.5, 1.5))
+                    L.append((q[0], q[1], r.uniform(3.4, 5.0)))
+    strip((-2400.0, -1205.0), (-270.0, -1205.0), 17.0)
+    strip((270.0, -1205.0), (2400.0, -1205.0), 17.0)
     for xa in (-1600.0, 1600.0):
-        for y in np.arange(-1900.0, 1540.0, 8.0):
-            for side in (-1, 1):
-                L.append((xa + side * 14.0, y + r.uniform(-0.5, 0.5), 4.2 + r.uniform(-0.2, 0.2)))
+        strip((xa, -1900.0), (xa, 1540.0), 14.0)
     L = np.array(L)
     instance('City_avenue_lanterns', proto_street_lantern(), L, None, np.full(len(L), 1.2), C, attrs={'wrnd': r.random(len(L))})
     print(f'[city] trees {len(T_)} avenue lanterns {len(L)}')

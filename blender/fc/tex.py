@@ -140,27 +140,14 @@ def leaf_texture(kind='door', W=512, H=2048, seed=0):
             bl = m & ((np.abs(x - fw - 0.03 * W) < 2.5) | (np.abs(x - (W - fw - 0.03 * W)) < 2.5) | (np.abs(y - y0 - 0.03 * W) < 2.5) | (np.abs(y - y1 + 0.03 * W) < 2.5))
             col[bl] = GOLD
             hgt[bl] = 0.8
-            if kind_z == 'qun':
-                # 团龙 roundel: gold disc with swirl relief
-                r = np.hypot((x - cx) / (rx * 0.78), (y - cy) / (ry * 0.62))
-                th = np.arctan2(y - cy, x - cx)
-                ring = (np.abs(r - 0.92) < 0.05)
-                sw = (r < 0.85) & (np.sin(th * 3 + r * 9.0) > 0.25)
-                g = m & (ring | sw)
-                col[g] = mix(GOLD, GOLD_D, 0.25 * np.sin(r * 30)[g] ** 2)
-                hgt[g] = 0.75 + 0.2 * np.cos(r * 12)[g]
-                # cloud corners
-                for sx in (-1, 1):
-                    for sy in (-1, 1):
-                        rc = np.hypot(x - (cx + sx * rx * 0.75), y - (cy + sy * ry * 0.78))
-                        cc = m & (rc < 0.11 * W) & (np.sin(rc * 0.25) > 0)
-                        col[cc] = GOLD
-                        hgt[cc] = 0.8
-            else:
-                r = np.hypot((x - cx) / (rx * 0.55), (y - cy) / (ry * 0.55))
-                g = m & (r < 1.0) & (np.cos(r * 8 + np.arctan2(y - cy, x - cx) * 2) > 0.2)
-                col[g] = GOLD
-                hgt[g] = 0.75
+            iy0, iy1, ix0, ix1 = int(round(y0)), int(round(y1)), int(round(fw)), int(round(W - fw))
+            pc, pg = _door_panel(ix1 - ix0, iy1 - iy0, kind_z, seed)
+            sub = (slice(iy0, iy1), slice(ix0, ix1))
+            g = pg > 0.4
+            cs, hs = col[sub], hgt[sub]
+            lum = pc.mean(-1) / 255.0
+            cs[g] = pc[g]
+            hs[g] = (0.66 + 0.3 * lum)[g]
         else:
             col[band] = VERM
             hgt[band] = 1.0
@@ -175,6 +162,50 @@ def leaf_texture(kind='door', W=512, H=2048, seed=0):
     n = fbm(H, W, seed, 5, 4)
     col *= (0.88 + 0.24 * n)[..., None]
     return col, emit * 255, hgt * 255
+
+
+def _door_panel(Wp, Hp, kind, seed=0):
+    """Gilt carving for a door leaf's 裙板 (kind 'qun': a coiled 团龙 with a pearl in a
+    roundel, 如意 clouds in the corners) or 绦环板 ('tao': a petal rosette between two
+    cloud scrolls).  Returns (colour HxWx3, gold mask HxW in 0..1)."""
+    S = 3
+    pt = _Paint(Wp, Hp, S, VERM)
+    U = Wp / Hp
+    G, D = GOLD, GOLD_D
+
+    def cloud(u, v, R, sd):
+        pt.line([(u + sd * R * 0.6, v + R * 0.35), (u + sd * R * 1.5, v + R * 0.55), (u + sd * R * 2.2, v + R * 0.3)], R * 0.35, G, True)
+        for du, dv, rr in ((-0.85, 0.1, 0.55), (0.0, -0.3, 0.68), (0.85, 0.1, 0.55)):
+            pt.disc(u + sd * du * R, v + dv * R, rr * R, D, True)
+            pt.disc(u + sd * du * R, v + dv * R, rr * R * 0.78, G, True)
+    if kind == 'qun':
+        cu, cv, R = U / 2, 0.5, min(U, 1.0) * 0.4
+        ring = [(cu + R * math.cos(a), cv + R * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 64)]
+        pt.line(ring, R * 0.07, D, True)
+        pt.line(ring, R * 0.04, G, True)
+        a = np.linspace(math.radians(120), math.radians(120 + 320), 60)
+        rr = R * np.linspace(0.42, 0.66, 60)
+        path = np.stack([cu + rr * np.cos(a), cv + rr * np.sin(a)], 1)
+        _dragon(pt, path, R * 0.12, seed=seed)
+        _pearl(pt, cu - R * 0.05, cv + R * 0.05, R * 0.1)
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                cloud(cu + sx * (U / 2 - 0.13), cv + sy * 0.37, 0.07, -sx)
+    else:
+        cu, cv = U / 2, 0.5
+        for k in range(8):
+            a = 2 * math.pi * k / 8
+            pt.disc(cu + 0.26 * math.cos(a), cv + 0.26 * math.sin(a), 0.14, D, True)
+            pt.disc(cu + 0.26 * math.cos(a), cv + 0.26 * math.sin(a), 0.105, G, True)
+        pt.disc(cu, cv, 0.2, D, True)
+        pt.disc(cu, cv, 0.15, G, True)
+        pt.disc(cu, cv, 0.06, D, True)
+        for sx in (-1, 1):
+            cloud(cu + sx * U * 0.3, 0.52, 0.11, sx)
+    col, gm = pt.to_np()
+    c = np.asarray(Image.fromarray(np.clip(col, 0, 255).astype(np.uint8), 'RGB').resize((Wp, Hp), Image.LANCZOS)).astype(float)
+    g = np.asarray(Image.fromarray(np.clip(gm, 0, 255).astype(np.uint8), 'L').resize((Wp, Hp), Image.LANCZOS)).astype(float) / 255.0
+    return c, g
 
 
 # ───────────────────────────────────────────── 和玺 / 旋子 彩画 (beam painting)
@@ -462,13 +493,29 @@ def beam_texture(style='hexi', swap=False, W=2048, H=256, seed=1):
 
 
 def pingban_texture(W=1024, H=128):
-    x, y = grid_xy(H, W)
-    col = np.zeros((H, W, 3)) + QING
-    u = x / H
-    v = y / H
-    g = (np.abs(np.sin(u * math.pi) * 0.3 + 0.5 - v) < 0.06) | (np.abs(np.sin(u * math.pi + 1.6) * 0.3 + 0.5 - v) < 0.06)
-    g |= (v < 0.07) | (v > 0.93)
-    col[g] = GOLD
+    """平板枋: alternating 青 and 绿 segments, each carrying a gilt 降魔云 (a three-lobed
+    cloud head with curling tails), between gilt border lines."""
+    S = 3
+    pt = _Paint(W, H, S, QING)
+    U = W / H
+    seg = 1.0
+    for k in range(int(math.ceil(U / seg))):
+        u0 = k * seg
+        pt.rect(u0, 0, u0 + seg, 1, LV if k % 2 else QING)
+        cu, sd = u0 + seg / 2, (1 if k % 2 else -1)
+        for du, dv, rr in ((-0.2, 0.56, 0.13), (0.0, 0.42, 0.16), (0.2, 0.56, 0.13)):
+            pt.disc(cu + du, dv, rr * 1.25, GOLD_D, True)
+        for du, dv, rr in ((-0.2, 0.56, 0.13), (0.0, 0.42, 0.16), (0.2, 0.56, 0.13)):
+            pt.disc(cu + du, dv, rr, GOLD, True)
+        tail = [(cu + sd * 0.25, 0.66), (cu + sd * 0.38, 0.74), (cu + sd * 0.45, 0.62), (cu + sd * 0.4, 0.55)]
+        pt.line(tail, 0.06, GOLD, True)
+        pt.line([(u0, 0.12), (u0, 0.88)], 0.035, GOLD, True)
+        for du, dv in ((-0.2, 0.56), (0.0, 0.42), (0.2, 0.56)):
+            pt.line([(cu + du + 0.06 * math.cos(a), dv + 0.06 * math.sin(a)) for a in np.linspace(0, 5.5, 10)], 0.018, GOLD_D, True)
+    pt.rect(0, 0, U, 0.075, GOLD)
+    pt.rect(0, 0.925, U, 1.0, GOLD)
+    col, gm = pt.to_np()
+    col = np.asarray(Image.fromarray(np.clip(col, 0, 255).astype(np.uint8), 'RGB').resize((W, H), Image.LANCZOS)).astype(float)
     col *= (0.88 + 0.22 * fbm(H, W, 7, 4, 8))[..., None]
     return col
 
@@ -666,6 +713,74 @@ def lantern_panel_texture(W=256, H=384, char='福'):
     return a
 
 
+def _catmull(ctrl, n=80):
+    """Smooth path through control points (Catmull-Rom), resampled to n points."""
+    C = np.asarray(ctrl, float)
+    C = np.vstack([C[0] * 2 - C[1], C, C[-1] * 2 - C[-2]])
+    out = []
+    for i in range(1, len(C) - 2):
+        p0, p1, p2, p3 = C[i - 1], C[i], C[i + 1], C[i + 2]
+        for t in np.linspace(0, 1, 24, endpoint=False):
+            t2, t3 = t * t, t * t * t
+            out.append(0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3))
+    out.append(C[-2])
+    P_ = np.array(out)
+    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P_, axis=0), axis=1))]
+    si = np.linspace(0, s[-1], n)
+    return np.stack([np.interp(si, s, P_[:, 0]), np.interp(si, s, P_[:, 1])], 1)
+
+
+def yulu_texture(W=640, H=1024, seed=4):
+    """Height map of a carved 御路 slab: a rising dragon chasing a flaming pearl among 如意
+    clouds above 海水江崖 (sea waves and cliffs), inside a raised border.  u across the slab,
+    v down it (v=0 at the top of the flight, where the dragon's head points)."""
+    S = 2
+    pt = _Paint(W, H, S, (88, 88, 88))
+    rg = np.random.default_rng(seed)
+    U = W / H
+
+    def cloud(u, v, R, flip):
+        sd = -1 if flip else 1
+        tail = [(u + sd * R * x, v + R * y) for x, y in ((0.9, 0.3), (1.7, 0.55), (2.6, 0.5), (3.3, 0.7))]
+        pt.line(tail, R * 0.42, (132, 132, 132))
+        for du, dv, rr in ((-0.95, 0.05, 0.62), (0.0, -0.38, 0.72), (0.95, 0.05, 0.62)):
+            pt.disc(u + sd * du * R, v + dv * R, rr * R, (150, 150, 150))
+        for du, dv, rr in ((-0.95, 0.05, 0.62), (0.0, -0.38, 0.72), (0.95, 0.05, 0.62)):
+            cu, cv = u + sd * du * R, v + dv * R
+            ring = [(cu + math.cos(a) * rr * R * 0.55, cv + math.sin(a) * rr * R * 0.55) for a in np.linspace(0.6, 2 * math.pi + 0.2, 14)]
+            pt.line(ring, R * 0.07, (112, 112, 112))
+    # 如意 clouds scattered over the field (behind the dragon)
+    for _ in range(22):
+        u = rg.uniform(0.05, U - 0.05)
+        v = rg.uniform(0.04, 0.8)
+        cloud(u, v, rg.uniform(0.035, 0.05), rg.random() < 0.5)
+    # 海水江崖: rows of carved wave scales and three cliffs
+    for row, v0 in enumerate(np.arange(0.83, 1.0, 0.032)):
+        off = 0.03 if row % 2 else 0.0
+        for u0 in np.arange(-0.03 + off, U + 0.06, 0.06):
+            for kk, rr in enumerate((0.034, 0.025, 0.016, 0.008)):
+                pt.disc(u0, v0, rr, (142, 142, 142) if kk % 2 == 0 else (104, 104, 104))
+    for cu, hh in ((U * 0.2, 0.16), (U * 0.5, 0.21), (U * 0.8, 0.15)):
+        pt.poly([(cu - 0.075, 0.99), (cu - 0.03, 0.99 - hh * 0.7), (cu, 0.99 - hh), (cu + 0.035, 0.99 - hh * 0.75), (cu + 0.08, 0.99)],
+                (196, 196, 196))
+        for k in (-0.03, 0.0, 0.03):
+            pt.line([(cu + k, 0.985), (cu + k * 0.4, 0.99 - hh * 0.8)], 0.006, (150, 150, 150))
+    # the dragon (tail in the sea, head reaching up toward the hall) and the pearl
+    path = _catmull([(U * 0.78, 0.84), (U * 0.25, 0.70), (U * 0.72, 0.52), (U * 0.28, 0.36), (U * 0.42, 0.22)], 90)
+    _dragon(pt, path, 0.043, seed=seed)
+    _pearl(pt, U * 0.8, 0.1, 0.032)
+    # raised border
+    b = 0.022
+    for (u0, v0, u1, v1) in ((0, 0, U, b), (0, 1 - b, U, 1), (0, 0, b, 1), (U - b, 0, U, 1)):
+        pt.rect(u0, v0, u1, v1, (196, 196, 196))
+    col, gm = pt.to_np()
+    lum = (0.299 * col[..., 0] + 0.587 * col[..., 1] + 0.114 * col[..., 2]) / 255.0
+    h = np.where(gm > 127, 0.68 + 0.3 * lum, lum)
+    img = Image.fromarray(np.clip(h * 255, 0, 255).astype(np.uint8), 'L').resize((W, H), Image.LANCZOS)
+    img = img.filter(ImageFilter.GaussianBlur(1.2))
+    return np.asarray(img).astype(float)
+
+
 def build_all(force=False):
     """Generate all textures (cached)."""
     out = {}
@@ -695,6 +810,8 @@ def build_all(force=False):
     if need('moon.png'):
         a = moon_texture()
         Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), 'RGBA').save(p('moon.png'))
+    if need('yulu_hgt.png'):
+        Image.fromarray(np.clip(yulu_texture(), 0, 255).astype(np.uint8), 'L').save(p('yulu_hgt.png'))
     for ch, nm in [('福', 'lan_fu'), ('壽', 'lan_shou'), ('喜', 'lan_xi')]:
         if need(nm + '.png'):
             save(lantern_panel_texture(char=ch), nm + '.png')

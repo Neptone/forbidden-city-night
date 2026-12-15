@@ -9,14 +9,14 @@ pos = [a for a in args[2:] if '=' not in a]
 kw = dict(a.split('=') for a in args[2:] if '=' in a)
 w, h, spp = (int(pos[0]), int(pos[1]), int(pos[2])) if len(pos) >= 3 else (960, 540, 16)
 VIEWS = {
-    'v1_wumen': ((-6, -596, 5), (0, -489, 22), 26),
+    'v1_wumen': ((-4, -589, 5), (0, -489, 22), 26),
     'v2_plaza': ((0, -250, 7), (0, -110, 16), 24),
     'v3_porch': ((-17, -131, 10.4), (2, -114, 14.5), 28),
     'v4_aerial': ((430, -720, 230), (0, -120, 0), 35),
     'v5_roofs': ((46, -66, 21), (0, -22, 15), 30),
-    'v6_wansui': ((0, 770, 62), (0, 200, 0), 45),
+    'v6_wansui': ((0, 770, 62), (0, 200, -6), 40),
     'v7_aoshan': ((-14, -730, 4), (0, -560, 20), 24),
-    'v8_qianbu': ((-8, -1700, 6), (0, -1400, 9), 30),
+    'v8_qianbu': ((-8, -1700, 6), (0, -1400, 9), 45),
 }
 sel = kw['views'].split(',') if 'views' in kw else list(VIEWS)
 addon_utils.enable('cycles', default_set=True)

@@ -213,6 +213,17 @@ def santai(C):
     if area < 0:
         poly0 = poly0[::-1]
     th = 8.13 / 3
+    run, rise = 0.34, 0.15
+    L = max(1, int(round(th / rise))) * run          # horizontal run of one tier's flight (6.1 m)
+    # stair groups (centre x, width, 御路 width, direction of descent).  A flight is longer than
+    # the 4.2 m setback between tiers, so the flights cascade outward: each lands on a
+    # projecting landing (平台) built in front of the tier below, as at the real 三台.
+    groups = [(0.0, 15.0, 5.0, -1), (-31.0, 8.0, 0.0, -1), (31.0, 8.0, 0.0, -1), (0.0, 15.0, 6.0, 1)]
+    gaps = []
+    for (cx, wd, yl, dirn) in groups:
+        ext = wd / 2 + 0.175                              # 垂带 centre line
+        ys = Y['santai_s'] if dirn < 0 else Y['santai_n']
+        gaps.append((cx - ext, cx + ext, ys - 40, ys + 14.5) if dirn < 0 else (cx - ext, cx + ext, ys - 14.5, ys + 40))
     rails = []
     for k in range(3):
         poly = parts.offset_poly(poly0, -4.2 * k)
@@ -220,21 +231,31 @@ def santai(C):
         parts.poly_profile(mb, poly, parts.XUMI, z0, th, 0, scale_o=1.6)
         parts.poly_cap(mb, poly, z0 + th, 1)
         rp = parts.offset_poly(poly, -0.35)
-        # stair openings: centre + two side stairs on the south, and north centre
-        gaps = [(-9.5, 9.5, Y['santai_s'] - 30, Y['santai_s'] + 14.5), (-36, -26, Y['santai_s'] - 30, Y['santai_s'] + 14.5),
-                (26, 36, Y['santai_s'] - 30, Y['santai_s'] + 14.5), (-9.5, 9.5, Y['santai_n'] - 14.5, Y['santai_n'] + 30)]
         rails += parts.railing(f'Santai_rail_{k}', rp, z0 + th, C, spacing=1.55, gaps=gaps)
-    # south stairs (three flights per tier): centre with 御路
-    for k in range(3):
-        z0 = th * k
-        y_edge = Y['santai_s'] + 4.2 * k
-        L = (th / 0.15) * 0.34
-        parts.stairs(mb, 0, y_edge, z0, z0 + th, 15.0, direction=-1, yulu=5.0, mat=0, yulu_mat=0, run_per_step=0.34)
+    rb = MB()
+    for (cx, wd, yl, dirn) in groups:
+        ys = Y['santai_s'] if dirn < 0 else Y['santai_n']
+        edges = [ys - dirn * 4.2 * k for k in range(3)]
+        ext = wd / 2 + 0.35
+        ystart = edges[2]
+        pts = [(edges[2] - dirn * 0.35, th * 3)]
+        for k in (2, 1, 0):
+            zt, zb = th * (k + 1), th * k
+            parts.stairs(mb, cx, ystart, zb, zt, wd, direction=dirn, yulu=yl, mat=0, yulu_mat=3, riser_mat=2, run_per_step=run, rise=rise)
+            yfoot = ystart + dirn * L
+            pts += [(ystart, zt), (yfoot, zb)] if k < 2 else [(yfoot, zb)]
+            if k > 0:
+                yland = yfoot + dirn * 1.6
+                # landing on tier k-1: from its edge out to 1.6 m beyond the foot of this flight
+                ya, yb = sorted((edges[k - 1] - dirn * 0.5, yland))
+                lp = parts.rect(cx, (ya + yb) / 2, ext, (yb - ya) / 2)
+                parts.poly_profile(mb, lp, parts.XUMI, th * (k - 1), th, 0, scale_o=1.2)
+                parts.poly_cap(mb, lp, zb, 1)
+                ystart = yland
         for sx in (-1, 1):
-            parts.stairs(mb, sx * 31, y_edge, z0, z0 + th, 8.0, direction=-1, mat=0, run_per_step=0.34)
-        # north central stair with the great carved 御路 slab
-        parts.stairs(mb, 0, Y['santai_n'] - 4.2 * k, z0, z0 + th, 15.0, direction=1, yulu=6.0, mat=0, yulu_mat=0, run_per_step=0.34)
-    ob = mb.obj('Santai', M_mat(['marble', 'pave']), C)
+            parts.stair_rail(rb, cx + sx * (wd / 2 + 0.175), pts)
+    rb.obj('Santai_stair_rails', [mats.mat('marble')], C)
+    ob = mb.obj('Santai', M_mat(['marble', 'pave', 'marble_riser', 'yulu']), C)
     return ob
 
 
@@ -244,45 +265,63 @@ def hall_platforms(C, H):
     # 皇極門 须弥座 platform with stairs (3 south + 3 north)
     simple_platform(mb, 0, Y['huangji_men'], 36, 16.5, 3.44, 0, 1)
     parts.railing('HJM_rail', parts.offset_poly(parts.rect(0, Y['huangji_men'], 36, 16.5), -0.3), 3.44, C, spacing=1.5,
-                  gaps=[(-9, 9, -400, 400), (-22, -15, -400, 400), (15, 22, -400, 400)])
+                  gaps=[(-6.675, 6.675, -400, 400), (-21.675, -15.325, -400, 400), (15.325, 21.675, -400, 400)])
     for d, ye in ((-1, Y['huangji_men'] - 16.5), (1, Y['huangji_men'] + 16.5)):
-        parts.stairs(mb, 0, ye, 0, 3.44, 13, direction=d, yulu=4.0, mat=0, yulu_mat=0, run_per_step=0.34)
+        parts.stairs(mb, 0, ye, 0, 3.44, 13, direction=d, yulu=4.0, mat=0, yulu_mat=3, riser_mat=2, run_per_step=0.34)
         for sx in (-1, 1):
-            parts.stairs(mb, sx * 18.5, ye, 0, 3.44, 6, direction=d, mat=0, run_per_step=0.34)
+            parts.stairs(mb, sx * 18.5, ye, 0, 3.44, 6, direction=d, mat=0, riser_mat=2, run_per_step=0.34)
     # flank gates
     for sx in (1, -1):
         simple_platform(mb, sx * 72, Y['huangji_men'], 10, 6.5, 1.5, 0, 1)
         for d in (-1, 1):
-            parts.stairs(mb, sx * 72, Y['huangji_men'] + d * 6.5, 0, 1.5, 6, direction=d, mat=0)
+            parts.stairs(mb, sx * 72, Y['huangji_men'] + d * 6.5, 0, 1.5, 6, direction=d, mat=0, riser_mat=2)
     # 乾清門 platform + stairs + 丹陛 raised walkway to 乾清宮
     simple_platform(mb, 0, Y['qianqing_men'], 18, 9.5, 1.5, 0, 1)
-    parts.railing('QQM_rail', parts.offset_poly(parts.rect(0, Y['qianqing_men'], 18, 9.5), -0.3), 1.5, C, gaps=[(-8, 8, -400, 400)])
-    parts.stairs(mb, 0, Y['qianqing_men'] - 9.5, 0, 1.5, 12, direction=-1, yulu=3.5, mat=0, yulu_mat=0)
+    parts.railing('QQM_rail', parts.offset_poly(parts.rect(0, Y['qianqing_men'], 18, 9.5), -0.3), 1.5, C,
+                  gaps=[(-6.175, 6.175, -400, Y['qianqing_men']), (-5.8, 5.8, Y['qianqing_men'], 400)])
+    parts.stairs(mb, 0, Y['qianqing_men'] - 9.5, 0, 1.5, 12, direction=-1, yulu=3.5, mat=0, yulu_mat=3, riser_mat=2)
     # 后三宫 shared platform (乾清宮 / 交泰殿 / 坤寧宮 sit on one I-shaped platform in the Ming layout)
     poly = [(-32, 140), (32, 140), (32, 178), (12, 178), (12, 222), (30, 222), (30, 258), (-30, 258), (-30, 222), (-12, 222), (-12, 178), (-32, 178)]
     parts.poly_profile(mb, poly, parts.XUMI, 0, 2.9, 0, scale_o=1.6)
     parts.poly_cap(mb, poly, 2.9, 1)
-    parts.railing('HSG_rail', parts.offset_poly(np.array(poly, float), -0.3), 2.9, C, gaps=[(-6, 6, 100, 145), (-6, 6, 250, 300)])
+    parts.railing('HSG_rail', parts.offset_poly(np.array(poly, float), -0.3), 2.9, C, gaps=[(-5.8, 5.8, 100, 145), (-5.175, 5.175, 250, 300)])
     # 丹陛橋 from 乾清門 to the platform
     boxz(mb, -6, Y['qianqing_men'] + 9.5, 0, 6, 140, 1.5, mat=0)
     V = np.array([(-6, 128, 1.5), (6, 128, 1.5), (6, 140, 2.9), (-6, 140, 2.9)])
     mb.add(V, [(0, 1, 2, 3)], mat=1)
     parts.railing('Danbi_rail_w', [(-5.8, Y['qianqing_men'] + 10), (-5.8, 127)], 1.5, C, closed=False, chishou=False)
     parts.railing('Danbi_rail_e', [(5.8, Y['qianqing_men'] + 10), (5.8, 127)], 1.5, C, closed=False, chishou=False)
-    parts.stairs(mb, 0, 258, 0, 2.9, 10, direction=1, mat=0)
+    parts.stairs(mb, 0, 258, 0, 2.9, 10, direction=1, mat=0, riser_mat=2)
     # 坤寧門 platform
     simple_platform(mb, 0, Y['kunning_men'], 10, 6, 0.9, 0, 1, xumi=False)
     # 欽安殿 platform with railings
     simple_platform(mb, 0, Y['qinan'], 17, 11, 1.6, 0, 1)
-    parts.railing('QA_rail', parts.offset_poly(parts.rect(0, Y['qinan'], 17, 11), -0.3), 1.6, C, gaps=[(-4, 4, 0, 330)])
-    parts.stairs(mb, 0, Y['qinan'] - 11, 0, 1.6, 6, direction=-1, mat=0)
+    parts.railing('QA_rail', parts.offset_poly(parts.rect(0, Y['qinan'], 17, 11), -0.3), 1.6, C, gaps=[(-3.175, 3.175, 0, 330)])
+    parts.stairs(mb, 0, Y['qinan'] - 11, 0, 1.6, 6, direction=-1, mat=0, riser_mat=2)
     # 文樓 / 武樓 platforms
     for sx in (1, -1):
         simple_platform(mb, sx * 112, -205, 10, 20, 1.5, 0, 1)
         simple_platform(mb, sx * 86, -392, 7, 9, 1.2, 0, 1, xumi=False)
         simple_platform(mb, sx * 118, Y['qianqing_men'] - 4, 6.5, 8, 1.0, 0, 1, xumi=False)
         simple_platform(mb, sx * 220, -318, 16, 9, 1.6, 0, 1)
-    mb.obj('Platforms', M_mat(['marble', 'pave']), C)
+    # balustrades down the 垂带 of the main stairs, ending in 抱鼓石 drum stones
+    rb = MB()
+
+    def flight_rails(cx, wd, ye, z1, d, inset=0.3, run=0.32, rise=0.15):
+        Lf = max(1, int(round(z1 / rise))) * run
+        for sx in (-1, 1):
+            parts.stair_rail(rb, cx + sx * (wd / 2 + 0.175), [(ye - d * inset, z1), (ye + d * Lf, 0.0)])
+    for d, ye in ((-1, Y['huangji_men'] - 16.5), (1, Y['huangji_men'] + 16.5)):
+        flight_rails(0, 13, ye, 3.44, d, run=0.34)
+        for sx in (-1, 1):
+            flight_rails(sx * 18.5, 6, ye, 3.44, d, run=0.34)
+    flight_rails(0, 12, Y['qianqing_men'] - 9.5, 1.5, -1)
+    flight_rails(0, 10, 258, 2.9, 1)
+    flight_rails(0, 6, Y['qinan'] - 11, 1.6, -1)
+    for sx in (-1, 1):            # 丹陛 ramp up to the 后三宫 platform
+        parts.stair_rail(rb, sx * 5.8, [(127.0, 1.5), (140.3, 2.9)], drum=False)
+    rb.obj('Platform_stair_rails', [mats.mat('marble')], C)
+    mb.obj('Platforms', M_mat(['marble', 'pave', 'marble_riser', 'yulu']), C)
 
 
 # ───────────────────────────────────────────────────────────── palace walls, gates, corner towers
@@ -526,7 +565,7 @@ def south_axis(C):
         n = 72
         L = Y['qianbu1'] - Y['qianbu0']
         Hall(f'Qianbulang_{sx}', sx * 42, (Y['qianbu0'] + Y['qianbu1']) / 2, 0.6, rz=(-math.pi / 2 if sx > 0 else math.pi / 2),
-             bw=[L / n] * n, bd=[3.4, 3.4], ch=4.0, roof='xuanshan', gallery='front', dg=None, ove=1.2, doors=0, beasts=0, glow=0.08,
+             bw=[L / n] * n, bd=[3.4, 3.4], ch=4.0, roof='xuanshan', gallery='front', dg=None, ove=1.2, doors=0, beasts=0, glow=0.03,
              paint='xuanzi', s0=0.36, slopes=(0.5, 0.6, 0.7)).build(C)
     # T-square red walls
     mb = MB()
@@ -628,11 +667,12 @@ def taimiao(C):
         p = parts.offset_poly(np.array(poly, float), -3.0 * k)
         parts.poly_profile(mb, p, parts.XUMI, 1.1 * k, 1.1, 0, scale_o=1.0)
         parts.poly_cap(mb, p, 1.1 * (k + 1), 1)
-    parts.stairs(mb, cx, cy - 22, 0, 3.3, 10, direction=-1, yulu=3.0, mat=0, yulu_mat=0)
+    for k in range(3):
+        parts.stairs(mb, cx, cy - 22 + 3.0 * k, 1.1 * k, 1.1 * (k + 1), 10, direction=-1, yulu=3.0, mat=0, yulu_mat=3, riser_mat=2)
     simple_platform(mb, cx, -740, 34, 14, 1.8, 0, 1)
     simple_platform(mb, cx, -690, 34, 14, 1.8, 0, 1)
     simple_platform(mb, cx, -878, 18, 8, 1.4, 0, 1)
-    mb.obj('Taimiao_plat', M_mat(['marble', 'pave']), C)
+    mb.obj('Taimiao_plat', M_mat(['marble', 'pave', 'marble_riser', 'yulu']), C)
     Hall('Taimiao_Qian', cx, cy, 3.3, bw=[4.6, 5.0, 5.4, 5.8, 7.2, 5.8, 5.4, 5.0, 4.6], bd=[4.6, 5.6, 6.0, 5.6, 4.6], ch=7.4, roof='wudian', double=True,
          gallery='around', dg=(2, 0.11), dg2=(3, 0.12), ove=2.2, ove2=2.6, plaque='taimiao', beasts=9, push=1.2, glow=0.05,
          slopes=(0.5, 0.65, 0.8, 0.95, 1.05)).build(C)
@@ -836,6 +876,35 @@ def terrain(C):
     dressing.trees('Hill_pine', P[k < 0.5], 'pine', C, seed=6, scale=(0.7, 1.1))
     dressing.trees('Hill_cypress', P[(k >= 0.5) & (k < 0.75)], 'cypress', C, seed=7, scale=(0.6, 1.0))
     dressing.trees('Hill_bare', P[k >= 0.75], 'bare', C, seed=8, scale=(0.8, 1.3))
+    # the 萬歲山 enclosure: red wall with the 萬歲門 on the axis, the 北上門 facing the
+    # 玄武門 across the moat, and the groves at the foot of the hill
+    mb = MB()
+    wall_loop(mb, [(-300, 620), (300, 620), (300, 960), (-300, 960)], h=6.0, gaps=[(0, 292, 308)])
+    wall_loop(mb, [(-70, 572), (-12, 572)], h=5.5, closed=False)
+    wall_loop(mb, [(12, 572), (70, 572)], h=5.5, closed=False)
+    mb.obj('Wansui_walls', wall_mats(), C)
+    Hall('Beishang_Men', 0, 572, 0.9, bw=[4.2, 4.6, 5.6, 4.6, 4.2], bd=[4.2, 4.2], ch=5.4, roof='xieshan', gallery='frontback',
+         gate=True, doors=3, dg=(2, 0.08), ove=1.7, beasts=5, glow=0.0).build(C)
+    Hall('Wansui_Men', 0, 620, 0.9, bw=[4.2, 5.4, 4.2], bd=[4.0, 4.0], ch=5.0, roof='xieshan', gallery='frontback',
+         gate=True, doors=1, dg=(2, 0.08), ove=1.6, beasts=5, glow=0.0).build(C)
+    G = []
+    for i in range(900):
+        x = r.uniform(-290, 290)
+        y = r.uniform(628, 700)
+        if abs(x) < 14:
+            continue
+        G.append((x, y, hill_height(x, y)))
+    for i in range(260):
+        x = r.uniform(-300, 300)
+        y = r.uniform(582, 612)
+        if abs(x) < 80:
+            continue
+        G.append((x, y, 0.0))
+    G = np.array(G)
+    k = r.random(len(G))
+    dressing.trees('Foot_pine', G[k < 0.45], 'pine', C, seed=16, scale=(0.75, 1.15))
+    dressing.trees('Foot_cypress', G[(k >= 0.45) & (k < 0.7)], 'cypress', C, seed=17, scale=(0.7, 1.05))
+    dressing.trees('Foot_bare', G[k >= 0.7], 'bare', C, seed=18, scale=(0.8, 1.3))
 
 
 def hill_height(x, y):
@@ -859,18 +928,29 @@ def moat_and_ground(C):
     inner = parts.rect(0, 0, X + o0, Yw + o0)
     # ice: four strips
     z = -3.2
-    for (x0, y0, x1, y1) in [(-X - o1, -Yw - o1, X + o1, -Yw - o0), (-X - o1, Yw + o0, X + o1, Yw + o1),
+    # the south moat stops at the outer faces of the 午門 arms (x ±63): the forecourt between
+    # the arms is dry, paved ground
+    WA = 63.0
+    for (x0, y0, x1, y1) in [(-X - o1, -Yw - o1, -WA, -Yw - o0), (WA, -Yw - o1, X + o1, -Yw - o0), (-X - o1, Yw + o0, X + o1, Yw + o1),
                              (-X - o1, -Yw - o0, -X - o0, Yw + o0), (X + o0, -Yw - o0, X + o1, Yw + o0)]:
         paving(mb, x0, y0, x1, y1, z, 1)
-    # banks: vertical stone walls
-    parts.poly_profile(mb, inner, [(0, 0), (0, 1)], z - 0.5, 3.7, 2)
-    parts.poly_profile(mb, outer[::-1], [(0, 0), (0, 1)], z - 0.5, 3.7, 2)
+    # banks: vertical stone walls (open polylines, broken at the 午門)
+    zb, hb = z - 0.5, 3.7
+    banks = [[(-WA, -Yw - o0), (-X - o0, -Yw - o0), (-X - o0, Yw + o0), (X + o0, Yw + o0), (X + o0, -Yw - o0), (WA, -Yw - o0)],
+             [(WA, -Yw - o1), (X + o1, -Yw - o1), (X + o1, Yw + o1), (-X - o1, Yw + o1), (-X - o1, -Yw - o1), (-WA, -Yw - o1)],
+             [(-WA, -Yw - o1), (-WA, -Yw - o0)], [(WA, -Yw - o0), (WA, -Yw - o1)]]
+    for pl in banks:
+        for (ax, ay), (bx, by) in zip(pl[:-1], pl[1:]):
+            V = np.array([(ax, ay, zb), (bx, by, zb), (bx, by, zb + hb), (ax, ay, zb + hb)], float)
+            mb.add(V, [(0, 1, 2, 3), (3, 2, 1, 0)], mat=2)
     # ground: big plane with a hole is complex — use pieces around the moat + inside walls
-    big = 6000.0
-    for (x0, y0, x1, y1) in [(-big, -big, big, -Yw - o1), (-big, Yw + o1, big, big), (-big, -Yw - o1, -X - o1, Yw + o1), (X + o1, -Yw - o1, big, Yw + o1)]:
+    big = 40000.0                       # out to the fogged horizon
+    for (x0, y0, x1, y1) in [(-big, -big, -WA, -Yw - o1), (WA, -big, big, -Yw - o1), (-WA, -big, WA, -578.5),
+                             (-big, Yw + o1, big, big), (-big, -Yw - o1, -X - o1, Yw + o1), (X + o1, -Yw - o1, big, Yw + o1)]:
         paving(mb, x0, y0, x1, y1, 0.0, 0)
     # strip between wall and moat
-    for (x0, y0, x1, y1) in [(-X - o0, -Yw - o0, X + o0, -Yw), (-X - o0, Yw, X + o0, Yw + o0), (-X - o0, -Yw, -X, Yw), (X, -Yw, X + o0, Yw)]:
+    for (x0, y0, x1, y1) in [(-X - o0, -Yw - o0, -WA, -Yw), (WA, -Yw - o0, X + o0, -Yw), (-X - o0, Yw, X + o0, Yw + o0),
+                             (-X - o0, -Yw, -X, Yw), (X, -Yw, X + o0, Yw)]:
         paving(mb, x0, y0, x1, y1, 0.0, 0)
     mb.obj('Ground_outer', M_mat(['ground', 'ice', 'stone_gray']), C)
     # inside the palace: paved courtyards everywhere (one big quad), imperial path on axis
@@ -883,11 +963,12 @@ def moat_and_ground(C):
     mb.obj('Ground_palace', M_mat(['pave', 'imperial_path']), C)
     # southern approach paving
     mb = MB()
+    paving(mb, -WA, -578.5, WA, -WALL_Y, 0.02, 0)          # 午門 forecourt between the arms
     paving(mb, -60, -578, 60, Y['duan'] + 15, 0.02, 0)
     paving(mb, -60, Y['duan'] - 15, 60, Y['chengtian'] + 20, 0.02, 0)
     paving(mb, -232, Y['tianjie'] - 22, 232, Y['chengtian'] - 20, 0.02, 0)
     paving(mb, -52, Y['daming'] + 9, 52, Y['tianjie'] - 22, 0.02, 0)
-    for (y0, y1) in [(-578, Y['duan'] + 15), (Y['duan'] - 15, Y['chengtian'] + 20), (Y['chengtian'] - 20, Y['daming'] + 9)]:
+    for (y0, y1) in [(-WALL_Y, Y['duan'] + 15), (Y['duan'] - 15, Y['chengtian'] + 20), (Y['chengtian'] - 20, Y['daming'] + 9)]:
         paving(mb, -3.6, y0, 3.6, y1, 0.04, 1)
     mb.obj('Ground_south', M_mat(['pave', 'imperial_path']), C)
     # 西苑 lakes (frozen): 北海/中海/南海 as rough polygons
@@ -973,7 +1054,7 @@ def festival(C, H, gates):
     P, yaw = [], []
     for (y0, y1, off) in segs:
         lo, hi = min(y0, y1), max(y0, y1)
-        for y in np.arange(lo + 8, hi - 4, 24.0):
+        for y in np.arange(lo + 8, hi - 4, 36.0):
             for sx in (-1, 1):
                 P.append((sx * off, y, 0.0))
                 yaw.append(-math.pi / 2 if sx < 0 else math.pi / 2)
