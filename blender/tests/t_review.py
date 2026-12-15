@@ -16,7 +16,7 @@ VIEWS = {
     'v5_roofs': ((46, -66, 21), (0, -22, 15), 30),
     'v6_wansui': ((0, 770, 62), (0, 200, -6), 40),
     'v7_aoshan': ((-14, -730, 4), (0, -560, 20), 24),
-    'v8_qianbu': ((-8, -1700, 6), (0, -1400, 9), 45),
+    'v8_qianbu': ((-6, -1760, 3.2), (0, -1400, 6), 60),
 }
 sel = kw['views'].split(',') if 'views' in kw else list(VIEWS)
 addon_utils.enable('cycles', default_set=True)

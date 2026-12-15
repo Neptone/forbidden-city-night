@@ -8,8 +8,8 @@ from mathutils import Vector
 from .core import MB, box, boxz, cyl, lathe, sweep, prism, xform, instance, proto_coll, quat_z, quat_from_axes, grid, T, _BOXF
 from . import mats
 
-BLUE = (0.035, 0.07, 0.20, 1)
-GREEN = (0.025, 0.14, 0.085, 1)
+BLUE = (0.05, 0.115, 0.32, 1)
+GREEN = (0.035, 0.22, 0.135, 1)
 GOLDC = (0.50, 0.33, 0.10, 1)
 REDC = (0.28, 0.03, 0.02, 1)
 DARK = (0.02, 0.02, 0.025, 1)

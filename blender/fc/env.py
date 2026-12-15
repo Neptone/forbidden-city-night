@@ -19,7 +19,7 @@ def moon_dir(az=MOON_AZ, el=MOON_EL):
 
 def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(0.006, 0.011, 0.030), glow=(0.0, 0.0, 0.0),
           star_gain=6.0, mist_start=30.0, mist_depth=1400.0, clouds=0.0, cam_gain=1.0, falloff='LINEAR',
-          star_cut=0.985, moon_glow=0.035):
+          star_cut=0.985, moon_glow=0.035, hor_band=1.0):
     w = bpy.data.worlds.get('Night') or bpy.data.worlds.new('Night')
     try:
         w.use_nodes = True
@@ -36,6 +36,8 @@ def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(
     el = b.math('MAXIMUM', zc, 0.0)
     g = b.math('POWER', el, 0.45)
     sky = b.mixc(g, hor, zen)
+    # a band of moonlit haze lying on the horizon (matches the fogged far city)
+    sky = b.mixc(1.0, sky, b.maprange(zc, 0.0, 0.1, hor_band, 1.0), 'MULTIPLY')
     # warm glow low on the horizon: the lantern-lit city reflected by haze
     gl = b.maprange(zc, 0.0, 0.12, 1.0, 0.0)
     sky = b.mixc(1.0, sky, b.comb(b.math('MULTIPLY', gl, glow[0]), b.math('MULTIPLY', gl, glow[1]), b.math('MULTIPLY', gl, glow[2])), 'ADD')
@@ -76,7 +78,7 @@ def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(
     sky = b.mixc(1.0, sky, b.comb(star, star, b.math('MULTIPLY', star, 1.1)), 'ADD')
     # below the horizon: the hazy horizon colour (no visible edge where the world ends)
     below = b.math('LESS_THAN', zc, 0.0)
-    sky = b.mixc(below, sky, hor)
+    sky = b.mixc(below, sky, tuple(c * hor_band for c in hor))
     # the sky seen directly is brighter than the fill it casts: moonlight stays the key
     bg = b.n('ShaderNodeBackground')
     lp2 = b.N.new('ShaderNodeLightPath')

@@ -114,7 +114,7 @@ def leaf_texture(kind='door', W=512, H=2048, seed=0):
             d = W * 0.205
             lx, ly = x - W / 2, y - y0
             d1, d2, d3 = lattice_fields(lx, ly, d)
-            bw = d * 0.105
+            bw = d * 0.14
             bars = np.maximum.reduce([1 - sstep(bw * 0.8, bw * 1.15, d1), 1 - sstep(bw * 0.8, bw * 1.15, d2), 1 - sstep(bw * 0.8, bw * 1.15, d3)])
             dm = np.maximum.reduce([d1, d2, d3])
             ros = 1 - sstep(d * 0.17, d * 0.21, dm)
@@ -122,7 +122,7 @@ def leaf_texture(kind='door', W=512, H=2048, seed=0):
             # petal rings (六椀): circles around cell centres
             lat = np.clip(bars + ros, 0, 1)
             c = mix(np.broadcast_to(np.array([235, 215, 170.]), col.shape), VERM, lat)
-            c = mix(c, GOLD, ros * (1 - ros_c) * 0.9)
+            c = mix(c, GOLD_D, ros * (1 - ros_c) * 0.75)
             c = mix(c, VERM_D, ros_c)
             col[m] = c[m]
             emit[m] = (1 - lat)[m]

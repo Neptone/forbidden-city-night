@@ -363,6 +363,22 @@ def m_tile_green_pan(name):
     return m
 
 
+def m_tile_drip(name, hi=(0.22, 0.14, 0.042), lo=(0.14, 0.088, 0.03)):
+    """滴水 drip-tile faces: near-vertical, so a glossy glaze catches the moon as a white zigzag
+    along every eave.  Weathered, dulled glaze instead: the same ochre, rough, no coat."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    col, big = _glaze_color(b, hi, lo)
+    bs = b.principled(base=col, rough=b.maprange(big, 0.2, 0.8, 0.62, 0.8))
+    bs.inputs['Specular IOR Level'].default_value = 0.22
+    b.out(bs)
+    return m
+
+
+def m_tile_green_drip(name):
+    return m_tile_drip(name, hi=(0.04, 0.12, 0.055), lo=(0.02, 0.06, 0.028))
+
+
 def m_ridge_y(name):
     """Ridges / 正吻 / beasts: glazed yellow, smoother."""
     m = new_mat(name)
@@ -520,6 +536,17 @@ def m_stone_gray(name):
     return m
 
 
+def m_stone_plinth(name):
+    """柱础 / 古镜 under the eaves: worn grey stone, sheltered from the snow."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.geom('Position')
+    n = b.noise(pos, 2.5, 6, 0.6)
+    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.24, 0.235, 0.22), (0.14, 0.14, 0.135))
+    b.out(b.principled(base=c, rough=0.62, normal=b.bump(b.noise(pos, 18, 4), 0.2, 0.006)))
+    return m
+
+
 def m_pave(name):
     """Courtyard paving: grey bricks laid in courses (海墁), worn and uneven, with lingering snow
     packed into the joints and lying in patches."""
@@ -552,7 +579,7 @@ def m_pave(name):
     h = b.math('ADD', b.math('MULTIPLY', b.math('SUBTRACT', 1.0, br.outputs['Factor']), 1.0), b.math('MULTIPLY', lum, 2.0))
     jt = br.outputs['Factor']
     on_ground = b.maprange(s[2], 0.6, 0.3, 0.0, 1.0)        # ground courts only (terrace tops keep less)
-    c, rough, _ = _snow(b, c, rough, cover=0.3, up=(0.7, 0.9), scale=0.09, edge=0.06, joint=jt, joint_w=1.0)
+    c, rough, _ = _snow(b, c, rough, cover=0.22, up=(0.7, 0.9), scale=0.06, edge=0.06, joint=jt, joint_w=0.8)
     b.out(b.principled(base=c, rough=rough, normal=b.bump(h, 0.35, 0.012)))
     return m
 
@@ -630,7 +657,12 @@ def m_dougong(name):
     col = b.attr('Col')
     n = b.noise(b.coord('Object'), 3, 4, 0.6)
     col = b.mixc(1.0, col, b.comb(b.maprange(n, 0, 1, 0.8, 1.1), b.maprange(n, 0, 1, 0.8, 1.1), b.maprange(n, 0, 1, 0.8, 1.1)), 'MULTIPLY')
-    b.out(b.principled(base=col, rough=0.6))
+    # 沥粉贴金 edge lines: where a bevelled normal departs from the true face normal
+    bev = b.n('ShaderNodeBevel', props={'samples': 4}, Radius=0.011)
+    d = b.vmath('DOT_PRODUCT', bev.outputs[0], b.geom('True Normal'), out=1)
+    edge = b.maprange(d, 0.93, 0.99, 1.0, 0.0)
+    col = b.mixc(edge, col, (0.66, 0.47, 0.15))
+    b.out(b.principled(base=col, rough=b.mixf(edge, 0.6, 0.32), metal=b.mixf(edge, 0.0, 0.55)))
     return m
 
 
@@ -706,7 +738,8 @@ def _leaf(name, kind):
     thr = b.math('SUBTRACT', 0.75, b.math('MULTIPLY', b.math('MINIMUM', g, 1.0), 0.6))
     onoff = b.math('GREATER_THAN', wn, thr)
     es = b.math('MULTIPLY', es, b.mixf(onoff, 0.04, b.maprange(wn, 0.4, 1.0, 0.6, 1.3)))
-    paper = b.mixc(e, c, (0.85, 0.80, 0.68))
+    # paper seen from outside at night: dull grey-buff where the room is dark, so the red lattice dominates
+    paper = b.mixc(e, c, b.mixc(b.math('MINIMUM', es, 1.0), (0.36, 0.33, 0.28), (0.85, 0.78, 0.62)))
     bs = b.principled(base=paper, rough=b.mixf(e, 0.45, 0.9), coat=b.mixf(e, 0.2, 0.0), emit=(1.0, 0.50, 0.17), emit_s=b.math('MULTIPLY', es, 2.2),
                       normal=b.bump(h, 0.6, 0.012))
     b.out(bs)
@@ -963,14 +996,17 @@ def m_aoshan_silk(name):
     n1 = b.noise(pos, 0.16, 3, 0.55)
     n2 = b.noise(pos, 0.9, 5, 0.6)
     # paint: pale silk ground, mineral green, azurite, ochre
-    paint = b.ramp(n1, [(0.0, (0.30, 0.48, 0.30)), (0.36, (0.38, 0.55, 0.34)), (0.47, (0.80, 0.74, 0.58)), (0.58, (0.30, 0.40, 0.62)),
-                        (0.70, (0.78, 0.55, 0.30)), (1.0, (0.86, 0.66, 0.38))])
+    # 青绿山水: ochre and buff at the foot, malachite green and azurite blue toward the peaks
+    tz = b.maprange(b.sep(pos)[2], 3.0, 22.0, 0.0, 1.0)
+    key = b.math('ADD', b.math('MULTIPLY', n1, 0.8), b.math('MULTIPLY', tz, 0.3))
+    paint = b.ramp(key, [(0.0, (0.55, 0.30, 0.10)), (0.30, (0.70, 0.50, 0.26)), (0.44, (0.66, 0.40, 0.16)), (0.52, (0.16, 0.44, 0.20)),
+                         (0.68, (0.10, 0.34, 0.16)), (0.84, (0.08, 0.20, 0.52)), (1.0, (0.06, 0.15, 0.44))])
     # rock outlines (勾勒) and 皴 strokes in ink
     vor = b.N.new('ShaderNodeTexVoronoi')
     vor.feature = 'DISTANCE_TO_EDGE'
-    b.set(vor.inputs['Vector'], b.vmath('MULTIPLY', pos, (1.0, 1.0, 1.6)))
+    b.set(vor.inputs['Vector'], b.vmath('MULTIPLY', pos, (0.7, 0.7, 2.0)))
     vor.inputs['Scale'].default_value = 0.55
-    outline = b.maprange(vor.outputs['Distance'], 0.0, 0.05, 0.85, 0.0)
+    outline = b.maprange(vor.outputs['Distance'], 0.0, 0.05, 0.75, 0.0)
     wv = b.N.new('ShaderNodeTexWave')
     wv.wave_type = 'BANDS'
     wv.bands_direction = 'Z'
@@ -978,22 +1014,22 @@ def m_aoshan_silk(name):
     wv.inputs['Scale'].default_value = 1.4
     wv.inputs['Distortion'].default_value = 7.0
     wv.inputs['Detail'].default_value = 3.0
-    ink = b.math('MAXIMUM', b.maprange(wv.outputs['Fac'], 0.8, 1.0, 0.0, 0.55), outline)
-    c = b.mixc(ink, paint, (0.03, 0.03, 0.025))
+    ink = b.math('MAXIMUM', b.maprange(wv.outputs['Fac'], 0.72, 1.0, 0.0, 0.85), outline)
+    c = b.mixc(ink, paint, (0.02, 0.02, 0.018))
     # timber frame ribs showing through the silk
     s = b.sep(pos)
     fx = b.math('ABSOLUTE', b.math('SUBTRACT', b.math('FRACT', b.math('DIVIDE', b.math('ADD', s[0], s[1]), 1.6)), 0.5))
     fz = b.math('ABSOLUTE', b.math('SUBTRACT', b.math('FRACT', b.math('DIVIDE', s[2], 1.3)), 0.5))
     rib = b.math('MAXIMUM', b.maprange(fx, 0.46, 0.5, 0, 1), b.maprange(fz, 0.47, 0.5, 0, 1))
     # candles behind the silk: warm, uneven (brighter in pools), flickering
-    glow = b.maprange(n2, 0.25, 0.75, 0.35, 1.25)
+    glow = b.maprange(n2, 0.25, 0.75, 0.3, 1.3)
     glow = b.math('MULTIPLY', glow, b.maprange(rib, 0, 1, 1.0, 0.1))
     glow = b.math('MULTIPLY', glow, flicker(b, 0.08, 0.15))
-    warm = b.mixc(1.0, c, (1.0, 0.6, 0.32), 'MULTIPLY')
+    warm = b.mixc(1.0, c, (1.0, 0.62, 0.30), 'MULTIPLY')
     e = b.n('ShaderNodeEmission')
     b.link(warm, e.inputs['Color'])
-    b.link(b.math('MULTIPLY', glow, 0.55), e.inputs['Strength'])
-    diff = b.principled(base=b.mixc(rib, c, (0.03, 0.02, 0.015)), rough=0.8)
+    b.link(b.math('MULTIPLY', glow, 0.62), e.inputs['Strength'])
+    diff = b.principled(base=b.mixc(rib, b.mixc(1.0, c, (0.7, 0.62, 0.5), 'MULTIPLY'), (0.03, 0.02, 0.015)), rough=0.8)
     add = b.n('ShaderNodeAddShader')
     b.link(e.outputs[0], add.inputs[0])
     b.link(diff.outputs[0], add.inputs[1])
@@ -1026,8 +1062,8 @@ def m_aoshan_pine(name):
     pos = b.geom('Position')
     n = b.noise(pos, 2.6, 8, 0.72)
     n2 = b.noise(pos, 0.25, 3, 0.5)
-    col = b.mixc(n2, (0.010, 0.030, 0.014), (0.030, 0.060, 0.026))
-    col = b.mixc(b.maprange(n, 0.58, 0.8, 0, 0.6), col, (0.07, 0.09, 0.035))
+    col = b.mixc(n2, (0.018, 0.055, 0.024), (0.045, 0.10, 0.038))
+    col = b.mixc(b.maprange(n, 0.58, 0.8, 0, 0.6), col, (0.10, 0.14, 0.05))
     col = b.mixc(b.maprange(n, 0.2, 0.36, 0.7, 0), col, (0.004, 0.008, 0.004))
     b.out(b.principled(base=col, rough=0.88, normal=b.bump(n, 1.0, 0.12)))
     return m

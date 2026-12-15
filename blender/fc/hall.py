@@ -8,14 +8,15 @@ from .core import MB, box, boxz, cyl, lathe, T, xform, coll, quat_z
 from . import parts, roof as roofm, mats
 
 # body material slots
-B_VERM, B_WALL, B_BASE, B_HEXA, B_HEXB, B_RED, B_PING, B_DOOR, B_WIN, B_CEIL, B_STONE, B_GATE, B_MARBLE, B_PLAQ, B_VCOL = range(15)
+B_VERM, B_WALL, B_BASE, B_HEXA, B_HEXB, B_RED, B_PING, B_DOOR, B_WIN, B_CEIL, B_STONE, B_GATE, B_MARBLE, B_PLAQ, B_VCOL, B_PLINTH = range(16)
 
 
 def body_mats(paint='hexi', plaque=None):
     a, b = ('hexi_a', 'hexi_b') if paint == 'hexi' else ('xuanzi_a', 'xuanzi_b')
     L = [mats.mat('verm'), mats.mat('wall_red'), mats.mat('wall_base'), mats.mat(a), mats.mat(b), mats.mat('paint'),
          mats.mat('pingban'), mats.mat('leaf_door'), mats.mat('leaf_win'), mats.mat('ceiling'), mats.mat('stone_gray'),
-         mats.mat('gate_door'), mats.mat('marble'), mats.plaque_mat(plaque) if plaque else mats.mat('paint'), mats.mat('vcol')]
+         mats.mat('gate_door'), mats.mat('marble'), mats.plaque_mat(plaque) if plaque else mats.mat('paint'), mats.mat('vcol'),
+         mats.mat('stone_plinth')]
     return L
 
 
@@ -77,9 +78,9 @@ class Hall:
             cyl(mb, (cx, cy, 0.0), cr, hcol, n=16, mat=B_VERM)
             # 柱础: square stone plinth flush with the floor and a raised 古镜 drum
             k_ = cr / 0.5
-            boxz(mb, cx - cr * 1.6, cy - cr * 1.6, -0.02, cx + cr * 1.6, cy + cr * 1.6, 0.035 * k_, mat=B_MARBLE)
+            boxz(mb, cx - cr * 1.6, cy - cr * 1.6, -0.02, cx + cr * 1.6, cy + cr * 1.6, 0.035 * k_, mat=B_PLINTH)
             lathe(mb, [(cr * 1.5, 0.0), (cr * 1.5, 0.07 * k_), (cr * 1.4, 0.16 * k_), (cr * 1.22, 0.23 * k_), (cr * 1.02, 0.26 * k_),
-                       (0.0, 0.26 * k_)], n=20, mat=B_MARBLE)
+                       (0.0, 0.26 * k_)], n=20, mat=B_PLINTH)
         # ------------------------------------------------ beam band on the outer ring
         dep = cr * 1.6
         for (a, b) in parts.ring_edges(xs, ys):

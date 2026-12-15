@@ -303,7 +303,7 @@ def proto_rack(w=6.0, h=5.4):
         box(mb, (0, 0, h - 0.75), (w - 0.6, 0.12, 0.13), mat=0)
         box(mb, (0, 0, h + 0.06), (w + 0.25, 0.32, 0.06), mat=3)
         # silk swags: two catenaries per side of the centre, a ribbon 0.42 m deep on the front face
-        for (x0, x1) in ((-hw + 0.3, 0.0), (0.0, hw - 0.3)):
+        for (x0, x1) in (((-hw + 0.3, 0.0), (0.0, hw - 0.3)) if w >= 4.0 else ()):
             t = np.linspace(0, 1, 15)
             xs = x0 + (x1 - x0) * t
             zs = h - 0.2 - 0.55 * np.sin(math.pi * t)
@@ -625,11 +625,12 @@ def objects(name, kind, P, yaw, coll_, scale=None):
 
 # ─────────────────────────────────────────────────────────── 鳌山 lantern mountain
 def _crag(R, H, t, a, ph):
-    """Radius of a 鳌山 peak at height fraction t and azimuth a: tapering mass with
-    three main ridges and gullies (angular lobes) and terraced ledges."""
-    base = R * max(1 - t ** 1.35, 0.0) ** 0.8
-    ridges = 1 + 0.17 * math.sin(3 * a + ph) + 0.09 * math.sin(7 * a + 2 * ph)
-    ledges = 1 + 0.10 * math.sin(t * math.pi * 5 + ph)
+    """Radius of a 鳌山 peak at height fraction t and azimuth a: a pillar-like karst peak as in
+    青绿山水 painting - steep flanks that round over at the top, fluted by vertical ridges and
+    gullies (皴), with terraced ledges."""
+    base = R * (1 - 0.4 * t) * max(1 - t ** 6, 0.0) ** 0.32
+    ridges = 1 + 0.15 * math.sin(3 * a + ph) + 0.08 * math.sin(7 * a + 2 * ph) + 0.05 * math.sin(13 * a + 3 * ph)
+    ledges = 1 + 0.09 * math.sin(t * math.pi * 6 + ph) + 0.05 * math.sin(t * math.pi * 13 + 2 * ph)
     return base * ridges * ledges + 0.2
 
 
@@ -662,7 +663,15 @@ def _ellipsoid(mb, c, sc, mat, n=14, M=None):
     lathe(mb, prof, n=n, mat=mat, M=(M @ Mx) if M is not None else Mx)
 
 
-def _turtle(name, x, y, a, bb, C, r, hs=3.0):
+AOSHAN_HS = 4.2     # height of the 鳌 shell dome above its rim
+
+
+def _shell_h(px_, py_, x, y, a, bb, hs=AOSHAN_HS):
+    rr2 = ((px_ - x) / a) ** 2 + ((py_ - y) / bb) ** 2
+    return 0.55 + hs * max(1 - rr2, 0.0) ** 0.5 if rr2 < 1 else 0.0
+
+
+def _turtle(name, x, y, a, bb, C, r, hs=AOSHAN_HS):
     """The 鳌 carrying the mountain: a lantern-skin shell (gilt scutes on jade-green silk, lit from
     inside), front flippers, and a dragon-turtle head on a raised neck toward -y (the approach)."""
     mb = MB()
@@ -673,7 +682,7 @@ def _turtle(name, x, y, a, bb, C, r, hs=3.0):
     for rr in rho:
         for t in th:
             sc = 1 + 0.035 * math.sin(13 * t)                    # scalloped marginal scutes
-            V.append((x + a * rr * sc * math.cos(t), y + bb * rr * sc * math.sin(t), 0.55 + hs * (1 - rr ** 2) ** 0.55))
+            V.append((x + a * rr * sc * math.cos(t), y + bb * rr * sc * math.sin(t), 0.55 + hs * (1 - rr ** 2) ** 0.5))
     F = []
     for i in range(nr - 1):
         for j in range(nt):
@@ -688,33 +697,34 @@ def _turtle(name, x, y, a, bb, C, r, hs=3.0):
     mb.add(V, F, mat=0, smooth=True)
     yf = y - bb
     # neck rising from under the shell, head looking out and a little up
-    path = np.array([(x, yf + 4.0, 1.6), (x, yf + 1.0, 2.4), (x, yf - 1.6, 3.6), (x, yf - 3.2, 4.4)])
+    path = np.array([(x, yf + 4.5, 1.8), (x, yf + 1.2, 3.0), (x, yf - 2.0, 4.6), (x, yf - 4.2, 5.6)])
     for k in range(len(path) - 1):
-        rad = 1.5 - 0.22 * k
+        rad = 2.0 - 0.28 * k
         ring = [(rad * math.cos(t), rad * 0.85 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 13)[:-1]]
-        sweep(mb, ring, path[k:k + 2], up=(0, 0, 1), mat=0, caps=False, smooth=True)
-    hx, hy, hz = x, yf - 4.6, 4.9
-    _ellipsoid(mb, (hx, hy, hz), (1.35, 2.2, 1.15), 0)              # skull
-    _ellipsoid(mb, (hx, hy - 1.9, hz - 0.15), (0.95, 1.1, 0.7), 0)  # snout
-    _ellipsoid(mb, (hx, hy - 1.2, hz - 1.05), (1.0, 1.7, 0.38), 0)  # lower jaw (mouth open)
+        sweep(mb, ring, path[k:k + 2], up=(0, 0, 1), mat=2, caps=False, smooth=True)
+    hx, hy, hz = x, yf - 6.2, 6.2
+    _ellipsoid(mb, (hx, hy, hz), (1.85, 3.0, 1.55), 2)               # skull
+    _ellipsoid(mb, (hx, hy - 2.6, hz - 0.2), (1.3, 1.5, 0.95), 2)    # snout
+    _ellipsoid(mb, (hx, hy - 1.6, hz - 1.4), (1.35, 2.3, 0.5), 2)    # lower jaw (mouth open)
     for sx in (-1, 1):
-        _ellipsoid(mb, (hx + sx * 0.85, hy - 0.9, hz + 0.55), (0.32, 0.32, 0.3), 1)        # eyes
-        _ellipsoid(mb, (hx + sx * 0.55, hy - 2.75, hz + 0.05), (0.14, 0.12, 0.1), 1)      # nostrils
-        sweep(mb, [(0.12 * math.cos(t), 0.12 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 7)[:-1]],
-              np.array([(hx + sx * 0.6, hy + 0.3, hz + 0.9), (hx + sx * 0.95, hy + 1.3, hz + 1.7), (hx + sx * 1.1, hy + 2.4, hz + 2.1)]),
+        _ellipsoid(mb, (hx + sx * 1.15, hy - 1.25, hz + 0.75), (0.44, 0.44, 0.4), 3)       # eyes (lit)
+        _ellipsoid(mb, (hx + sx * 0.75, hy - 3.75, hz + 0.1), (0.19, 0.16, 0.14), 1)      # nostrils
+        _ellipsoid(mb, (hx + sx * 1.15, hy - 1.15, hz + 1.05), (0.62, 0.5, 0.2), 1)       # gilt brow ridge
+        sweep(mb, [(0.16 * math.cos(t), 0.16 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 7)[:-1]],
+              np.array([(hx + sx * 0.8, hy + 0.4, hz + 1.2), (hx + sx * 1.3, hy + 1.8, hz + 2.3), (hx + sx * 1.5, hy + 3.2, hz + 2.8)]),
               mat=1, caps=True)                                                             # horns
-        sweep(mb, [(0.05 * math.cos(t), 0.05 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 5)[:-1]],
-              np.array([(hx + sx * 0.8, hy - 2.4, hz - 0.2), (hx + sx * 1.8, hy - 2.6, hz - 0.5), (hx + sx * 2.6, hy - 2.0, hz - 1.2),
-                        (hx + sx * 3.0, hy - 1.2, hz - 1.6)]), mat=1, caps=True)          # whiskers
+        sweep(mb, [(0.07 * math.cos(t), 0.07 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 5)[:-1]],
+              np.array([(hx + sx * 1.1, hy - 3.2, hz - 0.3), (hx + sx * 2.4, hy - 3.5, hz - 0.7), (hx + sx * 3.5, hy - 2.7, hz - 1.6),
+                        (hx + sx * 4.0, hy - 1.6, hz - 2.2)]), mat=1, caps=True)          # whiskers
         # front flippers, splayed on the paving
         Mf = Matrix.Translation((x + sx * a * 0.62, yf + 2.2, 0.6)) @ Matrix.Rotation(sx * 0.5, 4, 'Z') @ Matrix.Rotation(-0.15, 4, 'X')
         _ellipsoid(mb, (0, 0, 0), (1.6, 3.4, 0.45), 0, M=Mf)
     # mane / beard: a fan of gilt fins along the back of the head
-    for k in range(5):
-        t = (k - 2) / 2.0
-        Mb = Matrix.Translation((hx + t * 0.9, hy + 1.6, hz + 0.6)) @ Matrix.Rotation(-0.5 - 0.15 * abs(t), 4, 'X')
-        _ellipsoid(mb, (0, 0, 0), (0.22, 0.12, 1.1), 1, n=8, M=Mb)
-    mb.obj(name + '_turtle', [mats.mat('turtle_lantern'), mats.mat('gold')], C)
+    for k in range(7):
+        t = (k - 3) / 3.0
+        Mb = Matrix.Translation((hx + t * 1.4, hy + 2.2, hz + 0.8)) @ Matrix.Rotation(-0.5 - 0.15 * abs(t), 4, 'X')
+        _ellipsoid(mb, (0, 0, 0), (0.28, 0.15, 1.45), 1, n=8, M=Mb)
+    mb.obj(name + '_turtle', [mats.mat('turtle_lantern'), mats.mat('gold'), mats.mat('turtle'), mats.mat('window_warm')], C)
 
 
 def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
@@ -728,8 +738,8 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
     _turtle(name, x, y, a_, b_, C, r)
     z0 = 1.6
     # peaks: (dx, dy, base radius, height)
-    peaks = [(0.0, 1.5, 9.5, h * 1.06), (-12.5, 0.5, 7.5, h * 0.62), (12.0, 1.0, 7.8, h * 0.68), (-21.0, 0.0, 5.8, h * 0.40),
-             (21.0, 0.5, 5.6, h * 0.36), (-6.0, -4.0, 5.0, h * 0.30), (6.5, -3.5, 5.2, h * 0.34)]
+    peaks = [(0.0, 1.5, 7.4, h * 1.06), (-12.5, 0.5, 5.6, h * 0.66), (12.0, 1.0, 5.8, h * 0.72), (-21.0, 0.0, 4.4, h * 0.42),
+             (21.0, 0.5, 4.3, h * 0.38), (-6.0, -4.0, 3.9, h * 0.32), (6.5, -3.5, 4.0, h * 0.36)]
     phs = r.uniform(0, 2 * math.pi, len(peaks))
     for (dx, dy, R, H), ph in zip(peaks, phs):
         _peak(mb, x + dx, y + dy, R, H, r, mat=0, ph=ph, z0=z0)
@@ -742,7 +752,7 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
             t = r.uniform(0.05, 0.85)
             rad = _crag(R, H, t, a, ph)
             c = (x + dx + (rad + 0.1) * math.cos(a), y + dy + (rad + 0.1) * math.sin(a) * 0.8, z0 + t * H)
-            s_ = r.uniform(0.9, 1.9) * (1.1 - 0.5 * t)
+            s_ = r.uniform(0.7, 1.4) * (1.1 - 0.5 * t)
             _blob(mb, c, (s_, s_ * 0.8, s_ * 0.6), r, mat=1)
     # 叠灯: strata of lanterns along the ledges (sparser than before, mixed shapes and sizes)
     lan_pts, lan_cols, rows_ = [], [], []
@@ -768,6 +778,8 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
                 rad = _crag(R, H, t, a, ph)
                 px = x + dx + (rad + 0.3) * math.cos(a)
                 py = y + dy + (rad + 0.3) * math.sin(a) * 0.8
+                if z0 + zz < _shell_h(px, py, x, y, a_, b_) + 0.5:
+                    continue
                 lan_pts.append((px, py, z0 + zz + r.uniform(-0.15, 0.15)))
                 seg_.append((x + dx + (rad + 0.34) * math.cos(a), y + dy + (rad + 0.34) * math.sin(a) * 0.8, z0 + zz + 0.6))
                 patch = math.sin(2.1 * a + 1.7 * pi_) + math.sin(0.55 * zz + 2.3 * a + ph)
@@ -785,8 +797,8 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
     # pavilions: summit, the two flanking peaks, and a gate front at mid-height on the main peak
     from .roof import Roof, roof_mats
     rb = MB()
-    pav = [(x, y + 1.5, z0 + h * 1.06 + 0.4, 1.0), (x - 12.5, y + 0.5, z0 + h * 0.62 + 0.2, 0.7), (x + 12.0, y + 1.0, z0 + h * 0.68 + 0.2, 0.7),
-           (x - 21.0, y, z0 + h * 0.40 + 0.1, 0.5), (x + 21.0, y + 0.5, z0 + h * 0.36 + 0.1, 0.5)]
+    pav = [(x, y + 1.5, z0 + h * 1.06 + 0.4, 1.0), (x - 12.5, y + 0.5, z0 + h * 0.66 + 0.2, 0.7), (x + 12.0, y + 1.0, z0 + h * 0.72 + 0.2, 0.7),
+           (x - 21.0, y, z0 + h * 0.42 + 0.1, 0.5), (x + 21.0, y + 0.5, z0 + h * 0.38 + 0.1, 0.5)]
     for (px_, py_, pz, k) in pav:
         hw_ = 2.2 * k
         boxz(mb, px_ - hw_, py_ - hw_, pz - 0.6 * k, px_ + hw_, py_ + hw_, pz, mat=2)
@@ -825,14 +837,19 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
     # immortals (仙人) on the ledges: painted figures, larger than life, facing out
     from .people import proto_official
     imm, iyaw = [], []
-    for k in range(26):
+    for k in range(200):
+        if len(imm) >= 26:
+            break
         pi_ = int(r.choice(len(peaks), p=np.array([3, 2, 2, 1, 1, 1, 1]) / 11))
         dx, dy, R, H = peaks[pi_]
         ph = phs[pi_]
         a = -math.pi / 2 + r.uniform(-1.3, 1.3) + (math.pi if r.random() < 0.3 else 0.0)
         t = r.uniform(0.15, 0.7)
         rad = _crag(R, H, t, a, ph)
-        imm.append((x + dx + (rad + 0.2) * math.cos(a), y + dy + (rad + 0.2) * math.sin(a) * 0.8, z0 + t * H - 0.3))
+        p_ = (x + dx + (rad + 0.2) * math.cos(a), y + dy + (rad + 0.2) * math.sin(a) * 0.8, z0 + t * H - 0.3)
+        if p_[2] < _shell_h(p_[0], p_[1], x, y, a_, b_) + 0.2:
+            continue
+        imm.append(p_)
         iyaw.append(a + math.pi / 2)
     imm = np.array(imm)
     var = r.integers(0, 3, len(imm))
@@ -853,8 +870,8 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
             pts.append((x + t * ww, y - d * 0.5 - 0.6 + k * 1.2, zz + 0.9 - 1.0 * math.cos(t * math.pi * 5) ** 2))
     hang(name + '_festoon', np.array(pts), C, 'shadeng', 'red', 0.42, seed + 1, power=8.0)
     # the glowing mountain washes the plaza: one broad soft area light on each face
-    for side, loc, rot, sz, power in (('S', (x, y - d / 2 - 1.0, h * 0.4), (-math.pi / 2, 0, 0), (w * 0.85, h * 0.45), 20000.0),
-                                      ('N', (x, y + d / 2 + 1.0, h * 0.34), (math.pi / 2, 0, 0), (w * 0.85, h * 0.55), 8000.0),
+    for side, loc, rot, sz, power in (('S', (x, y - d / 2 - 1.0, h * 0.4), (-math.pi / 2, 0, 0), (w * 0.85, h * 0.45), 15000.0),
+                                      ('N', (x, y + d / 2 + 1.0, h * 0.34), (math.pi / 2, 0, 0), (w * 0.85, h * 0.55), 6000.0),
                                       ('E', (x + a_ + 0.5, y, h * 0.28), (0, -math.pi / 2, 0), (h * 0.5, d * 0.9), 4000.0),
                                       ('W', (x - a_ - 0.5, y, h * 0.28), (0, math.pi / 2, 0), (h * 0.5, d * 0.9), 4000.0)):
         L = bpy.data.lights.new(f'{name}_wash_{side}', 'AREA')
@@ -878,16 +895,21 @@ def m_turtle_lantern(name):
     pos = b.geom('Position')
     vor = b.N.new('ShaderNodeTexVoronoi')
     vor.feature = 'DISTANCE_TO_EDGE'
-    b.set(vor.inputs['Vector'], pos)
-    vor.inputs['Scale'].default_value = 0.42
-    edge = b.maprange(vor.outputs['Distance'], 0.0, 0.06, 1.0, 0.0)
+    b.set(vor.inputs['Vector'], b.vmath('MULTIPLY', pos, (1.0, 1.0, 0.35)))
+    vor.inputs['Scale'].default_value = 0.2
+    dist = vor.outputs['Distance']
+    edge = b.maprange(dist, 0.0, 0.05, 1.0, 0.0)
+    ring = b.math('MULTIPLY', b.maprange(dist, 0.14, 0.16, 0.0, 1.0), b.maprange(dist, 0.17, 0.19, 1.0, 0.0))
+    edge = b.math('MAXIMUM', edge, b.math('MULTIPLY', ring, 0.7))
     n = b.noise(pos, 1.1, 4, 0.6)
-    body = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.05, 0.42, 0.20), (0.10, 0.62, 0.34))
-    col = b.mixc(edge, body, (1.0, 0.72, 0.28))
+    body = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.02, 0.15, 0.08), (0.04, 0.25, 0.13))
+    # darker towards each scute's seam, glowing towards its centre
+    cen = b.maprange(dist, 0.03, 0.4, 0.55, 1.15)
+    col = b.mixc(edge, body, (1.0, 0.70, 0.24))
     e = b.n('ShaderNodeEmission')
     b.link(col, e.inputs['Color'])
-    b.link(b.math('MULTIPLY', b.maprange(n, 0.2, 0.8, 0.55, 1.1), b.mixf(edge, 0.85, 1.6)), e.inputs['Strength'])
-    tr = b.n('ShaderNodeBsdfTranslucent', Color=(0.2, 0.6, 0.3))
+    b.link(b.math('MULTIPLY', b.math('MULTIPLY', b.maprange(n, 0.2, 0.8, 0.32, 0.6), cen), b.mixf(edge, 0.8, 3.2)), e.inputs['Strength'])
+    tr = b.n('ShaderNodeBsdfTranslucent', Color=(0.12, 0.4, 0.2))
     add = b.n('ShaderNodeAddShader')
     b.link(e.outputs[0], add.inputs[0])
     b.link(tr.outputs[0], add.inputs[1])
@@ -960,8 +982,7 @@ def _aoshan_extras(name, x, y, w, d, h, C, r):
     a_, b_ = w / 2 + 3.0, d / 2 + 4.0
 
     def shell_z(px_, py_):
-        rr2 = ((px_ - x) / a_) ** 2 + ((py_ - y) / b_) ** 2
-        return 0.55 + 3.0 * max(1 - rr2, 0.0) ** 0.55 if rr2 < 1 else 0.0
+        return _shell_h(px_, py_, x, y, a_, b_)
     yf = y + d / 2 + 1.5                               # north side, toward the 午門 tower
     # dragon lantern (龍燈) on poles along the north flank, head toward +x and a pearl ahead
     t = np.linspace(0, 1, 34)

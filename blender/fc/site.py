@@ -93,10 +93,11 @@ def snow_banks(mb, hw, y0, y1, z, mat, seed=0, skip=()):
         keep &= ~((ys > a) & (ys < b))
     ph = r.uniform(0, 10, 4)
     amp = (0.07 + 0.05 * np.sin(ys / 7.0 + ph[0]) + 0.03 * np.sin(ys / 2.3 + ph[1])).clip(0.0, None)
-    amp *= (np.sin(ys / 19.0 + ph[2]) + r.uniform(-0.2, 0.2, n) > -0.75)        # gaps where carts crossed
+    amp *= r.uniform(0.55, 1.35, n)                                                 # lumpy heaps, not a ruled line
+    amp *= (np.sin(ys / 13.0 + ph[2]) + 0.6 * np.sin(ys / 4.1 + ph[1]) + r.uniform(-0.2, 0.2, n) > 0.1)   # frequent gaps
     us = np.linspace(0, 1, 7)
     for sx in (-1, 1):
-        wid = 0.75 + 0.3 * np.sin(ys / 5.0 + ph[3] + sx)
+        wid = 0.45 + 0.25 * np.sin(ys / 5.0 + ph[3] + sx) + r.uniform(-0.08, 0.08, n)
         runs, cur = [], []
         for k in range(n):
             if keep[k]:
@@ -474,7 +475,7 @@ def wumen(C):
              ch=4.8, roof='wudian', gallery='front', dg=(2, 0.07), ove=1.4, beasts=5, glow=0.1, doors=13, push=0.5).build(C)
         simple_platform(mb2, sx * 50.5, -541.0, 7.0, 20.0, 0.5, 0, 1, xumi=False)
         # connecting galleries from the main tower to the north 阙亭
-        Hall(f'Wumen_link_{sx}', sx * 39.0, -516.0, h + 0.5, bw=[2.6] * 6, bd=[3.2, 3.2], ch=4.4, roof='xuanshan', gallery='frontback', dg=None,
+        Hall(f'Wumen_link_{sx}', sx * 39.0, -502.0, h + 0.5, bw=[2.6] * 6, bd=[3.2, 3.2], ch=4.4, roof='xuanshan', gallery='frontback', dg=None,
              ove=1.2, beasts=0, glow=0.04, doors=0, paint='xuanzi').build(C)
     mb2.obj('Wumen_tplats', M_mat(['marble', 'pave']), C)
     return hh

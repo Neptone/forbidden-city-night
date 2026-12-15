@@ -10,10 +10,10 @@ import math
 import numpy as np
 from .core import MB, sweep, prism, lathe, box, cyl, xform
 
-S_PAN, S_RIB, S_RIDGE, S_UNDER, S_RED, S_VCOL, S_GOLD, S_SHANHUA = range(8)
+S_PAN, S_RIB, S_RIDGE, S_UNDER, S_RED, S_VCOL, S_GOLD, S_SHANHUA, S_DRIP = range(9)
 
-GREEN = (0.03, 0.12, 0.08, 1)
-BLUE = (0.03, 0.06, 0.18, 1)
+GREEN = (0.04, 0.19, 0.12, 1)
+BLUE = (0.045, 0.10, 0.29, 1)
 GOLDC = (0.55, 0.38, 0.12, 1)
 REDC = (0.30, 0.03, 0.02, 1)
 
@@ -333,7 +333,7 @@ class Roof:
         for cv in cap_V:
             nc = len(cv) - 1
             F = [(nc, (i + 1) % nc, i) for i in range(nc)]
-            mb.add(xform(cv, M) if M is not None else cv, F, mat=S_RIDGE)
+            mb.add(xform(cv, M) if M is not None else cv, F, mat=S_RIB)
         # 滴水 drip tiles: pointed plates between ribs hanging over the eave
         p = self.pitch
         for face, u in drip:
@@ -352,7 +352,7 @@ class Roof:
                    c + dn * hgt + out * 0.05, c - Pu[0] * w + dn * hgt * 0.6 + out * 0.03]
             pts = np.array(pts) + out * 0.04
             F = [(0, 1, 2, 3, 4)] if face in (0, 3) else [(4, 3, 2, 1, 0)]
-            mb.add(xform(pts, M) if M is not None else pts, F, mat=S_RIB)
+            mb.add(xform(pts, M) if M is not None else pts, F, mat=S_DRIP)
 
     def _eave(self, mb, M):
         """Fascia, soffit (rafter underside) and rafter ends around eave edges."""
@@ -684,9 +684,9 @@ def roof_mats(tile='y'):
     from . import mats
     if tile == 'y':
         return [mats.mat('tile_y_pan'), mats.mat('tile_y'), mats.mat('ridge_y'), mats.mat('rafter'), mats.mat('paint'),
-                mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua')]
+                mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_drip')]
     if tile == 'g':
         return [mats.mat('tile_green_pan'), mats.mat('tile_green'), mats.mat('ridge_green'), mats.mat('rafter'), mats.mat('paint'),
-                mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua')]
+                mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_green_drip')]
     return [mats.mat('tile_gray'), mats.mat('tile_gray'), mats.mat('ridge_gray'), mats.mat('rafter'), mats.mat('paint'),
-            mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua')]
+            mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_gray')]
