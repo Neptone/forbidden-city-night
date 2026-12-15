@@ -334,7 +334,7 @@ def populate(root, Y):
     guards(C, 'Guards', G, Gy)
     # 3. lantern processions: north along the 千步廊 street (shot S02), and across the
     #    乾清宮 courtyard (shot S09)
-    procession(C, L, 'Bearers_qianbu', (0, Y['daming'] + 225, 0.0), 0.0, 8, (1, 4500), speed=1.0, seed=3)
+    procession(C, L, 'Bearers_qianbu', (0, Y['daming'] + 150, 0.0), 0.0, 8, (1, 4500), speed=1.0, seed=3)
     procession(C, L, 'Bearers_qianqing', (0, Y['qianqing_men'] + 16, 0.0), 0.0, 4, (3217, 4500), speed=0.9,
                files=(-1.4, 1.4), z=1.5, seed=4)
     print(f'[people] officials {len(P)}, guards {len(G)}')

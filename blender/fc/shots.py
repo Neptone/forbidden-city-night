@@ -17,10 +17,10 @@ SHOTS = [
         (0.00, (0, Y['zhengyang'] - 260, 120), (0, Y['zhengyang'] + 400, 20)),
         (0.55, (0, Y['zhengyang'] - 60, 95), (0, Y['daming'] + 300, 10)),
         (1.00, (0, Y['zhengyang'] + 120, 70), (0, Y['tianjie'] + 120, 12))], 1.0),
-    ('S02_qianbulang', 14.0, 30, [            # slow glide up the 天街 behind a lantern procession
-        (0.00, (-3, Y['daming'] + 30, 8.0), (0, Y['daming'] + 260, 6.0)),
-        (0.50, (-5, Y['daming'] + 120, 6.5), (0, Y['chengtian'], 10.0)),
-        (1.00, (-2, Y['daming'] + 215, 5.5), (0, Y['chengtian'], 14.0))], 1.0),
+    ('S02_qianbulang', 14.0, 30, [            # slow glide up the 天街, catching up with a lantern procession
+        (0.00, (-3, Y['daming'] + 95, 7.0), (0, Y['daming'] + 260, 5.0)),
+        (0.50, (-4, Y['daming'] + 130, 6.0), (0, Y['chengtian'], 9.0)),
+        (1.00, (-2, Y['daming'] + 165, 5.2), (0, Y['chengtian'], 12.0))], 1.0),
     ('S03_chengtian', 16.0, 28, [
         (0.00, (-48, Y['wai_jinshui'] - 70, 4.0), (0, Y['chengtian'], 16)),
         (0.50, (-20, Y['wai_jinshui'] - 30, 8.0), (0, Y['chengtian'], 20)),
@@ -28,14 +28,14 @@ SHOTS = [
     ('S04_duanmen_aoshan', 18.0, 30, [
         (0.00, (0, Y['duan'] + 30, 6.0), (0, -620, 12)),
         (0.45, (-10, -700, 10.0), (0, -628, 12)),
-        (1.00, (0, -664, 34.0), (0, Y['wu'], 26))], 1.0),
+        (1.00, (0, -660, 48.0), (0, Y['wu'], 30))], 1.0),
     ('S05_wumen_over', 16.0, 28, [
         (0.00, (0, -596, 40.0), (0, Y['wu'], 30)),
         (0.45, (0, -500, 52.0), (0, -400, 10)),
         (1.00, (0, -420, 20.0), (0, Y['huangji_men'], 12))], 1.0),
-    ('S06_huangji_plaza', 18.0, 26, [
-        (0.00, (0, Y['huangji_men'] - 34, 14.0), (0, Y['huangji_men'], 14)),
-        (0.35, (0, Y['huangji_men'] + 2, 20.0), (0, Y['huangji'], 18)),
+    ('S06_huangji_plaza', 18.0, 26, [          # crane up the face of 皇極門 and over its ridge (27 m)
+        (0.00, (0, Y['huangji_men'] - 62, 11.0), (0, Y['huangji_men'], 17)),
+        (0.40, (0, Y['huangji_men'] - 12, 34.0), (0, Y['huangji'], 20)),
         (1.00, (0, Y['santai_s'] - 70, 26.0), (0, Y['huangji'], 22))], 1.0),
     ('S07_yulu_porch', 16.0, 30, [
         (0.00, (-3, Y['santai_s'] - 30, 3.0), (0, Y['huangji'], 16)),
@@ -45,18 +45,19 @@ SHOTS = [
         (0.00, (30, Y['huangji'] - 40, 46.0), (0, Y['zhongji'], 20)),
         (0.50, (12, Y['zhongji'], 48.0), (0, Y['qianqing_men'], 10)),
         (1.00, (0, Y['jianji'] + 40, 30.0), (0, Y['qianqing'], 16))], 1.0),
-    ('S09_qianqing', 16.0, 28, [
-        (0.00, (0, Y['qianqing_men'] - 6, 6.0), (0, Y['qianqing'], 12)),
-        (0.50, (-14, Y['qianqing_men'] + 22, 9.0), (0, Y['qianqing'], 14)),
-        (1.00, (-30, Y['qianqing'] - 30, 22.0), (0, Y['kunning'], 12))], 1.0),
-    ('S10_garden', 14.0, 30, [
-        (0.00, (-30, 300, 6.0), (0, Y['qinan'], 8)),
-        (0.50, (-18, 318, 8.0), (0, Y['qinan'], 9)),
-        (1.00, (0, 322, 14.0), (0, 470, 16))], 1.0),
-    ('S11_wansui_finale', 20.0, 30, [
-        (0.00, (0, Y['wansui'] - 60, 52.0), (0, 300, 10)),
-        (0.50, (0, Y['wansui'] - 10, 62.0), (0, 0, 5)),
-        (1.00, (0, Y['wansui'] + 40, 80.0), (0, -200, 0))], 0.0),
+    ('S09_qianqing', 16.0, 28, [               # rise over 乾清門 (ridge 17 m) onto the lantern procession
+        (0.00, (0, Y['qianqing_men'] - 26, 3.5), (0, Y['qianqing_men'], 8)),
+        (0.40, (0, Y['qianqing_men'] - 12, 21.0), (0, Y['qianqing'], 12)),
+        (0.70, (-4, Y['qianqing_men'] + 4, 19.0), (0, Y['qianqing'], 12)),
+        (1.00, (-7, Y['qianqing_men'] + 17, 9.5), (0, Y['qianqing'], 11))], 1.0),
+    ('S10_garden', 14.0, 30, [                 # down the garden allée between the old trees
+        (0.00, (0, 292, 3.5), (0, Y['qinan'], 7)),
+        (0.50, (0, 316, 5.5), (0, Y['qinan'], 9)),
+        (1.00, (0, 330, 18.0), (0, 480, 18))], 1.0),
+    ('S11_wansui_finale', 20.0, 38, [
+        (0.00, (0, Y['wansui'] - 60, 52.0), (0, 300, -18)),
+        (0.50, (0, Y['wansui'] - 10, 62.0), (0, 0, -63)),
+        (1.00, (0, Y['wansui'] + 40, 80.0), (0, -200, -85))], 0.0),
 ]
 
 
