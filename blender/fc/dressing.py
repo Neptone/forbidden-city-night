@@ -422,33 +422,39 @@ def bracket_lanterns(name, P, yaw, coll_, seed=11, scale=1.0, color='red'):
 
 # ─────────────────────────────────────────────────────────── trees
 def proto_cypress(seed=0):
-    """Ancient cypress (古柏): twisted trunk + clumped dark foliage masses."""
+    """Ancient cypress (古柏): twisted trunk, crooked limbs and dense lumpy clumps of scale-leaf
+    sprays, each clump a fuzzy shell of needle tufts whose upper faces hold the snow."""
     def make():
         r = rng(100 + seed)
         mb = MB()
         h = 14.0
-        # trunk: twisted sweep
         zs = np.linspace(0, h * 0.75, 12)
         wob = np.cumsum(r.normal(0, 0.15, (12, 2)), 0)
         path = np.c_[wob, zs]
         prof = [(0.45 * math.cos(a), 0.45 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 9)[:-1]]
         from .core import sweep as sw
         sw(mb, prof, path, up=(1, 0, 0), mat=1, caps=False, smooth=True)
-        # foliage clumps
+        lean = r.normal(0, 1.2, 2)                       # crowns grow lopsided toward the light
         for i in range(26):
-            z = r.uniform(h * 0.28, h * 1.0)
-            rad = (1.0 - (z / h) ** 1.6) * 3.4 + 0.9
+            z = r.uniform(h * 0.3, h * 1.0)
+            rad = (1.0 - (z / h) ** 1.4) * 4.2 + 0.9
             a = r.uniform(0, 2 * math.pi)
-            d = r.uniform(0.2, 1.0) * rad * 0.8
-            c = (wob[-1][0] + d * math.cos(a), wob[-1][1] + d * math.sin(a), z)
-            s = r.uniform(1.2, 2.2) * (1.15 - z / h * 0.5)
-            _pad(mb, c, (s, s, s * 0.75), r, mat=0)
+            d = r.uniform(0.3, 1.0) * rad * 0.85
+            c = np.array((wob[-1][0] + d * math.cos(a) + lean[0] * z / h, wob[-1][1] + d * math.sin(a) + lean[1] * z / h, z))
+            s = r.uniform(1.2, 2.2) * (1.15 - z / h * 0.45)
+            _clump(mb, c, (s * r.uniform(1.0, 1.35), s, s * 0.6), r, mat=0)
+            # crooked limb from the trunk into the clump
+            iz = min(11, int(np.clip(z - 1.2, 0, h * 0.75) / (h * 0.75) * 11))
+            p0 = np.r_[wob[iz], zs[iz]]
+            mid = (p0 + c) / 2 + np.r_[r.normal(0, 0.3, 2), 0.3]
+            sw(mb, [(0.11, 0), (0, 0.11), (-0.11, 0), (0, -0.11)], np.array([p0, mid, c - (0, 0, s * 0.3)]), up=(0, 0, 1), mat=1, smooth=True)
         return mb.obj(f'proto_cypress_{seed}', [mats.mat('foliage'), mats.mat('bark')], proto_coll())
     return _p(('cypress', seed), make)
 
 
 def proto_pine(seed=0):
-    """Pine (油松) with flat layered crowns."""
+    """Pine (油松) with flat layered crowns: each layer a lobed, domed plate of needle tufts on
+    radiating branchlets, snow lodged on its upper face, the needles' tips showing green."""
     def make():
         r = rng(200 + seed)
         mb = MB()
@@ -459,17 +465,98 @@ def proto_pine(seed=0):
         prof = [(0.35 * math.cos(a), 0.35 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 8)[:-1]]
         from .core import sweep as sw
         sw(mb, prof, path, up=(1, 0, 0), mat=1, caps=False, smooth=True)
-        for i in range(14):
+        for i in range(13):
             z = r.uniform(h * 0.45, h * 1.0)
             a = r.uniform(0, 2 * math.pi)
-            d = r.uniform(0.5, 3.5)
-            c = (wob[-1][0] + d * math.cos(a), wob[-1][1] + d * math.sin(a), z)
-            s = r.uniform(1.6, 2.8)
-            _pad(mb, c, (s * 1.3, s * 1.3, s * 0.45), r, mat=0)
-            # branch
-            sw(mb, [(0.08, 0), (0, 0.08), (-0.08, 0), (0, -0.08)], np.array([(wob[-1][0] * 0.7, wob[-1][1] * 0.7, z - 1.0), c]), up=(0, 0, 1), mat=1)
+            d = r.uniform(0.5, 3.3)
+            c = np.array((wob[-1][0] + d * math.cos(a), wob[-1][1] + d * math.sin(a), z))
+            s = r.uniform(1.6, 2.7)
+            _pine_layer(mb, c, s * 1.25, s * r.uniform(0.95, 1.3), s * 0.42, r, mat=0)
+            # limb from the trunk, then branchlets radiating under the layer
+            sw(mb, [(0.09, 0), (0, 0.09), (-0.09, 0), (0, -0.09)], np.array([(wob[-1][0] * 0.7, wob[-1][1] * 0.7, z - 1.0), c - (0, 0, 0.15)]),
+               up=(0, 0, 1), mat=1, smooth=True)
+            for j in range(4):
+                b_ = r.uniform(0, 2 * math.pi)
+                tip = c + (math.cos(b_) * s * 0.9, math.sin(b_) * s * 0.9, -s * 0.12)
+                sw(mb, [(0.04, 0), (0, 0.04), (-0.04, 0), (0, -0.04)], np.array([c - (0, 0, 0.15), (c + tip) / 2 + (0, 0, 0.05), tip]),
+                   up=(0, 0, 1), mat=1)
         return mb.obj(f'proto_pine_{seed}', [mats.mat('pine'), mats.mat('bark')], proto_coll())
     return _p(('pine', seed), make)
+
+
+def _tufts(mb, C, R, N, snow, tone, r, mat=0, k=13, inner=(0.13, 0.24), droop=0.25):
+    """Needle tufts as spiky stars (alternating long / short radii) in the planes normal to N,
+    centres raised and tips drooping. Per-corner colour carries (snow exposure, tone, radial 0..1)."""
+    C = np.asarray(C, float)
+    m = len(C)
+    if m == 0:
+        return
+    R = np.asarray(R, float)
+    N = np.asarray(N, float)
+    N = N / np.linalg.norm(N, axis=1, keepdims=True)
+    ref = np.where(np.abs(N[:, 2:3]) < 0.9, np.array([[0.0, 0.0, 1.0]]), np.array([[1.0, 0.0, 0.0]]))
+    A = np.cross(N, ref)
+    A /= np.linalg.norm(A, axis=1, keepdims=True)
+    B = np.cross(N, A)
+    j = np.arange(2 * k)
+    th = r.uniform(0, 2 * np.pi, (m, 1)) + j[None, :] * np.pi / k + r.normal(0, 0.14, (m, 2 * k))
+    rad = np.where((j % 2 == 0)[None, :], r.uniform(0.6, 1.2, (m, 2 * k)), r.uniform(inner[0], inner[1], (m, 2 * k))) * R[:, None]
+    P = C[:, None, :] + (np.cos(th)[..., None] * A[:, None, :] + np.sin(th)[..., None] * B[:, None, :]) * rad[..., None]
+    # tips droop, and alternate needles spring up or down out of the plane so a tuft is a bristle,
+    # not a flat star
+    jit = np.where((j % 4 == 0)[None, :], 1.0, np.where((j % 4 == 2)[None, :], -1.0, 0.0)) * r.uniform(0.1, 0.35, (m, 2 * k))
+    P -= N[:, None, :] * (((rad / R[:, None]) ** 2 * droop - jit) * R[:, None])[..., None]
+    ctr = C + N * (R * 0.12)[:, None]
+    V = np.concatenate([ctr[:, None, :], P], 1).reshape(-1, 3)
+    nv = 2 * k + 1
+    base = (np.arange(m) * nv)[:, None]
+    F = np.stack([np.broadcast_to(base, (m, 2 * k)), base + 1 + j[None, :], base + 1 + (j[None, :] + 1) % (2 * k)], -1).reshape(-1, 3)
+    radial = np.concatenate([np.zeros((m, 1)), rad / (1.2 * R[:, None])], 1).ravel()
+    vcol = np.stack([np.repeat(snow, nv), np.repeat(tone, nv), radial, np.ones(m * nv)], -1).astype(np.float32)
+    mb.add(V, F, mat=mat, smooth=True, col=vcol[F.ravel()])
+
+
+def _pine_layer(mb, c, sx, sy, t, r, mat=0):
+    """One flat crown layer of a pine: tufts packed in a lobed, domed plate of radii (sx, sy) and
+    thickness t; the uppermost hold snow, the rim ones lean out and down so the edge is ragged."""
+    n = int(np.clip(math.pi * sx * sy * 19.0, 90, 640))
+    ph = r.uniform(0, 2 * np.pi, 3)
+    u = r.uniform(0, 2 * np.pi, n)
+    lob = 1 + 0.2 * np.sin(3 * u + ph[0]) + 0.12 * np.sin(5 * u + ph[1]) + 0.08 * np.sin(2 * u + ph[2])
+    rho = np.sqrt(r.uniform(0, 1, n)) * lob
+    x = c[0] + np.cos(u) * rho * sx
+    y = c[1] + np.sin(u) * rho * sy
+    top = c[2] + t * 0.5 * (1 - np.clip(rho, 0, 1.25) ** 2)
+    depth = t * np.clip(np.abs(r.normal(0, 0.42, n)), 0, 1)
+    z = top - depth
+    out = np.c_[np.cos(u), np.sin(u), np.zeros(n)]
+    lean = np.clip(rho, 0, 1.3) ** 1.5 * 1.2
+    N = np.c_[np.zeros((n, 2)), np.ones(n)] + out * lean[:, None] + r.normal(0, 0.3, (n, 3))
+    under = depth > t * 0.65
+    N[under, 2] = -np.abs(N[under, 2])
+    R = r.uniform(0.16, 0.34, n)
+    snow = np.clip(1.25 - depth / (0.38 * t), 0, 1) * (r.uniform(0, 1, n) > 0.07) * np.clip(1.45 - rho, 0, 1)
+    _tufts(mb, np.c_[x, y, z], R, N, snow, r.uniform(0, 1, n), r, mat=mat)
+
+
+def _clump(mb, c, s, r, mat=0):
+    """A lumpy cypress clump: tufts on (and just inside) an ellipsoid shell made knobbly by a few
+    random bulges, facing outward; those on the upper shell hold snow."""
+    s = np.asarray(s, float)
+    area = 4 * np.pi * (s[0] * s[1] + s[0] * s[2] + s[1] * s[2]) / 3
+    n = int(np.clip(area * 12.0, 80, 540))
+    d = r.normal(0, 1, (n, 3))
+    d /= np.linalg.norm(d, axis=1, keepdims=True)
+    bul = r.normal(0, 1, (6, 3))
+    bul /= np.linalg.norm(bul, axis=1, keepdims=True)
+    lump = 1 + 0.45 * (np.clip(d @ bul.T, 0, 1) ** 4).sum(1) - 0.15
+    shell = np.sqrt(r.uniform(0.55, 1.0, n)) * lump
+    P = c + d * s * shell[:, None]
+    N = d / s
+    N = N / np.linalg.norm(N, axis=1, keepdims=True) + r.normal(0, 0.38, (n, 3))
+    nz = N[:, 2] / np.linalg.norm(N, axis=1)
+    snow = np.clip((nz - 0.05) / 0.45, 0, 1) * (r.uniform(0, 1, n) > 0.08) * np.clip((shell - 0.55) / 0.3, 0, 1)
+    _tufts(mb, P, r.uniform(0.15, 0.3, n), N, snow, r.uniform(0, 1, n), r, mat=mat, k=15, inner=(0.18, 0.3), droop=0.16)
 
 
 def proto_bare(seed=0):

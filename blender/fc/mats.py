@@ -1065,21 +1065,36 @@ def m_water(name):
     return m
 
 
-def m_foliage(name, c1=(0.016, 0.042, 0.022), c2=(0.03, 0.06, 0.03)):
+def m_foliage(name, c1=(0.014, 0.05, 0.032), c2=(0.034, 0.08, 0.046)):
+    """Conifer needles. Per-corner 'Col' from the tuft builder: R = snow exposure of the tuft,
+    G = its tone, B = radial position (0 at the tuft's heart, 1 at the needle tips)."""
     m = new_mat(name)
     b = NB(m.node_tree)
     pos = b.coord('Object')
+    a = b.sep(b.attr('Col'))
     n = b.noise(pos, 6, 5, 0.7)
-    col = b.mixc(n, c1, c2)
-    nrm = b.bump(b.noise(pos, 30, 3, 0.7), 0.9, 0.05)
-    # snow lodged on the tops of the needle clumps: each layer of the crown gets a white upper edge
-    col, rough, _ = _fresh(b, col, 0.75, up=(0.35, 0.75), holes=0.25, scale=0.7, sheltered=False)
-    b.out(b.principled(base=col, rough=rough, sheen=0.3, normal=nrm))
+    col = b.mixc(b.math('ADD', b.math('MULTIPLY', n, 0.45), b.math('MULTIPLY', a[1], 0.55)), c1, c2)
+    # the heart of each tuft sits in its own shade; the tips catch the light
+    v = b.maprange(a[2], 0.0, 0.85, 0.42, 1.0)
+    col = b.mixc(1.0, col, b.comb(v, v, v), 'MULTIPLY')
+    nrm = b.bump(b.noise(b.vmath('MULTIPLY', pos, (9, 9, 3)), 14, 3, 0.7), 0.7, 0.03)
+    # snow lodged on the upper face of exposed tufts, thinning toward the needle tips
+    ex = b.math('MULTIPLY', a[0], b.maprange(a[2], 0.55, 1.0, 1.0, 0.55))
+    col, rough, sm = _fresh(b, col, 0.75, up=(0.4, 0.75), holes=0.22, scale=3.0, sheltered=False, extra=ex)
+    surf = b.principled(base=col, rough=rough, sheen=0.3, normal=nrm)
+    # a little light through the needles from lanterns behind (none through the snow)
+    tr = b.n('ShaderNodeBsdfTranslucent')
+    b.link(b.mixc(1.0, col, (0.6, 0.9, 0.5), 'MULTIPLY'), tr.inputs['Color'])
+    mx = b.n('ShaderNodeMixShader')
+    b.link(b.math('MULTIPLY', b.math('SUBTRACT', 1.0, sm if sm is not None else 0.0), 0.22), mx.inputs[0])
+    b.link(surf.outputs[0], mx.inputs[1])
+    b.link(tr.outputs[0], mx.inputs[2])
+    b.out(mx)
     return m
 
 
 def m_pine(name):
-    return m_foliage(name, (0.012, 0.035, 0.02), (0.025, 0.05, 0.028))
+    return m_foliage(name, (0.016, 0.046, 0.026), (0.04, 0.075, 0.038))
 
 
 def m_bark(name):
