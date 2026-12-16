@@ -18,6 +18,28 @@ _protos = {}
 
 
 # ───────────────────────────────────────────────────────── brackets (斗拱)
+def _gong(mb, cx, cy, cz, ln, th, h, col, axis='x'):
+    """A bracket arm (拱 / 翘) of length ln, thickness th, height h, bottom at cz: flat top, the
+    ends cut back in the curved 卷杀 profile so each arm reads as a carved piece, not a block."""
+    e = min(0.32 * ln, 0.9 * h)
+    prof = [(-ln / 2, h), (ln / 2, h), (ln / 2, 0.42 * h)]
+    for t in np.linspace(0.0, 1.0, 5)[1:]:
+        a = t * math.pi / 2
+        prof.append((ln / 2 - e * (1 - math.cos(a)), 0.42 * h * (1 - math.sin(a))))
+    prof += [(-x, z) for (x, z) in reversed(prof[3:])]
+    prof.append((-ln / 2, 0.42 * h))
+    n = len(prof)
+    V = []
+    for side in (-th / 2, th / 2):
+        for (u, z) in prof:
+            V.append((cx + u, cy + side, cz + z) if axis == 'x' else (cx + side, cy + u, cz + z))
+    F = [tuple(range(n))[::-1], tuple(range(n, 2 * n))]
+    for i in range(n):
+        j = (i + 1) % n
+        F.append((i, j, n + j, n + i))
+    mb.add(np.array(V, float), F, col=col)
+
+
 def dougong_proto(steps=3, dk=0.12, corner=False):
     """One bracket set. Local frame: x along the wall, -y outward, z up; base at z=0.
     steps = 踩 outward steps (2→五踩, 3→七踩)."""
@@ -36,12 +58,12 @@ def dougong_proto(steps=3, dk=0.12, corner=False):
         # projecting arm (翘/昂) along y, growing outward each tier
         out = (k + 1) * 3.0 * d
         inn = (k + 1) * 2.0 * d
-        box(mb, (0, (inn - out) / 2, z + lv / 2), (1.0 * d, out + inn, lv), col=GREEN if k % 2 else BLUE)
+        _gong(mb, 0, (inn - out) / 2, z, out + inn, 1.0 * d, lv, GREEN if k % 2 else BLUE, axis='y')
         # crosswise arms (拱) at each step position up to k
         for s in range(k + 1):
             y = -s * 3.0 * d
             ln = (6.2 if (k - s) % 2 == 0 else 9.2) * d
-            box(mb, (0, y, z + lv / 2), (ln, 1.0 * d, lv * 0.9), col=colk)
+            _gong(mb, 0, y, z, ln, 1.0 * d, lv * 0.9, colk)
             # small blocks (升) at arm ends
             for sx in (-1, 1):
                 box(mb, (sx * (ln / 2 - 0.65 * d), y, z + lv + 0.3 * d), (1.3 * d, 1.4 * d, 0.6 * d), col=GREEN)

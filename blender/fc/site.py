@@ -90,7 +90,10 @@ def snow_banks(mb, hw, y0, y1, z, mat, seed=0, skip=()):
     n = max(int((hi - lo) / 0.5), 2)
     ys = np.linspace(lo, hi, n)
     ph = r.uniform(0, 10, 4)
-    us = np.linspace(0, 1, 8)
+    us = np.linspace(0, 1, 11)
+    # profile across a berm: a near-vertical face where the shovel cut it at the kerb, a lumpy
+    # crown of thrown clods, then a long slump away from the path
+    prof = np.where(us < 0.1, (us / 0.1) ** 0.45, 1.0) * (1 - (np.clip(us - 0.1, 0, None) / 0.9) ** 1.8)
     for sx in (-1, 1):
         keep = np.ones(n, bool)
         for (a, b) in skip:
@@ -116,7 +119,7 @@ def snow_banks(mb, hw, y0, y1, z, mat, seed=0, skip=()):
             for a, k in enumerate(run):
                 x0 = sx * (hw + 0.04)
                 xs = x0 + sx * us * wid[k] * (0.55 + 0.45 * taper[a])
-                hgt = amp[k] * taper[a] * (np.sin(np.pi * us) ** 0.7) * (1 - 0.3 * us) * (1 + 0.25 * r.uniform(-1, 1, len(us)) * np.sin(np.pi * us))
+                hgt = amp[k] * taper[a] * prof * (1 + 0.38 * r.uniform(-1, 1, len(us)) * (us > 0.08))
                 P[a, :, 0] = xs
                 P[a, :, 1] = ys[k] + r.uniform(-0.08, 0.08)
                 P[a, :, 2] = z + hgt - 0.02
@@ -965,9 +968,18 @@ def distant_hills(C):
     a = np.degrees(az) % 360
     west = np.exp(-((((a - 285 + 180) % 360) - 180) / 45.0) ** 2)
     north = np.exp(-((((a - 10 + 180) % 360) - 180) / 40.0) ** 2)
-    dist = 21000 + 20000 * north + 6000 * (1 - west)
-    hgt = (180 + 520 * west + 700 * north) * (0.62 + 0.22 * np.sin(az * 9 + ph[0]) + 0.12 * np.sin(az * 23 + ph[1])
-                                              + 0.06 * np.sin(az * 57 + ph[2]))
+    dist = 21000 + 24000 * north + 6000 * (1 - west)
+    # an irregular ridge line: value noise in several octaves, folded so the crests are sharp and
+    # the saddles round (no regular sine waves)
+    def vnoise(n_ctrl, seed_):
+        rr = rng(seed_)
+        xs_ = np.linspace(az[0], az[-1], n_ctrl)
+        return np.interp(az, xs_, rr.random(n_ctrl))
+    ridge = 0.0
+    for (nc, amp_, sd) in ((9, 0.5, 1), (23, 0.26, 2), (61, 0.14, 3), (157, 0.07, 4)):
+        v = vnoise(nc, 1644 + sd)
+        ridge = ridge + amp_ * (1 - np.abs(2 * v - 1)) ** 1.5
+    hgt = (160 + 560 * west + 260 * north) * (0.35 + ridge)
     fade = np.clip((a - 200) / 25.0, 0, 1) * np.clip((420 - np.degrees(az)) / 25.0, 0, 1)
     hgt = hgt * fade + 5.0
     ks = np.linspace(0, 1, 6)
@@ -1195,18 +1207,19 @@ def festival(C, H, gates):
     # 3. 三台: two lantern stands at the head of the central stairs (top tier) instead of a row of dots
     st = [(-11.2, Y['santai_s'] + 10.2, 8.13), (11.6, Y['santai_s'] + 9.8, 8.13)]
     dressing.racks('Santai_stand', st, [0.0, 0.0], L, seed=74, w=2.6, h=3.6, n=1, scale=0.95)
-    # 4. a palace lantern hung in every gate passage, before and behind the doors, so the vermilion
-    #    leaves and their gilt studs glow instead of reading as dark holes
-    GP = []
-    for (yd, arches, square_front) in ((-492.5, [(0, 6.0, 7.0), (-13, 5.0, 6.0), (13, 5.0, 6.0)], True),
-                                       (Y['duan'], [(0, 6.0, 7.0), (-14, 5.0, 6.0), (14, 5.0, 6.0), (-27, 4.2, 5.0), (27, 4.2, 5.0)], False),
-                                       (Y['chengtian'], [(0, 6.5, 7.5), (-14, 5.5, 6.5), (14, 5.5, 6.5), (-27, 4.5, 5.5), (27, 4.5, 5.5)], False),
-                                       (Y['daming'], [(0, 5.0, 4.6), (-11, 4.2, 4.0), (11, 4.2, 4.0)], False)):
-        for (cx, w, hs) in arches:
+    # 4. torchlight deep in every gate passage, before and behind the doors (the guards' lamps,
+    #    out of sight round the passage walls), so the vermilion leaves and their gilt studs glow
+    #    dimly instead of reading as dark holes; the far gates only faintly
+    for (yd, arches, power) in ((-492.5, [(0, 6.0), (-13, 5.0), (13, 5.0)], 34.0),
+                                (Y['duan'], [(0, 6.0), (-14, 5.0), (14, 5.0), (-27, 4.2), (27, 4.2)], 22.0),
+                                (Y['chengtian'], [(0, 6.5), (-14, 5.5), (14, 5.5), (-27, 4.5), (27, 4.5)], 12.0),
+                                (Y['daming'], [(0, 5.0), (-11, 4.2), (11, 4.2)], 10.0)):
+        GP = []
+        for (cx, w) in arches:
             for sy in (-1, 1):
-                top = hs if (square_front and sy < 0) else hs + w / 2
-                GP.append((cx, yd + sy * 2.6, top - 0.95 * 1.4 - 0.15))
-    dressing.hang('Gate_passage_lan', GP, L, 'gongdeng', 'red', 0.95, seed=77, yaw=0.0, power=70.0)
+                for sx in (-1, 1):
+                    GP.append((cx + sx * (w / 2 - 0.45), yd + sy * 3.2, 1.9))
+        dressing.light_rig(f'Gate_passage_torch_{int(-yd)}', GP, L, (1.0, 0.42, 0.14), power)
     # 6. 鳌山 in the 午門 forecourt (south part), facing north toward the tower
     dressing.aoshan('Aoshan', 0, -628, L, w=40, d=16, h=21)
     # 7. lantern market street east of 東華門 (燈市), and lit hutong lanes
@@ -1221,7 +1234,7 @@ def festival(C, H, gates):
     P = np.array(P)
     cols = r.choice(['red', 'red', 'red', 'yellow', 'yellow', 'white', 'green'], len(P))
     for c in ('red', 'yellow', 'white', 'green'):
-        dressing.hang(f'Dengshi_{c}', P[cols == c], L, 'shadeng', c, 0.75, seed=hash(c) % 99, power=55.0)
+        dressing.hang(f'Dengshi_{c}', P[cols == c], L, 'shadeng', c, 0.75, seed=hash(c) % 99, power=40.0)
     return L
 
 
@@ -1253,6 +1266,9 @@ def build_all(parent=None, lod='full'):
     festival(root, H, gates)
     from . import people
     people.populate(root, Y)
+    # charcoal braziers in the 午門 forecourt, south of the 鳌山 crowd (after populate: their trodden
+    # rings go into the footfall list it resets)
+    dressing.braziers('Braziers', [(-8.0, -706.0), (8.5, -703.5), (-30.0, -687.0), (30.5, -684.5)], coll('Festival_fire', root))
     # bronze vats and incense burners in the main courtyards
     dressing.objects('Vats', 'vat', [(-48, -150, 0), (48, -150, 0), (-30, 130, 0), (30, 130, 0), (-50, -280, 0), (50, -280, 0)], 0.0, C_main)
     dressing.objects('Incense', 'incense', [(-20, Y['huangji'] - 24, 8.13), (20, Y['huangji'] - 24, 8.13)], 0.0, C_main)

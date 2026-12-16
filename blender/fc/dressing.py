@@ -3,7 +3,7 @@
 import math
 import numpy as np
 import bpy
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 from .core import MB, box, boxz, cyl, lathe, sweep, prism, xform, instance, proto_coll, quat_z, T, rng, coll
 from . import mats
 
@@ -47,7 +47,7 @@ def proto_gongdeng(color='red'):
             cyl(mb, (x, y, zb - 0.5), 0.03, 0.46, n=6, mat=2, r2=0.012)
         cyl(mb, (0, 0, zb - 0.75), 0.05, 0.57, n=8, mat=2, r2=0.02)
         L = mats.mat('lantern_panel') if color == 'panel' else mats.mat('lantern_silk')
-        return mb.obj('proto_gongdeng_' + color, [L, mats.mat('lantern_cap'), mats.mat('cloth_dark')], proto_coll())
+        return mb.obj('proto_gongdeng_' + color, [L, mats.mat('lantern_cap'), mats.mat('lantern_tassel')], proto_coll())
     return _p(('gongdeng', color), make)
 
 
@@ -63,7 +63,7 @@ def proto_shadeng(color='red'):
         cyl(mb, (0, 0, -0.16), 0.012, 1.4, n=5, mat=2)
         cyl(mb, (0, 0, -1.3), 0.045, 0.44, n=8, mat=2, r2=0.015)
         mname = {'red': 'lantern_silk', 'yellow': 'lantern_yellow', 'white': 'lantern_white', 'green': 'lantern_green'}[color]
-        return mb.obj('proto_shadeng_' + color, [mats.mat(mname), mats.mat('lantern_cap'), mats.mat('cloth_dark')], proto_coll())
+        return mb.obj('proto_shadeng_' + color, [mats.mat(mname), mats.mat('lantern_cap'), mats.mat('lantern_tassel')], proto_coll())
     return _p(('shadeng', color), make)
 
 
@@ -85,7 +85,7 @@ def proto_lotus(color='white'):
                 mb.add(V, [(0, 1, 2, 3, 4), (4, 3, 2, 1, 0)], UV=[(0.3, 0), (0.7, 0), (1, 0.5), (0.5, 1), (0, 0.5)] * 2, mat=0)
         cyl(mb, (0, 0, -0.32), 0.012, 1.56, n=5, mat=2)
         mname = {'red': 'lantern_silk', 'yellow': 'lantern_yellow', 'white': 'lantern_white', 'green': 'lantern_green'}[color]
-        return mb.obj('proto_lotus_' + color, [mats.mat(mname), mats.mat('lantern_cap'), mats.mat('cloth_dark')], proto_coll())
+        return mb.obj('proto_lotus_' + color, [mats.mat(mname), mats.mat('lantern_cap'), mats.mat('lantern_tassel')], proto_coll())
     return _p(('lotus', color), make)
 
 
@@ -99,7 +99,7 @@ def proto_tong(color='red'):
         cyl(mb, (0, 0, -0.16), 0.012, 1.4, n=5, mat=2)
         cyl(mb, (0, 0, -1.62), 0.045, 0.5, n=8, mat=2, r2=0.015)
         mname = {'red': 'lantern_silk', 'yellow': 'lantern_yellow', 'white': 'lantern_white', 'green': 'lantern_green'}[color]
-        return mb.obj('proto_tong_' + color, [mats.mat(mname), mats.mat('lantern_cap'), mats.mat('cloth_dark')], proto_coll())
+        return mb.obj('proto_tong_' + color, [mats.mat(mname), mats.mat('lantern_cap'), mats.mat('lantern_tassel')], proto_coll())
     return _p(('tong', color), make)
 
 
@@ -123,7 +123,7 @@ def proto_ball(color='red'):
         cyl(mb, (0, 0, -0.81), 0.09, 0.05, n=12, mat=1)
         cyl(mb, (0, 0, -0.2), 0.012, 1.4, n=5, mat=2)
         cyl(mb, (0, 0, -1.3), 0.045, 0.46, n=8, mat=2, r2=0.015)
-        return mb.obj('proto_ball_' + color, [_skin(color), mats.mat('lantern_cap'), mats.mat('cloth_dark')], proto_coll())
+        return mb.obj('proto_ball_' + color, [_skin(color), mats.mat('lantern_cap'), mats.mat('lantern_tassel')], proto_coll())
     return _p(('ball', color), make)
 
 
@@ -138,7 +138,7 @@ def proto_gourd(color='red'):
         cyl(mb, (0, 0, -0.495), 0.11, 0.035, n=12, mat=1)
         cyl(mb, (0, 0, -0.2), 0.012, 1.4, n=5, mat=2)
         cyl(mb, (0, 0, -1.45), 0.04, 0.46, n=8, mat=2, r2=0.014)
-        return mb.obj('proto_gourd_' + color, [_skin(color), mats.mat('lantern_cap'), mats.mat('cloth_dark')], proto_coll())
+        return mb.obj('proto_gourd_' + color, [_skin(color), mats.mat('lantern_cap'), mats.mat('lantern_tassel')], proto_coll())
     return _p(('gourd', color), make)
 
 
@@ -162,7 +162,7 @@ def proto_fish(color='red'):
             cyl(mb, (0.24, sy * 0.115, -0.4), 0.035, 0.02, n=8, mat=1, M=None)                # gilt eyes
         cyl(mb, (0, 0, -0.27), 0.012, 1.4, n=5, mat=2)
         cyl(mb, (0, 0, -1.08), 0.035, 0.36, n=8, mat=2, r2=0.012)
-        return mb.obj('proto_fish_' + color, [_skin(color), mats.mat('lantern_cap'), mats.mat('cloth_dark')], proto_coll())
+        return mb.obj('proto_fish_' + color, [_skin(color), mats.mat('lantern_cap'), mats.mat('lantern_tassel')], proto_coll())
     return _p(('fish', color), make)
 
 
@@ -400,7 +400,7 @@ def lantern_trees(name, P, coll_, seed=5, h=10.5):
                 hooks.setdefault((col, sc), []).append(tip)
     n_ = 0
     for (col, sc), pts in sorted(hooks.items()):
-        hang(f'{name}_{col}_{int(sc * 100)}', np.array(pts), coll_, 'shadeng', col, sc, seed + n_, power=38.0)
+        hang(f'{name}_{col}_{int(sc * 100)}', np.array(pts), coll_, 'shadeng', col, sc, seed + n_, power=9.0)
         n_ += 1
     return len(P)
 
@@ -479,13 +479,41 @@ def proto_rack(w=6.0, h=5.4):
         F = [(i, i + 1, nseg + 2 + i, nseg + 1 + i) for i in range(nseg)]
         uvv = [(tt, 1.0) for tt in t] + [(tt, 0.0) for tt in t]
         mb.add(V, F, UV=[uvv[i] for f in F for i in f], mat=2)
-        # streamers falling beside the posts
+        # silk streamers falling beside the posts: soft folds across, a slow twist and sway along,
+        # narrowing to a swallow-tail point
         for sx in (-1, 1):
-            for off in ((0.32, 0.5) if big else (0.24,)):
+            for j_, off in enumerate((0.32, 0.5) if big else (0.24,)):
                 x = sx * (hw - 0.3 - off)
                 L_ = (1.7 if big else 0.9) * (1.0 if off < 0.4 else 0.8)
-                V = [(x - 0.06, yv - 0.01, zt), (x + 0.06, yv - 0.01, zt), (x + 0.05, yv - 0.04, zt - L_), (x - 0.05, yv - 0.04, zt - L_)]
-                mb.add(V, [(0, 1, 2, 3)], UV=[(0, 1), (1, 1), (1, 0), (0, 0)], mat=2)
+                wd = 0.14 if big else 0.1
+                ns, nw = 14, 4
+                V, F, UVs = [], [], []
+                for i in range(ns + 1):
+                    t_ = i / ns
+                    z = zt - L_ * t_
+                    sway = 0.05 * math.sin(t_ * 2.6 + sx + j_) * t_
+                    tw = 0.5 * math.sin(t_ * 3.1 + j_ * 1.7)
+                    half = wd / 2 * (1.0 - 0.25 * t_)
+                    for k in range(nw + 1):
+                        u = k / nw
+                        xx = (u - 0.5) * 2 * half
+                        fold = 0.018 * math.sin(u * math.pi * 2 + t_ * 4.0)
+                        tail = 0.12 * L_ * abs(u - 0.5) * 2 if i == ns else 0.0          # swallow-tail cut
+                        V.append((x + sway + xx * math.cos(tw), yv - 0.02 + xx * math.sin(tw) + fold, z + tail))
+                for i in range(ns):
+                    for k in range(nw):
+                        a_ = i * (nw + 1) + k
+                        F.append((a_, a_ + 1, a_ + nw + 2, a_ + nw + 1))
+                        UVs += [(k / nw, 1 - i / ns), ((k + 1) / nw, 1 - i / ns), ((k + 1) / nw, 1 - (i + 1) / ns), (k / nw, 1 - (i + 1) / ns)]
+                mb.add(V, F, UV=UVs, mat=2, smooth=True)
+        # 戗杆: raking props, front and back, steadying each post against the wind
+        if big:
+            for sx in (-1, 1):
+                x = sx * (hw - 0.3)
+                for sy in (-1, 1):
+                    sweep(mb, [(0.035 * math.cos(a), 0.035 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 7)[:-1]],
+                          np.array([(x, sy * 1.15, 0.0), (x, sy * 0.12, h * 0.45)]), mat=0, caps=True)
+                    box(mb, (x, sy * 1.15, 0.06), (0.16, 0.16, 0.12), mat=1)
         return mb.obj(f'proto_rack_{int(w * 10)}', [mats.mat('verm'), mats.mat('marble'), mats.mat('banner_silk'), mats.mat('gold'),
                                                     mats.mat('vcol')], proto_coll())
     return _p(('rack', round(w, 2), round(h, 2)), make)
@@ -496,7 +524,10 @@ def proto_rack_roof(w=6.0, h=5.4):
     def make():
         from .roof import Roof, roof_mats
         rb = MB()
-        Roof('xuanshan', w / 2 + 0.2, 0.42, 0.0, 0.5, scale=0.24, beasts=0).build(rb, M=T(0, 0, h + 0.14))
+        # a small roof needs a small ridge: the default ridge height (>= 0.32 m) and its 正吻 (2.6x)
+        # would tower over a 3 m frame like beige slabs
+        Roof('xuanshan', w / 2 + 0.2, 0.55, 0.0, 0.5, scale=0.24, beasts=0, ridge_h=0.1 if w >= 4.0 else 0.075).build(
+            rb, M=T(0, 0, h + 0.14))
         return rb.obj(f'proto_rackroof_{int(w * 10)}', roof_mats('y'), proto_coll())
     return _p(('rackroof', round(w, 2), round(h, 2)), make)
 
@@ -507,7 +538,11 @@ def racks(name, P, yaw, coll_, seed=9, w=6.0, h=5.4, n=3, kind='gongdeng', color
     P = np.asarray(P, float).reshape(-1, 3)
     yaw = np.broadcast_to(np.asarray(yaw, float), (len(P),))
     instance(name + '_racks', proto_rack(w, h), P, quat_z(yaw), None, coll_)
-    instance(name + '_rackroofs', proto_rack_roof(w, h), P, quat_z(yaw), None, coll_)
+    rr = instance(name + '_rackroofs', proto_rack_roof(w, h), P, quat_z(yaw), None, coll_)
+    if rr is not None:
+        # the moon is low: a 6 m roof throws its shadow 12 m across the lantern-lit snow, where it
+        # reads as a dark stain rather than a shadow; the little roofs keep their own shading
+        rr.visible_shadow = False
     hooks, hy = [], []
     cord = 1.4 if kind == 'gongdeng' else 1.24
     xs = np.linspace(-(w / 2 - 1.1), w / 2 - 1.1, n) if n > 1 else np.zeros(1)
@@ -516,7 +551,7 @@ def racks(name, P, yaw, coll_, seed=9, w=6.0, h=5.4, n=3, kind='gongdeng', color
         for x in xs:
             hooks.append(p + np.array([x * c, x * s_, h - 0.18 - cord * scale]))
             hy.append(a)
-    return hang(name + '_lan', np.array(hooks), coll_, kind, color, scale, seed, yaw=None)
+    return hang(name + '_lan', np.array(hooks), coll_, kind, color, scale, seed, yaw=None, power=20.0)
 
 
 def proto_bracket():
@@ -924,6 +959,76 @@ def proto_incense():
     return _p('incense', make)
 
 
+def proto_brazier():
+    """火盆: a charcoal brazier - a wide bronze basin with an everted lip on a three-legged stand,
+    heaped with glowing charcoal, low flames licking over it.  Set out in the forecourt on a
+    festival night so the officials waiting on the 鳌山 could warm their hands."""
+    def make():
+        mb = MB()
+        r = rng(77)
+        # stand: three cabriole legs on a stretcher ring
+        for k in range(3):
+            a = math.radians(30 + 120 * k)
+            c, s_ = math.cos(a), math.sin(a)
+            sweep(mb, [(0.034 * math.cos(t), 0.034 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 7)[:-1]],
+                  np.array([(0.26 * c, 0.26 * s_, 0.64), (0.36 * c, 0.36 * s_, 0.46), (0.42 * c, 0.42 * s_, 0.2), (0.38 * c, 0.38 * s_, 0.03)]),
+                  mat=0, caps=True)
+            lathe(mb, [(0.0, 0.0), (0.07, 0.0), (0.065, 0.04), (0.0, 0.05)], c=(0.38 * c, 0.38 * s_, 0), n=8, mat=0)
+        ring = np.array([(0.39 * math.cos(t), 0.39 * math.sin(t), 0.3) for t in np.linspace(0, 2 * math.pi, 25)])
+        sweep(mb, [(0.02 * math.cos(t), 0.02 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 6)[:-1]], ring, mat=0)
+        # basin: belly, everted lip, and the inner wall down to the coals
+        lathe(mb, [(0.0, 0.6), (0.22, 0.61), (0.38, 0.66), (0.48, 0.75), (0.53, 0.85), (0.6, 0.89), (0.64, 0.91), (0.61, 0.935),
+                   (0.53, 0.905), (0.48, 0.86), (0.46, 0.8)], n=32, mat=0)
+        # two ring handles hanging from lion masks
+        for sx in (-1, 1):
+            lathe(mb, [(0.0, -0.05), (0.05, -0.04), (0.06, 0.0), (0.05, 0.04), (0.0, 0.05)], n=8, mat=0,
+                  M=Matrix.Translation((sx * 0.52, 0, 0.8)) @ Matrix.Rotation(math.pi / 2, 4, 'Y'))
+            loop = np.array([(sx * 0.57, 0.08 * math.cos(t), 0.74 + 0.08 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 13)])
+            sweep(mb, [(0.012 * math.cos(t), 0.012 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 6)[:-1]], loop, up=(1, 0, 0), mat=0)
+        # the heap of charcoal and lumps on it
+        lathe(mb, [(0.47, 0.8), (0.42, 0.86), (0.3, 0.91), (0.15, 0.935), (0.0, 0.94)], n=32, mat=1)
+        for _ in range(46):
+            rr = 0.44 * math.sqrt(r.random())
+            a = r.uniform(0, 2 * math.pi)
+            z = 0.94 - 0.13 * (rr / 0.44) ** 2
+            q = r.uniform(0.035, 0.07)
+            lathe(mb, [(0.0, -0.5 * q), (q * 0.9, -0.3 * q), (q, 0.15 * q), (q * 0.6, 0.55 * q), (0.0, 0.6 * q)], n=5, mat=1, smooth=False,
+                  M=Matrix.Translation((rr * math.cos(a), rr * math.sin(a), z)) @ Matrix.Rotation(r.uniform(0, 6.3), 4, 'Z')
+                  @ Matrix.Rotation(r.uniform(-0.5, 0.5), 4, 'X'))
+        # flames: low tongues over the hottest part of the heap, leaning a little in the night air
+        for k in range(9):
+            rr = 0.24 * math.sqrt(r.random())
+            a = r.uniform(0, 2 * math.pi)
+            hk = r.uniform(0.22, 0.5) * (1.0 - 0.9 * rr)
+            wk = r.uniform(0.06, 0.1)
+            M = (Matrix.Translation((rr * math.cos(a), rr * math.sin(a), 0.9)) @ Matrix.Rotation(r.uniform(-0.25, 0.25), 4, 'X')
+                 @ Matrix.Rotation(r.uniform(-0.2, 0.25), 4, 'Y') @ Matrix.Diagonal((wk, wk * r.uniform(0.6, 1.0), hk, 1.0)))
+            lathe(mb, [(0.0, 0.0), (0.8, 0.06), (1.0, 0.2), (0.85, 0.4), (0.5, 0.66), (0.18, 0.88), (0.0, 1.0)], n=10, mat=2, M=M)
+        return mb.obj('proto_brazier', [mats.mat('bronze'), mats.mat('brazier_coal'), mats.mat('brazier_flame')], proto_coll())
+    return _p('brazier', make)
+
+
+def braziers(name, XY, coll_, power=120.0):
+    """Charcoal braziers at XY [(x, y)], each with its fire light and a ring of trodden, half-melted
+    snow where people have stood round it."""
+    from . import people
+    XY = np.asarray(XY, float).reshape(-1, 2)
+    C = coll(name, coll_)
+    r = rng(78)
+    P = np.c_[XY, np.zeros(len(XY))]
+    instance(name + '_set', proto_brazier(), P, quat_z(r.uniform(0, 2 * math.pi, len(P))), None, C)
+    L = bpy.data.lights.new(name + '_fire', 'POINT')
+    L.energy = power * LIGHT_SCALE
+    L.color = (1.0, 0.45, 0.15)
+    L.shadow_soft_size = 0.22
+    for i, (x, y) in enumerate(XY):
+        lo = bpy.data.objects.new(f'{name}_fire_{i}', L)
+        C.objects.link(lo)
+        lo.location = (x, y, 1.22)
+        people.FOOTFALL.append(('spot', float(x), float(y), 2.3, 0.95))
+    return C
+
+
 def objects(name, kind, P, yaw, coll_, scale=None):
     fn = {'vat': proto_vat, 'lion': proto_lion, 'lion_stone': lambda: proto_lion('stone_gray'), 'huabiao': proto_huabiao,
           'incense': proto_incense}[kind]
@@ -933,37 +1038,75 @@ def objects(name, kind, P, yaw, coll_, scale=None):
 
 
 # ─────────────────────────────────────────────────────────── 鳌山 lantern mountain
+def _tiers(H):
+    return max(3, int(H / 2.6))
+
+
+def _tier_z(k, a, ph, ns):
+    """Height fraction where tier k begins at azimuth a: the ledges tilt and wander round the peak
+    (never a level ring), as the strata of a painted crag do."""
+    if k <= 0:
+        return 0.0
+    if k >= ns:
+        return 1.0
+    return (k + 0.24 * math.sin(2 * a + 1.3 * k + ph) + 0.1 * math.sin(5 * a + 2.1 * k + 2 * ph)) / ns
+
+
+def _tier_r(R, k, a, ph, ns):
+    ts = min(k / ns, 1.0)
+    base = R * (1 - 0.42 * ts) * max(1 - ts ** 6, 0.0) ** 0.32
+    ridges = 1 + 0.2 * math.sin(3 * a + ph) + 0.1 * math.sin(7 * a + 2 * ph) + 0.06 * math.sin(13 * a + 3 * ph)
+    tier = 1 + 0.08 * math.sin(2 * a + 1.7 * k + ph) + 0.05 * math.sin(5 * a + 2.9 * k + ph)
+    return base * ridges * tier + 0.2
+
+
+CLIFF = 0.7      # fraction of each tier that is sheer cliff; the rest is the sloping ledge above it
+
+
 def _crag(R, H, t, a, ph):
     """Radius of a 鳌山 peak at height fraction t and azimuth a: a pillar-like karst peak as in
-    青绿山水 painting - steep flanks that round over at the top, fluted by vertical ridges and
-    gullies (皴), with terraced ledges."""
-    base = R * (1 - 0.4 * t) * max(1 - t ** 6, 0.0) ** 0.32
-    ridges = 1 + 0.2 * math.sin(3 * a + ph) + 0.1 * math.sin(7 * a + 2 * ph) + 0.06 * math.sin(13 * a + 3 * ph)
-    ledges = 1 + 0.09 * math.sin(t * math.pi * 6 + ph) + 0.05 * math.sin(t * math.pi * 13 + 2 * ph)
-    return base * ridges * ledges + 0.2
+    青绿山水 painting, built up in tiers - sheer cliff faces ~2.6 m high, each stepping back at a
+    tilted ledge, every tier set a little askew - fluted by vertical ridges and gullies (皴)."""
+    ns = _tiers(H)
+    k = 0
+    while k < ns - 1 and t >= _tier_z(k + 1, a, ph, ns):
+        k += 1
+    z0_, z1_ = _tier_z(k, a, ph, ns), _tier_z(k + 1, a, ph, ns)
+    f = (t - z0_) / max(z1_ - z0_, 1e-6)
+    r0 = _tier_r(R, k, a, ph, ns)
+    if f < CLIFF:
+        return r0 * (1 - 0.05 * f / CLIFF)
+    q = (f - CLIFF) / (1 - CLIFF)
+    return r0 * 0.95 * (1 - q) + _tier_r(R, k + 1, a, ph, ns) * q
 
 
-def _peak(mb, cx, cy, R, H, r, mat=0, nr=26, nl=15, lean=0.0, ph=0.0, z0=0.0, jitter=0.12):
-    """Craggy peak (timber frame dressed in painted silk and pine boughs)."""
+def _peak(mb, cx, cy, R, H, r, mat=0, nr=26, nl=15, lean=0.0, ph=0.0, z0=0.0, jitter=0.03):
+    """Craggy peak (timber frame dressed in painted silk): one row of vertices at the foot and the
+    head of every cliff, so each cliff and each ledge is a single hard-edged facet."""
+    ns = _tiers(H)
+    rows = []
+    for k in range(ns):
+        for f in (0.0, CLIFF):
+            rows.append((k, f))
     V = []
-    for i in range(nl + 1):
-        t = i / nl
-        z = z0 + H * t
+    for (k, f) in rows:
         for j in range(nr):
-            a = 2 * math.pi * (j + 0.5 * (i % 2)) / nr
-            rad = _crag(R, H, t, a, ph) * (1 + jitter * (r.random() - 0.5) * (1 - t * 0.5))
-            V.append((cx + rad * math.cos(a) + lean * t * H * 0.1, cy + rad * math.sin(a) * 0.8, z))
-    V.append((cx + lean * H * 0.1, cy, z0 + H + 0.6))
+            a = 2 * math.pi * (j + 0.5 * (k % 2)) / nr
+            tz = _tier_z(k, a, ph, ns) + f * (_tier_z(k + 1, a, ph, ns) - _tier_z(k, a, ph, ns))
+            rad = _crag(R, H, min(tz + 1e-4, 1.0), a, ph) * (1 + jitter * (r.random() - 0.5))
+            V.append((cx + rad * math.cos(a) + lean * tz * H * 0.1, cy + rad * math.sin(a) * 0.8, z0 + H * tz))
+    nl_ = len(rows) - 1
+    V.append((cx + lean * H * 0.1, cy, z0 + H + 0.4))
     F = []
-    for i in range(nl):
+    for i in range(nl_):
         for j in range(nr):
             a0 = i * nr + j
             a1 = i * nr + (j + 1) % nr
             F.append((a0, a1, a1 + nr, a0 + nr))
     top = len(V) - 1
     for j in range(nr):
-        F.append((nl * nr + j, nl * nr + (j + 1) % nr, top))
-    mb.add(V, F, mat=mat, smooth=True)
+        F.append((nl_ * nr + j, nl_ * nr + (j + 1) % nr, top))
+    mb.add(V, F, mat=mat, smooth=False)        # flat facets: hard-edged rock planes (斧劈皴), not a smooth cone
 
 
 def _ellipsoid(mb, c, sc, mat, n=14, M=None):
@@ -1012,28 +1155,66 @@ def _turtle(name, x, y, a, bb, C, r, hs=AOSHAN_HS):
         ring = [(rad * math.cos(t), rad * 0.85 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 13)[:-1]]
         sweep(mb, ring, path[k:k + 2], up=(0, 0, 1), mat=2, caps=False, smooth=True)
     hx, hy, hz = x, yf - 6.0, 4.5
-    _ellipsoid(mb, (hx, hy, hz), (1.85, 3.0, 1.55), 2)               # skull
-    _ellipsoid(mb, (hx, hy - 2.6, hz - 0.2), (1.3, 1.5, 0.95), 2)    # snout
-    _ellipsoid(mb, (hx, hy - 1.6, hz - 1.4), (1.35, 2.3, 0.5), 2)    # lower jaw (mouth open)
+    _ellipsoid(mb, (hx, hy, hz), (1.85, 3.0, 1.45), 2)                # skull
+    _ellipsoid(mb, (hx, hy - 2.7, hz + 0.05), (1.25, 1.55, 0.8), 2)   # upper snout
+    _ellipsoid(mb, (hx, hy - 3.95, hz + 0.25), (0.95, 0.55, 0.55), 2) # flared nose pad
+    # jaws thrown open: the lower jaw dropped and thrust forward, a red mouth and tongue inside
+    Mj = Matrix.Translation((hx, hy - 1.0, hz - 0.95)) @ Matrix.Rotation(0.3, 4, 'X')
+    _ellipsoid(mb, (0, -1.5, 0), (1.15, 2.2, 0.4), 2, M=Mj)
+    _ellipsoid(mb, (hx, hy - 2.3, hz - 0.5), (0.95, 1.7, 0.42), 5)
+    _ellipsoid(mb, (hx, hy - 2.9, hz - 0.78), (0.42, 1.0, 0.14), 5)
+    cone = [(0.0, 0.0), (0.12, 0.0), (0.1, 0.25), (0.05, 0.6), (0.0, 1.0)]
     for sx in (-1, 1):
-        _ellipsoid(mb, (hx + sx * 1.15, hy - 1.25, hz + 0.75), (0.44, 0.44, 0.4), 3)       # eyes (lit)
-        _ellipsoid(mb, (hx + sx * 0.75, hy - 3.75, hz + 0.1), (0.19, 0.16, 0.14), 1)      # nostrils
-        _ellipsoid(mb, (hx + sx * 1.15, hy - 1.15, hz + 1.05), (0.62, 0.5, 0.2), 1)       # gilt brow ridge
-        sweep(mb, [(0.16 * math.cos(t), 0.16 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 7)[:-1]],
-              np.array([(hx + sx * 0.8, hy + 0.4, hz + 1.2), (hx + sx * 1.3, hy + 1.8, hz + 2.3), (hx + sx * 1.5, hy + 3.2, hz + 2.8)]),
-              mat=1, caps=True)                                                             # horns
+        for (fx, fy, fz, L_, dn) in ((0.72, -3.7, -0.3, 0.75, True), (0.42, -4.0, -0.22, 0.45, True), (0.82, -3.35, -1.35, 0.6, False)):
+            Mf = Matrix.Translation((hx + sx * fx, hy + fy, hz + fz)) @ Matrix.Rotation(math.pi if dn else 0.0, 4, 'X') @ \
+                Matrix.Diagonal((1.0, 1.0, L_, 1.0))
+            lathe(mb, cone, n=7, mat=4, M=Mf)                                                 # fangs
+        # angry brows: heavy gilt ridges sloping down to the nose, over bulging eyes (separate objects)
+        Mb_ = Matrix.Translation((hx + sx * 1.05, hy - 1.3, hz + 1.25)) @ Matrix.Rotation(-sx * 0.5, 4, 'Y') @ Matrix.Rotation(0.25, 4, 'X')
+        _ellipsoid(mb, (0, 0, 0), (0.85, 0.55, 0.22), 2, n=10, M=Mb_)
+        _ellipsoid(mb, (hx + sx * 0.62, hy - 4.05, hz + 0.42), (0.2, 0.16, 0.15), 5)       # nostrils
+        # branching antlers sweeping back
+        sweep(mb, [(0.17 * math.cos(t), 0.17 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 7)[:-1]],
+              np.array([(hx + sx * 0.8, hy + 0.3, hz + 1.2), (hx + sx * 1.2, hy + 1.4, hz + 2.2), (hx + sx * 1.4, hy + 2.7, hz + 2.7),
+                        (hx + sx * 1.3, hy + 3.7, hz + 2.75)]), mat=2, caps=True)
+        sweep(mb, [(0.11 * math.cos(t), 0.11 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 6)[:-1]],
+              np.array([(hx + sx * 1.25, hy + 1.6, hz + 2.3), (hx + sx * 1.8, hy + 1.9, hz + 2.9), (hx + sx * 1.95, hy + 2.4, hz + 3.3)]),
+              mat=2, caps=True)
+        # long whiskers curling out from the snout
         sweep(mb, [(0.07 * math.cos(t), 0.07 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 5)[:-1]],
-              np.array([(hx + sx * 1.1, hy - 3.2, hz - 0.3), (hx + sx * 2.4, hy - 3.5, hz - 0.7), (hx + sx * 3.5, hy - 2.7, hz - 1.6),
-                        (hx + sx * 4.0, hy - 1.6, hz - 2.2)]), mat=1, caps=True)          # whiskers
+              np.array([(hx + sx * 1.0, hy - 3.6, hz + 0.1), (hx + sx * 2.0, hy - 3.9, hz - 0.2), (hx + sx * 2.8, hy - 3.4, hz - 0.8),
+                        (hx + sx * 3.1, hy - 2.6, hz - 1.0)]), mat=2, caps=True)
         # front flippers, splayed on the paving
         Mf = Matrix.Translation((x + sx * a * 0.62, yf + 2.2, 0.6)) @ Matrix.Rotation(sx * 0.5, 4, 'Z') @ Matrix.Rotation(-0.15, 4, 'X')
         _ellipsoid(mb, (0, 0, 0), (1.6, 3.4, 0.45), 0, M=Mf)
-    # mane / beard: a fan of gilt fins along the back of the head
-    for k in range(7):
-        t = (k - 3) / 3.0
-        Mb = Matrix.Translation((hx + t * 1.4, hy + 2.2, hz + 0.8)) @ Matrix.Rotation(-0.5 - 0.15 * abs(t), 4, 'X')
-        _ellipsoid(mb, (0, 0, 0), (0.28, 0.15, 1.45), 1, n=8, M=Mb)
-    mb.obj(name + '_turtle', [mats.mat('turtle_lantern'), mats.mat('gold'), mats.mat('turtle'), mats.mat('window_warm')], C)
+    # flame-like mane: broad tapering gilt spikes fanned back along the head and neck
+    def spike(base_, tip_, r0, flat, mat):
+        d_ = np.asarray(tip_, float) - np.asarray(base_, float)
+        L_ = float(np.linalg.norm(d_))
+        q_ = Vector(d_ / L_).to_track_quat('Z', 'Y').to_matrix().to_4x4()
+        lathe(mb, [(0.0, 0.0), (r0, 0.0), (r0 * 0.8, 0.3 * L_), (r0 * 0.35, 0.7 * L_), (0.0, L_)], n=8, mat=mat,
+              M=Matrix.Translation(tuple(base_)) @ q_ @ Matrix.Diagonal((1.0, flat, 1.0, 1.0)))
+    for k in range(9):
+        t = (k - 4) / 4.0
+        base_ = np.array((hx + t * 1.5, hy + 1.4 + abs(t) * 0.4, hz + 1.0 - abs(t) * 0.5))
+        spike(base_, base_ + np.array((t * 1.3, 2.3, 1.4 - abs(t) * 0.9)), 0.42, 0.35, 2)
+    # a forked beard under the jaw
+    for sx in (-1, 1):
+        sweep(mb, [(0.12 * math.cos(q), 0.12 * math.sin(q)) for q in np.linspace(0, 2 * math.pi, 6)[:-1]],
+              np.array([(hx + sx * 0.3, hy - 3.0, hz - 1.6), (hx + sx * 0.5, hy - 3.2, hz - 2.4), (hx + sx * 0.9, hy - 2.9, hz - 3.0)]),
+              mat=2, caps=True)
+    # bulging eyes: each its own object, gazing out and down the approach (local -y)
+    em = MB()
+    _ellipsoid(em, (0, 0, 0), (0.5, 0.5, 0.5), 0, n=18)
+    eye_me = em.mesh(name + '_eye')
+    eye_me.materials.append(mats.mat('aoshan_eye'))
+    for sx in (-1, 1):
+        eo = bpy.data.objects.new(f'{name}_eye_{sx}', eye_me)
+        C.objects.link(eo)
+        eo.location = (hx + sx * 1.22, hy - 1.5, hz + 0.72)
+        eo.rotation_euler = (-0.15, 0.0, sx * 0.46)
+    mb.obj(name + '_turtle', [mats.mat('turtle_lantern'), mats.mat('gold'), mats.mat('turtle'), mats.mat('window_warm'),
+                              mats.mat('marble'), mats.mat('verm')], C)
     hang(name + '_mouth_pearl', [(hx, hy - 2.9, hz - 0.15)], C, 'shadeng', 'white', 0.62, 93, power=60.0)
 
 
@@ -1059,51 +1240,44 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
     allp = peaks + spires
     phs = np.r_[phs, r.uniform(0, 2 * math.pi, len(spires))]
     for (dx, dy, R, H), ph in zip(allp, phs):
-        _peak(mb, x + dx, y + dy, R, H, r, mat=0, nr=44, nl=max(16, int(H / 0.45)), ph=ph, z0=z0, jitter=0.04)
-    # 叠灯: dense strata of lanterns along the ledges, the gullies left to pines and painted rock
+        _peak(mb, x + dx, y + dy, R, H, r, mat=0, nr=max(12, int(2.2 * R + 6)), ph=ph, z0=z0, jitter=0.04)
+    # 叠灯: a row of full-size lanterns hung before each cliff, from poles along the ledge above;
+    # the gullies left to pines and painted rock, the side-on edges bare (no lanterns against the sky)
     lan_pts, lan_out, lan_cols, rows_, pine_pts = [], [], [], [], []
     for pi_, ((dx, dy, R, H), ph) in enumerate(zip(allp, phs)):
-        z = 1.0
-        row = 0
-        while z < H - 0.8:
-            t0 = z / H
-            n = max(4, int(2 * math.pi * _crag(R, H, t0, 0.0, ph) / r.uniform(0.78, 1.0)))
+        ns = _tiers(H)
+        for k in range(ns):
+            if (k + 0.4) / ns * H > H - 1.4:
+                break
+            n = max(3, int(2 * math.pi * _crag(R, H, (k + 0.4) / ns, 0.0, ph) / r.uniform(1.1, 1.5)))
             seg_ = []
             for j in range(n):
-                a = (j + 0.5 * (row % 2)) / n * 2 * math.pi + r.uniform(-0.04, 0.04)
-                zz = z + 0.6 * math.sin(a + ph) * (1 - t0)
-                t = zz / H
-                rad = _crag(R, H, t, a, ph)
+                a = (j + 0.5 * (k % 2)) / n * 2 * math.pi + r.uniform(-0.06, 0.06)
                 ca, sa = math.cos(a), math.sin(a)
-                if zz > H - 0.8 or math.sin(3 * a + ph) < -0.62:
+                # hung halfway up this tier's cliff, wherever the tilted ledge puts it at this azimuth
+                tz0, tz1 = _tier_z(k, a, ph, ns), _tier_z(k + 1, a, ph, ns)
+                zz = (tz0 + 0.42 * CLIFF * (tz1 - tz0)) * H + r.uniform(-0.15, 0.15)
+                rad = _crag(R, H, zz / H, a, ph)
+                gully = math.sin(3 * a + ph) < -0.55
+                if gully or abs(ca) > 0.86 or (sa > 0.35 and r.random() < 0.5):
                     if len(seg_) > 1:
                         rows_.append(seg_)
                     seg_ = []
-                    if zz < H - 2.0 and r.random() < 0.07:
-                        pine_pts.append((x + dx + (rad - 0.25) * ca, y + dy + (rad - 0.25) * sa * 0.8, z0 + zz - 0.3))
+                    if gully and zz < H - 2.0 and r.random() < 0.3:
+                        pine_pts.append((x + dx + (rad - 0.25) * ca, y + dy + (rad - 0.25) * sa * 0.8, z0 + zz + 0.5))
                     continue
-                if r.random() < (0.35 if sa > 0.35 else 0.08):      # the north face is seen far less
+                px = x + dx + (rad + 0.45) * ca
+                py = y + dy + (rad + 0.45) * sa * 0.8
+                if z0 + zz < _shell_h(px, py, x, y, a_, b_) + 0.8:
                     continue
-                px = x + dx + (rad + 0.3) * ca
-                py = y + dy + (rad + 0.3) * sa * 0.8
-                if z0 + zz < _shell_h(px, py, x, y, a_, b_) + 0.5:
-                    continue
-                lan_pts.append((px, py, z0 + zz + r.uniform(-0.1, 0.1)))
+                lan_pts.append((px, py, z0 + zz))
                 o_ = np.array((ca, sa * 0.8))
                 lan_out.append(o_ / np.linalg.norm(o_))
-                seg_.append((x + dx + (rad + 0.34) * ca, y + dy + (rad + 0.34) * sa * 0.8, z0 + zz + 0.6))
-                patch = math.sin(2.1 * a + 1.7 * pi_) + math.sin(0.55 * zz + 2.3 * a + ph)
-                if patch > 1.15:
-                    c = 'yellow'
-                elif patch < -1.35:
-                    c = 'green'
-                else:
-                    c = r.choice(['red'] * 6 + ['yellow', 'yellow', 'white', 'white', 'green'])
-                lan_cols.append(c)
+                seg_.append((x + dx + (rad + 0.5) * ca, y + dy + (rad + 0.5) * sa * 0.8, z0 + zz + 0.75))
+                cr = r.random()
+                lan_cols.append('red' if cr < 0.72 else 'yellow' if cr < 0.9 else 'white' if cr < 0.95 else 'green')
             if len(seg_) > 1:
                 rows_.append(seg_)
-            z += 1.02
-            row += 1
     # pavilions: summit, the two flanking peaks and the outer shoulders - open 格扇 pavilions lit
     # from inside, red columns and railings, a palace lantern under each eave corner
     from .roof import Roof, roof_mats
@@ -1143,10 +1317,10 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
     P = np.array(lan_pts)
     O = np.array(lan_out)
     cols = np.array(lan_cols)
-    sizes = (0.4, 0.52, 0.68)
-    size = r.choice(sizes, len(P), p=[0.3, 0.45, 0.25])
+    sizes = (0.62, 0.8, 1.0)
+    size = r.choice(sizes, len(P), p=[0.35, 0.45, 0.2])
     kinds = list(LANTERN_KINDS)
-    kd_p = {'shadeng': 0.32, 'gongdeng': 0.1, 'lotus': 0.14, 'tong': 0.12, 'ball': 0.13, 'gourd': 0.1, 'fish': 0.09}
+    kd_p = {'shadeng': 0.35, 'gongdeng': 0.2, 'lotus': 0.12, 'tong': 0.1, 'ball': 0.1, 'gourd': 0.07, 'fish': 0.06}
     kind = r.choice(kinds, len(P), p=[kd_p[k_] for k_ in kinds])
     n_ = 0
     for kd in kinds:
@@ -1154,7 +1328,7 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
             for sz in sizes:
                 sel = (cols == c) & (size == sz) & (kind == kd)
                 if sel.any():
-                    hang(f'{name}_lan_{kd}_{c}_{int(sz * 100)}', P[sel] + np.array([0, 0, 0.6]), C, kd,
+                    hang(f'{name}_lan_{kd}_{c}_{int(sz * 100)}', P[sel] + np.array([0, 0, 0.75]), C, kd,
                          ('red' if (kd == 'gongdeng' and c == 'green') else c), sz, seed + hash(c + kd) % 100 + int(sz * 10), power=0.0)
                     n_ += int(sel.sum())
     # the lanterns hang from timber poles that follow the strata (the mountain is a built frame)
@@ -1165,8 +1339,8 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
     pm_.obj(name + '_poles', [mats.mat('wood_dark')], C)
     # big feature lanterns on the lower ledges
     low = np.where((P[:, 2] < h * 0.45) & (O[:, 1] < 0.2))[0]
-    big = r.choice(low, min(20, len(low)), replace=False)
-    hang(f'{name}_lan_big', P[big] + np.c_[O[big] * 0.5, np.full(len(big), 1.2)], C, 'gongdeng', 'red', 1.1, seed + 7, power=0.0)
+    big = r.choice(low, min(12, len(low)), replace=False)
+    hang(f'{name}_lan_big', P[big] + np.c_[O[big] * 0.7, np.full(len(big), 1.7)], C, 'gongdeng', 'red', 1.35, seed + 7, power=0.0)
     # little pines lodged in the gullies (as in the painting), dark against the lanterns
     pine_pts = np.array(pine_pts)
     pv = r.integers(0, 3, len(pine_pts))
@@ -1200,20 +1374,20 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
             instance(f'{name}_immortals_{v}', proto_official(v), imm[sel], quat_z(np.array(iyaw)[sel]), np.full(int(sel.sum()), 1.35), C,
                      attrs={'pcol': r.choice([0.1, 0.3, 0.55, 0.7, 0.85], int(sel.sum()))})
     _aoshan_extras(name, x, y, w, d, h, C, r)
-    # light: one candle in ~9 lanterns stands in for the rest; set a metre out from the silk so each
-    # throws a broad warm pool over the painted rock instead of a hot spot
-    lit = r.random(len(P)) < 0.18
-    LP = P[lit] + np.c_[O[lit] * 0.75, np.full(int(lit.sum()), 0.1)]
-    light_rig(f'{name}_lights', LP, C, (1.0, 0.45, 0.2), 34.0)
+    # light: the candle in every other lantern, so each warms its own patch of the painted cliff
+    # behind it and the silk between stays dark
+    lit = r.random(len(P)) < 0.5
+    LP = P[lit] + np.c_[O[lit] * 0.05, 0.75 - 0.62 * size[lit]]
+    light_rig(f'{name}_lights', LP, C, (1.0, 0.42, 0.16), 16.0)
     print('[aoshan] lanterns', n_, 'lights', int(lit.sum()), 'pines', len(pine_pts))
     # festoons: lantern strings draped between the peaks across the front
     pts = []
-    for k in range(1, 4):
+    for k in range(1, 3):
         zz = z0 + 3.4 + k * 3.4
         ww = w * (0.95 - k * 0.2)
-        for t in np.linspace(-0.5, 0.5, 30):
+        for t in np.linspace(-0.5, 0.5, 11):
             pts.append((x + t * ww, y - d * 0.5 - 0.6 + k * 1.2, zz + 0.9 - 1.0 * math.cos(t * math.pi * 5) ** 2))
-    hang(name + '_festoon', np.array(pts), C, 'shadeng', 'red', 0.42, seed + 1, power=8.0)
+    hang(name + '_festoon', np.array(pts), C, 'shadeng', 'red', 0.62, seed + 1, power=10.0)
     # the lantern mountain floods the plaza: broad soft area lights on each face (camera-invisible)
     for side, loc, rot, sz, power in (('S', (x, y - d / 2 - 1.5, h * 0.36), (-math.pi / 2, 0, 0), (w * 0.9, h * 0.5), 52000.0),
                                       ('N', (x, y + d / 2 + 1.5, h * 0.34), (math.pi / 2, 0, 0), (w * 0.85, h * 0.55), 24000.0),
@@ -1233,32 +1407,81 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
     return C
 
 
+def _hex(b, p2, scale):
+    """Hexagonal tiling of the xy plane (cells `scale` across): distance to the cell edge (0 at
+    the seam, 0.5 at the centre) and the cell centre (for a per-cell random)."""
+    p = b.vmath('DIVIDE', p2, (scale, scale, 1.0))
+    rr = (1.0, 1.7320508, 1.0)
+    hh = (0.5, 0.8660254, 0.0)
+
+    def fmod(v):
+        return b.vmath('SUBTRACT', v, b.vmath('MULTIPLY', b.vmath('FLOOR', b.vmath('DIVIDE', v, rr)), rr))
+    ga = b.vmath('SUBTRACT', fmod(p), hh)
+    gb = b.vmath('SUBTRACT', fmod(b.vmath('SUBTRACT', p, hh)), hh)
+    la = b.vmath('DOT_PRODUCT', b.vmath('MULTIPLY', ga, (1, 1, 0)), b.vmath('MULTIPLY', ga, (1, 1, 0)), out=1)
+    lb_ = b.vmath('DOT_PRODUCT', b.vmath('MULTIPLY', gb, (1, 1, 0)), b.vmath('MULTIPLY', gb, (1, 1, 0)), out=1)
+    pick = b.math('LESS_THAN', la, lb_)
+    mx = b.N.new('ShaderNodeMix')
+    mx.data_type = 'VECTOR'
+    b.set(mx.inputs[0], pick)
+    b.set(mx.inputs[4], gb)
+    b.set(mx.inputs[5], ga)
+    g = mx.outputs[1]
+    gx, gy, _ = b.sep(g)
+    ax, ay = b.math('ABSOLUTE', gx), b.math('ABSOLUTE', gy)
+    d = b.math('MAXIMUM', b.math('ADD', b.math('MULTIPLY', ax, 0.5), b.math('MULTIPLY', ay, 0.8660254)), ax)
+    centre = b.vmath('SUBTRACT', p, g)
+    return b.math('SUBTRACT', 0.5, d), centre
+
+
 def m_turtle_lantern(name):
-    """鳌 shell: a lantern of deep jade silk - each scute inked dark at its seam and edged with a thin
-    gilt line that only catches the lanterns' light, a candle glow pooled softly in its centre."""
+    """鳌 shell: a lantern of deep jade silk stretched over a hexagonal frame - each raised scute
+    inked dark at its seam, framed by a gilt border and an inner gilt ring, the candle glow pooled
+    in its centre."""
     m = mats.new_mat(name)
     b = mats.NB(m.node_tree)
     pos = b.geom('Position')
-    vor = b.N.new('ShaderNodeTexVoronoi')
-    vor.feature = 'DISTANCE_TO_EDGE'
-    b.set(vor.inputs['Vector'], b.vmath('MULTIPLY', pos, (1.0, 1.0, 0.35)))
-    vor.inputs['Scale'].default_value = 0.2
-    dist = vor.outputs['Distance']
-    seam = b.maprange(dist, 0.0, 0.03, 1.0, 0.0)
-    gilt = b.math('MULTIPLY', b.maprange(dist, 0.028, 0.038, 0.0, 1.0), b.maprange(dist, 0.048, 0.06, 1.0, 0.0))
-    ring = b.math('MULTIPLY', b.maprange(dist, 0.15, 0.16, 0.0, 1.0), b.maprange(dist, 0.17, 0.18, 1.0, 0.0))
-    gilt = b.math('MAXIMUM', gilt, b.math('MULTIPLY', ring, 0.8))
+    e_, cen_id = _hex(b, pos, 2.1)
+    rnd = b.white(cen_id)
+    seam = b.maprange(e_, 0.0, 0.025, 1.0, 0.0)
+    gilt = b.math('MULTIPLY', b.maprange(e_, 0.03, 0.04, 0.0, 1.0), b.maprange(e_, 0.065, 0.075, 1.0, 0.0))
+    ring = b.math('MULTIPLY', b.maprange(e_, 0.16, 0.17, 0.0, 1.0), b.maprange(e_, 0.185, 0.195, 1.0, 0.0))
+    gilt = b.math('MAXIMUM', gilt, b.math('MULTIPLY', ring, 0.85))
+    dome = b.maprange(e_, 0.0, 0.3, 0.0, 1.0, 'SMOOTHSTEP')                 # each scute swells toward its middle
     n = b.noise(pos, 1.1, 4, 0.6)
-    body = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.012, 0.07, 0.06), (0.03, 0.12, 0.095))
+    body = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.012, 0.065, 0.055), (0.03, 0.115, 0.09))
+    body = b.mixc(1.0, body, b.comb(*([b.maprange(rnd, 0, 1, 0.75, 1.2)] * 3)), 'MULTIPLY')
     col = b.mixc(seam, body, (0.008, 0.01, 0.008))
     col = b.mixc(gilt, col, (0.8, 0.56, 0.2))
-    bs = b.principled(base=col, metal=b.math('MULTIPLY', gilt, 0.9), rough=b.mixf(gilt, 0.6, 0.3), sheen=0.25,
-                      normal=b.bump(b.math('MAXIMUM', seam, b.math('MULTIPLY', gilt, 0.5)), 0.35, 0.03))
-    # candle-lit from inside: strongest in each scute's middle, nothing at the seams or the gilt
-    cen = b.maprange(dist, 0.06, 0.4, 0.0, 1.0)
+    bs = b.principled(base=col, metal=b.math('MULTIPLY', gilt, 0.9), rough=b.mixf(gilt, 0.6, 0.3), sheen=0.04,
+                      normal=b.bump(b.math('ADD', dome, b.math('MULTIPLY', gilt, 0.15)), 0.8, 0.12))
+    cen = b.maprange(e_, 0.08, 0.45, 0.0, 1.0)
     e = b.n('ShaderNodeEmission', Color=(0.42, 0.62, 0.26))
-    es = b.math('MULTIPLY', cen, b.maprange(n, 0.2, 0.8, 0.12, 0.3))
+    es = b.math('MULTIPLY', cen, b.maprange(n, 0.2, 0.8, 0.1, 0.26))
+    es = b.math('MULTIPLY', es, b.maprange(rnd, 0, 1, 0.5, 1.3))
     b.link(b.math('MULTIPLY', es, b.math('SUBTRACT', 1.0, gilt)), e.inputs['Strength'])
+    add = b.n('ShaderNodeAddShader')
+    b.link(bs.outputs[0], add.inputs[0])
+    b.link(e.outputs[0], add.inputs[1])
+    b.out(add.outputs[0])
+    m.cycles.emission_sampling = 'NONE'
+    return m
+
+
+def m_aoshan_eye(name):
+    """The 鳌's bulging eye: a gilt ball, a fiery amber iris glowing from the candle within, and a
+    black lacquered pupil, gazing along local -y."""
+    m = mats.new_mat(name)
+    b = mats.NB(m.node_tree)
+    o = b.vmath('NORMALIZE', b.coord('Object'))
+    g = b.math('MULTIPLY', b.sep(o)[1], -1.0)
+    pupil = b.maprange(g, 0.93, 0.945, 0.0, 1.0)
+    iris = b.maprange(g, 0.7, 0.74, 0.0, 1.0)
+    col = b.mixc(iris, (0.05, 0.018, 0.008), (0.9, 0.36, 0.04))          # a glowing amber eye in a dark lacquered socket
+    col = b.mixc(pupil, col, (0.004, 0.003, 0.003))
+    bs = b.principled(base=col, rough=b.mixf(pupil, 0.3, 0.1), coat=0.6)
+    e = b.n('ShaderNodeEmission', Color=(1.0, 0.4, 0.05))
+    b.link(b.math('MULTIPLY', b.math('MULTIPLY', iris, b.math('SUBTRACT', 1.0, pupil)), b.maprange(g, 0.74, 0.93, 0.5, 1.4)), e.inputs['Strength'])
     add = b.n('ShaderNodeAddShader')
     b.link(bs.outputs[0], add.inputs[0])
     b.link(e.outputs[0], add.inputs[1])
@@ -1290,24 +1513,25 @@ def m_haze_glow(name):
 
 
 def m_turtle(name):
-    """The 鳌 head and neck: the same jade silk as the shell in small scales, each edged in gilt,
-    glowing faintly from the candle inside - one creature with the shell, not a pale gilt worm."""
+    """The 鳌 head and neck: carved scales gilded over red lacquer, the candle inside leaking a
+    warm glow through the seams between them."""
     m = mats.new_mat(name)
     b = mats.NB(m.node_tree)
     pos = b.geom('Position')
     vor = b.N.new('ShaderNodeTexVoronoi')
     vor.feature = 'DISTANCE_TO_EDGE'
     b.set(vor.inputs['Vector'], pos)
-    vor.inputs['Scale'].default_value = 2.2
+    vor.inputs['Scale'].default_value = 2.4
     dist = vor.outputs['Distance']
-    edge = b.maprange(dist, 0.0, 0.05, 1.0, 0.0)
-    n = b.noise(pos, 1.5, 3, 0.5)
-    body = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.02, 0.09, 0.07), (0.045, 0.15, 0.1))
-    col = b.mixc(edge, body, (0.72, 0.5, 0.17))
-    bs = b.principled(base=col, rough=b.mixf(edge, 0.55, 0.3), metal=b.math('MULTIPLY', edge, 0.85), sheen=0.25,
-                      normal=b.bump(edge, 0.5, 0.03))
-    e = b.n('ShaderNodeEmission', Color=(0.45, 0.66, 0.28))
-    b.link(b.math('MULTIPLY', b.math('SUBTRACT', 1.0, edge), b.maprange(n, 0.2, 0.8, 0.1, 0.24)), e.inputs['Strength'])
+    seam = b.maprange(dist, 0.0, 0.045, 1.0, 0.0)
+    swell = b.maprange(dist, 0.0, 0.25, 0.0, 1.0, 'SMOOTHSTEP')
+    n = b.noise(pos, 3.0, 3, 0.5)
+    gold = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.42, 0.24, 0.06), (0.66, 0.42, 0.12))
+    col = b.mixc(seam, gold, (0.16, 0.025, 0.012))
+    bs = b.principled(base=col, metal=b.math('MULTIPLY', b.math('SUBTRACT', 1.0, seam), 0.9), rough=b.mixf(seam, 0.42, 0.6),
+                      normal=b.bump(swell, 0.7, 0.05))
+    e = b.n('ShaderNodeEmission', Color=(1.0, 0.32, 0.06))
+    b.link(b.math('MULTIPLY', seam, b.maprange(n, 0.2, 0.8, 0.15, 0.5)), e.inputs['Strength'])
     add = b.n('ShaderNodeAddShader')
     b.link(bs.outputs[0], add.inputs[0])
     b.link(e.outputs[0], add.inputs[1])
@@ -1332,7 +1556,60 @@ def m_banner_silk(name):
     return m
 
 
-for _f in (m_haze_glow, m_turtle, m_banner_silk, m_turtle_lantern):
+def m_brazier_coal(name):
+    """Charcoal: black crust split by cracks of orange fire, hottest at the top of the heap."""
+    m = mats.new_mat(name)
+    b = mats.NB(m.node_tree)
+    pos = b.coord('Object')
+    n1 = b.noise(pos, 26.0, 4.0, 0.62)
+    n2 = b.noise(pos, 7.0, 2.0, 0.5)
+    crack = b.maprange(b.math('ADD', n1, b.math('MULTIPLY', b.math('SUBTRACT', n2, 0.5), 0.5)), 0.5, 0.66, 0.0, 1.0)
+    crack = b.math('POWER', crack, 1.6)
+    z = b.sep(pos)[2]
+    heat = b.maprange(z, 0.8, 0.95, 0.35, 1.0)
+    glow = b.math('MULTIPLY', crack, heat)
+    ecol = b.mixc(glow, (1.0, 0.16, 0.02), (1.0, 0.52, 0.14))
+    ash = b.maprange(n2, 0.55, 0.75, 0.0, 0.5)
+    base = b.mixc(ash, (0.018, 0.016, 0.015), (0.16, 0.15, 0.14))
+    es = b.math('ADD', b.math('MULTIPLY', glow, 9.0), b.math('MULTIPLY', heat, 0.35))
+    bs = b.principled(base=base, rough=0.92, emit=ecol, emit_s=es)
+    b.out(bs)
+    m.cycles.emission_sampling = 'NONE'
+    return m
+
+
+def m_brazier_flame(name):
+    """Charcoal flame: a yellow-white root fading through orange to a thin red tip; soft at the edges
+    and lets shadow rays through (the fire light sits inside it)."""
+    m = mats.new_mat(name)
+    b = mats.NB(m.node_tree)
+    z = b.sep(b.coord('Object'))[2]
+    t = b.maprange(z, 0.9, 1.35, 0.0, 1.0)
+    col = b.mixc(b.maprange(t, 0.0, 0.55, 0.0, 1.0), (1.0, 0.78, 0.38), (1.0, 0.34, 0.06))
+    col = b.mixc(b.maprange(t, 0.55, 1.0, 0.0, 1.0), col, (0.9, 0.12, 0.02))
+    lw = b.n('ShaderNodeLayerWeight', Blend=0.35)
+    core = b.math('POWER', b.math('SUBTRACT', 1.0, lw.outputs['Facing']), 1.6)
+    dens = b.math('MULTIPLY', core, b.maprange(t, 0.0, 1.0, 1.0, 0.25))
+    e = b.n('ShaderNodeEmission')
+    b.link(col, e.inputs['Color'])
+    b.link(b.math('MULTIPLY', dens, 16.0), e.inputs['Strength'])
+    tr = b.n('ShaderNodeBsdfTransparent', Color=(1, 1, 1))
+    lp = b.n('ShaderNodeLightPath')
+    fac = b.math('MULTIPLY', b.math('SUBTRACT', 1.0, lp.outputs['Is Shadow Ray']), b.math('MINIMUM', b.math('MULTIPLY', dens, 1.4), 1.0))
+    mix = b.n('ShaderNodeMixShader')
+    b.link(fac, mix.inputs[0])
+    b.link(tr.outputs[0], mix.inputs[1])
+    b.link(e.outputs[0], mix.inputs[2])
+    b.out(mix.outputs[0])
+    m.cycles.emission_sampling = 'NONE'
+    try:
+        m.blend_method = 'BLEND'
+    except Exception:
+        pass
+    return m
+
+
+for _f in (m_haze_glow, m_turtle, m_banner_silk, m_turtle_lantern, m_aoshan_eye, m_brazier_coal, m_brazier_flame):
     setattr(mats, _f.__name__, _f)
 
 
@@ -1379,3 +1656,11 @@ def _aoshan_extras(name, x, y, w, d, h, C, r):
                 F.append((2 * k_, 2 * k_ + 1, 2 * k_ + 3, 2 * k_ + 2))
             bm.add(np.array(V, float), F, mat=1, smooth=True)
             bm.obj(f'{name}_banner_{sx}_{sy}', [mats.mat('verm'), mats.mat('banner_silk')], C)
+    # haze glow shell (camera rays only): the candlelight of ten thousand lanterns hanging in the
+    # frosty air round the mountain - seen from the plaza as a warm bloom the peaks stand in
+    hm = MB()
+    lathe(hm, [(0.0, -1.0), (0.5, -0.87), (0.8, -0.6), (0.97, -0.25), (1.0, 0.0), (0.97, 0.25), (0.8, 0.6), (0.5, 0.87), (0.0, 1.0)],
+          n=32, mat=0, M=Matrix.Translation((x, y, h * 0.42)) @ Matrix.Diagonal((w * 0.75, d * 1.6, h * 0.9, 1.0)))
+    ob = hm.obj(name + '_haze', [mats.mat('haze_glow')], C)
+    for attr in ('visible_shadow', 'visible_diffuse', 'visible_glossy', 'visible_transmission', 'visible_volume_scatter'):
+        setattr(ob, attr, False)

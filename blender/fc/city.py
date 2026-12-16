@@ -429,29 +429,38 @@ def palace_compound_mb(W, D, seed=0):
     # gate house straddling the south wall
     house(mb, 0, -D / 2 + 0.6, 2 * gh + 2.0, 6.0, 4.6, 0.0, win=False, ridge_ends=False)
     gate_lanterns(mb, 0, -D / 2 + 0.6 - 3.0, 0.0, z=3.4, sep=3.0)
-    # main hall on a stone platform
-    mw = min(W - 12.0, 25.0)
-    md = min(10.5, D * 0.24)
-    my = D * 0.08
-    boxz(mb, -mw / 2 - 1.6, my - md / 2 - 2.4, 0, mw / 2 + 1.6, my + md / 2 + 1.2, 1.0, mat=S_PAVE)
-    house(mb, 0, my, mw, md, 5.2 * r.uniform(0.95, 1.08), 0.0, ov=0.9, rise=md * 0.36, z=1.0, bays=5)
-    # rear hall
-    house(mb, 0, D / 2 - t - 4.2, W - 2 * t - 3.0, 7.6, 4.2, 0.0, z=0.3)
-    # side halls (配殿)
-    sl = min(D * 0.3, 14.0)
+    # main hall on a stone platform: every yard laid out a little differently
+    mw = min(W - 12.0, 25.0) * r.uniform(0.75, 1.0)
+    md = min(10.5, D * 0.24) * r.uniform(0.85, 1.05)
+    my = D * r.uniform(0.0, 0.14)
+    bays = int(r.choice([3, 5, 5, 7]))
+    boxz(mb, -mw / 2 - 1.6, my - md / 2 - 2.4, 0, mw / 2 + 1.6, my + md / 2 + 1.2, r.uniform(0.6, 1.2), mat=S_PAVE)
+    house(mb, 0, my, mw, md, 5.2 * r.uniform(0.9, 1.12), 0.0, ov=0.9, rise=md * r.uniform(0.3, 0.4), z=1.0, bays=bays)
+    # rear hall (sometimes a pair of smaller ones)
+    rl = (W - 2 * t - 3.0) * r.uniform(0.55, 1.0)
+    if r.random() < 0.3:
+        for sx in (-1, 1):
+            house(mb, sx * (W / 4), D / 2 - t - 4.2, rl * 0.45, 7.0, 4.0, 0.0, z=0.3)
+    else:
+        house(mb, r.uniform(-1, 1) * (W - 2 * t - 3.0 - rl) / 2, D / 2 - t - 4.2, rl, 7.6, 4.2 * r.uniform(0.9, 1.1), 0.0, z=0.3)
+    # side halls (配殿), not in every yard
+    sl = min(D * 0.3, 14.0) * r.uniform(0.7, 1.0)
     for sx in (-1, 1):
-        house(mb, sx * (W / 2 - t - 3.4), my - md / 2 - 3.0 - sl / 2, sl, 6.2, 3.9, -sx * math.pi / 2, z=0.3)
+        if r.random() < 0.8:
+            house(mb, sx * (W / 2 - t - 3.4), my - md / 2 - 3.0 - sl / 2, sl, 6.2, 3.9, -sx * math.pi / 2, z=0.3)
+    if r.random() < 0.3:                        # a small shrine or well-house in the front yard
+        house(mb, r.uniform(-W / 5, W / 5), my - md / 2 - r.uniform(5.0, 8.0), 4.2, 4.0, 3.2, 0.0, z=0.3, bays=1)
     return mb
 
 
-PALACE_SIZES = [(34, 40), (40, 48), (46, 56), (34, 48), (40, 40), (46, 48)]
+PALACE_SIZES = [(34, 40), (40, 48), (46, 56), (34, 48), (40, 40), (46, 48)] * 2      # two layouts of each size
 
 
 def palace_protos(seed=7):
     ml = palace_mats()
     out = []
     for k, (W, D) in enumerate(PALACE_SIZES):
-        ob = palace_compound_mb(W, D, seed + k).obj(f'proto_pal_{k}', ml, proto_coll())
+        ob = palace_compound_mb(W, D, seed + 31 * k).obj(f'proto_pal_{k}', ml, proto_coll())
         out.append(ob)
     # long duty-room rows (值房 / 庫房)
     for k, L in enumerate((30.0, 60.0)):
@@ -468,7 +477,9 @@ PALACE_STRIPS = [(190, 222, 122, 372)]   # narrow: duty rows only
 
 
 def _pack(r, x0, x1, y0, y1, lane=6.0):
-    """Rows of compounds packed into a rectangle; returns [(k, cx, cy)]."""
+    """Rows of compounds packed into a rectangle, as the yards grew up over two centuries: uneven
+    lanes and gaps, the odd yard left open as a garden or drill ground, some entered from the
+    north.  Returns [(k, cx, cy, yaw)], k None for an open yard."""
     out = []
     y = y0
     while True:
@@ -477,16 +488,17 @@ def _pack(r, x0, x1, y0, y1, lane=6.0):
         if not ds:
             break
         D = int(r.choice(sorted(set(ds))[-2:]))
-        x = x0
+        x = x0 + r.uniform(0.0, 4.0)
         while True:
             ks = [k for k, (W, Dk) in enumerate(PALACE_SIZES) if Dk == D and W <= x1 - x]
             if not ks:
                 break
             k = int(r.choice(ks))
             W = PALACE_SIZES[k][0]
-            out.append((k, x + W / 2, y + D / 2))
-            x += W + 5.0
-        y += D + lane
+            yaw = math.pi if r.random() < 0.2 else 0.0
+            out.append((None if r.random() < 0.12 else k, x + W / 2 + r.uniform(-0.8, 0.8), y + D / 2 + r.uniform(-1.5, 1.5), yaw))
+            x += W + r.uniform(3.5, 9.0)
+        y += D + lane * r.uniform(0.8, 1.6)
     return out
 
 
@@ -495,11 +507,15 @@ def palace_fill(C, seed=23):
     r = rng(seed)
     P = {i: [] for i in range(len(protos))}
     Q = {i: [] for i in range(len(protos))}
+    gardens = []
     for sx in (1, -1):
         for (x0, x1, y0, y1) in PALACE_ZONES:
-            for (k, cx, cy) in _pack(r, x0, x1, y0, y1):
+            for (k, cx, cy, yaw) in _pack(r, x0, x1, y0, y1):
+                if k is None:
+                    gardens.append((sx * cx, cy))
+                    continue
                 P[k].append((sx * cx, cy, 0.0))
-                Q[k].append(0.0)
+                Q[k].append(yaw)
         for (x0, x1, y0, y1) in PALACE_STRIPS:
             y = y0
             while y + 30 <= y1:
@@ -536,7 +552,7 @@ def palace_fill(C, seed=23):
                 continue
             o = ob if rf == 'tile_palace' else variants.setdefault((k, rf), recolour(ob, rf))
             m = int(sel.sum())
-            S = np.c_[np.ones(m), r.uniform(0.94, 1.0, m), r.uniform(0.88, 1.16, m)]
+            S = np.c_[np.where(r.random(m) < 0.45, -1.0, 1.0), r.uniform(0.94, 1.0, m), r.uniform(0.88, 1.16, m)]   # some mirrored
             instance(f'Palace_fill_{k}_{rf}', o, Pk[sel], quat_z(Qk[sel]), S, C, attrs={'wrnd': r.random(m)})
             n += m
         if not duty:                              # old pines / cypresses in some courtyards
@@ -545,6 +561,9 @@ def palace_fill(C, seed=23):
                     W, D = PALACE_SIZES[k]
                     for _ in range(int(r.integers(1, 4))):
                         tree_pts.append((p[0] + r.uniform(-W * 0.3, W * 0.3), p[1] - D * r.uniform(0.18, 0.32), 0.0))
+    for (gx, gy) in gardens:                      # open yards: a few old trees
+        for _ in range(int(r.integers(3, 8))):
+            tree_pts.append((gx + r.uniform(-14, 14), gy + r.uniform(-16, 16), 0.0))
     if tree_pts:
         from . import dressing
         T_ = np.array(tree_pts)

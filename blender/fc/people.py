@@ -15,7 +15,7 @@ from .core import MB, lathe, sweep, box, cyl, coll, instance, quat_z, proto_coll
 from . import mats
 from .mats import NB, new_mat
 
-S_ROBE, S_SKIN, S_HAT, S_GOLD, S_WOOD, S_LAN = range(6)
+S_ROBE, S_SKIN, S_HAT, S_GOLD, S_WOOD, S_LAN, S_BUZI = range(7)
 
 
 # ─────────────────────────────────────────────────────────── materials
@@ -24,11 +24,13 @@ def m_robe(name):
     m = new_mat(name)
     b = NB(m.node_tree)
     rnd = b.attr('pcol', 'INSTANCER', 'Fac')
-    col = b.ramp(rnd, [(0.0, (0.46, 0.045, 0.035)), (0.3, (0.40, 0.05, 0.04)), (0.45, (0.065, 0.11, 0.27)),
-                       (0.7, (0.06, 0.12, 0.25)), (0.78, (0.06, 0.17, 0.085)), (0.9, (0.05, 0.15, 0.08)),
-                       (0.93, (0.03, 0.03, 0.036))])
+    col = b.ramp(rnd, [(0.0, (0.38, 0.035, 0.03)), (0.3, (0.31, 0.04, 0.035)), (0.45, (0.05, 0.085, 0.21)),
+                       (0.7, (0.045, 0.09, 0.19)), (0.78, (0.045, 0.13, 0.065)), (0.9, (0.04, 0.11, 0.06)),
+                       (0.93, (0.025, 0.025, 0.03))])
     n = b.noise(b.coord('Object'), 9.0, 3, 0.5)
     col = b.mixc(b.math('MULTIPLY', n, 0.18), col, (0.0, 0.0, 0.0))
+    # every robe its own dye lot and wear
+    col = b.mixc(1.0, col, b.comb(*([b.maprange(b.n('ShaderNodeObjectInfo').outputs['Random'], 0, 1, 0.78, 1.15)] * 3)), 'MULTIPLY')
     col, nrm = _cloth(b, col)
     p = b.principled(base=col, rough=0.62, normal=nrm)
     try:
@@ -68,9 +70,62 @@ def m_robe_dark(name):
 
 
 def m_skin(name):
+    """Skin, with the face painted on in the figure's rest frame (attribute 'rest', head about
+    the z axis, front -y, eyes at z 1.612): eyes and brows, a mouth, black hair gathered up
+    under the cap, and on bearded figures (attribute 'beard') a moustache and a long thin beard."""
     m = new_mat(name)
     b = NB(m.node_tree)
-    b.out(b.principled(base=(0.42, 0.25, 0.16), rough=0.55))
+    x, y, z = b.sep(b.attr('rest', 'GEOMETRY', 'Vector'))
+    ax = b.math('ABSOLUTE', x)
+    rnd = b.n('ShaderNodeObjectInfo').outputs['Random']
+    head = b.math('MULTIPLY', b.math('LESS_THAN', ax, 0.13), b.math('LESS_THAN', b.math('ABSOLUTE', y), 0.14))
+    front = b.maprange(y, -0.05, -0.085, 0.0, 1.0)
+
+    def ell(cx, cz, rx, rz, xx=ax):
+        dx = b.math('DIVIDE', b.math('SUBTRACT', xx, cx), rx)
+        dz = b.math('DIVIDE', b.math('SUBTRACT', z, cz), rz)
+        return b.maprange(b.math('ADD', b.math('MULTIPLY', dx, dx), b.math('MULTIPLY', dz, dz)), 0.7, 1.0, 1.0, 0.0)
+    eyes = b.math('MULTIPLY', ell(0.036, 1.612, 0.016, 0.0065), front)
+    brows = b.math('MULTIPLY', ell(0.038, 1.631, 0.022, 0.0042), front)
+    mouth = b.math('MULTIPLY', ell(0.0, 1.558, 0.02, 0.0035, x), front)
+    hair = b.math('MAXIMUM', b.math('MULTIPLY', b.math('GREATER_THAN', y, 0.0), b.math('GREATER_THAN', z, 1.54)),
+                  b.math('GREATER_THAN', z, 1.64))
+    hair = b.math('MULTIPLY', hair, head)
+    beard_on = b.math('MULTIPLY', b.attr('beard', 'GEOMETRY', 'Fac'), b.math('GREATER_THAN', rnd, 0.3))
+    must = b.math('MULTIPLY', ell(0.0, 1.574, 0.038, 0.0045, x), front)
+    chin = b.math('MULTIPLY', b.math('MULTIPLY', b.math('LESS_THAN', z, 1.552), b.math('LESS_THAN', ax, b.math('SUBTRACT', 0.06, b.math('MULTIPLY', b.math('SUBTRACT', 1.552, z), 0.5)))), front)
+    beard = b.math('MULTIPLY', b.math('MAXIMUM', must, chin), beard_on)
+    dark = b.math('MINIMUM', b.math('MAXIMUM', b.math('MAXIMUM', eyes, brows), b.math('MAXIMUM', hair, beard)), 1.0)
+    skin = b.mixc(rnd, (0.40, 0.235, 0.15), (0.33, 0.19, 0.115))
+    col = b.mixc(mouth, skin, (0.2, 0.07, 0.05))
+    col = b.mixc(dark, col, (0.012, 0.01, 0.009))
+    b.out(b.principled(base=col, rough=b.mixf(dark, 0.55, 0.45), sss=0.05))
+    return m
+
+
+def _rest(ob, beard=0.0, dz=0.0):
+    """Store the figure's undeformed coordinates (the face is painted in this frame) and whether it is bearded."""
+    me = ob.data
+    co = np.zeros(len(me.vertices) * 3, np.float32)
+    me.vertices.foreach_get('co', co)
+    co = co.reshape(-1, 3)
+    co[:, 2] += dz
+    a = me.attributes.new('rest', 'FLOAT_VECTOR', 'POINT')
+    a.data.foreach_set('vector', co.ravel())
+    bd = me.attributes.new('beard', 'FLOAT', 'POINT')
+    bd.data.foreach_set('value', np.full(len(me.vertices), beard, np.float32))
+
+
+def m_buzi(name):
+    """補子: a square of dark silk embroidered with the rank bird or beast in couched gold thread."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    o = b.coord('Object')
+    n = b.noise(b.vmath('MULTIPLY', o, (60.0, 60.0, 60.0)), 1.0, 3, 0.6)
+    w = b.noise(b.vmath('MULTIPLY', o, (14.0, 14.0, 14.0)), 1.0, 2, 0.5)
+    thread = b.math('MULTIPLY', b.maprange(w, 0.45, 0.62, 0.0, 1.0), b.maprange(n, 0.3, 0.6, 0.5, 1.0))
+    col = b.mixc(thread, (0.035, 0.03, 0.04), (0.42, 0.3, 0.1))
+    b.out(b.principled(base=col, metal=b.math('MULTIPLY', thread, 0.7), rough=b.mixf(thread, 0.7, 0.42)))
     return m
 
 
@@ -91,12 +146,13 @@ def m_armor(name):
     return m
 
 
-for _f in (m_robe, m_robe_dark, m_skin, m_hat_black, m_armor):
+for _f in (m_robe, m_robe_dark, m_skin, m_hat_black, m_armor, m_buzi):
     setattr(mats, _f.__name__, _f)
 
 
 def _mats(robe='robe'):
-    return [mats.mat(robe), mats.mat('skin'), mats.mat('hat_black'), mats.mat('gold'), mats.mat('wood_dark'), mats.mat('lantern_silk')]
+    return [mats.mat(robe), mats.mat('skin'), mats.mat('hat_black'), mats.mat('gold'), mats.mat('wood_dark'), mats.mat('lantern_silk'),
+            mats.mat('buzi')]
 
 
 SQ = Matrix.Diagonal((1.0, 0.74, 1.0, 1.0))      # flatten lathe bodies front-to-back
@@ -146,7 +202,7 @@ def _wusha(mb):
     lathe(mb, [(0.0, 1.70), (0.085, 1.70), (0.09, 1.79), (0.07, 1.82), (0.0, 1.83)], n=10, mat=S_HAT,
           M=Matrix.Translation((0, 0.05, 0)))
     for sx in (-1, 1):
-        M = Matrix.Translation((sx * 0.2, 0.1, 1.775)) @ Matrix.Rotation(sx * 0.18, 4, 'Y') @ Matrix.Diagonal((0.095, 0.012, 0.055, 1.0))
+        M = Matrix.Translation((sx * 0.2, 0.1, 1.775)) @ Matrix.Rotation(sx * 0.18, 4, 'Y') @ Matrix.Diagonal((0.125, 0.01, 0.04, 1.0))
         lathe(mb, [(math.sin(t), -math.cos(t)) for t in np.linspace(0, math.pi, 6)], n=10, mat=S_HAT,
               M=M @ Matrix.Rotation(math.pi / 2, 4, 'X'))
 
@@ -181,12 +237,13 @@ def proto_official(variant=0):
     elif variant != 6:
         _sleeves(mb, variant not in (2,))
     _wusha(mb)
-    box(mb, (0, -0.158, 1.2), (0.22, 0.012, 0.22), mat=S_GOLD)            # 补子 rank badge
+    box(mb, (0, -0.158, 1.2), (0.22, 0.012, 0.22), mat=S_BUZI)            # 补子 rank badge
     if variant == 0:
         box(mb, (0, -0.30, 1.25), (0.065, 0.014, 0.34), mat=S_WOOD,
             M=Matrix.Translation((0, -0.30, 1.1)) @ Matrix.Rotation(0.35, 4, 'X') @ Matrix.Translation((0, 0.30, -1.1)))  # 笏
     lathe(mb, [(0.0, 0.96), (0.225, 0.96), (0.225, 1.0), (0.0, 1.0)], n=12, mat=S_GOLD, M=SQ)  # 革帶
     ob = mb.obj(f'proto_official_{variant}', _mats('robe'), proto_coll())
+    _rest(ob, beard=1.0)
     if variant in (1, 3, 4, 5):            # bow (1), raise (3, 4) or turn (5) the head and hat about the neck
         me = ob.data
         co = np.zeros(len(me.vertices) * 3, np.float32)
@@ -227,6 +284,7 @@ def proto_eunuch():
     _eunuch_cap(mb)
     lathe(mb, [(0.0, 0.95), (0.215, 0.95), (0.215, 0.985), (0.0, 0.985)], n=12, mat=S_WOOD, M=SQ)
     ob = mb.obj('proto_eunuch', _mats('robe'), proto_coll())
+    _rest(ob)
     _PROTOS['eunuch'] = ob
     return ob
 
@@ -256,11 +314,18 @@ def proto_guard():
           n=12, mat=S_GOLD)                                                                                               # helmet
     lathe(mb, [(0.13, 1.52), (0.16, 1.5), (0.15, 1.62), (0.13, 1.62)], n=12, mat=S_GOLD)                                  # neck guard
     lathe(mb, [(0.0, 1.94), (0.05, 1.97), (0.065, 2.06), (0.04, 2.14), (0.0, 2.17)], n=8, mat=S_ROBE)                     # red plume
-    cyl(mb, (0.36, -0.14, 0.0), 0.02, 2.8, n=6, mat=S_WOOD)                                                               # halberd shaft
-    box(mb, (0.36, -0.14, 2.92), (0.03, 0.03, 0.3), mat=S_GOLD)
-    box(mb, (0.36, -0.24, 2.7), (0.016, 0.2, 0.1), mat=S_GOLD)
-    lathe(mb, [(0.0, 0.0), (0.05, 0.03), (0.06, 0.12), (0.0, 0.2)], n=6, c=(0.36, -0.14, 2.5), mat=S_ROBE)                 # red tassel
+    cyl(mb, (0.36, -0.14, 0.0), 0.02, 2.62, n=8, mat=S_WOOD)                                                              # halberd shaft
+    lathe(mb, [(0.0, 0.0), (0.028, 0.02), (0.03, 0.1), (0.022, 0.16), (0.0, 0.4)], n=6, c=(0.36, -0.14, 2.6), mat=S_GOLD)  # spear point
+    # 戟 blade: a crescent on one side of the head, a short spur on the other
+    cres = [(0.0, 0.0), (0.12, -0.05), (0.2, -0.0), (0.24, 0.1), (0.19, 0.06), (0.12, 0.03), (0.04, 0.08)]
+    for sgn in (-1, 1):
+        V = [(0.36 + sgn * 0.004, -0.14 - a, 2.66 + b) for a, b in cres]
+        mb.add(V, [tuple(range(len(cres)))[::sgn]], mat=S_GOLD)
+    box(mb, (0.36, -0.07, 2.69), (0.008, 0.1, 0.035), mat=S_GOLD)
+    # red horse-hair tassel (纓) bunched under the head
+    lathe(mb, [(0.0, 0.0), (0.035, 0.02), (0.05, 0.07), (0.045, 0.12), (0.022, 0.16), (0.0, 0.17)], n=10, c=(0.36, -0.14, 2.42), mat=S_ROBE)
     ob = mb.obj('proto_guard', _mats('robe'), proto_coll())
+    _rest(ob, beard=1.0, dz=0.03)
     _PROTOS['guard'] = ob
     return ob
 
@@ -314,24 +379,41 @@ def _lantern(mb, c, rad=0.2, hgt=0.46):
     cyl(mb, (c[0], c[1], c[2] - h2 - 0.28), 0.028, 0.28, n=6, mat=S_ROBE, r2=0.01)
 
 
-def mesh_bearer(kind='high'):
-    """Eunuch lantern bearer (挑燈 / 提燈), as in 《憲宗元宵行樂圖》.
-    high: both hands on a bamboo pole raised forward; the lantern hangs from its tip high above
-          and ahead of the head, so the figure reads clearly against its own light.
-    low:  a hand lantern on a short stick, carried low before the body to light the way; from
-          behind, the bearer is silhouetted against the pool of light on the snow."""
-    key = ('bearer', kind)
+# lantern centre (bearer-local) for each pole variant: how high and how far ahead the bamboo
+# reaches, and how much it bends under the lantern
+POLES = {0: ((0.0, -0.95, 2.6), 0.10), 1: ((0.06, -1.25, 2.2), 0.16), 2: ((-0.05, -0.7, 2.95), 0.06),
+         3: ((0.1, -1.1, 2.4), 0.2)}
+
+
+def lantern_pos(kind='high', v=0):
+    return LANTERN_LOW if kind == 'low' else POLES[v][0]
+
+
+def mesh_bearer(kind='high', v=0):
+    """Eunuch lantern bearer (挑燈), as in 《憲宗元宵行樂圖》: both hands on a bamboo pole raised
+    forward, bowed a little by the lantern that hangs on a short cord from its tip, high above
+    and ahead of the head, so the figure reads clearly against its own light.  v picks the pole
+    (height, reach, bend).  kind 'low' (a hand lantern before the body) is kept for reference."""
+    key = ('bearer', kind, v)
     if key in _PROTOS:
         return _PROTOS[key]
     mb = MB()
     _bearer_body(mb)
     if kind == 'high':
-        _arm(mb, [(0.22, 0.0, 1.37), (0.27, -0.1, 1.15), (0.13, -0.27, 1.08)], bag=True)
-        _arm(mb, [(-0.22, 0.0, 1.37), (-0.24, -0.15, 1.32), (-0.02, -0.38, 1.45)], bag=True)
-        c = np.array(LANTERN_HIGH)
-        tip = np.array([c[0], c[1] - 0.04, c[2] + 0.5])
-        pole = np.array([(0.16, -0.2, 0.9), (0.12, -0.3, 1.1), (0.0, -0.42, 1.48), (-0.02, -0.7, 2.3), tuple(tip)])
-        sweep(mb, [(0.015 * math.cos(a), 0.015 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 5)[:-1]], pole, mat=S_WOOD, caps=True)
+        c, bend = POLES[v]
+        c = np.array(c)
+        lo, hi = np.array([0.13, -0.27, 1.08]), np.array([-0.02, -0.38, 1.45])
+        _arm(mb, [(0.22, 0.0, 1.37), (0.27, -0.1, 1.15), tuple(lo)], bag=True)
+        _arm(mb, [(-0.22, 0.0, 1.37), (-0.24, -0.15, 1.32), tuple(hi)], bag=True)
+        cord = 0.32 + 0.1 * v
+        tip = np.array([c[0], c[1] - 0.04, c[2] + 0.2 + cord])
+        # the bamboo: butt below the lower hand, through both hands, then arching over to the tip
+        butt = lo + (lo - hi) * 0.5
+        t = np.linspace(0, 1, 7)
+        base = hi[None, :] * (1 - t[:, None]) + tip[None, :] * t[:, None]
+        base[:, 2] += bend * np.sin(math.pi * t) * 1.6 - bend * t ** 2 * 0.4          # bowed up, then drooping at the tip
+        pole = np.vstack([butt, lo, base])
+        sweep(mb, [(0.016 * math.cos(a), 0.016 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 6)[:-1]], pole, mat=S_WOOD, caps=True)
         cyl(mb, (c[0], c[1] - 0.02, c[2] + 0.2), 0.005, tip[2] - c[2] - 0.2, n=4, mat=S_WOOD)
         _lantern(mb, c)
     else:
@@ -344,8 +426,9 @@ def mesh_bearer(kind='high'):
               np.array([hand + (0, 0.06, -0.05), (hand + tip) / 2 + (0, 0, 0.04), tip]), mat=S_WOOD, caps=True)
         cyl(mb, (c[0], c[1], c[2] + 0.15), 0.004, tip[2] - c[2] - 0.15, n=4, mat=S_WOOD)
         _lantern(mb, c, rad=0.15, hgt=0.34)
-    ob = mb.obj(f'proto_bearer_{kind}', [mats.mat('robe_dark'), mats.mat('skin'), mats.mat('hat_black'), mats.mat('gold'),
-                                        mats.mat('wood_dark'), mats.mat('lantern_silk')], proto_coll())
+    ob = mb.obj(f'proto_bearer_{kind}_{v}', [mats.mat('robe_dark'), mats.mat('skin'), mats.mat('hat_black'), mats.mat('gold'),
+                                            mats.mat('wood_dark'), mats.mat('lantern_silk')], proto_coll())
+    _rest(ob)
     _PROTOS[key] = ob
     return ob
 
@@ -409,12 +492,12 @@ def crowd(C, name, P, target, seed, kind='official'):
     n = len(P)
     _spots(P, 1.5, 1.0)
     yaw = _face(P, target) + r.normal(0, 0.22, n)
-    for i in np.where(r.random(n) < 0.1)[0]:           # pairs talking to a neighbour
+    for i in np.where(r.random(n) < 0.2)[0]:           # pairs talking to a neighbour
         d = np.linalg.norm(P[:, :2] - P[i, :2], axis=1)
         d[i] = 1e9
         yaw[i] = _face(P[i:i + 1], P[int(np.argmin(d))])[0] + r.normal(0, 0.2)
     g = r.uniform(0.9, 1.12, n)
-    S = np.c_[g, g * r.uniform(0.92, 1.08, n), r.uniform(0.9, 1.08, n)]
+    S = np.c_[g, g * r.uniform(0.92, 1.08, n), r.uniform(0.92, 1.08, n)]
     Q = _tilted(yaw, r.normal(0, 0.035, n), r.normal(0, 0.03, n))
     if kind == 'eunuch':
         pc = r.choice([0.55, 0.9, 0.95], n) + r.uniform(-0.03, 0.03, n)
@@ -428,10 +511,20 @@ def crowd(C, name, P, target, seed, kind='official'):
             instance(f'{name}_{v}', proto_official(v), P[sel], Q[sel], S[sel], C, attrs={'pcol': pc[sel]})
 
 
-def guards(C, name, P, yaw):
+def guards(C, name, P, yaw, seed=21):
+    """Guards stand to attention, but men: each turned and leaning a little his own way, of his
+    own build, some with the halberd on the other side."""
+    r = rng(seed)
     P = np.asarray(P, float)
+    n = len(P)
     _spots(P, 0.6, 0.8)
-    instance(name, proto_guard(), P, quat_z(np.asarray(yaw, float)), None, C, attrs={'pcol': np.full(len(P), 0.05)})
+    yaw = np.asarray(yaw, float) + r.normal(0, 0.1, n)
+    g = r.uniform(0.95, 1.06, n)
+    S = np.c_[g, g, r.uniform(0.95, 1.06, n)]
+    flip = r.random(n) < 0.35                   # mirror: halberd in the left hand
+    S[flip, 0] *= -1
+    Q = _tilted(yaw, r.normal(0, 0.025, n), r.normal(0, 0.03, n))
+    instance(name, proto_guard(), P, Q, S, C, attrs={'pcol': np.full(n, 0.05)})
 
 
 def block(x0, x1, y0, y1, dx, dy, r, jitter=0.45, keep=1.0):
@@ -446,8 +539,8 @@ def block(x0, x1, y0, y1, dx, dy, r, jitter=0.45, keep=1.0):
     return pts
 
 
-def procession(C, L, name, start, heading, n, frames, speed=1.05, spacing=3.2, files=(-1.6, 1.6), z=0.0, power=26.0, seed=0,
-               low=0.4):
+def procession(C, L, name, start, heading, n, frames, speed=1.05, spacing=2.0, files=(-1.6, 1.6), z=0.0, power=26.0, seed=0,
+               low=0.0):
     """Two files of lantern bearers walking from `start` along `heading` (radians, 0 = +y)
     over the frame range; most raise their lanterns on tall poles, some (fraction `low`) carry
     hand lanterns low before them.  Each lantern carries a small warm point light."""
@@ -461,11 +554,12 @@ def procession(C, L, name, start, heading, n, frames, speed=1.05, spacing=3.2, f
     for i in range(n):
         for fx in files:
             kind = 'low' if r.random() < low else 'high'
-            proto = mesh_bearer(kind)
+            v = int(r.integers(0, len(POLES)))
+            proto = mesh_bearer(kind, v)
             ob = bpy.data.objects.new(f'{name}_{i}_{"L" if fx < 0 else "R"}', proto.data)
             C.objects.link(ob)
             ob.rotation_euler = (0, 0, yaw + r.normal(0, 0.04))
-            p0 = np.array(start, float) + d * (-i * spacing + r.normal(0, 0.7)) + side * (fx + r.normal(0, 0.16))
+            p0 = np.array(start, float) + d * (-i * spacing + r.normal(0, 0.35) + (0.5 * spacing if fx > 0 else 0.0)) + side * (fx + r.normal(0, 0.16))
             p0[2] = z
             sp = speed * r.uniform(0.97, 1.03)
             pe = p0 + d * sp * (f1 - f0) / 24.0
@@ -485,23 +579,23 @@ def procession(C, L, name, start, heading, n, frames, speed=1.05, spacing=3.2, f
             lo = bpy.data.objects.new(ob.name + '_L', lt)
             L.objects.link(lo)
             lo.parent = ob
-            lo.location = LANTERN_LOW if kind == 'low' else LANTERN_HIGH
+            lo.location = lantern_pos(kind, v)
             lo['base_energy'] = lt.energy
             out.append(ob)
     return out
 
 
-def attendants(C, L, name, P, target, seed, power=22.0):
+def attendants(C, L, name, P, target, seed, power=9.0):
     """Static eunuch attendants standing among the crowd with hand lanterns (real objects, each
     with its lantern light), so the knots of officials are lit warm from within."""
     from . import dressing
     r = rng(seed)
     P = np.asarray(P, float)
     yaw = _face(P, target) + r.normal(0, 0.5, len(P))
-    proto = mesh_bearer('low')
     _spots(P)
     for i, (p, y) in enumerate(zip(P, yaw)):
-        ob = bpy.data.objects.new(f'{name}_{i}', proto.data)
+        v = int(r.integers(0, len(POLES)))
+        ob = bpy.data.objects.new(f'{name}_{i}', mesh_bearer('high', v).data)
         C.objects.link(ob)
         ob.location = tuple(p)
         ob.rotation_euler = (0, 0, y)
@@ -512,7 +606,7 @@ def attendants(C, L, name, P, target, seed, power=22.0):
         lo = bpy.data.objects.new(ob.name + '_L', lt)
         L.objects.link(lo)
         lo.parent = ob
-        lo.location = LANTERN_LOW
+        lo.location = lantern_pos('high', v)
         lo['base_energy'] = lt.energy
 
 
@@ -579,6 +673,14 @@ def populate(root, Y):
     ring = [(26.0 * math.cos(t), -628 + 15.0 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 41)]
     for (xa, ya), (xb, yb) in zip(ring[:-1], ring[1:]):
         FOOTFALL.append(('line', xa, ya, xb, yb, 2.4, 0.5))
+    # and they came out through the side openings of the 午門: two trodden lanes down to it,
+    # wandering a little, with fainter strays off them
+    for sx in (-1, 1):
+        lane = [(sx * 13.0, -508.0), (sx * 12.0, -540.0), (sx * 14.5, -572.0), (sx * 12.0, -598.0), (sx * 10.0, -614.0)]
+        for (xa, ya), (xb, yb) in zip(lane[:-1], lane[1:]):
+            FOOTFALL.append(('line', xa, ya, xb, yb, 1.5, 0.75))
+        for (xa, ya, xb, yb) in ((sx * 13.0, -530.0, sx * 30.0, -600.0), (sx * 14.0, -560.0, sx * 6.0, -604.0)):
+            FOOTFALL.append(('line', xa, ya, xb, yb, 0.7, 0.45))
     P = knots([(30, 44, -652, -606, 11), (-44, -30, -652, -606, 12), (11.5, 26, -700, -668, 8), (-26, -11.5, -700, -668, 8)], r,
               src=[(49.0, None), (-49.0, None), (14.0, -849.0), (-14.0, -849.0)])
     crowd(C, 'Officials_aoshan', P, (0, -628), 11)
@@ -615,8 +717,8 @@ def populate(root, Y):
     # 3. lantern processions: north along the 千步廊 street (shot S02), and across the
     #    乾清宮 courtyard (shot S09)
     # beside the 御路 (the axial way itself is the emperor's), on its west side
-    procession(C, L, 'Bearers_qianbu', (-7.2, Y['daming'] + 150, 0.0), 0.0, 8, (1, 4500), speed=1.0, files=(-1.3, 1.3), power=62.0, seed=3)
+    procession(C, L, 'Bearers_qianbu', (-7.2, Y['daming'] + 150, 0.0), 0.0, 8, (1, 4500), speed=1.0, files=(-1.3, 1.3), power=16.0, seed=3)
     procession(C, L, 'Bearers_qianqing', (0, Y['qianqing_men'] + 16, 0.0), 0.0, 4, (3217, 4500), speed=0.9,
-               files=(-1.4, 1.4), z=1.5, power=55.0, seed=4)
+               files=(-1.4, 1.4), z=1.5, power=14.0, seed=4)
     print(f'[people] officials {len(P)}, guards {len(G)}')
     return C

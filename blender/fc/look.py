@@ -4,9 +4,9 @@ import bpy
 from . import env, mats
 
 LOOK = dict(
-    sky=0.42, sky_cam=1.2, hor=(0.040, 0.053, 0.092), zen=(0.010, 0.020, 0.062), glow=(0.012, 0.006, 0.002), stars=7.0,
-    star_cut=0.985, moon_glow=0.07, hor_band=1.3,
-    clouds=0.6, moon=1.15, moon_col=(0.6, 0.76, 1.0), exposure=0.55, mist_start=0.0, mist_depth=2800.0, mist_falloff='INVERSE_QUADRATIC',
+    sky=0.75, sky_cam=0.67, hor=(0.040, 0.053, 0.092), zen=(0.010, 0.020, 0.062), glow=(0.012, 0.006, 0.002), stars=7.0,
+    star_cut=0.985, moon_glow=0.07, hor_band=1.38,
+    clouds=0.6, moon=1.15, moon_col=(0.6, 0.76, 1.0), exposure=0.55, mist_start=0.0, mist_depth=3600.0, mist_falloff='INVERSE_QUADRATIC',
     fog=(0.0356, 0.0412, 0.0658), fog_max=0.985, glare=0.55, vignette=0.35, shadow_desat=0.3,
     lantern=4.0, door=2.0, wash=1.0, moon_az=env.MOON_AZ, moon_el=env.MOON_EL,
 )

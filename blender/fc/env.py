@@ -48,7 +48,8 @@ def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(
     dmc = b.math('MAXIMUM', dm, 0.0)
     halo = b.math('ADD', b.math('MULTIPLY', b.math('POWER', dmc, 60.0), 0.10), b.math('MULTIPLY', b.math('POWER', dmc, 900.0), 0.6))
     # broad moonlit-haze brightening across the whole moon side of the dome
-    halo = b.math('ADD', halo, b.math('MULTIPLY', b.math('ADD', b.math('POWER', dmc, 4.0), b.math('MULTIPLY', b.math('POWER', dmc, 18.0), 1.5)), moon_glow))
+    broad = b.math('MULTIPLY', b.math('ADD', b.math('POWER', dmc, 4.0), b.math('MULTIPLY', b.math('POWER', dmc, 18.0), 1.5)), moon_glow)
+    halo = b.math('ADD', halo, b.math('MULTIPLY', broad, b.maprange(zc, 0.0, 0.08, 0.15, 1.0, 'SMOOTHSTEP')))
     sky = b.mixc(1.0, sky, b.comb(b.math('MULTIPLY', halo, 0.80), b.math('MULTIPLY', halo, 0.86), b.math('MULTIPLY', halo, 1.0)), 'ADD')
     # stars (camera rays only)
     vor = b.N.new('ShaderNodeTexVoronoi')
@@ -257,11 +258,27 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
     cur = sa.outputs[0]
     # the film is transparent: put the sky (Environment pass: stars and cirrus stay crisp,
     # the denoiser never sees them) behind the denoised, fogged geometry
+    # the Environment pass is already weighted by how much of each pixel saw the sky, and the
+    # fogged geometry is premultiplied, so the two simply add; an alpha-over would weight the sky
+    # by (1 - alpha) a second time and leave a dark line along every skyline and the horizon
     if sc.render.film_transparent and 'Environment' in rl.outputs:
-        ao = N.new('CompositorNodeAlphaOver')
-        L.new(rl.outputs['Environment'], ao.inputs['Background'])
-        L.new(cur, ao.inputs['Foreground'])
-        cur = ao.outputs[0]
+        ad = N.new('ShaderNodeMix')
+        ad.data_type = 'RGBA'
+        ad.blend_type = 'ADD'
+        ad.inputs[0].default_value = 1.0
+        L.new(cur, ad.inputs[6])
+        L.new(rl.outputs['Environment'], ad.inputs[7])
+        op = N.new('CompositorNodeSetAlpha')
+        try:
+            op.mode = 'REPLACE_ALPHA'
+        except Exception:
+            try:
+                op.inputs['Type'].default_value = 'Replace Alpha'
+            except Exception:
+                pass
+        L.new(ad.outputs[2], op.inputs['Image'])
+        op.inputs['Alpha'].default_value = 1.0
+        cur = op.outputs[0]
     # bloom
     if glare > 0:
         gl = N.new('CompositorNodeGlare')

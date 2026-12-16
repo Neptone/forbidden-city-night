@@ -494,6 +494,16 @@ class Roof:
         mb.add(xform(V, M) if M is not None else V, F, mat=S_VCOL, col=np.array(C, np.float32))
 
     # ───────────────────────────── ridges and ornaments
+    def _rsweep(self, mb, h, w, path, M, caps=True):
+        """A ridge of profile (h, w) along path, with this evening's snow riding its back: a rounded
+        cap a little wider than the ridge's crown, its lip hanging over the yellow sides."""
+        sweep(mb, self._ridge_prof(h, w), path, mat=S_RIDGE, caps=caps, M=M)
+        from . import mats
+        if mats.SNOW['on']:
+            cap = [(-0.44 * w, 0.8 * h), (-0.47 * w, 0.93 * h), (-0.34 * w, 1.07 * h), (-0.14 * w, 1.13 * h), (0.14 * w, 1.13 * h),
+                   (0.34 * w, 1.07 * h), (0.47 * w, 0.93 * h), (0.44 * w, 0.8 * h)]
+            sweep(mb, cap, path, mat=S_SNOW, caps=caps, M=M, smooth=True)
+
     def _ridge_prof(self, h, w):
         return [(-w / 2, -0.25 * h), (w / 2, -0.25 * h), (w / 2, 0.5 * h), (0.42 * w, 0.58 * h), (0.42 * w, 0.86 * h),
                 (0.3 * w, h), (-0.3 * w, h), (-0.42 * w, 0.86 * h), (-0.42 * w, 0.58 * h), (-w / 2, 0.5 * h)]
@@ -513,7 +523,7 @@ class Roof:
             hx, hy = float(self.hipx(self.t_end)), self.B * (1 - self.t_end)
             path = np.array([(-hx, -hy, zt), (hx, -hy, zt), (hx, hy, zt), (-hx, hy, zt), (-hx, -hy, zt)])
             for a, b2 in zip(path[:-1], path[1:]):
-                sweep(mb, self._ridge_prof(hh, hw), np.array([a, b2]), mat=S_RIDGE, caps=True, M=M)
+                self._rsweep(mb, hh, hw, np.array([a, b2]), M)
             for sx in (-1, 1):
                 for sy in (-1, 1):
                     self._hip(mb, M, sx, sy, 0.0, self.t_end, hh, hw)
@@ -527,7 +537,7 @@ class Roof:
                 xr = self.A - 0.1 * self.sc
             if xr > 0.05:
                 path = np.array([(-xr, 0, zt - 0.08 * h), (xr, 0, zt - 0.08 * h)])
-                sweep(mb, self._ridge_prof(h, w), path, mat=S_RIDGE, caps=True, M=M)
+                self._rsweep(mb, h, w, path, M)
                 for sx in (-1, 1):
                     self._wen(mb, M, sx * (xr - 0.2 * h), zt + 0.0 * h, h, sx)
         if k == 'wudian':
@@ -546,14 +556,14 @@ class Roof:
                 for sy in (-1, 1):
                     path = np.stack([np.full_like(ts, sx * xe), sy * self.B * (1 - ts), self.z(ts)], -1)
                     path[:, 2] -= 0.08 * hh
-                    sweep(mb, self._ridge_prof(hh, hw), path, mat=S_RIDGE, caps=True, M=M)
+                    self._rsweep(mb, hh, hw, path, M)
                     # 戗脊 lower hips with beasts
                     self._hip(mb, M, sx, sy, 0.0, self.tb, hh * 0.9, hw * 0.9, top_target=(sx * xe, sy * self.B * (1 - self.tb)))
                 # 博脊 along the foot of the gable
                 yb = self.B * (1 - self.tb) * 0.97
                 zb = float(self.z(self.tb))
                 path = np.array([(sx * (self.xg + 0.05), -yb, zb - 0.05), (sx * (self.xg + 0.05), yb, zb - 0.05)])
-                sweep(mb, self._ridge_prof(hh * 0.55, hw * 0.8), path, mat=S_RIDGE, caps=True, M=M)
+                self._rsweep(mb, hh * 0.55, hw * 0.8, path, M)
         elif k in ('xuanshan', 'yingshan'):
             ts = np.linspace(1, 0, 14)
             xe = self.A - 0.25 * hw
@@ -561,7 +571,7 @@ class Roof:
                 for sy in (-1, 1):
                     path = np.stack([np.full_like(ts, sx * xe), sy * self.B * (1 - ts), self.z(ts)], -1)
                     path[:, 2] -= 0.08 * hh
-                    sweep(mb, self._ridge_prof(hh * 0.8, hw * 0.8), path, mat=S_RIDGE, caps=True, M=M)
+                    self._rsweep(mb, hh * 0.8, hw * 0.8, path, M)
 
     def _skirt_ridges(self, mb, M):
         h = self.ridge_h * 0.75
@@ -572,7 +582,7 @@ class Roof:
         # 围脊: ridge along the junction with the upper wall
         path = np.array([(-hx, -hy, zt), (hx, -hy, zt), (hx, hy, zt), (-hx, hy, zt), (-hx, -hy, zt)])
         for a, b2 in zip(path[:-1], path[1:]):
-            sweep(mb, self._ridge_prof(h * 0.6, h * 0.5), np.array([a, b2]) + np.array([0, 0, -0.1 * h]), mat=S_RIDGE, caps=True, M=M)
+            self._rsweep(mb, h * 0.6, h * 0.5, np.array([a, b2]) + np.array([0, 0, -0.1 * h]), M)
         for sx in (-1, 1):
             for sy in (-1, 1):
                 self._hip(mb, M, sx, sy, 0.0, self.t_end, hh, hw)
@@ -607,11 +617,10 @@ class Roof:
         nb = self.beasts
         sp = 0.5 * self.sc
         Lb = Ltot - (nb + 1.6) * sp  # position of 垂兽
-        prof = self._ridge_prof(hh, hw)
-        sweep(mb, prof, path[L <= Lb + 0.01] if (L <= Lb + 0.01).sum() >= 2 else path[:2], mat=S_RIDGE, caps=True, M=M)
+        self._rsweep(mb, hh, hw, path[L <= Lb + 0.01] if (L <= Lb + 0.01).sum() >= 2 else path[:2], M)
         low = path[L >= Lb - 0.01]
         if len(low) >= 2:
-            sweep(mb, self._ridge_prof(hh * 0.62, hw * 0.9), low, mat=S_RIDGE, caps=True, M=M)
+            self._rsweep(mb, hh * 0.62, hw * 0.9, low, M)
         # 垂兽
         def at(l):
             i = np.searchsorted(L, l)
