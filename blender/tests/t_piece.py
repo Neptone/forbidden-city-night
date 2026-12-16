@@ -23,10 +23,13 @@ if piece == 'people':
     from fc import people
     import numpy as np
     r = core.rng(2)
-    P = [(x, y, 0) for x in np.arange(-6, 7, 1.6) for y in (-626, -623.8)]
+    P = people.knots([(-8, 8, -626, -621, 4)], r)
     people.crowd(C, 'Off', P, (0, -640), 5)
     people.guards(C, 'Gd', [(-9, -628, 0), (9, -628, 0)], [0.0, 0.0])
     people.procession(C, C, 'Bear', (0, -633, 0), math.pi / 2, 2, (1, 100), files=(0.0,), seed=1)
+    people.procession(C, C, 'Bear2', (2.5, -636, 0), 0.0, 3, (1, 100), files=(-1.2, 1.2), seed=2, power=40.0)
+    dressing.racks('R', [(-12.5, -619, 0)], [0.0], C, w=7.0, h=6.0, n=4)
+    dressing.racks('R2', [(12.5, -622, 0)], [0.0], C, w=2.6, h=3.6, n=1, scale=0.95)
     for x in (-5, 5):
         lt = bpy.data.lights.new('l', 'POINT'); lt.energy = 300; lt.color = (1, 0.45, 0.2); lt.shadow_soft_size = 0
         o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (x, -630, 3.5)

@@ -637,10 +637,43 @@ def gate_tunnel(mb, cx, w, hs, hy, b, h, mat, M=None, square_front=False, door_a
             mb.add(V if M is None else xform(V, M), F, UV=UV, mat=mat_door)
 
 
+BASE_PROF = [(0.0, 0.22, 0.2), (0.22, 0.34, 0.13), (0.34, 1.04, 0.07), (1.04, 1.18, 0.13), (1.18, 1.34, 0.17)]
+
+
+def _base_course(mb, hx, hy, b, arches, mat, M):
+    """Stone 須彌座-style base course round the foot of a battered 墩台: plinth, lower moulding,
+    recessed waist, upper moulding and top slab, broken at each tunnel opening."""
+    def segs(lo, hi, holes):
+        out, x = [], lo
+        for a, c in sorted(holes):
+            if a > x:
+                out.append((x, a))
+            x = max(x, c)
+        if hi > x:
+            out.append((x, hi))
+        return out
+    pmax = max(p for _, _, p in BASE_PROF)
+    holes = [(cx - w / 2, cx + w / 2) for (cx, w, hs) in arches]
+    for sy in (-1, 1):
+        yf = sy * (hy + b)
+        for (z0, z1, p) in BASE_PROF:
+            for (a, c) in segs(-hx - b - pmax, hx + b + pmax, holes):
+                ya, yb = (yf - 0.05, yf + p) if sy > 0 else (yf - p, yf + 0.05)
+                boxz(mb, a, ya, z0, c, yb, z1, mat=mat, M=M)
+    for sx in (-1, 1):
+        xf = sx * (hx + b)
+        for (z0, z1, p) in BASE_PROF:
+            xa, xb = (xf - 0.05, xf + p) if sx > 0 else (xf - p, xf + 0.05)
+            boxz(mb, xa, -hy - b - pmax, z0, xb, hy + b + pmax, z1, mat=mat, M=M)
+
+
 def gate_platform(mb, hx, hy, h, arches, mat_wall, mat_tunnel, mat_top, batter=0.5, M=None, cap_mat=None, parapet=True, mat_cap=None,
-                  square_front=False, door_at=None, mat_door=None):
-    """Rectangular 墩台 centred at origin (|x|<=hx, |y|<=hy, 0..h) with arched tunnels through y."""
+                  square_front=False, door_at=None, mat_door=None, mat_base=None, mat_snow=None):
+    """Rectangular 墩台 centred at origin (|x|<=hx, |y|<=hy, 0..h) with arched tunnels through y.
+    mat_base: stone base course round the foot; mat_snow: tonight's snow cushioned on the coping."""
     b = batter
+    if mat_base is not None:
+        _base_course(mb, hx, hy, b, arches, mat_base, M)
     face_with_arches(mb, -hx - b, hx + b, -hy, 0, h, arches, mat_wall, outward=-1, batter=b, M=M, square=square_front)
     face_with_arches(mb, -hx - b, hx + b, hy, 0, h, arches, mat_wall, outward=1, batter=b, M=M)
     # side faces (battered)
@@ -661,3 +694,15 @@ def gate_platform(mb, hx, hy, h, arches, mat_wall, mat_tunnel, mat_top, batter=0
         for (ax, ay, bx, by) in [(-hx, -hy, hx, -hy + pt), (-hx, hy - pt, hx, hy), (-hx, -hy, -hx + pt, hy), (hx - pt, -hy, hx, hy)]:
             boxz(mb, ax, ay, h, bx, by, h + ph, mat=mat_wall, M=M)
             boxz(mb, ax - 0.06, ay - 0.06, h + ph, bx + 0.06, by + 0.06, h + ph + 0.18, mat=mat_cap if mat_cap is not None else mat_wall, M=M)
+            if mat_snow is not None:
+                # a soft, rounded cushion of snow on the coping, bulging just past its edges
+                wx, wy = bx - ax + 0.12, by - ay + 0.12
+                along_x = wx > wy
+                hw = (wy if along_x else wx) / 2 + 0.03
+                prof = [(-hw, 0.0), (-hw + 0.03, 0.05), (-hw * 0.5, 0.085), (0.0, 0.1), (hw * 0.5, 0.085), (hw - 0.03, 0.05), (hw, 0.0)]
+                zc = h + ph + 0.18
+                if along_x:
+                    path = np.array([(ax - 0.06, (ay + by) / 2, zc), (bx + 0.06, (ay + by) / 2, zc)])
+                else:
+                    path = np.array([((ax + bx) / 2, ay - 0.06, zc), ((ax + bx) / 2, by + 0.06, zc)])
+                sweep(mb, prof, path, up=(0, 0, 1), mat=mat_snow, closed=True, caps=True, smooth=True, M=M)

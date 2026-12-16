@@ -10,7 +10,7 @@ import math
 import numpy as np
 from .core import MB, sweep, prism, lathe, box, cyl, xform
 
-S_PAN, S_RIB, S_RIDGE, S_UNDER, S_RED, S_VCOL, S_GOLD, S_SHANHUA, S_DRIP = range(9)
+S_PAN, S_RIB, S_RIDGE, S_UNDER, S_RED, S_VCOL, S_GOLD, S_SHANHUA, S_DRIP, S_SNOW = range(10)
 
 GREEN = (0.04, 0.19, 0.12, 1)
 BLUE = (0.045, 0.10, 0.29, 1)
@@ -154,6 +154,7 @@ class Roof:
         self._surface(mb, M)
         self._ribs(mb, M)
         self._eave(mb, M)
+        self._snow_lip(mb, M)
         if self.has_ridge:
             self._ridges(mb, M)
         return self
@@ -353,6 +354,40 @@ class Roof:
             pts = np.array(pts) + out * 0.04
             F = [(0, 1, 2, 3, 4)] if face in (0, 3) else [(4, 3, 2, 1, 0)]
             mb.add(xform(pts, M) if M is not None else pts, F, mat=S_DRIP)
+
+    def _snow_lip(self, mb, M):
+        """Tonight's snow lying thickest on the flat of the eave and curling a hand's breadth over
+        its edge in a soft cornice, its nose hanging just past the round eave-tile ends."""
+        from . import mats
+        if not mats.SNOW['on']:
+            return
+        sc = self.sc
+        top = self.rr * 1.25 + 0.035 * sc
+        prof = np.array([(-0.8, 0.0), (-0.6, 0.8), (-0.3, 1.0), (-0.05, 1.04), (0.06, 0.92), (0.11, 0.62), (0.12, 0.3), (0.09, 0.02),
+                         (0.03, -0.12), (-0.08, -0.05)])
+        po, pn = prof[:, 0] * sc, prof[:, 1] * top
+        npf = len(prof)
+        for face, t0, t1, upper in self.faces():
+            if t0 != 0 or upper:
+                continue
+            uh = float(self.u_half(face, 0.0, upper))
+            n = max(8, int(2 * uh / 0.3))
+            U = np.linspace(-uh * 0.99, uh * 0.99, n)
+            P0, Pu, Pt, N = self.frame(face, U, np.zeros(n))
+            out = -Pt
+            k = 1 + 0.16 * np.sin(U * 1.7 + 2.1 * face) + 0.09 * np.sin(U * 4.3 + 0.7 * face) + 0.05 * np.sin(U * 11.0 + face)
+            ko = 1 + 0.35 * np.sin(U * 2.3 + 1.3 * face)[:, None] * (prof[None, :, 0] > 0)
+            ring = (P0[:, None, :] + out[:, None, :] * (po[None, :] * ko)[..., None] + N[:, None, :] * (pn[None, :] * k[:, None])[..., None])
+            V = ring.reshape(-1, 3)
+            F = []
+            for j in range(n - 1):
+                for q in range(npf - 1):
+                    a = j * npf + q
+                    F.append((a, a + npf, a + npf + 1, a + 1) if face in (0, 3) else (a, a + 1, a + npf + 1, a + npf))
+            for j, rev in ((0, face in (0, 3)), (n - 1, face not in (0, 3))):     # end caps
+                cap = list(range(j * npf, j * npf + npf))
+                F.append(tuple(cap[::-1] if rev else cap))
+            mb.add(xform(V, M) if M is not None else V, F, mat=S_SNOW, smooth=True)
 
     def _eave(self, mb, M):
         """Fascia, soffit (rafter underside) and rafter ends around eave edges."""
@@ -684,9 +719,9 @@ def roof_mats(tile='y'):
     from . import mats
     if tile == 'y':
         return [mats.mat('tile_y_pan'), mats.mat('tile_y'), mats.mat('ridge_y'), mats.mat('rafter'), mats.mat('paint'),
-                mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_drip')]
+                mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_drip'), mats.mat('snow')]
     if tile == 'g':
         return [mats.mat('tile_green_pan'), mats.mat('tile_green'), mats.mat('ridge_green'), mats.mat('rafter'), mats.mat('paint'),
-                mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_green_drip')]
+                mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_green_drip'), mats.mat('snow')]
     return [mats.mat('tile_gray'), mats.mat('tile_gray'), mats.mat('ridge_gray'), mats.mat('rafter'), mats.mat('paint'),
-            mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_gray')]
+            mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_gray'), mats.mat('snow')]

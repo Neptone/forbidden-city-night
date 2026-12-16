@@ -103,6 +103,73 @@ def proto_tong(color='red'):
     return _p(('tong', color), make)
 
 
+def _skin(color):
+    return mats.mat({'red': 'lantern_silk', 'yellow': 'lantern_yellow', 'white': 'lantern_white', 'green': 'lantern_green'}[color])
+
+
+def proto_ball(color='red'):
+    """绣球灯: a silk ball on gilt meridian ribs with a long tassel; origin at the hook."""
+    def make():
+        mb = MB()
+        prof = [(0.3 * math.sin(t), -0.5 - 0.3 * math.cos(t)) for t in np.linspace(math.pi - 0.18, 0.18, 10)]
+        lathe(mb, prof, n=18, mat=0)
+        ring = [(0.014 * math.cos(t), 0.014 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 5)[:-1]]
+        for i in range(6):
+            a = i * math.pi / 3
+            arc = np.array([(0.305 * math.sin(t) * math.cos(a), 0.305 * math.sin(t) * math.sin(a), -0.5 - 0.305 * math.cos(t))
+                            for t in np.linspace(0.2, math.pi - 0.2, 9)])
+            sweep(mb, ring, arc, mat=1)
+        cyl(mb, (0, 0, -0.24), 0.09, 0.05, n=12, mat=1)
+        cyl(mb, (0, 0, -0.81), 0.09, 0.05, n=12, mat=1)
+        cyl(mb, (0, 0, -0.2), 0.012, 1.4, n=5, mat=2)
+        cyl(mb, (0, 0, -1.3), 0.045, 0.46, n=8, mat=2, r2=0.015)
+        return mb.obj('proto_ball_' + color, [_skin(color), mats.mat('lantern_cap'), mats.mat('cloth_dark')], proto_coll())
+    return _p(('ball', color), make)
+
+
+def proto_gourd(color='red'):
+    """葫芦灯: a gourd-shaped gauze lantern under a gilt stem cap; origin at the hook."""
+    def make():
+        mb = MB()
+        prof = [(0.03, -0.99), (0.14, -0.96), (0.26, -0.88), (0.3, -0.76), (0.27, -0.64), (0.17, -0.54), (0.1, -0.47),
+                (0.13, -0.41), (0.155, -0.32), (0.12, -0.23), (0.05, -0.19)]
+        lathe(mb, prof, n=16, mat=0)
+        cyl(mb, (0, 0, -0.23), 0.06, 0.07, n=10, mat=1)
+        cyl(mb, (0, 0, -0.495), 0.11, 0.035, n=12, mat=1)
+        cyl(mb, (0, 0, -0.2), 0.012, 1.4, n=5, mat=2)
+        cyl(mb, (0, 0, -1.45), 0.04, 0.46, n=8, mat=2, r2=0.014)
+        return mb.obj('proto_gourd_' + color, [_skin(color), mats.mat('lantern_cap'), mats.mat('cloth_dark')], proto_coll())
+    return _p(('gourd', color), make)
+
+
+def proto_fish(color='red'):
+    """鱼灯: a carp lantern slung level on its cord - a laterally flattened silk body, forked tail and
+    dorsal fin; origin at the hook, head toward +x."""
+    def make():
+        mb = MB()
+        prof = [(0.0, -0.42), (0.05, -0.37), (0.13, -0.24), (0.185, -0.07), (0.2, 0.07), (0.165, 0.2), (0.1, 0.3), (0.03, 0.36), (0.0, 0.37)]
+        M = Matrix.Translation((0, 0, -0.45)) @ Matrix.Diagonal((1.0, 0.72, 1.0, 1.0)) @ Matrix.Rotation(math.pi / 2, 4, 'Y')
+        lathe(mb, prof, n=14, mat=0, M=M)
+        fins = ([(-0.36, -0.45), (-0.7, -0.2), (-0.6, -0.45), (-0.7, -0.72)],         # forked tail
+                [(-0.14, -0.28), (0.14, -0.27), (-0.08, -0.13)],                       # dorsal fin
+                [(0.06, -0.6), (0.2, -0.62), (0.02, -0.72)])                           # pectoral fin
+        for poly in fins:
+            V = [(px, 0.0, pz) for px, pz in poly]
+            k = len(V)
+            UV = [(0.5 + px, pz + 1.0) for px, pz in poly]
+            mb.add(V, [tuple(range(k)), tuple(reversed(range(k)))], UV=UV + UV[::-1], mat=0)
+        for sy in (-1, 1):
+            cyl(mb, (0.24, sy * 0.115, -0.4), 0.035, 0.02, n=8, mat=1, M=None)                # gilt eyes
+        cyl(mb, (0, 0, -0.27), 0.012, 1.4, n=5, mat=2)
+        cyl(mb, (0, 0, -1.08), 0.035, 0.36, n=8, mat=2, r2=0.012)
+        return mb.obj('proto_fish_' + color, [_skin(color), mats.mat('lantern_cap'), mats.mat('cloth_dark')], proto_coll())
+    return _p(('fish', color), make)
+
+
+LANTERN_KINDS = {'gongdeng': proto_gongdeng, 'shadeng': proto_shadeng, 'lotus': proto_lotus, 'tong': proto_tong,
+                 'ball': proto_ball, 'gourd': proto_gourd, 'fish': proto_fish}
+
+
 LIGHT_COLORS = {'red': (1.0, 0.42, 0.15), 'yellow': (1.0, 0.55, 0.22), 'white': (1.0, 0.6, 0.3), 'green': (0.5, 0.9, 0.45), 'panel': (1.0, 0.42, 0.2)}
 LIGHT_SCALE = 1.0  # global multiplier (set by build for engine/exposure)
 
@@ -140,7 +207,7 @@ def hang(name, P, coll_, kind='gongdeng', color='red', scale=1.0, seed=0, yaw=No
     if len(P) == 0:
         return None
     r = rng(seed)
-    proto = {'gongdeng': proto_gongdeng, 'shadeng': proto_shadeng, 'lotus': proto_lotus, 'tong': proto_tong}[kind](color)
+    proto = LANTERN_KINDS[kind](color)
     ang = r.uniform(0, math.pi, len(P)) if yaw is None else np.full(len(P), yaw)
     S = np.full(len(P), scale) * r.uniform(0.95, 1.05, len(P))
     ob = instance(name, proto, P, quat_z(ang), S, coll_, attrs={'lan_rnd': r.random(len(P))})
@@ -338,35 +405,89 @@ def lantern_trees(name, P, coll_, seed=5, h=10.5):
     return len(P)
 
 
+GOLD_P = (0.6, 0.4, 0.11, 1.0)
+BLUE_P = (0.04, 0.1, 0.23, 1.0)
+GREEN_P = (0.03, 0.14, 0.085, 1.0)
+RED_P = (0.32, 0.035, 0.022, 1.0)
+
+
+def _painted_beam(mb, z, L, hgt, dep, mat):
+    """A beam painted in the 旋子 manner seen on Ming gates: gilt-edged blue-green end bands
+    (箍頭), blue transition panels (找頭) and a long green centre panel (枋心) framed in gold."""
+    segs = []
+    e = min(0.32, L * 0.06)
+    for w_, c in ((0.03, GOLD_P), (e, GREEN_P), (0.03, GOLD_P), (e * 0.6, BLUE_P), (0.03, GOLD_P), ((L - 2 * (0.09 + e * 1.6)) * 0.22, BLUE_P),
+                  (0.035, GOLD_P)):
+        segs.append((w_, c))
+    mid = L - 2 * sum(w_ for w_, _ in segs)
+    seq = segs + [(mid, GREEN_P)] + segs[::-1]
+    x = -L / 2
+    for w_, c in seq:
+        box(mb, (x + w_ / 2, 0, z), (w_, dep, hgt), mat=mat, col=c)
+        x += w_
+    # gilt fillets along the top and bottom edges of the front and back faces
+    for sz in (-1, 1):
+        box(mb, (0, 0, z + sz * (hgt / 2 - 0.012)), (L + 0.004, dep + 0.006, 0.024), mat=mat, col=GOLD_P)
+
+
 def proto_rack(w=6.0, h=5.4):
-    """彩架: a temporary festival lantern rack - two lacquered posts on stone blocks, a double
-    beam with cloud brackets, a board cap, and silk swags (彩綢) draped along the front."""
+    """彩架: a festival lantern frame of the kind set up for 元宵 - two red-lacquered posts gripped
+    by tall carved stone clamps (夾杆石), a double beam painted
+    blue-green with gilt borders, carved cloud brackets (雀替) under its ends, and an embroidered
+    silk valance with a scalloped hem and streamers falling beside the posts.  A little glazed
+    roof (separate proto) caps every frame."""
     def make():
         mb = MB()
         hw = w / 2
+        big = w >= 4.0
+        cl = 1.05 if big else 0.7                                     # clamp height
         for sx in (-1, 1):
             x = sx * (hw - 0.3)
-            boxz(mb, x - 0.3, -0.3, 0, x + 0.3, 0.3, 0.55, mat=1)
-            cyl(mb, (x, 0, 0.55), 0.11, h - 0.4, n=10, mat=0, r2=0.095)
-            for zb in (0.62, h - 1.0):
-                cyl(mb, (x, 0, zb), 0.125, 0.06, n=10, mat=3)
-            # cloud bracket (雀替) under the beam, inward
-            sweep(mb, [(-0.05, -0.04), (0.05, -0.04), (0.05, 0.04), (-0.05, 0.04)],
-                  [(x, 0, h - 1.25), (x - sx * 0.25, 0, h - 0.95), (x - sx * 0.65, 0, h - 0.82)], mat=3, caps=True)
-            lathe(mb, [(0.0, h + 0.05), (0.09, h + 0.05), (0.12, h + 0.14), (0.07, h + 0.26), (0.0, h + 0.32)], n=8, c=(x, 0, 0), mat=3)
-        box(mb, (0, 0, h - 0.08), (w, 0.16, 0.2), mat=0)
-        box(mb, (0, 0, h - 0.75), (w - 0.6, 0.12, 0.13), mat=0)
-        box(mb, (0, 0, h + 0.06), (w + 0.25, 0.32, 0.06), mat=3)
-        # silk swags: two catenaries per side of the centre, a ribbon 0.42 m deep on the front face
-        for (x0, x1) in (((-hw + 0.3, 0.0), (0.0, hw - 0.3)) if w >= 4.0 else ()):
-            t = np.linspace(0, 1, 15)
-            xs = x0 + (x1 - x0) * t
-            zs = h - 0.2 - 0.55 * np.sin(math.pi * t)
-            V = [(x, -0.1, z) for x, z in zip(xs, zs)] + [(x, -0.14, z - 0.42 + 0.12 * math.sin(math.pi * tt)) for x, z, tt in zip(xs, zs, t)]
-            F = [(i, i + 1, 15 + i + 1, 15 + i) for i in range(14)]
-            uvv = [(tt, 1.0) for tt in t] + [(tt, 0.0) for tt in t]
-            mb.add(V, F, UV=[uvv[i] for f in F for i in f], mat=2)
-        return mb.obj(f'proto_rack_{int(w * 10)}', [mats.mat('verm'), mats.mat('stone_gray'), mats.mat('banner_silk'), mats.mat('gold')], proto_coll())
+            boxz(mb, x - 0.4, -0.4, 0, x + 0.4, 0.4, 0.1, mat=1)
+            for sy in (-1, 1):                                       # 夾杆石 with rounded crowns
+                box(mb, (x, sy * 0.19, 0.1 + cl / 2), (0.46, 0.2, cl), mat=1)
+                lathe(mb, [(0.0, 0.0), (0.23, 0.0), (0.2, 0.06), (0.12, 0.11), (0.0, 0.13)], n=10, mat=1,
+                      M=T(x, sy * 0.19, 0.1 + cl) @ Matrix.Diagonal((1.0, 0.43, 1.0, 1.0)))
+            cyl(mb, (x, 0, 0.1), 0.12 if big else 0.09, h - 0.1, n=12, mat=0, r2=0.1 if big else 0.08)
+            for zb in (0.1 + cl + 0.12, h - 1.05):
+                cyl(mb, (x, 0, zb), 0.13 if big else 0.1, 0.05, n=12, mat=4, col=GOLD_P)
+            # 雀替: a carved, painted cloud bracket under each beam end
+            k = 0.9 if big else 0.55
+            V, F = [], []
+            prof = [(0.0, 0.0), (0.0, -0.34 * k), (0.22 * k, -0.3 * k), (0.42 * k, -0.2 * k), (0.62 * k, -0.12 * k), (0.8 * k, -0.04 * k),
+                    (0.86 * k, 0.0)]
+            for dy in (-0.06, 0.06):
+                V += [(x - sx * (0.1 + px), dy, h - 0.55 * (1 if big else 0.6) + pz) for px, pz in prof]
+            n = len(prof)
+            F = [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))] + [(i, i + 1, n + i + 1, n + i) for i in range(n - 1)]
+            mb.add(V, F, mat=4, col=BLUE_P)
+        bh = 0.36 if big else 0.22
+        _painted_beam(mb, h - 0.2, w, bh, 0.24 if big else 0.16, 4)
+        if big:
+            _painted_beam(mb, h - 0.86, w - 0.6, 0.24, 0.16, 4)
+            box(mb, (0, 0, h - 0.56), (w - 0.6, 0.08, 0.3), mat=0)        # 墊板 between the beams
+        # silk valance with a scalloped hem, hung on the front of the lower beam
+        zt = h - (1.0 if big else 0.33)
+        dv = 0.42 if big else 0.26
+        nseg = 48
+        t = np.linspace(0, 1, nseg + 1)
+        xs = -(hw - 0.42) + (w - 0.84) * t
+        lobes = max(3, int(round((w - 0.84) / 0.9)))
+        zb_ = zt - dv + 0.1 * dv * np.abs(np.sin(math.pi * lobes * t)) ** 0.6 - 0.05 * dv * np.sin(math.pi * t)
+        yv = -0.14 if big else -0.1
+        V = [(x, yv, zt) for x in xs] + [(x, yv - 0.02 * math.sin(7 * math.pi * tt), z) for x, z, tt in zip(xs, zb_, t)]
+        F = [(i, i + 1, nseg + 2 + i, nseg + 1 + i) for i in range(nseg)]
+        uvv = [(tt, 1.0) for tt in t] + [(tt, 0.0) for tt in t]
+        mb.add(V, F, UV=[uvv[i] for f in F for i in f], mat=2)
+        # streamers falling beside the posts
+        for sx in (-1, 1):
+            for off in ((0.32, 0.5) if big else (0.24,)):
+                x = sx * (hw - 0.3 - off)
+                L_ = (1.7 if big else 0.9) * (1.0 if off < 0.4 else 0.8)
+                V = [(x - 0.06, yv - 0.01, zt), (x + 0.06, yv - 0.01, zt), (x + 0.05, yv - 0.04, zt - L_), (x - 0.05, yv - 0.04, zt - L_)]
+                mb.add(V, [(0, 1, 2, 3)], UV=[(0, 1), (1, 1), (1, 0), (0, 0)], mat=2)
+        return mb.obj(f'proto_rack_{int(w * 10)}', [mats.mat('verm'), mats.mat('marble'), mats.mat('banner_silk'), mats.mat('gold'),
+                                                    mats.mat('vcol')], proto_coll())
     return _p(('rack', round(w, 2), round(h, 2)), make)
 
 
@@ -386,8 +507,7 @@ def racks(name, P, yaw, coll_, seed=9, w=6.0, h=5.4, n=3, kind='gongdeng', color
     P = np.asarray(P, float).reshape(-1, 3)
     yaw = np.broadcast_to(np.asarray(yaw, float), (len(P),))
     instance(name + '_racks', proto_rack(w, h), P, quat_z(yaw), None, coll_)
-    if w >= 4.0:
-        instance(name + '_rackroofs', proto_rack_roof(w, h), P, quat_z(yaw), None, coll_)
+    instance(name + '_rackroofs', proto_rack_roof(w, h), P, quat_z(yaw), None, coll_)
     hooks, hy = [], []
     cord = 1.4 if kind == 'gongdeng' else 1.24
     xs = np.linspace(-(w / 2 - 1.1), w / 2 - 1.1, n) if n > 1 else np.zeros(1)
@@ -737,9 +857,9 @@ def proto_huabiao():
             c = (R * 0.98 * math.cos(a), R * 0.98 * math.sin(a), z)
             _blob(mb, c, (0.11, 0.11, 0.08), r, mat=0, n=6)
         # cloud plate: a scrolled cloud outline, 2.1 m wide, piercing the shaft, slightly raked
-        xs = np.linspace(-1.0, 1.0, 21)
-        top = [(x, 0.30 + 0.06 * math.cos(6.5 * x) + 0.1 * abs(x) ** 2) for x in xs]
-        bot = [(x, -0.18 + 0.05 * math.cos(5.0 * x + 1) + 0.24 * abs(x) ** 3) for x in xs[::-1]]
+        xs = np.linspace(-1.35, 1.35, 27)
+        top = [(x, 0.36 + 0.07 * math.cos(5.0 * x) + 0.1 * abs(x) ** 2) for x in xs]
+        bot = [(x, -0.22 + 0.06 * math.cos(4.0 * x + 1) + 0.12 * abs(x) ** 3) for x in xs[::-1]]
         poly = top + bot
         tris = tess(poly)
         zc = z1s - 1.25
@@ -751,8 +871,8 @@ def proto_huabiao():
         V = [(x, -0.07, zc + z) for x, z in poly] + [(x, 0.07, zc + z) for x, z in poly]
         mb.add(V, [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], mat=0)
         for sx in (-1, 1):                                    # curled scroll ends
-            lathe(mb, [(0.0, -0.09), (0.16, -0.09), (0.19, 0.0), (0.16, 0.09), (0.0, 0.09)], n=10,
-                  M=Matrix.Translation((sx * 1.0, 0, zc + 0.2)) @ Matrix.Rotation(math.pi / 2, 4, 'X'), mat=0)
+            lathe(mb, [(0.0, -0.09), (0.2, -0.09), (0.24, 0.0), (0.2, 0.09), (0.0, 0.09)], n=10,
+                  M=Matrix.Translation((sx * 1.35, 0, zc + 0.3)) @ Matrix.Rotation(math.pi / 2, 4, 'X'), mat=0)
         # 承露盤: double lotus disc
         lathe(mb, [(0.44, z1s), (0.62, z1s + 0.06), (0.78, z1s + 0.16), (0.84, z1s + 0.26), (0.78, z1s + 0.34),
                    (0.84, z1s + 0.42), (0.78, z1s + 0.52), (0.6, z1s + 0.58), (0.0, z1s + 0.58)], n=16, mat=0)
@@ -818,12 +938,12 @@ def _crag(R, H, t, a, ph):
     青绿山水 painting - steep flanks that round over at the top, fluted by vertical ridges and
     gullies (皴), with terraced ledges."""
     base = R * (1 - 0.4 * t) * max(1 - t ** 6, 0.0) ** 0.32
-    ridges = 1 + 0.15 * math.sin(3 * a + ph) + 0.08 * math.sin(7 * a + 2 * ph) + 0.05 * math.sin(13 * a + 3 * ph)
+    ridges = 1 + 0.2 * math.sin(3 * a + ph) + 0.1 * math.sin(7 * a + 2 * ph) + 0.06 * math.sin(13 * a + 3 * ph)
     ledges = 1 + 0.09 * math.sin(t * math.pi * 6 + ph) + 0.05 * math.sin(t * math.pi * 13 + 2 * ph)
     return base * ridges * ledges + 0.2
 
 
-def _peak(mb, cx, cy, R, H, r, mat=0, nr=26, nl=15, lean=0.0, ph=0.0, z0=0.0):
+def _peak(mb, cx, cy, R, H, r, mat=0, nr=26, nl=15, lean=0.0, ph=0.0, z0=0.0, jitter=0.12):
     """Craggy peak (timber frame dressed in painted silk and pine boughs)."""
     V = []
     for i in range(nl + 1):
@@ -831,7 +951,7 @@ def _peak(mb, cx, cy, R, H, r, mat=0, nr=26, nl=15, lean=0.0, ph=0.0, z0=0.0):
         z = z0 + H * t
         for j in range(nr):
             a = 2 * math.pi * (j + 0.5 * (i % 2)) / nr
-            rad = _crag(R, H, t, a, ph) * (1 + 0.12 * (r.random() - 0.5) * (1 - t * 0.5))
+            rad = _crag(R, H, t, a, ph) * (1 + jitter * (r.random() - 0.5) * (1 - t * 0.5))
             V.append((cx + rad * math.cos(a) + lean * t * H * 0.1, cy + rad * math.sin(a) * 0.8, z))
     V.append((cx + lean * H * 0.1, cy, z0 + H + 0.6))
     F = []
@@ -886,12 +1006,12 @@ def _turtle(name, x, y, a, bb, C, r, hs=AOSHAN_HS):
     mb.add(V, F, mat=0, smooth=True)
     yf = y - bb
     # neck rising from under the shell, head looking out and a little up
-    path = np.array([(x, yf + 4.5, 1.8), (x, yf + 1.2, 3.2), (x, yf - 2.0, 5.0), (x, yf - 4.2, 6.2)])
+    path = np.array([(x, yf + 4.5, 1.6), (x, yf + 1.4, 2.6), (x, yf - 1.6, 3.5), (x, yf - 3.9, 4.0)])
     for k in range(len(path) - 1):
         rad = 2.0 - 0.28 * k
         ring = [(rad * math.cos(t), rad * 0.85 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 13)[:-1]]
         sweep(mb, ring, path[k:k + 2], up=(0, 0, 1), mat=2, caps=False, smooth=True)
-    hx, hy, hz = x, yf - 6.2, 6.9
+    hx, hy, hz = x, yf - 6.0, 4.5
     _ellipsoid(mb, (hx, hy, hz), (1.85, 3.0, 1.55), 2)               # skull
     _ellipsoid(mb, (hx, hy - 2.6, hz - 0.2), (1.3, 1.5, 0.95), 2)    # snout
     _ellipsoid(mb, (hx, hy - 1.6, hz - 1.4), (1.35, 2.3, 0.5), 2)    # lower jaw (mouth open)
@@ -919,8 +1039,9 @@ def _turtle(name, x, y, a, bb, C, r, hs=AOSHAN_HS):
 
 def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
     """Ming Lantern-Festival 鳌山灯 (after 《明宪宗元宵行乐图》: 结彩为山, 叠灯万盏): craggy peaks of
-    painted silk on timber frames, lit from inside and dressed with pine, standing on a giant
-    lantern turtle; strata of lanterns of many shapes, small pavilions and immortals on the ledges."""
+    青绿山水 painted silk on timber frames, standing on a giant lantern turtle and built up in strata
+    of lanterns of many shapes - gauze, palace, lotus, tube, ball, gourd and carp lanterns - hung from
+    poles that follow the ledges; little pines in the gullies, lattice pavilions and immortals."""
     C = coll(name, coll_)
     r = rng(seed)
     mb = MB()
@@ -931,99 +1052,129 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
     peaks = [(0.0, 1.5, 7.4, h * 1.06), (-12.5, 0.5, 5.6, h * 0.66), (12.0, 1.0, 5.8, h * 0.72), (-21.0, 0.0, 4.4, h * 0.42),
              (21.0, 0.5, 4.3, h * 0.38), (-6.0, -4.0, 3.9, h * 0.32), (6.5, -3.5, 4.0, h * 0.36)]
     phs = r.uniform(0, 2 * math.pi, len(peaks))
-    for (dx, dy, R, H), ph in zip(peaks, phs):
-        _peak(mb, x + dx, y + dy, R, H, r, mat=0, ph=ph, z0=z0)
-    # pine boughs and rockwork lashed into the gullies (dark masses breaking the glowing silk)
-    for pi_, ((dx, dy, R, H), ph) in enumerate(zip(peaks, phs)):
-        for k in range(int(10 + H * 1.2)):
-            a = r.uniform(0, 2 * math.pi)
-            if math.sin(3 * a + ph) > -0.1 and r.random() < 0.75:
-                continue
-            t = r.uniform(0.05, 0.85)
-            rad = _crag(R, H, t, a, ph)
-            c = (x + dx + (rad + 0.1) * math.cos(a), y + dy + (rad + 0.1) * math.sin(a) * 0.8, z0 + t * H)
-            s_ = r.uniform(0.7, 1.4) * (1.1 - 0.5 * t)
-            _blob(mb, c, (s_, s_ * 0.8, s_ * 0.6), r, mat=1)
-    # 叠灯: strata of lanterns along the ledges (sparser than before, mixed shapes and sizes)
-    lan_pts, lan_cols, rows_ = [], [], []
-    for pi_, ((dx, dy, R, H), ph) in enumerate(zip(peaks, phs)):
-        z = 1.2
+    # slender rock spires (as in the painted 鳌山: 奇峰) in the saddles between the peaks, so the
+    # skyline is jagged rather than a row of cones
+    spires = [(-6.5, 3.5, 2.4, h * 0.74), (6.0, 4.0, 2.2, h * 0.8), (-17.0, 2.5, 2.0, h * 0.52), (16.8, 3.0, 2.1, h * 0.56),
+              (-2.8, -2.0, 1.8, h * 0.46), (3.2, -1.5, 1.7, h * 0.4)]
+    allp = peaks + spires
+    phs = np.r_[phs, r.uniform(0, 2 * math.pi, len(spires))]
+    for (dx, dy, R, H), ph in zip(allp, phs):
+        _peak(mb, x + dx, y + dy, R, H, r, mat=0, nr=44, nl=max(16, int(H / 0.45)), ph=ph, z0=z0, jitter=0.04)
+    # 叠灯: dense strata of lanterns along the ledges, the gullies left to pines and painted rock
+    lan_pts, lan_out, lan_cols, rows_, pine_pts = [], [], [], [], []
+    for pi_, ((dx, dy, R, H), ph) in enumerate(zip(allp, phs)):
+        z = 1.0
         row = 0
-        while z < H - 1.0:
+        while z < H - 0.8:
             t0 = z / H
-            arc = 2 * math.pi
-            n = max(3, int(arc * _crag(R, H, t0, 0.0, ph) / r.uniform(1.35, 1.9)))
+            n = max(4, int(2 * math.pi * _crag(R, H, t0, 0.0, ph) / r.uniform(0.78, 1.0)))
             seg_ = []
             for j in range(n):
-                a = j / n * arc + (0.5 / n * arc if row % 2 else 0.0) + r.uniform(-0.05, 0.05)
-                zz = z + 0.8 * math.sin(a + ph) * (1 - t0)
-                if zz > H - 1.0 or math.sin(3 * a + ph) < -0.35:
+                a = (j + 0.5 * (row % 2)) / n * 2 * math.pi + r.uniform(-0.04, 0.04)
+                zz = z + 0.6 * math.sin(a + ph) * (1 - t0)
+                t = zz / H
+                rad = _crag(R, H, t, a, ph)
+                ca, sa = math.cos(a), math.sin(a)
+                if zz > H - 0.8 or math.sin(3 * a + ph) < -0.62:
                     if len(seg_) > 1:
                         rows_.append(seg_)
                     seg_ = []
+                    if zz < H - 2.0 and r.random() < 0.07:
+                        pine_pts.append((x + dx + (rad - 0.25) * ca, y + dy + (rad - 0.25) * sa * 0.8, z0 + zz - 0.3))
                     continue
-                if r.random() < 0.25:
+                if r.random() < (0.35 if sa > 0.35 else 0.08):      # the north face is seen far less
                     continue
-                t = zz / H
-                rad = _crag(R, H, t, a, ph)
-                px = x + dx + (rad + 0.3) * math.cos(a)
-                py = y + dy + (rad + 0.3) * math.sin(a) * 0.8
+                px = x + dx + (rad + 0.3) * ca
+                py = y + dy + (rad + 0.3) * sa * 0.8
                 if z0 + zz < _shell_h(px, py, x, y, a_, b_) + 0.5:
                     continue
-                lan_pts.append((px, py, z0 + zz + r.uniform(-0.15, 0.15)))
-                seg_.append((x + dx + (rad + 0.34) * math.cos(a), y + dy + (rad + 0.34) * math.sin(a) * 0.8, z0 + zz + 0.6))
+                lan_pts.append((px, py, z0 + zz + r.uniform(-0.1, 0.1)))
+                o_ = np.array((ca, sa * 0.8))
+                lan_out.append(o_ / np.linalg.norm(o_))
+                seg_.append((x + dx + (rad + 0.34) * ca, y + dy + (rad + 0.34) * sa * 0.8, z0 + zz + 0.6))
                 patch = math.sin(2.1 * a + 1.7 * pi_) + math.sin(0.55 * zz + 2.3 * a + ph)
                 if patch > 1.15:
                     c = 'yellow'
                 elif patch < -1.35:
                     c = 'green'
                 else:
-                    c = r.choice(['red'] * 6 + ['yellow', 'yellow', 'white', 'green'])
+                    c = r.choice(['red'] * 6 + ['yellow', 'yellow', 'white', 'white', 'green'])
                 lan_cols.append(c)
             if len(seg_) > 1:
                 rows_.append(seg_)
-            z += 1.65
+            z += 1.02
             row += 1
-    # pavilions: summit, the two flanking peaks, and a gate front at mid-height on the main peak
+    # pavilions: summit, the two flanking peaks and the outer shoulders - open 格扇 pavilions lit
+    # from inside, red columns and railings, a palace lantern under each eave corner
     from .roof import Roof, roof_mats
     rb = MB()
+    lb = MB()
     pav = [(x, y + 1.5, z0 + h * 1.06 + 0.4, 1.0), (x - 12.5, y + 0.5, z0 + h * 0.66 + 0.2, 0.7), (x + 12.0, y + 1.0, z0 + h * 0.72 + 0.2, 0.7),
            (x - 21.0, y, z0 + h * 0.42 + 0.1, 0.5), (x + 21.0, y + 0.5, z0 + h * 0.38 + 0.1, 0.5)]
+    corner = []
     for (px_, py_, pz, k) in pav:
         hw_ = 2.2 * k
         boxz(mb, px_ - hw_, py_ - hw_, pz - 0.6 * k, px_ + hw_, py_ + hw_, pz, mat=2)
         for sx in (-1, 1):
             for sy in (-1, 1):
-                cyl(mb, (px_ + sx * 1.6 * k, py_ + sy * 1.6 * k, pz), 0.15 * k, 3.0 * k, n=8, mat=2)
-        boxz(mb, px_ - 1.4 * k, py_ - 1.4 * k, pz + 0.1, px_ + 1.4 * k, py_ + 1.4 * k, pz + 2.6 * k, mat=3)   # lit interior
+                cyl(mb, (px_ + sx * 1.6 * k, py_ + sy * 1.6 * k, pz), 0.15 * k, 3.0 * k, n=8, mat=3)
+        s_, zb_, zt_ = 1.5 * k, pz + 0.12 * k, pz + 2.5 * k
+        nl = 4 if k > 0.8 else 3
+        for (ux, uy, nx, ny) in ((1, 0, 0, -1), (0, 1, 1, 0), (-1, 0, 0, 1), (0, -1, -1, 0)):
+            cx_, cy_ = px_ + nx * s_, py_ + ny * s_
+            V = [(cx_ - ux * s_, cy_ - uy * s_, zb_), (cx_ + ux * s_, cy_ + uy * s_, zb_), (cx_ + ux * s_, cy_ + uy * s_, zt_), (cx_ - ux * s_, cy_ - uy * s_, zt_)]
+            lb.add(V, [(0, 1, 2, 3)], UV=[(0, 0), (nl, 0), (nl, 1), (0, 1)], mat=0)
+            # lintel and sill, then the railing round the platform edge
+            boxz(mb, min(V[0][0], V[1][0]) - 0.06 * k * abs(uy), min(V[0][1], V[1][1]) - 0.06 * k * abs(ux), zt_,
+                 max(V[0][0], V[1][0]) + 0.06 * k * abs(uy), max(V[0][1], V[1][1]) + 0.06 * k * abs(ux), zt_ + 0.3 * k, mat=3)
+            ex, ey = px_ + nx * (hw_ - 0.1 * k), py_ + ny * (hw_ - 0.1 * k)
+            boxz(mb, ex - ux * hw_ - 0.05 * k * abs(nx), ey - uy * hw_ - 0.05 * k * abs(ny), pz + 0.62 * k,
+                 ex + ux * hw_ + 0.05 * k * abs(nx), ey + uy * hw_ + 0.05 * k * abs(ny), pz + 0.7 * k, mat=3)
+            for q in np.linspace(-1, 1, 9 if k > 0.8 else 7):
+                cyl(mb, (ex + ux * hw_ * q, ey + uy * hw_ * q, pz), 0.035 * k, 0.66 * k, n=5, mat=3)
+            corner.append((px_ + (nx - ny) * 2.55 * k, py_ + (ny + nx) * 2.55 * k, pz + 3.15 * k))
         Roof('zanjian', 2.7 * k, 2.7 * k, 0.0, 0.8, scale=0.4 * k, finial=True, beasts=0).build(rb, M=T(px_, py_, pz + 3.2 * k))
     rb.obj(name + '_pavroof', roof_mats('y'), C)
-    ob_ = mb.obj(name + '_mass', [mats.mat('aoshan_silk'), mats.mat('aoshan_pine'), mats.mat('paint'), mats.mat('window_warm')], C)
+    lob = lb.obj(name + '_pavlattice', [mats.mat('leaf_door')], C)
+    lob['glow'] = 1.0
+    hang(name + '_pav_corner', np.array(corner), C, 'gongdeng', 'red', 0.4, seed + 21, power=6.0)
+    ob_ = mb.obj(name + '_mass', [mats.mat('aoshan_silk'), mats.mat('aoshan_pine'), mats.mat('paint'), mats.mat('verm')], C)
     ob_['glow'] = 0.35
     P = np.array(lan_pts)
+    O = np.array(lan_out)
     cols = np.array(lan_cols)
-    lit = r.random(len(P)) < 0.11
-    size = r.choice([0.45, 0.6, 0.85], len(P), p=[0.3, 0.45, 0.25])
-    kinds = r.choice(['shadeng', 'gongdeng', 'lotus', 'tong'], len(P), p=[0.5, 0.15, 0.17, 0.18])
+    sizes = (0.4, 0.52, 0.68)
+    size = r.choice(sizes, len(P), p=[0.3, 0.45, 0.25])
+    kinds = list(LANTERN_KINDS)
+    kd_p = {'shadeng': 0.32, 'gongdeng': 0.1, 'lotus': 0.14, 'tong': 0.12, 'ball': 0.13, 'gourd': 0.1, 'fish': 0.09}
+    kind = r.choice(kinds, len(P), p=[kd_p[k_] for k_ in kinds])
     n_ = 0
-    for kd in ('shadeng', 'gongdeng', 'lotus', 'tong'):
+    for kd in kinds:
         for c in ('red', 'yellow', 'white', 'green'):
-            for sz in (0.45, 0.6, 0.85):
-                sel = (cols == c) & (size == sz) & (kinds == kd)
+            for sz in sizes:
+                sel = (cols == c) & (size == sz) & (kind == kd)
                 if sel.any():
                     hang(f'{name}_lan_{kd}_{c}_{int(sz * 100)}', P[sel] + np.array([0, 0, 0.6]), C, kd,
                          ('red' if (kd == 'gongdeng' and c == 'green') else c), sz, seed + hash(c + kd) % 100 + int(sz * 10), power=0.0)
                     n_ += int(sel.sum())
     # the lanterns hang from timber poles that follow the strata (the mountain is a built frame)
     pm_ = MB()
-    ring6 = [(0.045 * math.cos(t_), 0.045 * math.sin(t_)) for t_ in np.linspace(0, 2 * math.pi, 7)[:-1]]
+    ring6 = [(0.04 * math.cos(t_), 0.04 * math.sin(t_)) for t_ in np.linspace(0, 2 * math.pi, 7)[:-1]]
     for seg_ in rows_:
         sweep(pm_, ring6, np.array(seg_), mat=0, caps=True)
     pm_.obj(name + '_poles', [mats.mat('wood_dark')], C)
     # big feature lanterns on the lower ledges
-    low = np.where(P[:, 2] < h * 0.45)[0]
-    big = r.choice(low, min(14, len(low)), replace=False)
-    hang(f'{name}_lan_big', P[big] + np.array([0, -0.5, 1.2]), C, 'gongdeng', 'red', 1.25, seed + 7, power=0.0)
+    low = np.where((P[:, 2] < h * 0.45) & (O[:, 1] < 0.2))[0]
+    big = r.choice(low, min(20, len(low)), replace=False)
+    hang(f'{name}_lan_big', P[big] + np.c_[O[big] * 0.5, np.full(len(big), 1.2)], C, 'gongdeng', 'red', 1.1, seed + 7, power=0.0)
+    # little pines lodged in the gullies (as in the painting), dark against the lanterns
+    pine_pts = np.array(pine_pts)
+    pv = r.integers(0, 3, len(pine_pts))
+    for v in range(3):
+        sel = pv == v
+        if sel.any():
+            instance(f'{name}_pines_{v}', proto_pine(v), pine_pts[sel], quat_z(r.uniform(0, 2 * math.pi, int(sel.sum()))),
+                     r.uniform(0.15, 0.24, int(sel.sum())), C)
     # immortals (仙人) on the ledges: painted figures, larger than life, facing out
     from .people import proto_official
     imm, iyaw = [], []
@@ -1049,26 +1200,30 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
             instance(f'{name}_immortals_{v}', proto_official(v), imm[sel], quat_z(np.array(iyaw)[sel]), np.full(int(sel.sum()), 1.35), C,
                      attrs={'pcol': r.choice([0.1, 0.3, 0.55, 0.7, 0.85], int(sel.sum()))})
     _aoshan_extras(name, x, y, w, d, h, C, r)
-    light_rig(f'{name}_lights', P[lit] + np.array([0, -0.3, 0.2]), C, (1.0, 0.45, 0.2), 34.0)
-    print('[aoshan] lanterns', n_, 'lights', int(lit.sum()))
+    # light: one candle in ~9 lanterns stands in for the rest; set a metre out from the silk so each
+    # throws a broad warm pool over the painted rock instead of a hot spot
+    lit = r.random(len(P)) < 0.18
+    LP = P[lit] + np.c_[O[lit] * 0.75, np.full(int(lit.sum()), 0.1)]
+    light_rig(f'{name}_lights', LP, C, (1.0, 0.45, 0.2), 34.0)
+    print('[aoshan] lanterns', n_, 'lights', int(lit.sum()), 'pines', len(pine_pts))
     # festoons: lantern strings draped between the peaks across the front
     pts = []
     for k in range(1, 4):
         zz = z0 + 3.4 + k * 3.4
         ww = w * (0.95 - k * 0.2)
-        for t in np.linspace(-0.5, 0.5, 26):
+        for t in np.linspace(-0.5, 0.5, 30):
             pts.append((x + t * ww, y - d * 0.5 - 0.6 + k * 1.2, zz + 0.9 - 1.0 * math.cos(t * math.pi * 5) ** 2))
     hang(name + '_festoon', np.array(pts), C, 'shadeng', 'red', 0.42, seed + 1, power=8.0)
-    # the glowing mountain washes the plaza: one broad soft area light on each face
-    for side, loc, rot, sz, power in (('S', (x, y - d / 2 - 1.0, h * 0.4), (-math.pi / 2, 0, 0), (w * 0.85, h * 0.45), 30000.0),
-                                      ('N', (x, y + d / 2 + 1.0, h * 0.34), (math.pi / 2, 0, 0), (w * 0.85, h * 0.55), 20000.0),
-                                      ('E', (x + a_ + 0.5, y, h * 0.28), (0, -math.pi / 2, 0), (h * 0.5, d * 0.9), 8000.0),
-                                      ('W', (x - a_ - 0.5, y, h * 0.28), (0, math.pi / 2, 0), (h * 0.5, d * 0.9), 8000.0)):
+    # the lantern mountain floods the plaza: broad soft area lights on each face (camera-invisible)
+    for side, loc, rot, sz, power in (('S', (x, y - d / 2 - 1.5, h * 0.36), (-math.pi / 2, 0, 0), (w * 0.9, h * 0.5), 52000.0),
+                                      ('N', (x, y + d / 2 + 1.5, h * 0.34), (math.pi / 2, 0, 0), (w * 0.85, h * 0.55), 24000.0),
+                                      ('E', (x + a_ + 0.5, y, h * 0.28), (0, -math.pi / 2, 0), (h * 0.5, d * 1.1), 15000.0),
+                                      ('W', (x - a_ - 0.5, y, h * 0.28), (0, math.pi / 2, 0), (h * 0.5, d * 1.1), 15000.0)):
         L = bpy.data.lights.new(f'{name}_wash_{side}', 'AREA')
         L.shape = 'RECTANGLE'
         L.size, L.size_y = sz
         L.energy = power
-        L.color = (1.0, 0.58, 0.32)
+        L.color = (1.0, 0.56, 0.3)
         lo = bpy.data.objects.new(f'{name}_wash_{side}', L)
         C.objects.link(lo)
         lo.location = loc
@@ -1079,7 +1234,8 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
 
 
 def m_turtle_lantern(name):
-    """鳌 lantern skin: jade-green silk over a frame, gilt outlines on the scutes, lit from inside."""
+    """鳌 shell: a lantern of deep jade silk - each scute inked dark at its seam and edged with a thin
+    gilt line that only catches the lanterns' light, a candle glow pooled softly in its centre."""
     m = mats.new_mat(name)
     b = mats.NB(m.node_tree)
     pos = b.geom('Position')
@@ -1088,21 +1244,24 @@ def m_turtle_lantern(name):
     b.set(vor.inputs['Vector'], b.vmath('MULTIPLY', pos, (1.0, 1.0, 0.35)))
     vor.inputs['Scale'].default_value = 0.2
     dist = vor.outputs['Distance']
-    edge = b.maprange(dist, 0.0, 0.05, 1.0, 0.0)
-    ring = b.math('MULTIPLY', b.maprange(dist, 0.14, 0.16, 0.0, 1.0), b.maprange(dist, 0.17, 0.19, 1.0, 0.0))
-    edge = b.math('MAXIMUM', edge, b.math('MULTIPLY', ring, 0.7))
+    seam = b.maprange(dist, 0.0, 0.03, 1.0, 0.0)
+    gilt = b.math('MULTIPLY', b.maprange(dist, 0.028, 0.038, 0.0, 1.0), b.maprange(dist, 0.048, 0.06, 1.0, 0.0))
+    ring = b.math('MULTIPLY', b.maprange(dist, 0.15, 0.16, 0.0, 1.0), b.maprange(dist, 0.17, 0.18, 1.0, 0.0))
+    gilt = b.math('MAXIMUM', gilt, b.math('MULTIPLY', ring, 0.8))
     n = b.noise(pos, 1.1, 4, 0.6)
-    body = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.012, 0.075, 0.07), (0.025, 0.13, 0.11))
-    # darker towards each scute's seam, glowing towards its centre; the gilt outlines carry the light
-    cen = b.maprange(dist, 0.03, 0.4, 0.45, 1.0)
-    col = b.mixc(edge, body, (1.0, 0.66, 0.22))
-    e = b.n('ShaderNodeEmission')
-    b.link(col, e.inputs['Color'])
-    b.link(b.math('MULTIPLY', b.math('MULTIPLY', b.maprange(n, 0.2, 0.8, 0.18, 0.34), cen), b.mixf(edge, 0.8, 4.0)), e.inputs['Strength'])
-    tr = b.n('ShaderNodeBsdfTranslucent', Color=(0.12, 0.4, 0.2))
+    body = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.012, 0.07, 0.06), (0.03, 0.12, 0.095))
+    col = b.mixc(seam, body, (0.008, 0.01, 0.008))
+    col = b.mixc(gilt, col, (0.8, 0.56, 0.2))
+    bs = b.principled(base=col, metal=b.math('MULTIPLY', gilt, 0.9), rough=b.mixf(gilt, 0.6, 0.3), sheen=0.25,
+                      normal=b.bump(b.math('MAXIMUM', seam, b.math('MULTIPLY', gilt, 0.5)), 0.35, 0.03))
+    # candle-lit from inside: strongest in each scute's middle, nothing at the seams or the gilt
+    cen = b.maprange(dist, 0.06, 0.4, 0.0, 1.0)
+    e = b.n('ShaderNodeEmission', Color=(0.42, 0.62, 0.26))
+    es = b.math('MULTIPLY', cen, b.maprange(n, 0.2, 0.8, 0.12, 0.3))
+    b.link(b.math('MULTIPLY', es, b.math('SUBTRACT', 1.0, gilt)), e.inputs['Strength'])
     add = b.n('ShaderNodeAddShader')
-    b.link(e.outputs[0], add.inputs[0])
-    b.link(tr.outputs[0], add.inputs[1])
+    b.link(bs.outputs[0], add.inputs[0])
+    b.link(e.outputs[0], add.inputs[1])
     b.out(add.outputs[0])
     m.cycles.emission_sampling = 'NONE'
     return m
@@ -1131,21 +1290,24 @@ def m_haze_glow(name):
 
 
 def m_turtle(name):
-    """The 鳌 head: a gilt lantern - gold silk scales outlined in dark lacquer, lit from inside,
-    so it reads against the jade shell and the mountain behind it."""
+    """The 鳌 head and neck: the same jade silk as the shell in small scales, each edged in gilt,
+    glowing faintly from the candle inside - one creature with the shell, not a pale gilt worm."""
     m = mats.new_mat(name)
     b = mats.NB(m.node_tree)
     pos = b.geom('Position')
     vor = b.N.new('ShaderNodeTexVoronoi')
     vor.feature = 'DISTANCE_TO_EDGE'
     b.set(vor.inputs['Vector'], pos)
-    vor.inputs['Scale'].default_value = 2.0
-    edge = b.maprange(vor.outputs['Distance'], 0.0, 0.06, 1.0, 0.0)
+    vor.inputs['Scale'].default_value = 2.2
+    dist = vor.outputs['Distance']
+    edge = b.maprange(dist, 0.0, 0.05, 1.0, 0.0)
     n = b.noise(pos, 1.5, 3, 0.5)
-    col = b.mixc(edge, b.mixc(n, (0.62, 0.36, 0.08), (0.78, 0.5, 0.14)), (0.04, 0.03, 0.02))
-    bs = b.principled(base=col, rough=b.mixf(edge, 0.35, 0.3), metal=b.mixf(edge, 0.75, 0.0), normal=b.bump(edge, 0.5, 0.03))
-    e = b.n('ShaderNodeEmission', Color=(1.0, 0.45, 0.10))
-    b.link(b.math('MULTIPLY', b.math('SUBTRACT', 1.0, edge), b.maprange(n, 0.2, 0.8, 0.12, 0.3)), e.inputs['Strength'])
+    body = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.02, 0.09, 0.07), (0.045, 0.15, 0.1))
+    col = b.mixc(edge, body, (0.72, 0.5, 0.17))
+    bs = b.principled(base=col, rough=b.mixf(edge, 0.55, 0.3), metal=b.math('MULTIPLY', edge, 0.85), sheen=0.25,
+                      normal=b.bump(edge, 0.5, 0.03))
+    e = b.n('ShaderNodeEmission', Color=(0.45, 0.66, 0.28))
+    b.link(b.math('MULTIPLY', b.math('SUBTRACT', 1.0, edge), b.maprange(n, 0.2, 0.8, 0.1, 0.24)), e.inputs['Strength'])
     add = b.n('ShaderNodeAddShader')
     b.link(bs.outputs[0], add.inputs[0])
     b.link(e.outputs[0], add.inputs[1])

@@ -255,6 +255,7 @@ def _snow_field(b):
     inside = b.math('MULTIPLY', b.math('MULTIPLY', b.math('GREATER_THAN', u, 0.0), b.math('LESS_THAN', u, 1.0)),
                     b.math('MULTIPLY', b.math('GREATER_THAN', v, 0.0), b.math('LESS_THAN', v, 1.0)))
     b._field = (b.mixf(inside, 0.55, c[0]), b.mixf(inside, 1.0, c[1]))
+    b._foot = b.math('MULTIPLY', inside, c[2])
     return b._field
 
 
@@ -298,10 +299,10 @@ def _snow(b, col, rough, cover=0.4, up=(0.55, 0.85), scale=0.22, edge=0.05, join
 
 
 # fresh fall this evening: every open, up-facing surface under an even few centimetres
-TRAMPLE = [(-46.0, -708.0, 46.0, -598.0, 0.85),       # officials before the 鰲山
-           (-10.5, -1690.0, -4.0, -1110.0, 0.6),      # lantern procession up the 千步廊
-           (-12.0, -515.0, 12.0, -496.0, 0.5),        # guards at the 午門 openings
-           (-60.0, -600.0, 60.0, -578.0, 0.35)]
+# broad, light trampling (the baked footfall map in fc.snowmap does the knots, tracks and paths)
+TRAMPLE = [(-46.0, -708.0, 46.0, -598.0, 0.1),        # officials before the 鰲山
+           (-12.0, -515.0, 12.0, -496.0, 0.35),       # guards at the 午門 openings
+           (-60.0, -600.0, 60.0, -578.0, 0.12)]
 
 
 def _trample(b):
@@ -316,8 +317,31 @@ def _trample(b):
         my = b.math('MULTIPLY', b.maprange(s[1], y0 - 3.0, y0 + 1.0, 0.0, 1.0, 'SMOOTHSTEP'), b.maprange(s[1], y1 - 1.0, y1 + 3.0, 1.0, 0.0, 'SMOOTHSTEP'))
         t = b.math('MULTIPLY', b.math('MULTIPLY', mx, my), a)
         acc = t if acc is None else b.math('MAXIMUM', acc, t)
-    b._tr = b.math('MULTIPLY', acc, b.maprange(n, 0.3, 0.6, 0.7, 1.0))
+    _snow_field(b)
+    acc = b.math('MAXIMUM', b.math('MULTIPLY', acc, 0.55), b._foot)
+    b._tr = b.math('MULTIPLY', acc, b.maprange(n, 0.3, 0.6, 0.75, 1.0))
     return b._tr
+
+
+def _footprints(b):
+    """Boot prints pressed into the trodden snow: oval dimples ~0.3 m long, each revealed only
+    once the trampling at that spot passes its own random threshold - so the edge of a trodden
+    patch is a scatter of single prints that crowd together toward the middle."""
+    if hasattr(b, '_fp'):
+        return b._fp
+    pos = b.geom('Position')
+    s = b.sep(pos)
+    vor = b.N.new('ShaderNodeTexVoronoi')
+    vor.feature = 'F1'
+    b.set(vor.inputs['Vector'], b.comb(s[0], b.math('MULTIPLY', s[1], 0.6), 0.0))
+    vor.inputs['Scale'].default_value = 3.4
+    vor.inputs['Randomness'].default_value = 1.0
+    dent = b.maprange(vor.outputs['Distance'], 0.1, 0.22, 1.0, 0.0, 'SMOOTHSTEP')
+    cell = b.sep(vor.outputs['Color'])[0]
+    tr = _trample(b)
+    on = b.maprange(b.math('SUBTRACT', b.math('MULTIPLY', tr, 1.25), cell), -0.02, 0.06, 0.0, 1.0)
+    b._fp = b.math('MULTIPLY', dent, on)
+    return b._fp
 
 
 def _trails(b):
@@ -336,11 +360,16 @@ def _trails(b):
     return b.math('MULTIPLY', w, keep)
 
 
-def _snow_normal(b, m, nrm=None, amp=1.0):
-    """Normal for snow-covered parts: soft wind-moulded undulation instead of the surface below."""
+def _snow_normal(b, m, nrm=None, amp=1.0, joint=None, trample=False):
+    """Normal for snow-covered parts: a gentle swell and a fine crust instead of the surface below;
+    the layer sags a little into the joints beneath, and boot prints dent it where trodden."""
     pos = b.geom('Position')
-    h = b.math('ADD', b.noise(pos, 0.45, 3, 0.5), b.math('MULTIPLY', b.noise(pos, 4.0, 3, 0.55), 0.12))
-    sn = b.bump(h, 1.0 * amp, 0.16)
+    h = b.math('ADD', b.math('MULTIPLY', b.noise(pos, 0.3, 2, 0.5), 0.6), b.math('MULTIPLY', b.noise(pos, 5.0, 3, 0.55), 0.1))
+    if joint is not None:
+        h = b.math('SUBTRACT', h, b.math('MULTIPLY', joint, 0.022))
+    sn = b.bump(h, 0.55 * amp, 0.16)
+    if trample:
+        sn = b.bump(b.math('SUBTRACT', 1.0, _footprints(b)), 0.6, 0.025, normal=sn)
     if nrm is None:
         nrm = b.geom('Normal')
     return b.vmath('NORMALIZE', b.mixc(m, nrm, sn))
@@ -382,9 +411,17 @@ def _fresh(b, col, rough, up=(0.7, 0.9), holes=0.0, scale=0.3, joint=None, joint
         fp = b.noise(pos, 6.0, 2, 0.5)                                   # footprint dents
         sc = b.mixc(b.math('MULTIPLY', tl, b.maprange(fp, 0.3, 0.7, 0.55, 0.8)), sc, (0.48, 0.49, 0.52))
     if trample:
+        # trodden: compacted, greyed snow full of boot prints, and where the crowd milled longest,
+        # churned to slush with the paving showing through
         tr = _trample(b)
-        sc = b.mixc(tr, sc, b.mixc(b.maprange(n1, 0.3, 0.7, 0.0, 1.0), (0.42, 0.42, 0.43), (0.62, 0.63, 0.66)))
-        m = b.math('MULTIPLY', m, b.math('SUBTRACT', 1.0, b.math('MULTIPLY', tr, b.maprange(n1, 0.45, 0.55, 0.6, 0.0))))
+        fp = _footprints(b)
+        # packed between the prints: a little greyer than the fresh fall; the prints themselves
+        # are dents holding shadow and grit
+        k2 = b.maprange(tr, 0.1, 0.8, 1.0, 0.8)
+        sc = b.mixc(1.0, sc, b.comb(k2, k2, k2), 'MULTIPLY')
+        sc = b.mixc(b.math('MULTIPLY', fp, 0.75), sc, b.mixc(b.maprange(n2, 0.3, 0.7, 0.0, 1.0), (0.3, 0.3, 0.31), (0.42, 0.42, 0.43)))
+        m = b.math('MULTIPLY', m, b.math('SUBTRACT', 1.0, b.math('MULTIPLY', b.maprange(tr, 0.55, 0.95, 0.0, 1.0),
+                                                                  b.maprange(n1, 0.42, 0.58, 0.85, 0.0))))
     return b.mixc(m, col, sc), b.mixf(m, rough, 0.62), m
 
 
@@ -425,11 +462,15 @@ def m_tile_y(name, hi=(0.50, 0.335, 0.10), lo=(0.34, 0.215, 0.065)):
     joint = b.maprange(fr, 0.0, 0.07, 0.0, 1.0, 'SMOOTHSTEP')
     nrm = b.bump(joint, 0.6, 0.02)
     rough = b.maprange(big, 0.2, 0.8, 0.16, 0.42)
-    # fresh snow: a thin line along the crest of each roll (the glazed flanks shed it), broken
+    # fresh snow: on the gentle lower slope the rolls are buried and only their relief shows; as
+    # the roof steepens toward the ridge the glazed flanks shed it and a crest line is left
     prof = b.math('FRACT', b.math('DIVIDE', uv[0], 10.0))
-    crest = b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', b.math('MULTIPLY', prof, 10.0), 0.5)), 0.12, 0.2, 1.0, 0.0)
-    crest = b.math('MULTIPLY', crest, b.maprange(st, 0.3, 0.42, 0.0, 1.0))
-    col, rough, sm = _fresh(b, col, rough, up=(0.45, 0.7), scale=0.5, extra=crest, sheltered=False)
+    dist = b.math('ABSOLUTE', b.math('SUBTRACT', b.math('MULTIPLY', prof, 10.0), 0.5))
+    gz = b.sep(b.geom('Normal'))[2]
+    rgz = b.maprange(b.math('ADD', gz, b.math('MULTIPLY', b.math('SUBTRACT', st, 0.5), 0.12)), 0.6, 0.82, 0.14, 0.62)
+    crest = b.maprange(b.math('SUBTRACT', dist, rgz), -0.06, 0.0, 1.0, 0.0)
+    crest = b.math('MULTIPLY', crest, b.maprange(b.math('ADD', st, b.math('MULTIPLY', b.math('SUBTRACT', gz, 0.6), 1.5)), 0.3, 0.42, 0.0, 1.0))
+    col, rough, sm = _fresh(b, col, rough, up=(0.05, 0.3), scale=0.5, extra=crest, sheltered=False)
     coat = 0.6 if sm is None else b.mixf(sm, 0.6, 0.0)
     bs = b.principled(base=col, rough=rough, coat=coat, coat_rough=0.11, spec=0.5, normal=nrm)
     b.out(bs)
@@ -632,10 +673,12 @@ def m_marble_riser(name):
     pos = b.geom('Position')
     n = b.noise(pos, 0.8, 6, 0.6)
     n2 = b.noise(pos, 7.0, 4, 0.6)
-    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.50, 0.50, 0.48), (0.40, 0.40, 0.385))
+    # in the shadow of the snow-laden nosing above, damp from the snow melting off it: the dark
+    # stripe of each riser against the white treads is what makes a flight read as steps
+    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.3, 0.3, 0.29), (0.22, 0.22, 0.215))
     s = b.sep(pos)
     streak = b.noise(b.comb(b.math('MULTIPLY', s[0], 3.0), b.math('MULTIPLY', s[1], 3.0), b.math('MULTIPLY', s[2], 0.4)), 4.0, 3, 0.5)
-    c = b.mixc(b.maprange(streak, 0.45, 0.75, 0, 0.5), c, (0.22, 0.21, 0.20))
+    c = b.mixc(b.maprange(streak, 0.45, 0.75, 0, 0.5), c, (0.12, 0.115, 0.11))
     b.out(b.principled(base=c, rough=b.maprange(n2, 0, 1, 0.55, 0.75), normal=b.bump(n2, 0.15, 0.01)))
     return m
 
@@ -711,8 +754,10 @@ def m_pave(name):
     h = b.math('ADD', b.math('MULTIPLY', b.math('SUBTRACT', 1.0, br.outputs['Factor']), 1.0), b.math('MULTIPLY', lum, 2.0))
     jt = br.outputs['Factor']
     on_ground = b.maprange(s[2], 0.6, 0.3, 0.0, 1.0)        # ground courts only (terrace tops keep less)
-    c, rough, sm = _fresh(b, c, rough, up=(0.7, 0.9), scale=0.06, joint=jt, joint_dark=0.08, trample=True)
-    b.out(b.principled(base=c, rough=rough, normal=_snow_normal(b, sm, b.bump(h, 0.35, 0.012))))
+    # a few centimetres of fresh snow hide the joints completely; they show again only where the
+    # crowd has trodden the layer through (trample)
+    c, rough, sm = _fresh(b, c, rough, up=(0.7, 0.9), scale=0.06, trample=True)
+    b.out(b.principled(base=c, rough=rough, normal=_snow_normal(b, sm, b.bump(h, 0.35, 0.012), trample=True)))
     return m
 
 
@@ -734,11 +779,13 @@ def m_imperial_path(name):
     br.inputs['Row Height'].default_value = 1.3
     n = b.noise(pos, 0.5, 5, 0.6)
     c = b.mixc(b.maprange(n, 0.3, 0.7, 0.8, 1.1), br.outputs['Color'], (1, 1, 1), 'MULTIPLY')
-    # swept clean this evening and still wet: dark, glossy slabs that mirror the lanterns, a little
-    # snow left in the joints and in the odd unswept scrap
-    wet = b.maprange(b.noise(pos, 0.9, 4, 0.6), 0.3, 0.6, 0.55, 1.0)
-    c = b.mixc(wet, c, b.mixc(1.0, c, (0.5, 0.5, 0.52), 'MULTIPLY'))
-    rough = b.mixf(wet, 0.55, 0.16)
+    # swept this evening, bone-dry in the frost: matte slabs bloomed with hoarfrost, snow packed in
+    # the joints and the odd unswept scrap, and a few glazed patches polished by feet that catch a
+    # faint gleam from the lanterns
+    frost = b.maprange(b.noise(pos, 2.2, 4, 0.6), 0.4, 0.75, 0.0, 1.0)
+    c = b.mixc(b.math('MULTIPLY', frost, 0.4), c, (0.52, 0.53, 0.56))
+    glaze = b.maprange(b.noise(pos, 0.3, 3, 0.6), 0.64, 0.72, 0.0, 1.0)
+    rough = b.mixf(glaze, 0.82, 0.38)
     jm = b.math('MULTIPLY', br.outputs['Factor'], b.maprange(b.noise(pos, 0.35, 3, 0.6), 0.45, 0.6, 0.0, 0.8))
     scrap = b.maprange(b.noise(pos, 0.12, 4, 0.6), 0.7, 0.74, 0.0, 1.0)
     c, rough, _ = _fresh(b, c, rough, up=(0.7, 0.9), scale=0.1, extra=b.math('MAXIMUM', jm, scrap), sheltered=False)
@@ -772,7 +819,9 @@ def m_gold(name):
     m = new_mat(name)
     b = NB(m.node_tree)
     n = b.noise(b.coord('Object'), 8, 4, 0.6)
-    b.out(b.principled(base=b.mixc(n, (0.95, 0.62, 0.22), (0.75, 0.45, 0.15)), metal=1.0, rough=b.maprange(n, 0, 1, 0.2, 0.42)))
+    col, rough, sm = _fresh(b, b.mixc(n, (0.95, 0.62, 0.22), (0.75, 0.45, 0.15)), b.maprange(n, 0, 1, 0.2, 0.42), up=(0.85, 0.97),
+                            holes=0.1, scale=3.0, sheltered=False)
+    b.out(b.principled(base=col, metal=1.0 if sm is None else b.mixf(sm, 1.0, 0.0), rough=rough))
     return m
 
 
@@ -783,7 +832,9 @@ def m_bronze(name):
     n = b.noise(pos, 3, 5, 0.6)
     pat = b.maprange(b.noise(pos, 1.2, 4, 0.6), 0.5, 0.7, 0, 1)
     col = b.mixc(pat, (0.22, 0.15, 0.08), (0.10, 0.16, 0.12))
-    b.out(b.principled(base=col, metal=b.mixf(pat, 0.95, 0.3), rough=b.maprange(n, 0, 1, 0.3, 0.6)))
+    col, rough, sm = _fresh(b, col, b.maprange(n, 0, 1, 0.3, 0.6), up=(0.7, 0.9), holes=0.08, scale=2.0, sheltered=True)
+    metal = b.mixf(pat, 0.95, 0.3)
+    b.out(b.principled(base=col, metal=metal if sm is None else b.mixf(sm, metal, 0.0), rough=rough))
     return m
 
 
@@ -804,10 +855,11 @@ def m_dougong(name):
 
 
 def m_vcol(name):
-    """Generic vertex-coloured paint."""
+    """Generic vertex-coloured paint (snow on its open tops; brackets under the eaves stay bare)."""
     m = new_mat(name)
     b = NB(m.node_tree)
-    b.out(b.principled(base=b.attr('Col'), rough=0.6))
+    col, rough, _ = _fresh(b, b.attr('Col'), 0.6, up=(0.8, 0.95), holes=0.05, scale=1.5, sheltered=True)
+    b.out(b.principled(base=col, rough=rough))
     return m
 
 
@@ -1118,7 +1170,7 @@ def m_ground(name):
     # trampled and thawing toward the outer plain; beyond ~3 km the fields are dark under the haze
     far = b.maprange(b.vmath('LENGTH', b.geom('Position'), out=1), 1800.0, 3200.0, 1.0, 0.0)
     col = b.mixc(far, col, b.mixc(0.35, col2, (0.36, 0.37, 0.39)))
-    b.out(b.principled(base=col, rough=rough, normal=_snow_normal(b, sm, b.bump(n2, 0.3, 0.02))))
+    b.out(b.principled(base=col, rough=rough, normal=_snow_normal(b, sm, b.bump(n2, 0.3, 0.02), trample=True)))
     return m
 
 
@@ -1142,26 +1194,30 @@ def m_house_wall(name):
 
 
 def m_aoshan_silk(name):
-    """鳌山 skin: painted silk (青绿山水 rocks outlined in ink, 皴 texture strokes) on timber frames,
-    lit from inside by candles - so the mineral colours read warm and muted, never neon."""
+    """鳌山 skin: 青绿山水 painted on silk over timber frames - ochre rock feet, malachite and azurite
+    faces outlined in ink and edged in gold (金碧), 皴 texture strokes - only faintly lit from inside,
+    so the mountain reads as a dark painted ground for its thousand lanterns, which light it."""
     m = new_mat(name)
     b = NB(m.node_tree)
     pos = b.geom('Position')
-    n1 = b.noise(pos, 0.16, 3, 0.55)
-    n2 = b.noise(pos, 0.9, 5, 0.6)
-    # paint: pale silk ground, mineral green, azurite, ochre
-    # 青绿山水: ochre and buff at the foot, malachite green and azurite blue toward the peaks
-    tz = b.maprange(b.sep(pos)[2], 3.0, 22.0, 0.0, 1.0)
-    key = b.math('ADD', b.math('MULTIPLY', n1, 0.85), b.math('MULTIPLY', tz, 0.25))
-    # mostly warm (vermilion, gold-ochre, buff silk, amber); malachite and azurite only as accents up high
-    paint = b.ramp(key, [(0.0, (0.62, 0.20, 0.07)), (0.22, (0.72, 0.46, 0.18)), (0.40, (0.78, 0.62, 0.36)), (0.55, (0.72, 0.40, 0.13)),
-                         (0.66, (0.16, 0.42, 0.22)), (0.76, (0.10, 0.24, 0.52)), (0.86, (0.66, 0.28, 0.10)), (1.0, (0.74, 0.52, 0.22))])
-    # rock outlines (勾勒) and 皴 strokes in ink
+    n1 = b.noise(pos, 0.22, 3, 0.55)
+    n2 = b.noise(pos, 0.7, 5, 0.6)
+    tz = b.maprange(b.sep(pos)[2], 2.0, 20.0, 0.0, 1.0)
+    key = b.math('ADD', b.math('MULTIPLY', b.maprange(n1, 0.3, 0.7, 0.0, 1.0), 0.75), b.math('MULTIPLY', tz, 0.35))
+    # ochre and umber rock feet, rich malachite, deep azurite toward the crowns, gold-ochre ledges
+    paint = b.ramp(key, [(0.0, (0.26, 0.12, 0.04)), (0.16, (0.36, 0.2, 0.07)), (0.28, (0.13, 0.2, 0.08)), (0.4, (0.035, 0.2, 0.1)),
+                         (0.52, (0.03, 0.15, 0.12)), (0.64, (0.025, 0.07, 0.22)), (0.76, (0.04, 0.17, 0.11)), (0.86, (0.3, 0.2, 0.07)),
+                         (1.0, (0.03, 0.08, 0.24))])
+    # rock outlines (勾勒) in ink, gold along about half of them; 皴 strokes
     vor = b.N.new('ShaderNodeTexVoronoi')
     vor.feature = 'DISTANCE_TO_EDGE'
     b.set(vor.inputs['Vector'], b.vmath('MULTIPLY', pos, (0.7, 0.7, 2.0)))
     vor.inputs['Scale'].default_value = 0.55
-    outline = b.maprange(vor.outputs['Distance'], 0.0, 0.05, 0.75, 0.0)
+    dist = vor.outputs['Distance']
+    outline = b.maprange(dist, 0.0, 0.045, 0.85, 0.0)
+    gn = b.noise(b.vmath('MULTIPLY', pos, (0.7, 0.7, 2.0)), 0.9, 1, 0.5)
+    gold = b.math('MULTIPLY', b.math('MULTIPLY', b.maprange(dist, 0.035, 0.05, 0.0, 1.0), b.maprange(dist, 0.06, 0.085, 1.0, 0.0)),
+                  b.maprange(gn, 0.48, 0.56, 0.0, 1.0))
     wv = b.N.new('ShaderNodeTexWave')
     wv.wave_type = 'BANDS'
     wv.bands_direction = 'Z'
@@ -1169,22 +1225,27 @@ def m_aoshan_silk(name):
     wv.inputs['Scale'].default_value = 1.4
     wv.inputs['Distortion'].default_value = 7.0
     wv.inputs['Detail'].default_value = 3.0
-    ink = b.math('MAXIMUM', b.maprange(wv.outputs['Fac'], 0.72, 1.0, 0.0, 0.85), outline)
-    c = b.mixc(ink, paint, (0.02, 0.02, 0.018))
+    # 皴 strokes only in patches, so they read as brushwork on the rock faces, not contour lines
+    cun = b.math('MULTIPLY', b.maprange(wv.outputs['Fac'], 0.78, 1.0, 0.0, 0.7), b.maprange(b.noise(pos, 0.6, 2, 0.5), 0.45, 0.62, 0.0, 1.0))
+    ink = b.math('MAXIMUM', cun, outline)
+    c = b.mixc(ink, paint, (0.015, 0.016, 0.014))
+    c = b.mixc(gold, c, (0.78, 0.55, 0.2))
     # timber frame ribs showing through the silk
     s = b.sep(pos)
     fx = b.math('ABSOLUTE', b.math('SUBTRACT', b.math('FRACT', b.math('DIVIDE', b.math('ADD', s[0], s[1]), 1.6)), 0.5))
     fz = b.math('ABSOLUTE', b.math('SUBTRACT', b.math('FRACT', b.math('DIVIDE', s[2], 1.3)), 0.5))
     rib = b.math('MAXIMUM', b.maprange(fx, 0.46, 0.5, 0, 1), b.maprange(fz, 0.47, 0.5, 0, 1))
-    # candles behind the silk: warm, uneven (brighter in pools), flickering
-    glow = b.maprange(n2, 0.25, 0.75, 0.3, 1.3)
-    glow = b.math('MULTIPLY', glow, b.maprange(rib, 0, 1, 1.0, 0.1))
+    # a few candles behind the silk: dim, in pools, so whole rock faces glow faintly and others stay dark
+    glow = b.maprange(n2, 0.42, 0.78, 0.0, 1.0)
+    glow = b.math('MULTIPLY', glow, b.math('MULTIPLY', b.maprange(rib, 0, 1, 1.0, 0.1), b.maprange(ink, 0, 1, 1.0, 0.15)))
     glow = b.math('MULTIPLY', glow, flicker(b, 0.08, 0.15))
-    warm = b.mixc(1.0, c, (1.0, 0.62, 0.30), 'MULTIPLY')
+    # candlelight through the painted silk: the pigment's hue, but lifted (light passes through it)
+    warm = b.mixc(1.0, b.vmath('POWER', paint, (0.5, 0.5, 0.5)), (1.0, 0.72, 0.42), 'MULTIPLY')
     e = b.n('ShaderNodeEmission')
     b.link(warm, e.inputs['Color'])
-    b.link(b.math('MULTIPLY', glow, 0.62), e.inputs['Strength'])
-    diff = b.principled(base=b.mixc(rib, b.mixc(1.0, c, (0.7, 0.62, 0.5), 'MULTIPLY'), (0.03, 0.02, 0.015)), rough=0.8)
+    b.link(b.math('MULTIPLY', glow, 0.42), e.inputs['Strength'])
+    diff = b.principled(base=b.mixc(rib, c, (0.03, 0.02, 0.015)), rough=b.mixf(gold, 0.72, 0.32), metal=b.math('MULTIPLY', gold, 0.85),
+                        sheen=0.3, normal=b.bump(ink, 0.3, 0.01))
     add = b.n('ShaderNodeAddShader')
     b.link(e.outputs[0], add.inputs[0])
     b.link(diff.outputs[0], add.inputs[1])

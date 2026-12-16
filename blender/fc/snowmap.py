@@ -5,6 +5,7 @@ walls and halls, and none ever fell under the eaves.  This bakes, once per build
 
   R  winter daytime sun: three low suns (SE, S, SW, 30 deg up) - 1 = sunlit flat ground, 0 = shade
   G  shelter: one sun straight overhead - 1 = open to the sky, 0 = under a roof or a tree canopy
+  B  footfall: 1 = snow trodden and churned where people stood or walked (fc.people.FOOTFALL)
 
 with an orthographic camera looking straight down.  Roofs, brackets and trees are hidden from the
 camera but still cast shadows, so the map records the ground (or terrace, or wall top) beneath
@@ -74,6 +75,36 @@ def _sun(name, az, el, color, energy, C):
                 math.sin(math.radians(el))))
     ob.rotation_euler = d.to_track_quat('Z', 'Y').to_euler()
     return ob
+
+
+def trample(w, h):
+    """Rasterise fc.people.FOOTFALL onto the map grid: soft disks where people stand, capsules
+    along the tracks they walked, the overlap churned hardest."""
+    from . import people
+    acc = np.zeros((h, w), np.float32)
+    xs = X0 + (np.arange(w) + 0.5) * RES
+    ys = Y0 + (np.arange(h) + 0.5) * RES
+    for f in people.FOOTFALL:
+        if f[0] == 'spot':
+            _, x, y, rad, wt = f
+            x0, x1, y0, y1 = x - rad * 2, x + rad * 2, y - rad * 2, y + rad * 2
+        else:
+            _, xa, ya, xb, yb, rad, wt = f
+            x0, x1, y0, y1 = min(xa, xb) - rad * 2, max(xa, xb) + rad * 2, min(ya, yb) - rad * 2, max(ya, yb) + rad * 2
+        i0, i1 = np.searchsorted(xs, x0), np.searchsorted(xs, x1)
+        j0, j1 = np.searchsorted(ys, y0), np.searchsorted(ys, y1)
+        if i1 <= i0 or j1 <= j0:
+            continue
+        gx, gy = np.meshgrid(xs[i0:i1], ys[j0:j1])
+        if f[0] == 'spot':
+            d = np.hypot(gx - x, gy - y)
+        else:
+            vx, vy = xb - xa, yb - ya
+            t = np.clip(((gx - xa) * vx + (gy - ya) * vy) / max(vx * vx + vy * vy, 1e-6), 0, 1)
+            d = np.hypot(gx - (xa + t * vx), gy - (ya + t * vy))
+        v = wt * np.clip(1.5 - d / rad, 0, 1)
+        acc[j0:j1, i0:i1] = 1 - (1 - acc[j0:j1, i0:i1]) * (1 - np.clip(v, 0, 1))
+    return blur(acc, 0.35 / RES)
 
 
 def bake(spp=4, sun_el=30.0):
@@ -189,7 +220,8 @@ def bake(spp=4, sun_el=30.0):
     a = buf.reshape(h, w, 4)
     R = blur(np.clip(a[..., 0], 0, 1), 2.0 / RES)
     G = blur(np.clip(a[..., 1], 0, 1), 0.6 / RES)
-    out = np.stack([R, G, np.zeros_like(R), np.ones_like(R)], -1).astype(np.float32)
+    B = trample(w, h)
+    out = np.stack([R, G, B, np.ones_like(R)], -1).astype(np.float32)
     p = path()
     old = bpy.data.images.get(NAME)
     tmp = bpy.data.images.new('shade_map_out', w, h, alpha=False)
