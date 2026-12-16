@@ -18,6 +18,10 @@ VIEWS = {
     'v7_aoshan': ((-14, -730, 4), (0, -560, 20), 24),
     'v8_qianbu': ((-6, -1760, 3.2), (0, -1400, 6), 60),
 }
+if 'cam' in kw:                                   # a one-off view: cam=x,y,z tgt=x,y,z lens=.. name=..
+    VIEWS[kw.get('name', 'custom')] = (tuple(map(float, kw['cam'].split(','))), tuple(map(float, kw['tgt'].split(','))),
+                                       float(kw.get('lens', 30)))
+    kw['views'] = kw.get('name', 'custom')
 sel = kw['views'].split(',') if 'views' in kw else list(VIEWS)
 addon_utils.enable('cycles', default_set=True)
 bpy.ops.wm.open_mainfile(filepath=blend)

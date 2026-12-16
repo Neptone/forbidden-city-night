@@ -256,7 +256,7 @@ def bake(spp=4, sun_el=30.0):
     G = blur(np.clip(a[..., 1], 0, 1), 0.6 / RES)
     B = trample(w, h)
     try:
-        drifts(a[..., 2] * 100.0 - 50.0, G, B)
+        drifts(a[..., 2] * 100.0 - 50.0, blur(np.clip(a[..., 1], 0, 1), 0.2 / RES), B)
     except Exception as e:
         import traceback
         traceback.print_exc()
@@ -280,6 +280,18 @@ def bake(spp=4, sun_el=30.0):
     return p
 
 
+_NB9 = [(dj, di) for dj in (-1, 0, 1) for di in (-1, 0, 1)]
+NEAR_X = 90.0                 # drifts within this distance of the axis are subdivided for close shots
+
+
+def _shift(a, dj, di, fill):
+    """out[j, i] = a[j + dj, i + di] (fill off the edge)."""
+    out = np.full_like(a, fill)
+    h, w = a.shape
+    out[max(0, -dj):h - max(0, dj), max(0, -di):w - max(0, di)] = a[max(0, dj):h - max(0, -dj), max(0, di):w - max(0, -di)]
+    return out
+
+
 def _dmax(a):
     """3x3 maximum filter."""
     b = a.copy()
@@ -291,18 +303,24 @@ def _dmax(a):
     return c
 
 
-def drifts(H, G, B, rise=1.4, reach=7, depth=0.75, seed=5):
+def drifts(H, G, B, rise=1.4, reach=8, depth=0.75, seed=5):
     """Heap drifted snow against the feet of walls, terraces and gate platforms.
 
     H: top-surface height map (m; < -40 where nothing was seen), G: open-sky map, B: footfall.
     Every open, level cell within `reach` px of a cell standing `rise` m above it gets a drift
     that is deepest at the wall (about `depth` m, varying along it) and slopes away to nothing;
     the surface runs on into the wall itself so the two meet without a gap."""
-    from .core import MB, coll
+    from .core import MB
     from . import mats
     t_ = __import__('time').time()
     if os.environ.get('FC_DRIFT_DEBUG'):
         np.save(os.environ['FC_DRIFT_DEBUG'], np.stack([H, G, B]).astype(np.float32))
+    F_ = drift_field(H, G, B, rise, reach, depth, seed)
+    return _drift_mesh(F_['Z'], F_['act'], F_['hgt'], F_['xs'], F_['ys'], t_)
+
+
+def drift_field(H, G, B, rise=1.4, reach=8, depth=0.75, seed=5):
+    """The drift surface on the map grid: Z (m) and the active cells (see drifts())."""
     h_, w_ = H.shape
     valid = H > -40.0
     Hn = np.where(valid, H, -1e3).astype(np.float32)
@@ -322,22 +340,60 @@ def drifts(H, G, B, rise=1.4, reach=7, depth=0.75, seed=5):
     axis = ax < 4.4                                    # the swept 御路 and its gate passages
     # the palace, the south axis and its walled square - not the lanes of the city round it
     inside = np.where(ay < -1240, ax < 58, np.where(ay < -578, ax < 320, np.where(ay < 800, ax < 420, ax < 240)))
-    ok = level & (dist < 99) & (G > 0.55) & (B < 0.3) & ~axis & inside
+    ok = level & (dist < 99) & inside
+    # every other limit fades the drift out rather than cutting it off (a cut leaves a little cliff)
+    soft = (np.clip((G - 0.5) / 0.15, 0, 1) * np.clip(1.0 - B / 0.35, 0, 1) * np.clip((ax - 4.0) / 1.2, 0, 1)).astype(np.float32)
     r = np.random.default_rng(seed)
     var = blur(r.random(H.shape).astype(np.float32), 3.0)
     var = (var - var.min()) / max(float(var.max() - var.min()), 1e-6)
     var = np.clip((var - 0.3) / 0.4, 0, 1)
-    wgt = np.clip(1.0 - (dist.astype(np.float32) - 0.5) / (reach + 0.5), 0, 1)
-    hgt = np.where(ok, depth * wgt ** 1.7 * (0.3 + 0.95 * var), 0.0).astype(np.float32)
-    hgt = blur(hgt, 0.8) * ok
-    act = ok & (hgt > 0.02)
+    df = dist.astype(np.float32)
+    wgt = np.clip(1.0 - (df - 0.5) / (reach + 0.5), 0, 1)
+    hgt = np.where(ok, depth * wgt ** 1.45 * (0.3 + 0.95 * var) * soft, 0.0).astype(np.float32)
+    hgt = blur(hgt, 0.8) * ok * np.clip((reach + 0.5 - df) / 2.5, 0, 1)
+    act = ok & (hgt > 0.03)
     Z = np.where(act, Hn + hgt - 0.03, -1e3).astype(np.float32)
-    # carry the surface on into the wall: cells whose top stands above the drift beside them
-    for _ in range(2):
-        Zd = _dmax(Z)
-        ext = ~act & (Zd > -1e2) & (Hn > Zd + 0.3)
-        Z = np.where(ext, Zd, Z)
-        act = act | ext
+    Hg = np.where(act, Hn, 1e3).astype(np.float32)           # the ground each drift lies on
+    for it in range(3):
+        # extend from the LOWEST drift beside each cell (a wall can have drift at its foot and
+        # more on the terrace or wall-walk above it - the two must not be joined)
+        Gd = np.full(Z.shape, 1e3, np.float32)
+        for dj, di in _NB9:
+            Gd = np.minimum(Gd, _shift(Hg, dj, di, 1e3))
+        Zd = np.full(Z.shape, -1e3, np.float32)
+        for dj, di in _NB9:
+            Zn, Gn = _shift(Z, dj, di, -1e3), _shift(Hg, dj, di, 1e3)
+            Zd = np.where(Gn <= Gd + 0.3, np.maximum(Zd, Zn), Zd)
+        cand = ~act & (Zd > -1e2)
+        # a wall face or its stone footing beside the drift: the snow buries it or runs into it
+        wall = cand & (Hn > Gd + 0.1)
+        Z = np.where(wall, Zd, Z)
+        Hg = np.where(wall, Gd, Hg)
+        act |= wall
+        if it == 0:
+            # open ground round the drift's outer edge: tuck the edge under the snow layer
+            skirt = cand & ~wall & (Hn > Gd - 0.3)
+            Z = np.where(skirt, Hn - 0.06, Z)
+            Hg = np.where(skirt, Hn, Hg)
+            act |= skirt
+    # round off the creases where the drift runs into a footing or wall (0.5 m cells), averaging
+    # only over cells of the same drift (same ground level)
+    core = act & ~skirt
+    for _ in range(3):
+        acc = np.zeros(Z.shape, np.float32)
+        wsum = np.zeros(Z.shape, np.float32)
+        for dj, di in _NB9:
+            Zn, Gn, Cn = _shift(Z, dj, di, 0.0), _shift(Hg, dj, di, 1e3), _shift(core, dj, di, False)
+            w = (Cn & (np.abs(Gn - Hg) < 0.3)).astype(np.float32) * (1.0 if dj == 0 and di == 0 else 0.6)
+            acc += w * Zn
+            wsum += w
+        Z = np.where(core & (wsum > 0), np.maximum(acc / np.maximum(wsum, 1e-6), Hg - 0.03), Z)
+    return dict(Z=Z, act=act, core=core, skirt=skirt, Hg=Hg, hgt=hgt, Hn=Hn, xs=xs, ys=ys)
+
+
+def _drift_mesh(Z, act, hgt, xs, ys, t_):
+    from .core import MB
+    from . import mats
     # quads over every 2x2 block of active cells that does not span a drop
     a00, a01, a10, a11 = act[:-1, :-1], act[:-1, 1:], act[1:, :-1], act[1:, 1:]
     z00, z01, z10, z11 = Z[:-1, :-1], Z[:-1, 1:], Z[1:, :-1], Z[1:, 1:]
@@ -348,19 +404,37 @@ def drifts(H, G, B, rise=1.4, reach=7, depth=0.75, seed=5):
     if len(qj) == 0:
         print('[snowmap] no drifts')
         return None
-    used = np.zeros(H.shape, bool)
+    used = np.zeros(Z.shape, bool)
     for dj in (0, 1):
         for di in (0, 1):
             used[qj + dj, qi + di] = True
-    idx = np.full(H.shape, -1, np.int64)
+    idx = np.full(Z.shape, -1, np.int64)
     vj, vi = np.nonzero(used)
     idx[vj, vi] = np.arange(len(vj))
     V = np.c_[xs[vi], ys[vj], Z[vj, vi]].astype(np.float32)
     F = np.c_[idx[qj, qi], idx[qj, qi + 1], idx[qj + 1, qi + 1], idx[qj + 1, qi]]
-    mb = MB()
-    mb.add(V, F, UV=np.zeros((F.size, 2), np.float32), mat=0, smooth=True)
     C = bpy.data.collections.get('Ground') or bpy.context.scene.collection
-    ob = mb.obj('Snow_drifts', [mats.mat('snow_drift')], C)
-    print(f'[snowmap] drifts: {len(F):,} quads, {int(act.sum()):,} cells, max {float(hgt.max()):.2f} m '
-          f'in {__import__("time").time() - t_:.1f}s')
-    return ob
+    # near the axis, where the tour passes close by, the drifts are subdivided once at render time
+    # so the low moon draws smooth shadows on them; elsewhere the 0.5 m mesh is plenty
+    near = np.abs(xs[qi]) < NEAR_X
+    obs = []
+    for name, sel in (('Snow_drifts', ~near), ('Snow_drifts_near', near)):
+        if not sel.any():
+            continue
+        Fs = F[sel]
+        used_v = np.unique(Fs)
+        remap = np.full(len(V), -1, np.int64)
+        remap[used_v] = np.arange(len(used_v))
+        mb = MB()
+        mb.add(V[used_v], remap[Fs], UV=np.zeros((Fs.size, 2), np.float32), mat=0, smooth=True)
+        ob = mb.obj(name, [mats.mat('snow_drift')], C)
+        ob.shadow_terminator_geometry_offset = 1.0
+        if name.endswith('_near'):
+            sd = ob.modifiers.new('subd', 'SUBSURF')
+            sd.levels = 0
+            sd.render_levels = 1
+            sd.boundary_smooth = 'PRESERVE_CORNERS'
+        obs.append(ob)
+    print(f'[snowmap] drifts: {len(F):,} quads ({int(near.sum()):,} near the axis), {int(act.sum()):,} cells, '
+          f'max {float(hgt.max()):.2f} m in {__import__("time").time() - t_:.1f}s')
+    return obs
