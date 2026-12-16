@@ -8,7 +8,7 @@ from .core import MB, box, boxz, cyl, lathe, T, xform, coll, quat_z
 from . import parts, roof as roofm, mats
 
 # body material slots
-B_VERM, B_WALL, B_BASE, B_HEXA, B_HEXB, B_RED, B_PING, B_DOOR, B_WIN, B_CEIL, B_STONE, B_GATE, B_MARBLE, B_PLAQ, B_VCOL, B_PLINTH = range(16)
+B_VERM, B_WALL, B_BASE, B_HEXA, B_HEXB, B_RED, B_PING, B_DOOR, B_WIN, B_CEIL, B_STONE, B_GATE, B_MARBLE, B_PLAQ, B_VCOL, B_PLINTH, B_FLOOR = range(17)
 
 
 def body_mats(paint='hexi', plaque=None):
@@ -16,7 +16,7 @@ def body_mats(paint='hexi', plaque=None):
     L = [mats.mat('verm'), mats.mat('wall_red'), mats.mat('wall_base'), mats.mat(a), mats.mat(b), mats.mat('paint'),
          mats.mat('pingban'), mats.mat('leaf_door'), mats.mat('leaf_win'), mats.mat('ceiling'), mats.mat('stone_gray'),
          mats.mat('gate_door'), mats.mat('marble'), mats.plaque_mat(plaque) if plaque else mats.mat('paint'), mats.mat('vcol'),
-         mats.mat('stone_plinth')]
+         mats.mat('stone_plinth'), mats.mat('fangzhuan')]
     return L
 
 
@@ -28,7 +28,7 @@ def grid_from_bays(b):
 DEFAULT = dict(bw=[5.0] * 5, bd=[5.0] * 3, ch=5.5, cr=None, roof='xieshan', double=False, gallery='none', dg=(2, 0.08), dg2=None,
                ove=1.6, ove2=None, paint='hexi', doors=3, back_doors=False, plaque=None, beasts=5, tile='y', glow=0.6,
                gate=False, s0=0.32, slopes=(0.5, 0.65, 0.75, 0.9), push=0.0, scale=None, finial=False, wall_all=False,
-               top_t=0.8, open_front=False, side_windows=False)
+               top_t=0.8, open_front=False, side_windows=False, tm=None)
 
 
 class Hall:
@@ -37,6 +37,8 @@ class Hall:
         s.update(kw)
         self.s = s
         self.name = name
+        if s['tm']:
+            z = z + s['tm'][0]                       # the hall stands on its own 台明
         self.M = T(x, y, z, rz)
         self.x, self.y, self.z, self.rz = x, y, z, rz
         self.xs = grid_from_bays(s['bw'])
@@ -46,6 +48,24 @@ class Hall:
         if s['scale'] is None:
             s['scale'] = float(np.clip(s['ch'] / 7.5, 0.55, 1.25))
         self.info = {}
+
+    def _taiming(self, mb, xs, ys, th, ext):
+        """台明: the hall's own stone base - a 土襯 footing, 陡板 facing, a kerb of 階條石 round
+        the top and a floor of dark square 方磚 within, with a flight of 踏跺 steps down from
+        the middle bay (front, and back where the hall opens both ways)."""
+        x0, x1, y0, y1 = xs[0] - ext, xs[-1] + ext, ys[0] - ext, ys[-1] + ext
+        boxz(mb, x0 - 0.08, y0 - 0.08, -th, x1 + 0.08, y1 + 0.08, -th + 0.1, mat=B_MARBLE)
+        boxz(mb, x0, y0, -th + 0.1, x1, y1, -0.16, mat=B_STONE)
+        boxz(mb, x0 - 0.04, y0 - 0.04, -0.16, x1 + 0.04, y1 + 0.04, 0.0, mat=B_MARBLE)
+        k = 0.5
+        mb.add([(x0 + k, y0 + k, 0.004), (x1 - k, y0 + k, 0.004), (x1 - k, y1 - k, 0.004), (x0 + k, y1 - k, 0.004)], [(0, 1, 2, 3)],
+               UV=[(x0 + k, y0 + k), (x1 - k, y0 + k), (x1 - k, y1 - k), (x0 + k, y1 - k)], mat=B_FLOOR)
+        mid = len(xs) // 2
+        wb = float(xs[mid] - xs[mid - 1]) if len(xs) % 2 == 0 else float(xs[mid + 1] - xs[mid])
+        sides = [(-1, y0)] + ([(1, y1)] if (self.s['back_doors'] or self.s['gallery'] == 'around') else [])
+        for d, ye in sides:
+            parts.stairs(mb, 0.0, ye, -th, 0.0, wb * 0.92, direction=d, mat=B_MARBLE, riser_mat=B_STONE, side_mat=B_MARBLE,
+                         run_per_step=0.34)
 
     # ─────────────────────────────────────────────────────────── build
     def build(self, parent):
@@ -59,6 +79,8 @@ class Hall:
         e1, pad, e2, pb = 0.11 * ch, 0.045 * ch, 0.07 * ch, 0.035 * ch
         zbb = ch - e1 - pad - e2  # beam band bottom
         gal = s['gallery']
+        if s['tm']:
+            self._taiming(mb, xs, ys, *s['tm'])
         # ------------------------------------------------ column rings
         outer = parts.ring_points(xs, ys)
         cols = list(outer)

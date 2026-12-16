@@ -98,9 +98,9 @@ def snow_banks(mb, hw, y0, y1, z, mat, seed=0, skip=()):
         keep = np.ones(n, bool)
         for (a, b) in skip:
             keep &= ~((ys > a) & (ys < b))
-        keep &= (np.sin(ys / 11.0 + ph[2] + 2 * sx) + 0.7 * np.sin(ys / 3.7 + ph[1] * sx) + r.uniform(-0.3, 0.3, n)) > -1.25
-        amp = (0.16 + 0.07 * np.sin(ys / 6.0 + ph[0] + sx) + 0.04 * np.sin(ys / 1.9 + ph[1])) * r.uniform(0.6, 1.3, n)
-        wid = 0.75 + 0.3 * np.sin(ys / 5.0 + ph[3] + sx) + r.uniform(-0.12, 0.12, n)
+        keep &= (np.sin(ys / 11.0 + ph[2] + 2 * sx) + 0.7 * np.sin(ys / 3.7 + ph[1] * sx) + r.uniform(-0.3, 0.3, n)) > -1.5
+        amp = (0.26 + 0.09 * np.sin(ys / 6.0 + ph[0] + sx) + 0.05 * np.sin(ys / 1.9 + ph[1])) * r.uniform(0.65, 1.3, n)
+        wid = 1.05 + 0.35 * np.sin(ys / 5.0 + ph[3] + sx) + r.uniform(-0.15, 0.15, n)
         runs, cur = [], []
         for k in range(n):
             if keep[k]:
@@ -149,15 +149,15 @@ def build_halls(C):
     # ---------------- 皇極殿 (1627 rebuild; 9 bays + 斜廊, 重檐庑殿) on the 三台
     H['huangji'] = Hall('Huangji_Dian', 0, Y['huangji'], 8.13, bw=[5.6, 6.6, 7.0, 7.0, 8.4, 7.0, 7.0, 6.6, 5.6], bd=[5.6, 8.0, 8.4, 8.0, 5.6],
                         ch=7.8, roof='wudian', double=True, gallery='around', dg=(3, 0.12), dg2=(3, 0.135), ove=2.4, ove2=2.9,
-                        plaque='huangji_dian', beasts=9, push=1.6, glow=0.1, slopes=(0.5, 0.65, 0.8, 0.95, 1.1)).build(C)
+                        plaque='huangji_dian', beasts=9, push=1.6, glow=0.1, tm=(1.05, 1.5), slopes=(0.5, 0.65, 0.8, 0.95, 1.1)).build(C)
     # ---------------- 中極殿: square, single-eave pyramid with gilt finial
     H['zhongji'] = Hall('Zhongji_Dian', 0, Y['zhongji'], 8.13, bw=[4.2, 5.0, 5.4, 5.0, 4.2], bd=[4.2, 5.0, 5.4, 5.0, 4.2], ch=6.6,
-                        roof='zanjian', gallery='around', dg=(2, 0.1), ove=2.2, plaque='zhongji_dian', beasts=7, finial=True,
+                        roof='zanjian', gallery='around', dg=(2, 0.1), ove=2.2, plaque='zhongji_dian', beasts=7, finial=True, tm=(1.05, 1.5),
                         glow=0.08, doors=5, slopes=(0.42, 0.58, 0.8, 1.06, 1.36)).build(C)
     # ---------------- 建極殿: 9 bays, 重檐歇山
     H['jianji'] = Hall('Jianji_Dian', 0, Y['jianji'], 8.13, bw=[4.6, 5.2, 5.6, 5.8, 7.2, 5.8, 5.6, 5.2, 4.6], bd=[4.6, 5.4, 5.6, 5.4, 4.6],
                        ch=7.0, roof='xieshan', double=True, gallery='around', dg=(2, 0.11), dg2=(3, 0.12), ove=2.2, ove2=2.6,
-                       plaque='jianji_dian', beasts=9, glow=0.1, slopes=(0.5, 0.65, 0.8, 0.95, 1.05)).build(C)
+                       plaque='jianji_dian', beasts=9, glow=0.1, tm=(1.05, 1.5), slopes=(0.5, 0.65, 0.8, 0.95, 1.05)).build(C)
     # ---------------- 皇極門: 9 x 4, 重檐歇山, on 须弥座 3.44 m
     H['huangji_men'] = Hall('Huangji_Men', 0, Y['huangji_men'], 3.44, bw=[5.0, 5.8, 6.2, 6.4, 8.0, 6.4, 6.2, 5.8, 5.0], bd=[5.2, 5.8, 5.8, 5.2],
                             ch=7.0, roof='xieshan', double=True, gallery='frontback', gate=True, doors=3, dg=(2, 0.11), dg2=(3, 0.12),
@@ -1210,7 +1210,7 @@ def festival(C, H, gates):
     # 4. torchlight deep in every gate passage, before and behind the doors (the guards' lamps,
     #    out of sight round the passage walls), so the vermilion leaves and their gilt studs glow
     #    dimly instead of reading as dark holes; the far gates only faintly
-    for (yd, arches, power) in ((-492.5, [(0, 6.0), (-13, 5.0), (13, 5.0)], 34.0),
+    for (yd, arches, power) in ((-492.5, [(0, 6.0), (-13, 5.0), (13, 5.0)], 10.0),
                                 (Y['duan'], [(0, 6.0), (-14, 5.0), (14, 5.0), (-27, 4.2), (27, 4.2)], 22.0),
                                 (Y['chengtian'], [(0, 6.5), (-14, 5.5), (14, 5.5), (-27, 4.5), (27, 4.5)], 12.0),
                                 (Y['daming'], [(0, 5.0), (-11, 4.2), (11, 4.2)], 10.0)):
@@ -1219,7 +1219,12 @@ def festival(C, H, gates):
             for sy in (-1, 1):
                 for sx in (-1, 1):
                     GP.append((cx + sx * (w / 2 - 0.45), yd + sy * 3.2, 1.9))
-        dressing.light_rig(f'Gate_passage_torch_{int(-yd)}', GP, L, (1.0, 0.42, 0.14), power)
+        dressing.light_rig(f'Gate_passage_torch_{int(-yd)}', GP, L, (1.0, 0.5, 0.2), power)
+    # the 午門's doors are lit from outside: a pair of palace lanterns on timber arms flanking each
+    # opening of the south face, so the leaves and their gilt studs catch the light and a warm
+    # pool lies on the snow before each door, fading into the moonlit forecourt
+    WP = [(ax + sx * (w / 2 + 0.75), -506.5, 6.6) for (ax, w) in ((0, 6.0), (-13, 5.0), (13, 5.0)) for sx in (-1, 1)]
+    dressing.bracket_lanterns('Wumen_door_lan', WP, 0.0, L, seed=41, scale=0.85)
     # 6. 鳌山 in the 午門 forecourt (south part), facing north toward the tower
     dressing.aoshan('Aoshan', 0, -628, L, w=40, d=16, h=21)
     # 7. lantern market street east of 東華門 (燈市), and lit hutong lanes

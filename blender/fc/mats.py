@@ -382,7 +382,11 @@ def _snow_normal(b, m, nrm=None, amp=1.0, joint=None, trample=False):
     the layer sags a little into the joints beneath, and boot prints dent it where trodden."""
     pos = b.geom('Position')
     h = b.math('ADD', b.math('MULTIPLY', b.noise(pos, 0.3, 2, 0.5), 0.6), b.math('MULTIPLY', b.noise(pos, 5.0, 3, 0.55), 0.1))
-    h = b.math('ADD', h, b.math('MULTIPLY', b.noise(b.vmath('MULTIPLY', pos, (1.0, 0.45, 1.0)), 0.07, 3, 0.5), 2.2))
+    h = b.math('ADD', h, b.math('MULTIPLY', b.noise(b.vmath('MULTIPLY', pos, (1.0, 0.45, 1.0)), 0.07, 3, 0.5), 4.0))
+    # wind-combed ripples and low dunes (the night wind is from the north-west): long, soft crests
+    # a metre or two apart that the low moon picks out in light and shade
+    rip = b.noise(b.vmath('MULTIPLY', pos, (0.55, 1.0, 1.0)), 0.42, 3, 0.55, dist=0.35)
+    h = b.math('ADD', h, b.math('MULTIPLY', b.maprange(rip, 0.25, 0.75, 0.0, 1.0, 'SMOOTHSTEP'), 1.3))
     if joint is not None:
         h = b.math('SUBTRACT', h, b.math('MULTIPLY', joint, 0.022))
     sn = b.bump(h, 0.55 * amp, 0.16)
@@ -435,19 +439,27 @@ def _fresh(b, col, rough, up=(0.7, 0.9), holes=0.0, scale=0.3, joint=None, joint
         tl = _trails(b)
         fp = b.noise(pos, 6.0, 2, 0.5)                                   # footprint dents
         sc = b.mixc(b.math('MULTIPLY', tl, b.maprange(fp, 0.3, 0.7, 0.55, 0.8)), sc, (0.48, 0.49, 0.52))
+    wet = None
     if trample:
-        # trodden: compacted, greyed snow full of boot prints, and where the crowd milled longest,
-        # churned to slush with the paving showing through
+        # trodden: compacted, greyed snow full of boot prints, scuffed in metre-wide patches and
+        # carrying grit from the boots; where the crowd milled longest it is churned to slush,
+        # dark and wet, with the paving showing through
         tr = _trample(b)
         fp = _footprints(b)
-        # packed between the prints: a little greyer than the fresh fall; the prints themselves
-        # are dents holding shadow and grit
-        k2 = b.maprange(tr, 0.1, 0.8, 1.0, 0.8)
+        churn = b.noise(pos, 1.3, 3, 0.62)
+        trc = b.math('MULTIPLY', tr, b.maprange(churn, 0.3, 0.7, 0.72, 1.18))
+        k2 = b.maprange(trc, 0.04, 0.9, 1.0, 0.55)
         sc = b.mixc(1.0, sc, b.comb(k2, k2, k2), 'MULTIPLY')
-        sc = b.mixc(b.math('MULTIPLY', fp, 0.75), sc, b.mixc(b.maprange(n2, 0.3, 0.7, 0.0, 1.0), (0.3, 0.3, 0.31), (0.42, 0.42, 0.43)))
-        m = b.math('MULTIPLY', m, b.math('SUBTRACT', 1.0, b.math('MULTIPLY', b.maprange(tr, 0.55, 0.95, 0.0, 1.0),
-                                                                  b.maprange(n1, 0.42, 0.58, 0.85, 0.0))))
-    return b.mixc(m, col, sc), b.mixf(m, rough, 0.62), m
+        sc = b.mixc(b.maprange(trc, 0.15, 1.0, 0.0, 0.5), sc, (0.46, 0.43, 0.39))               # boot grit, grey-brown
+        sc = b.mixc(b.math('MULTIPLY', fp, 0.8), sc, b.mixc(b.maprange(n2, 0.3, 0.7, 0.0, 1.0), (0.24, 0.235, 0.23), (0.36, 0.35, 0.34)))
+        m = b.math('MULTIPLY', m, b.math('SUBTRACT', 1.0, b.math('MULTIPLY', b.maprange(tr, 0.5, 0.92, 0.0, 1.0),
+                                                                  b.maprange(n1, 0.42, 0.58, 0.9, 0.0))))
+        wet = b.maprange(b.math('ADD', trc, b.math('MULTIPLY', b.math('SUBTRACT', n1, 0.5), 0.3)), 0.8, 1.0, 0.0, 1.0)
+        sc = b.mixc(wet, sc, (0.09, 0.088, 0.085))                                           # slush
+    out_rough = b.mixf(m, rough, 0.62)
+    if wet is not None:
+        out_rough = b.mixf(b.math('MULTIPLY', wet, m), out_rough, 0.22)
+    return b.mixc(m, col, sc), out_rough, m
 
 
 def m_snow(name):
@@ -464,6 +476,18 @@ def m_snow(name):
     cw, cn = _sparkle(b, 1.0, 0.1)
     b.out(b.principled(base=c, rough=0.7, normal=b.bump(b.math('ADD', n, b.math('MULTIPLY', clods, 0.4)), 1.0, 0.08), coat=cw, coat_rough=0.03,
                        **{'Coat Normal': cn}))
+    return m
+
+
+def m_snow_drift(name):
+    """Drifted snow heaped against the feet of walls and terraces (fc.snowmap.drifts): the same
+    fresh layer as the courts it rises out of, so the two meet without a seam."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    c, rough, sm = _fresh(b, (0.3, 0.3, 0.3), 0.6, up=(-0.2, 0.25), scale=0.06, trample=True)
+    cw, cn = _sparkle(b, sm)
+    kw = {} if cn is None else {'Coat Normal': cn}
+    b.out(b.principled(base=c, rough=rough, normal=_snow_normal(b, sm, None, trample=True), coat=cw, coat_rough=0.03, **kw))
     return m
 
 
@@ -660,7 +684,7 @@ def m_wall_red(name):
     n = b.noise(pos, 0.35, 6, 0.65)
     streak = b.noise(b.vmath('MULTIPLY', pos, (1.6, 1.6, 0.07)), 1.0, 4, 0.6)
     c = b.mixc(b.maprange(n, 0.25, 0.75, 0, 1), (0.30, 0.055, 0.035), (0.22, 0.035, 0.025))
-    c = b.mixc(b.maprange(streak, 0.45, 0.75, 0, 0.7), c, (0.11, 0.035, 0.028))
+    c = b.mixc(b.maprange(streak, 0.42, 0.72, 0, 0.85), c, (0.1, 0.032, 0.026))
     low = b.maprange(b.sep(pos)[2], 0.0, 2.5, 1.0, 0.0)
     c = b.mixc(b.math('MULTIPLY', low, b.maprange(n, 0.2, 0.8, 0.3, 0.7)), c, (0.10, 0.04, 0.03))
     patch = b.noise(pos, 1.6, 3, 0.5)
@@ -811,6 +835,34 @@ def m_pave(name):
     cw, cn = _sparkle(b, sm)
     kw = {} if cn is None else {'Coat Normal': cn}
     b.out(b.principled(base=c, rough=rough, normal=_snow_normal(b, sm, b.bump(h, 0.35, 0.012), trample=True), coat=cw, coat_rough=0.03, **kw))
+    return m
+
+
+def m_fangzhuan(name):
+    """方磚: the dark grey square floor bricks of a hall's 台明 and porch, rubbed smooth and laid
+    on the square, a little polished where feet pass along the front."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.geom('Position')
+    s = b.sep(pos)
+    br = b.N.new('ShaderNodeTexBrick')
+    br.offset = 0.0
+    b.set(br.inputs['Vector'], b.comb(s[0], s[1], 0.0))
+    br.inputs['Color1'].default_value = (0.105, 0.104, 0.102, 1)
+    br.inputs['Color2'].default_value = (0.07, 0.07, 0.072, 1)
+    br.inputs['Mortar'].default_value = (0.16, 0.155, 0.15, 1)
+    br.inputs['Scale'].default_value = 1.0
+    br.inputs['Mortar Size'].default_value = 0.006
+    br.inputs['Bias'].default_value = 0.0
+    br.inputs['Brick Width'].default_value = 0.64
+    br.inputs['Row Height'].default_value = 0.64
+    n = b.noise(pos, 0.3, 4, 0.6)
+    k = b.maprange(n, 0.3, 0.7, 0.8, 1.15)
+    c = b.mixc(1.0, br.outputs['Color'], b.comb(k, k, k), 'MULTIPLY')
+    wear = b.noise(pos, 1.2, 3, 0.6)
+    rough = b.maprange(wear, 0.3, 0.7, 0.32, 0.7)
+    c, rough, sm = _fresh(b, c, rough, up=(0.7, 0.9), scale=0.06)
+    b.out(b.principled(base=c, rough=rough, normal=b.bump(b.math('SUBTRACT', 1.0, br.outputs['Factor']), 0.25, 0.004)))
     return m
 
 
@@ -1178,8 +1230,23 @@ def m_ice(name):
     col = b.mixc(1.0, SNOW['col'], b.comb(k, k, k), 'MULTIPLY')
     thin = b.maprange(b.noise(pos, 0.012, 2, 0.5), 0.66, 0.78, 0.0, 0.5)
     col = b.mixc(thin, col, (0.3, 0.33, 0.37))
+    # the wind runs down the moat: snow combed into long drifts, scoured to the black ice between
+    # them; and the ruts of the ice sleds (冰床) that ply the moats all winter
+    s = b.sep(pos)
+    ns_ = b.math('GREATER_THAN', b.math('ABSOLUTE', s[0]), 380.0)          # east / west moats run north-south
+    along = b.mixf(ns_, s[0], s[1])
+    across = b.mixf(ns_, s[1], s[0])
+    wind = b.noise(b.comb(b.math('MULTIPLY', along, 0.04), b.math('MULTIPLY', across, 0.55), 0.0), 1.0, 4, 0.58)
+    bare = b.maprange(b.math('ADD', wind, b.math('MULTIPLY', b.math('SUBTRACT', big, 0.5), 0.5)), 0.6, 0.67, 0.0, 1.0)
+    col = b.mixc(bare, col, b.mixc(fine, (0.014, 0.018, 0.024), (0.04, 0.05, 0.06)))
+    trk = b.math('ADD', across, b.math('MULTIPLY', b.noise(b.comb(b.math('MULTIPLY', along, 0.015), 0.0, 0.0), 1.0, 2, 0.5), 3.0))
+    rut = b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', b.math('FRACT', b.math('DIVIDE', trk, 2.9)), 0.5)), 0.42, 0.47, 0.0, 1.0)
+    rut = b.math('MULTIPLY', rut, b.maprange(b.noise(b.comb(b.math('MULTIPLY', along, 0.01), b.math('MULTIPLY', across, 0.3), 1.0), 1.0, 2, 0.5),
+                                              0.5, 0.58, 0.0, 0.7))
+    col = b.mixc(b.math('MULTIPLY', rut, b.math('SUBTRACT', 1.0, bare)), col, (0.4, 0.42, 0.46))
     h = b.math('ADD', b.math('MULTIPLY', ridge, 0.5), b.math('MULTIPLY', b.noise(pos, 0.3, 2, 0.5), 0.6))
-    b.out(b.principled(base=col, rough=b.mixf(thin, 0.88, 0.45), spec=0.4, normal=b.bump(h, 0.4, 0.12)))
+    h = b.math('ADD', h, b.math('MULTIPLY', b.math('SUBTRACT', 1.0, bare), 0.3))
+    b.out(b.principled(base=col, rough=b.mixf(bare, b.mixf(thin, 0.88, 0.45), 0.05), spec=b.mixf(bare, 0.4, 0.6), normal=b.bump(h, 0.4, 0.12)))
     return m
 
 
@@ -1269,63 +1336,79 @@ def m_house_wall(name):
 
 
 def m_aoshan_silk(name):
-    """鳌山 skin: 青绿山水 painted on silk over timber frames - ochre rock feet, malachite and azurite
-    faces outlined in ink and edged in gold (金碧), 皴 texture strokes - only faintly lit from inside,
-    so the mountain reads as a dark painted ground for its thousand lanterns, which light it."""
+    """鳌山 skin: every facet a panel of painted silk on its timber frame, lit from behind by its own
+    lamp - 金碧青绿山水: ochre rock feet, malachite faces, azurite crowns, the ledges washed in pale
+    ochre with white (粉) highlights; each panel outlined in ink (勾勒) and the cliff heads edged in
+    gold.  Lit from inside, the whole mountain glows in the colours of its painting, brightest at
+    each panel's lamp, the frames dark between them.
+    Mesh: UV 0..1 per panel; corner colour = (panel random, height 0..1, ledge flag)."""
     m = new_mat(name)
     b = NB(m.node_tree)
     pos = b.geom('Position')
-    n1 = b.noise(pos, 0.22, 3, 0.55)
-    n2 = b.noise(pos, 0.7, 5, 0.6)
-    tz = b.maprange(b.sep(pos)[2], 2.0, 20.0, 0.0, 1.0)
-    key = b.math('ADD', b.math('MULTIPLY', b.maprange(n1, 0.3, 0.7, 0.0, 1.0), 0.75), b.math('MULTIPLY', tz, 0.35))
-    # ochre and umber rock feet, rich malachite, deep azurite toward the crowns, gold-ochre ledges
-    paint = b.ramp(key, [(0.0, (0.26, 0.12, 0.04)), (0.16, (0.36, 0.2, 0.07)), (0.28, (0.13, 0.2, 0.08)), (0.4, (0.035, 0.2, 0.1)),
-                         (0.52, (0.03, 0.15, 0.12)), (0.64, (0.025, 0.07, 0.22)), (0.76, (0.04, 0.17, 0.11)), (0.86, (0.3, 0.2, 0.07)),
-                         (1.0, (0.03, 0.08, 0.24))])
-    # rock outlines (勾勒) in ink, gold along about half of them; 皴 strokes
-    vor = b.N.new('ShaderNodeTexVoronoi')
-    vor.feature = 'DISTANCE_TO_EDGE'
-    b.set(vor.inputs['Vector'], b.vmath('MULTIPLY', pos, (0.7, 0.7, 2.0)))
-    vor.inputs['Scale'].default_value = 0.55
-    dist = vor.outputs['Distance']
-    outline = b.maprange(dist, 0.0, 0.045, 0.85, 0.0)
-    gn = b.noise(b.vmath('MULTIPLY', pos, (0.7, 0.7, 2.0)), 0.9, 1, 0.5)
-    gold = b.math('MULTIPLY', b.math('MULTIPLY', b.maprange(dist, 0.035, 0.05, 0.0, 1.0), b.maprange(dist, 0.06, 0.085, 1.0, 0.0)),
-                  b.maprange(gn, 0.48, 0.56, 0.0, 1.0))
+    uv = b.sep(b.coord('UV'))
+    pc = b.sep(b.attr('Col'))
+    prnd, hgt, ledge = pc[0], pc[1], pc[2]
+    ed = b.math('MINIMUM', b.math('MINIMUM', uv[0], b.math('SUBTRACT', 1.0, uv[0])), b.math('MINIMUM', uv[1], b.math('SUBTRACT', 1.0, uv[1])))
+    n1 = b.noise(pos, 0.55, 3, 0.55)
+    n2 = b.noise(pos, 2.2, 4, 0.6)
+    key = b.math('ADD', b.math('ADD', b.math('MULTIPLY', hgt, 0.78), b.math('MULTIPLY', prnd, 0.3)), b.math('MULTIPLY', b.math('SUBTRACT', n1, 0.5), 0.3))
+    paint = b.ramp(key, [(0.0, (0.3, 0.15, 0.05)), (0.14, (0.42, 0.25, 0.09)), (0.26, (0.12, 0.3, 0.12)), (0.42, (0.04, 0.32, 0.17)),
+                         (0.56, (0.03, 0.24, 0.2)), (0.7, (0.04, 0.14, 0.36)), (0.84, (0.03, 0.09, 0.3)), (1.0, (0.06, 0.2, 0.3))])
+    # within a panel the wash is laid on in graded layers: deeper toward the panel's foot
+    paint = b.mixc(1.0, paint, b.comb(*(b.maprange(uv[1], 0.0, 1.0, 0.72, 1.08),) * 3), 'MULTIPLY')
+    ledge_col = b.mixc(b.maprange(n1, 0.4, 0.7, 0.0, 1.0), (0.11, 0.07, 0.03), (0.2, 0.14, 0.06))
+    paint = b.mixc(ledge, paint, ledge_col)
+    # 粉 highlights: pale strokes catching the upper third of the cliff panels
+    hi = b.math('MULTIPLY', b.math('MULTIPLY', b.maprange(uv[1], 0.62, 0.86, 0.0, 1.0), b.maprange(n2, 0.56, 0.68, 0.0, 0.55)),
+                b.math('SUBTRACT', 1.0, ledge))
+    paint = b.mixc(b.math('MULTIPLY', hi, 0.45), paint, (0.5, 0.56, 0.46))
+    # 皴 brush strokes across the cliff faces
     wv = b.N.new('ShaderNodeTexWave')
     wv.wave_type = 'BANDS'
     wv.bands_direction = 'Z'
     b.set(wv.inputs['Vector'], pos)
-    wv.inputs['Scale'].default_value = 1.4
-    wv.inputs['Distortion'].default_value = 7.0
+    wv.inputs['Scale'].default_value = 1.6
+    wv.inputs['Distortion'].default_value = 6.0
     wv.inputs['Detail'].default_value = 3.0
-    # 皴 strokes only in patches, so they read as brushwork on the rock faces, not contour lines
-    cun = b.math('MULTIPLY', b.maprange(wv.outputs['Fac'], 0.78, 1.0, 0.0, 0.7), b.maprange(b.noise(pos, 0.6, 2, 0.5), 0.45, 0.62, 0.0, 1.0))
+    cun = b.math('MULTIPLY', b.maprange(wv.outputs['Fac'], 0.8, 1.0, 0.0, 0.55), b.maprange(b.noise(pos, 0.7, 2, 0.5), 0.45, 0.62, 0.0, 1.0))
+    # ink outline round every panel; gold along the head of most cliffs
+    outline = b.maprange(ed, 0.0, 0.03, 1.0, 0.0)
     ink = b.math('MAXIMUM', cun, outline)
+    gold = b.math('MULTIPLY', b.math('MULTIPLY', b.maprange(uv[1], 0.86, 0.9, 0.0, 1.0), b.maprange(uv[1], 0.95, 0.97, 1.0, 0.0)),
+                  b.math('MULTIPLY', b.math('SUBTRACT', 1.0, ledge), b.math('GREATER_THAN', prnd, 0.28)))
     c = b.mixc(ink, paint, (0.015, 0.016, 0.014))
-    c = b.mixc(gold, c, (0.78, 0.55, 0.2))
-    # timber frame ribs showing through the silk
-    s = b.sep(pos)
-    fx = b.math('ABSOLUTE', b.math('SUBTRACT', b.math('FRACT', b.math('DIVIDE', b.math('ADD', s[0], s[1]), 1.6)), 0.5))
-    fz = b.math('ABSOLUTE', b.math('SUBTRACT', b.math('FRACT', b.math('DIVIDE', s[2], 1.3)), 0.5))
-    rib = b.math('MAXIMUM', b.maprange(fx, 0.46, 0.5, 0, 1), b.maprange(fz, 0.47, 0.5, 0, 1))
-    # a few candles behind the silk: dim, in pools, so whole rock faces glow faintly and others stay dark
-    glow = b.maprange(n2, 0.42, 0.78, 0.0, 1.0)
-    glow = b.math('MULTIPLY', glow, b.math('MULTIPLY', b.maprange(rib, 0, 1, 1.0, 0.1), b.maprange(ink, 0, 1, 1.0, 0.15)))
+    c = b.mixc(gold, c, (0.8, 0.56, 0.2))
+    # the lamp behind each panel: three in four lit, each at its own spot in the panel
+    cu = b.maprange(b.math('FRACT', b.math('MULTIPLY', prnd, 7.13)), 0.0, 1.0, 0.3, 0.7)
+    cv = b.maprange(b.math('FRACT', b.math('MULTIPLY', prnd, 3.71)), 0.0, 1.0, 0.22, 0.55)
+    dx = b.math('DIVIDE', b.math('SUBTRACT', uv[0], cu), 0.42)
+    dv = b.math('DIVIDE', b.math('SUBTRACT', uv[1], cv), 0.5)
+    hot = b.math('EXPONENT', b.math('MULTIPLY', b.math('ADD', b.math('MULTIPLY', dx, dx), b.math('MULTIPLY', dv, dv)), -1.0))
+    lit = b.math('GREATER_THAN', b.math('FRACT', b.math('MULTIPLY', prnd, 13.7)), 0.24)
+    lamp = b.maprange(b.math('FRACT', b.math('MULTIPLY', prnd, 29.3)), 0.0, 1.0, 0.6, 1.3)
+    glow = b.math('MULTIPLY', b.math('MULTIPLY', lit, lamp), b.math('ADD', 0.1, hot))
+    glow = b.math('MULTIPLY', glow, b.math('MULTIPLY', b.maprange(outline, 0, 1, 1.0, 0.04), b.maprange(cun, 0, 0.55, 1.0, 0.55)))
+    glow = b.math('MULTIPLY', glow, b.mixf(ledge, 1.0, 0.06))
     glow = b.math('MULTIPLY', glow, flicker(b, 0.08, 0.15))
-    # candlelight through the painted silk: the pigment's hue, but lifted (light passes through it)
-    warm = b.mixc(1.0, b.vmath('POWER', paint, (0.5, 0.5, 0.5)), (1.0, 0.72, 0.42), 'MULTIPLY')
+    # candlelight through the painted silk takes the pigment's hue, lifted (light passes through it)
+    warm = b.mixc(1.0, b.vmath('POWER', b.mixc(gold, paint, (0.9, 0.62, 0.22)), (0.9, 0.9, 0.9)), (1.0, 0.8, 0.52), 'MULTIPLY')
+    hs = b.n('ShaderNodeHueSaturation')
+    hs.inputs["Saturation"].default_value = 1.3
+    b.link(warm, hs.inputs['Color'])
+    warm = hs.outputs['Color']
     e = b.n('ShaderNodeEmission')
     b.link(warm, e.inputs['Color'])
-    b.link(b.math('MULTIPLY', glow, 0.14), e.inputs['Strength'])
-    diff = b.principled(base=b.mixc(rib, b.vmath('MULTIPLY', c, (0.7, 0.7, 0.7)), (0.03, 0.02, 0.015)), rough=b.mixf(gold, 0.72, 0.32), metal=b.math('MULTIPLY', gold, 0.85),
+    b.link(b.math('MULTIPLY', glow, AOSHAN_GLOW[0]), e.inputs['Strength'])
+    diff = b.principled(base=b.vmath('MULTIPLY', c, (0.6, 0.6, 0.6)), rough=b.mixf(gold, 0.72, 0.32), metal=b.math('MULTIPLY', gold, 0.85),
                         sheen=0.3, normal=b.bump(ink, 0.3, 0.01))
     add = b.n('ShaderNodeAddShader')
     b.link(e.outputs[0], add.inputs[0])
     b.link(diff.outputs[0], add.inputs[1])
     b.out(add)
     return m
+
+
+AOSHAN_GLOW = [3.0]
 
 
 def m_wood_dark(name):

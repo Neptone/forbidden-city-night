@@ -49,6 +49,10 @@ def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(
     halo = b.math('ADD', b.math('MULTIPLY', b.math('POWER', dmc, 60.0), 0.10), b.math('MULTIPLY', b.math('POWER', dmc, 900.0), 0.6))
     # broad moonlit-haze brightening across the whole moon side of the dome
     broad = b.math('MULTIPLY', b.math('ADD', b.math('POWER', dmc, 4.0), b.math('MULTIPLY', b.math('POWER', dmc, 18.0), 1.5)), moon_glow)
+    # and a gentle gradient over the whole dome, so even looking away from the moon the sky
+    # brightens toward its side
+    grad = b.math('MULTIPLY', b.math('POWER', b.math('MULTIPLY', b.math('ADD', dm, 1.0), 0.5), 2.0), moon_glow * 0.5)
+    broad = b.math('ADD', broad, grad)
     halo = b.math('ADD', halo, b.math('MULTIPLY', broad, b.maprange(zc, 0.0, 0.08, 0.15, 1.0, 'SMOOTHSTEP')))
     sky = b.mixc(1.0, sky, b.comb(b.math('MULTIPLY', halo, 0.80), b.math('MULTIPLY', halo, 0.86), b.math('MULTIPLY', halo, 1.0)), 'ADD')
     # stars (camera rays only)
@@ -72,9 +76,9 @@ def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(
         cv = b.vmath('MULTIPLY', dn, (1.2, 4.0, 7.0))
         cn = b.noise(cv, 1.8, 7, 0.62)
         cn2 = b.noise(b.vmath('MULTIPLY', dn, (6.0, 6.0, 6.0)), 1.0, 4, 0.6)
-        cov = b.math('MULTIPLY', b.maprange(cn, 0.5, 0.78, 0.0, 1.0), b.maprange(cn2, 0.3, 0.7, 0.45, 1.0))
+        cov = b.math('MULTIPLY', b.maprange(cn, 0.47, 0.74, 0.0, 1.0), b.maprange(cn2, 0.3, 0.7, 0.45, 1.0))
         cov = b.math('MULTIPLY', cov, b.math('MULTIPLY', b.maprange(zc, 0.02, 0.3, 0.0, 1.0), clouds))
-        lit = b.math('ADD', 0.35, b.math('MULTIPLY', b.math('POWER', dmc, 8.0), 2.5))
+        lit = b.math('ADD', 0.62, b.math('MULTIPLY', b.math('POWER', dmc, 8.0), 2.5))
         ccol = b.comb(b.math('MULTIPLY', lit, hor[0] * 0.9), b.math('MULTIPLY', lit, hor[1] * 0.9), b.math('MULTIPLY', lit, hor[2] * 0.85))
         sky = b.mixc(cov, sky, ccol)
         star = b.math('MULTIPLY', star, b.math('SUBTRACT', 1.0, cov))
@@ -287,7 +291,7 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
             gl.inputs['Quality'].default_value = 'High'
         except Exception:
             pass
-        gl.inputs['Threshold'].default_value = 1.1
+        gl.inputs['Threshold'].default_value = 0.9
         gl.inputs['Strength'].default_value = glare
         gl.inputs['Size'].default_value = 0.6 if gl.inputs['Size'].type == 'VALUE' else gl.inputs['Size'].default_value
         L.new(cur, gl.inputs['Image'])
@@ -295,7 +299,7 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
         # wide soft halo (fog glow) for lanterns in mist
         g2 = N.new('CompositorNodeGlare')
         g2.inputs['Type'].default_value = 'Fog Glow'
-        g2.inputs['Threshold'].default_value = 2.0
+        g2.inputs['Threshold'].default_value = 1.4
         g2.inputs['Strength'].default_value = glare * 0.35
         L.new(cur, g2.inputs['Image'])
         cur = g2.outputs['Image']
@@ -315,6 +319,15 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
         setc('Gain', (1.02, 1.0, 0.98))
         L.new(cur, cb.inputs['Image'])
         cur = cb.outputs['Image']
+        # one restrained look for the whole film: colour held back everywhere, so what saturation
+        # there is belongs to the lantern light
+        hs = N.new('CompositorNodeHueSat')
+        try:
+            hs.inputs['Saturation'].default_value = 0.86
+        except Exception:
+            hs.color_saturation = 0.86
+        L.new(cur, hs.inputs['Image'])
+        cur = hs.outputs['Image']
     if vignette > 0:
         em = N.new('CompositorNodeEllipseMask')
         em.inputs['Size'].default_value = (0.92, 0.92) if len(em.inputs['Size'].default_value) == 2 else em.inputs['Size'].default_value

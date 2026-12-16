@@ -7,6 +7,10 @@ walls and halls, and none ever fell under the eaves.  This bakes, once per build
   G  shelter: one sun straight overhead - 1 = open to the sky, 0 = under a roof or a tree canopy
   B  footfall: 1 = snow trodden and churned where people stood or walked (fc.people.FOOTFALL)
 
+The same render also records the height of the top surface (in its blue channel, before the
+footfall replaces it), from which drifts() heaps snow against the foot of every wall, terrace and
+gate the night wind has blown it into.
+
 with an orthographic camera looking straight down.  Roofs, brackets and trees are hidden from the
 camera but still cast shadows, so the map records the ground (or terrace, or wall top) beneath
 them.  Materials sample it by world XY (see mats._snow_field)."""
@@ -119,8 +123,19 @@ def bake(spp=4, sun_el=30.0):
                  adaptive=sc.cycles.use_adaptive_sampling, fmt=r.image_settings.file_format, depth=r.image_settings.color_depth,
                  mode=r.image_settings.color_mode, override=vl.material_override, fpath=r.filepath)
     vis = {}
+    # people and the festival's lanterns, frames and fires neither stand in the map nor shade it:
+    # snow lies on under them, and drifts never heap against them (the 鳌山 stays - it is a hill)
+    crowd = set()
+    for cn in ('People', 'Lanterns', 'Festival_fire'):
+        pc = bpy.data.collections.get(cn)
+        if pc is not None:
+            crowd |= {o.name for o in pc.all_objects if not o.name.startswith('Aoshan')}
     for ob in sc.objects:
-        if ob.type == 'LIGHT' or ob.name in SKIP:
+        if ob.name in crowd:
+            # people neither stand in the map nor shade it: the snow lies on under their feet
+            vis[ob.name] = ('hide_render', ob.hide_render)
+            ob.hide_render = True
+        elif ob.type == 'LIGHT' or ob.name in SKIP:
             vis[ob.name] = ('hide_render', ob.hide_render)
             ob.hide_render = True
         elif ob.name.endswith(OCCLUDE_ONLY) or any(t in ob.name.lower() for t in TREES):
@@ -159,8 +174,27 @@ def bake(spp=4, sun_el=30.0):
         bs.inputs['Base Color'].default_value = (1, 1, 1, 1)
         bs.inputs['Roughness'].default_value = 1.0
         bs.inputs['Specular IOR Level'].default_value = 0.0
-    except Exception:
-        pass
+        # height of the surface seen from above, (z + 50) / 100, in the blue channel - the suns
+        # are pure red and green, so it adds to nothing else
+        nt = white.node_tree
+        gm = nt.nodes.new('ShaderNodeNewGeometry')
+        sx = nt.nodes.new('ShaderNodeSeparateXYZ')
+        nt.links.new(gm.outputs['Position'], sx.inputs[0])
+        ad = nt.nodes.new('ShaderNodeMath')
+        ad.operation = 'MULTIPLY_ADD'
+        nt.links.new(sx.outputs[2], ad.inputs[0])
+        ad.inputs[1].default_value = 0.01
+        ad.inputs[2].default_value = 0.5
+        lp = nt.nodes.new('ShaderNodeLightPath')
+        cr = nt.nodes.new('ShaderNodeMath')
+        cr.operation = 'MULTIPLY'
+        nt.links.new(ad.outputs[0], cr.inputs[0])
+        nt.links.new(lp.outputs['Is Camera Ray'], cr.inputs[1])     # seen, but lighting nothing
+        bs.inputs['Emission Color'].default_value = (0, 0, 1, 1)
+        nt.links.new(cr.outputs[0], bs.inputs['Emission Strength'])
+        white.cycles.emission_sampling = 'NONE'      # or every triangle becomes a light
+    except Exception as e:
+        print('[snowmap] height pass unavailable:', e)
     raw = os.path.join(tex.CACHE, 'shade_raw.exr')
     try:
         sc.camera = cam
@@ -181,7 +215,7 @@ def bake(spp=4, sun_el=30.0):
         sc.cycles.use_denoising = False
         sc.cycles.use_adaptive_sampling = False
         r.image_settings.file_format = 'OPEN_EXR'
-        r.image_settings.color_depth = '16'
+        r.image_settings.color_depth = '32'
         r.image_settings.color_mode = 'RGB'
         r.filepath = raw
         bpy.ops.render.render(write_still=True)
@@ -221,6 +255,12 @@ def bake(spp=4, sun_el=30.0):
     R = blur(np.clip(a[..., 0], 0, 1), 2.0 / RES)
     G = blur(np.clip(a[..., 1], 0, 1), 0.6 / RES)
     B = trample(w, h)
+    try:
+        drifts(a[..., 2] * 100.0 - 50.0, G, B)
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        print('[snowmap] drifts failed:', e)
     out = np.stack([R, G, B, np.ones_like(R)], -1).astype(np.float32)
     p = path()
     old = bpy.data.images.get(NAME)
@@ -238,3 +278,89 @@ def bake(spp=4, sun_el=30.0):
         pass
     print(f'[snowmap] baked {w}x{h} in {__import__("time").time() - t_:.1f}s  sunlit {float((R > 0.5).mean()):.2f}  open {float((G > 0.5).mean()):.2f}')
     return p
+
+
+def _dmax(a):
+    """3x3 maximum filter."""
+    b = a.copy()
+    b[1:] = np.maximum(b[1:], a[:-1])
+    b[:-1] = np.maximum(b[:-1], a[1:])
+    c = b.copy()
+    c[:, 1:] = np.maximum(c[:, 1:], b[:, :-1])
+    c[:, :-1] = np.maximum(c[:, :-1], b[:, 1:])
+    return c
+
+
+def drifts(H, G, B, rise=1.4, reach=7, depth=0.75, seed=5):
+    """Heap drifted snow against the feet of walls, terraces and gate platforms.
+
+    H: top-surface height map (m; < -40 where nothing was seen), G: open-sky map, B: footfall.
+    Every open, level cell within `reach` px of a cell standing `rise` m above it gets a drift
+    that is deepest at the wall (about `depth` m, varying along it) and slopes away to nothing;
+    the surface runs on into the wall itself so the two meet without a gap."""
+    from .core import MB, coll
+    from . import mats
+    t_ = __import__('time').time()
+    if os.environ.get('FC_DRIFT_DEBUG'):
+        np.save(os.environ['FC_DRIFT_DEBUG'], np.stack([H, G, B]).astype(np.float32))
+    h_, w_ = H.shape
+    valid = H > -40.0
+    Hn = np.where(valid, H, -1e3).astype(np.float32)
+    lo = -_dmax(-Hn)                                   # 3x3 minimum
+    level = valid & (Hn - lo < 0.3)                    # not standing on the lip of a drop
+    # distance (px) to the nearest wall: the top edge of a sheer face (a metre's drop within half a
+    # metre - hill slopes never), standing `rise` above this cell
+    cliff = valid & (Hn - lo > 1.0)
+    dist = np.full(H.shape, 99, np.int16)
+    M = np.where(cliff, Hn, -1e3).astype(np.float32)
+    for k in range(1, reach + 1):
+        M = _dmax(M)
+        dist[(M - Hn > rise) & (dist == 99)] = k
+    xs = X0 + (np.arange(w_) + 0.5) * RES
+    ys = Y0 + (np.arange(h_) + 0.5) * RES
+    ax, ay = np.abs(xs)[None, :], ys[:, None]
+    axis = ax < 4.4                                    # the swept 御路 and its gate passages
+    # the palace, the south axis and its walled square - not the lanes of the city round it
+    inside = np.where(ay < -1240, ax < 58, np.where(ay < -578, ax < 320, np.where(ay < 800, ax < 420, ax < 240)))
+    ok = level & (dist < 99) & (G > 0.55) & (B < 0.3) & ~axis & inside
+    r = np.random.default_rng(seed)
+    var = blur(r.random(H.shape).astype(np.float32), 3.0)
+    var = (var - var.min()) / max(float(var.max() - var.min()), 1e-6)
+    var = np.clip((var - 0.3) / 0.4, 0, 1)
+    wgt = np.clip(1.0 - (dist.astype(np.float32) - 0.5) / (reach + 0.5), 0, 1)
+    hgt = np.where(ok, depth * wgt ** 1.7 * (0.3 + 0.95 * var), 0.0).astype(np.float32)
+    hgt = blur(hgt, 0.8) * ok
+    act = ok & (hgt > 0.02)
+    Z = np.where(act, Hn + hgt - 0.03, -1e3).astype(np.float32)
+    # carry the surface on into the wall: cells whose top stands above the drift beside them
+    for _ in range(2):
+        Zd = _dmax(Z)
+        ext = ~act & (Zd > -1e2) & (Hn > Zd + 0.3)
+        Z = np.where(ext, Zd, Z)
+        act = act | ext
+    # quads over every 2x2 block of active cells that does not span a drop
+    a00, a01, a10, a11 = act[:-1, :-1], act[:-1, 1:], act[1:, :-1], act[1:, 1:]
+    z00, z01, z10, z11 = Z[:-1, :-1], Z[:-1, 1:], Z[1:, :-1], Z[1:, 1:]
+    zmx = np.maximum(np.maximum(z00, z01), np.maximum(z10, z11))
+    zmn = np.minimum(np.minimum(z00, z01), np.minimum(z10, z11))
+    q = a00 & a01 & a10 & a11 & (zmx - zmn < 0.9)
+    qj, qi = np.nonzero(q)
+    if len(qj) == 0:
+        print('[snowmap] no drifts')
+        return None
+    used = np.zeros(H.shape, bool)
+    for dj in (0, 1):
+        for di in (0, 1):
+            used[qj + dj, qi + di] = True
+    idx = np.full(H.shape, -1, np.int64)
+    vj, vi = np.nonzero(used)
+    idx[vj, vi] = np.arange(len(vj))
+    V = np.c_[xs[vi], ys[vj], Z[vj, vi]].astype(np.float32)
+    F = np.c_[idx[qj, qi], idx[qj, qi + 1], idx[qj + 1, qi + 1], idx[qj + 1, qi]]
+    mb = MB()
+    mb.add(V, F, UV=np.zeros((F.size, 2), np.float32), mat=0, smooth=True)
+    C = bpy.data.collections.get('Ground') or bpy.context.scene.collection
+    ob = mb.obj('Snow_drifts', [mats.mat('snow_drift')], C)
+    print(f'[snowmap] drifts: {len(F):,} quads, {int(act.sum()):,} cells, max {float(hgt.max()):.2f} m '
+          f'in {__import__("time").time() - t_:.1f}s')
+    return ob
