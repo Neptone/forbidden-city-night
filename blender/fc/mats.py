@@ -953,7 +953,7 @@ def flicker(b, amount=0.12, speed=0.22):
 
 def m_lantern_silk(name, color=(1.0, 0.27, 0.05), strength=3.1):
     """Red silk lantern skin lit from inside (candle). 'Col' attribute modulates ribs."""
-    strength *= 0.77          # keep the painted silk readable instead of clipping to white
+    strength *= 0.55          # emission only (no translucency); exposure +0.55
     m = new_mat(name)
     b = NB(m.node_tree)
     uv = b.sep(b.coord('UV'))
@@ -969,18 +969,16 @@ def m_lantern_silk(name, color=(1.0, 0.27, 0.05), strength=3.1):
     # saturated colour toward the silhouette (more silk in the line of sight)
     lw = b.n('ShaderNodeLayerWeight', Blend=0.35)
     cen = b.math('POWER', b.math('SUBTRACT', 1.0, lw.outputs['Facing']), 1.5)
-    c_hot = (1.0, min(1.0, color[1] * 1.45 + 0.06), min(1.0, color[2] * 1.8 + 0.02))
-    c_rim = (color[0] * 0.85, color[1] * 0.55, color[2] * 0.45)
+    c_hot = (1.0, min(1.0, color[1] * 1.2 + 0.03), min(1.0, color[2] * 1.3))
+    c_rim = (color[0] * 0.8, color[1] * 0.4, color[2] * 0.3)
     es = b.math('MULTIPLY', es, b.maprange(cen, 0, 1, 0.5, 1.12))
     es = b.math('MULTIPLY', es, flicker(b))
     e = b.n('ShaderNodeEmission', Strength=strength)
     b.link(b.mixc(cen, c_rim, c_hot), e.inputs['Color'])
     b.link(b.math('MULTIPLY', es, strength), e.inputs['Strength'])
-    tr = b.n('ShaderNodeBsdfTranslucent', Color=(0.9, 0.2, 0.08))
-    mix = b.n('ShaderNodeAddShader')
-    b.link(e.outputs[0], mix.inputs[0])
-    b.link(tr.outputs[0], mix.inputs[1])
-    b.out(shadow_pass(b, mix.outputs[0]))
+    # emission only: the point light inside sits a hand's breadth from the silk, so any diffuse or
+    # translucent response to it clips the skin to white; the light is for the surroundings
+    b.out(shadow_pass(b, e.outputs[0]))
     return m
 
 
@@ -1003,7 +1001,7 @@ def m_lantern_panel(name):
     c = b.img(T('lan_fu.png'), b.coord('UV'))
     e = b.n('ShaderNodeEmission')
     b.link(c, e.inputs['Color'])
-    e.inputs['Strength'].default_value = 5.0
+    e.inputs['Strength'].default_value = 3.4
     b.out(shadow_pass(b, e.outputs[0]))
     return m
 

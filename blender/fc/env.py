@@ -79,8 +79,8 @@ def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(
         star = b.math('MULTIPLY', star, b.math('SUBTRACT', 1.0, cov))
     sky = b.mixc(1.0, sky, b.comb(star, star, b.math('MULTIPLY', star, 1.1)), 'ADD')
     # below the horizon: the hazy horizon colour (no visible edge where the world ends)
-    below = b.math('LESS_THAN', zc, 0.0)
-    sky = b.mixc(below, sky, tuple(c * hor_band for c in hor))
+    # below the horizon the sky simply continues its horizon value (every term above clamps at
+    # zc = 0), so the sliver past the end of the ground plane matches the haze
     # the sky seen directly is brighter than the fill it casts: moonlight stays the key
     bg = b.n('ShaderNodeBackground')
     lp2 = b.N.new('ShaderNodeLightPath')
@@ -216,21 +216,45 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
         L.new(img, dm.inputs[6])
         L.new(grey.outputs[2], dm.inputs[7])
         img = dm.outputs[2]
-    # fog: mix toward fog colour by mist, on geometry only (alpha-weighted)
+    # fog: mix toward fog colour by mist, on geometry only.  The film is premultiplied, so the
+    # fog colour is weighted by alpha and the alpha kept as rendered: an edge pixel half ground,
+    # half sky then fogs to exactly the fog colour (no dark seam along the horizon)
+    # the mist pass is alpha-weighted too: divide it out so a half-covered edge pixel fogs fully
+    am = N.new('ShaderNodeMath')
+    am.operation = 'MAXIMUM'
+    L.new(rl.outputs['Alpha'], am.inputs[0])
+    am.inputs[1].default_value = 0.001
+    md = N.new('ShaderNodeMath')
+    md.operation = 'DIVIDE'
+    md.use_clamp = True
+    L.new(rl.outputs['Mist'], md.inputs[0])
+    L.new(am.outputs[0], md.inputs[1])
     mf = N.new('ShaderNodeMath')
     mf.operation = 'MULTIPLY'
-    L.new(rl.outputs['Mist'], mf.inputs[0])
+    L.new(md.outputs[0], mf.inputs[0])
     mf.inputs[1].default_value = fog_max
-    ma = N.new('ShaderNodeMath')
-    ma.operation = 'MULTIPLY'
-    L.new(mf.outputs[0], ma.inputs[0])
-    L.new(rl.outputs['Alpha'], ma.inputs[1])
+    fogp = N.new('ShaderNodeMix')
+    fogp.data_type = 'RGBA'
+    fogp.blend_type = 'MULTIPLY'
+    fogp.inputs[0].default_value = 1.0
+    fogp.inputs[6].default_value = (*fog_color, 1.0)
+    L.new(rl.outputs['Alpha'], fogp.inputs[7])
     mix = N.new('ShaderNodeMix')
     mix.data_type = 'RGBA'
-    L.new(ma.outputs[0], mix.inputs[0])
+    L.new(mf.outputs[0], mix.inputs[0])
     L.new(img, mix.inputs[6])
-    mix.inputs[7].default_value = (*fog_color, 1.0)
-    cur = mix.outputs[2]
+    L.new(fogp.outputs[2], mix.inputs[7])
+    sa = N.new('CompositorNodeSetAlpha')
+    try:
+        sa.mode = 'REPLACE_ALPHA'
+    except Exception:
+        try:
+            sa.inputs['Type'].default_value = 'Replace Alpha'
+        except Exception:
+            pass
+    L.new(mix.outputs[2], sa.inputs['Image'])
+    L.new(rl.outputs['Alpha'], sa.inputs['Alpha'])
+    cur = sa.outputs[0]
     # the film is transparent: put the sky (Environment pass: stars and cirrus stay crisp,
     # the denoiser never sees them) behind the denoised, fogged geometry
     if sc.render.film_transparent and 'Environment' in rl.outputs:

@@ -42,9 +42,9 @@ def m_robe(name):
 def m_robe_dark(name):
     m = new_mat(name)
     b = NB(m.node_tree)
-    # 內使 曳撒 in deep indigo silk: dark, but with a sheen that picks up the lantern above
+    # 內使 in red 曳撒 (as in 《憲宗元宵行樂圖》): it catches the warm light of the lantern above
     n = b.noise(b.coord('Object'), 7.0, 3, 0.5)
-    p = b.principled(base=b.mixc(n, (0.035, 0.045, 0.10), (0.06, 0.07, 0.15)), rough=0.5)
+    p = b.principled(base=b.mixc(n, (0.20, 0.03, 0.025), (0.30, 0.05, 0.035)), rough=0.5)
     try:
         p.inputs['Sheen Weight'].default_value = 0.7
         p.inputs['Sheen Roughness'].default_value = 0.3

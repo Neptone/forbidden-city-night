@@ -442,7 +442,7 @@ def proto_cypress(seed=0):
             d = r.uniform(0.2, 1.0) * rad * 0.8
             c = (wob[-1][0] + d * math.cos(a), wob[-1][1] + d * math.sin(a), z)
             s = r.uniform(1.2, 2.2) * (1.15 - z / h * 0.5)
-            _blob(mb, c, (s, s, s * 0.75), r, mat=0)
+            _pad(mb, c, (s, s, s * 0.75), r, mat=0)
         return mb.obj(f'proto_cypress_{seed}', [mats.mat('foliage'), mats.mat('bark')], proto_coll())
     return _p(('cypress', seed), make)
 
@@ -465,7 +465,7 @@ def proto_pine(seed=0):
             d = r.uniform(0.5, 3.5)
             c = (wob[-1][0] + d * math.cos(a), wob[-1][1] + d * math.sin(a), z)
             s = r.uniform(1.6, 2.8)
-            _blob(mb, c, (s * 1.3, s * 1.3, s * 0.45), r, mat=0)
+            _pad(mb, c, (s * 1.3, s * 1.3, s * 0.45), r, mat=0)
             # branch
             sw(mb, [(0.08, 0), (0, 0.08), (-0.08, 0), (0, -0.08)], np.array([(wob[-1][0] * 0.7, wob[-1][1] * 0.7, z - 1.0), c]), up=(0, 0, 1), mat=1)
         return mb.obj(f'proto_pine_{seed}', [mats.mat('pine'), mats.mat('bark')], proto_coll())
@@ -508,6 +508,22 @@ def proto_bare(seed=0):
             sw(mb, prof, pts, up=(1, 0.3, 0.2), mat=0, smooth=True)
         return mb.obj(f'proto_bare_{seed}', [mats.mat('bark')], proto_coll())
     return _p(('bare', seed), make)
+
+
+def _pad(mb, c, s, r, mat=0, k=None):
+    """Foliage pad built from many small irregular tufts packed into the ellipsoid (c, s), denser
+    toward its top, so the silhouette is ragged like needle clusters (not a smooth boulder)."""
+    if k is None:
+        k = int(np.clip(4.5 * s[0] * s[1] / max(0.35, min(s[0], s[1])), 8, 26))
+    for _ in range(k):
+        while True:
+            q = r.uniform(-1, 1, 3)
+            if q @ q < 1:
+                break
+        q[2] = abs(q[2]) ** 0.7 * np.sign(q[2] + 0.3)
+        rr = r.uniform(0.35, 0.65) * min(1.0, 0.55 + 0.25 * (s[0] + s[1]) / 2)
+        cc = (c[0] + q[0] * s[0] * 0.85, c[1] + q[1] * s[1] * 0.85, c[2] + q[2] * s[2] * 0.7)
+        _blob(mb, cc, (rr * r.uniform(1.0, 1.5), rr * r.uniform(1.0, 1.5), rr * r.uniform(0.45, 0.7)), r, mat=mat, n=8)
 
 
 def _blob(mb, c, s, r, mat=0, n=10):
@@ -676,9 +692,27 @@ def proto_incense():
     """Bronze tripod incense burner (鼎) on a marble base."""
     def make():
         mb = MB()
-        boxz(mb, -0.8, -0.8, 0, 0.8, 0.8, 0.9, mat=1)
-        lathe(mb, [(0.2, 0.9), (0.55, 1.1), (0.7, 1.5), (0.55, 1.9), (0.62, 2.0), (0.45, 2.05)], n=16, mat=0)
-        lathe(mb, [(0.62, 2.05), (0.5, 2.6), (0.25, 3.0), (0.1, 3.4), (0.0, 3.5)], n=8, mat=0)
+        # marble pedestal with a moulded top
+        boxz(mb, -0.8, -0.8, 0, 0.8, 0.8, 0.75, mat=1)
+        boxz(mb, -0.88, -0.88, 0.75, 0.88, 0.88, 0.9, mat=1)
+        # three splayed legs ending in hooves (蹄足)
+        for k in range(3):
+            a = math.radians(90 + 120 * k)
+            c, s_ = math.cos(a), math.sin(a)
+            sweep(mb, [(0.075 * math.cos(t), 0.075 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 8)[:-1]],
+                  np.array([(0.36 * c, 0.36 * s_, 1.42), (0.44 * c, 0.44 * s_, 1.12), (0.5 * c, 0.5 * s_, 0.95)]), mat=0, caps=True)
+            lathe(mb, [(0.0, 0.9), (0.11, 0.9), (0.1, 0.98), (0.07, 1.02), (0.0, 1.03)], c=(0.5 * c, 0.5 * s_, 0), n=8, mat=0)
+        # round belly, everted lip
+        lathe(mb, [(0.0, 1.32), (0.3, 1.34), (0.55, 1.48), (0.66, 1.7), (0.62, 1.92), (0.56, 2.0), (0.6, 2.04), (0.66, 2.08),
+                   (0.6, 2.1)], n=24, mat=0)
+        # two upright loop handles (立耳) on the rim
+        for sx in (-1, 1):
+            loop = [(sx * 0.5, 0.0, 2.06), (sx * 0.52, 0.0, 2.3), (sx * 0.62, 0.0, 2.42), (sx * 0.76, 0.0, 2.36), (sx * 0.74, 0.0, 2.1)]
+            sweep(mb, [(0.045 * math.cos(t), 0.06 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 7)[:-1]], np.array(loop),
+                  up=(0, 1, 0), mat=0, caps=True)
+        # domed lid in two tiers with a lion knob (a fat pearl on a stem)
+        lathe(mb, [(0.6, 2.1), (0.58, 2.18), (0.48, 2.3), (0.34, 2.36), (0.3, 2.42), (0.24, 2.5), (0.12, 2.54), (0.0, 2.55)], n=24, mat=0)
+        lathe(mb, [(0.0, 2.54), (0.06, 2.56), (0.05, 2.62), (0.12, 2.68), (0.13, 2.78), (0.08, 2.86), (0.0, 2.88)], n=12, mat=0)
         return mb.obj('proto_incense', [mats.mat('bronze'), mats.mat('marble')], proto_coll())
     return _p('incense', make)
 
