@@ -7,9 +7,11 @@ from mathutils import Vector
 from .mats import NB, mat, T, new_mat
 from .core import coll
 
-# 崇祯十七年正月十五 (22 Feb 1644), ~21:30 Beijing: full moon high in the south-east
+# 崇祯十七年正月十五 (22 Feb 1644), early evening in Beijing: the full moon a couple of hours
+# above the eastern horizon (az ~100-120, el ~25-40 between 19:30 and 21:00); set a little
+# south of its true bearing so it rakes across the south-facing fronts
 MOON_AZ = 128.0   # degrees from north, clockwise
-MOON_EL = 38.0
+MOON_EL = 26.0
 
 
 def moon_dir(az=MOON_AZ, el=MOON_EL):
@@ -34,10 +36,10 @@ def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(
     zc = s[2]
     # sky gradient: brighter, greyer near the horizon (moonlit haze), deep blue at zenith
     el = b.math('MAXIMUM', zc, 0.0)
-    g = b.math('POWER', el, 0.45)
+    g = b.math('POWER', b.maprange(el, 0.0, 0.6, 0.0, 1.0), 0.7)
     sky = b.mixc(g, hor, zen)
-    # a band of moonlit haze lying on the horizon (matches the fogged far city)
-    sky = b.mixc(1.0, sky, b.maprange(zc, 0.0, 0.1, hor_band, 1.0), 'MULTIPLY')
+    # moonlit haze lying on the horizon (matches the fogged far city), fading out over ~15 degrees
+    sky = b.mixc(1.0, sky, b.maprange(zc, 0.0, 0.26, hor_band, 1.0, 'SMOOTHSTEP'), 'MULTIPLY')
     # warm glow low on the horizon: the lantern-lit city reflected by haze
     gl = b.maprange(zc, 0.0, 0.12, 1.0, 0.0)
     sky = b.mixc(1.0, sky, b.comb(b.math('MULTIPLY', gl, glow[0]), b.math('MULTIPLY', gl, glow[1]), b.math('MULTIPLY', gl, glow[2])), 'ADD')
@@ -59,7 +61,7 @@ def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(
     # under a full moon only the brightest few stars survive: most cells stay empty
     br = b.math('POWER', b.maprange(rnd, star_cut, 1.0, 0.0, 1.0), 2.2)
     star = b.math('MULTIPLY', b.math('MULTIPLY', st, br), star_gain)
-    star = b.math('MULTIPLY', star, b.maprange(zc, 0.03, 0.25, 0, 1))
+    star = b.math('MULTIPLY', star, b.maprange(zc, 0.10, 0.35, 0, 1))      # none near the horizon (they read as city lights)
     star = b.math('MULTIPLY', star, b.maprange(dm, 0.97, 0.995, 1, 0))
     lp = b.N.new('ShaderNodeLightPath')
     star = b.math('MULTIPLY', star, lp.outputs['Is Camera Ray'])

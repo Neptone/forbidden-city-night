@@ -236,11 +236,35 @@ def _glaze_color(b, base_hi, base_lo, scale_obj=0.08):
 SNOW = dict(on=True, col=(0.86, 0.88, 0.93), amount=1.0)
 
 
-def _snow(b, col, rough, cover=0.4, up=(0.55, 0.85), scale=0.22, edge=0.05, joint=None, joint_w=0.0, extra=None):
+def _north(b, amount=1.0):
+    """1 on north-facing slopes (shaded all day in winter: the snow stays), 0 facing south."""
+    return b.math('MULTIPLY', b.maprange(b.sep(b.geom('Normal'))[1], -0.25, 0.25, 0.0, 1.0, 'SMOOTHSTEP'), amount * SNOW['amount'])
+
+
+def _snow_field(b):
+    """(sun, open) from the baked top-down map (fc.snowmap): sun 1 = sunlit by day .. 0 = shade,
+    open 1 = open sky .. 0 = under a roof or canopy.  Outside the map: open, half sun."""
+    from . import snowmap
+    if hasattr(b, '_field'):
+        return b._field
+    snowmap.ensure_placeholder()
+    s = b.sep(b.geom('Position'))
+    u = b.math('DIVIDE', b.math('SUBTRACT', s[0], snowmap.X0), snowmap.X1 - snowmap.X0)
+    v = b.math('DIVIDE', b.math('SUBTRACT', s[1], snowmap.Y0), snowmap.Y1 - snowmap.Y0)
+    c = b.sep(b.img(snowmap.path(), b.comb(u, v, 0.0), 'Non-Color', 'Linear', 'EXTEND'))
+    inside = b.math('MULTIPLY', b.math('MULTIPLY', b.math('GREATER_THAN', u, 0.0), b.math('LESS_THAN', u, 1.0)),
+                    b.math('MULTIPLY', b.math('GREATER_THAN', v, 0.0), b.math('LESS_THAN', v, 1.0)))
+    b._field = (b.mixf(inside, 0.55, c[0]), b.mixf(inside, 1.0, c[1]))
+    return b._field
+
+
+def _snow(b, col, rough, cover=0.4, up=(0.55, 0.85), scale=0.22, edge=0.05, joint=None, joint_w=0.0, extra=None, cover_shade=None):
     """Lingering snow a few days after a fall: only on up-facing surfaces, in metre-scale patches,
-    packed into `joint` (0..1 mask, e.g. brick joints or tile channels).  Returns (col, rough, mask)."""
+    packed into `joint` (0..1 mask, e.g. brick joints or tile channels).  With `cover_shade` the
+    cover follows the baked sun/shelter map: `cover` in the sun, `cover_shade` in the shade of walls
+    and halls, none under the eaves.  Returns (col, rough, mask)."""
     cover = cover * SNOW['amount']
-    if not SNOW['on'] or cover <= 0:
+    if not SNOW['on'] or (cover <= 0 and not cover_shade):
         return col, rough, None
     pos = b.geom('Position')
     nz = b.sep(b.geom('Normal'))[2]
@@ -248,16 +272,120 @@ def _snow(b, col, rough, cover=0.4, up=(0.55, 0.85), scale=0.22, edge=0.05, join
     n1 = b.noise(pos, scale, 5, 0.62)
     n2 = b.noise(pos, scale * 11.0, 3, 0.55)
     pat = b.math('ADD', n1, b.math('MULTIPLY', b.math('SUBTRACT', n2, 0.5), 0.3))
-    t = 0.62 - 0.24 * min(cover, 1.0)
-    m = b.maprange(pat, t, t + edge, 0.0, 1.0)
-    if joint is not None and joint_w > 0:
-        jm = b.math('MULTIPLY', joint, b.maprange(pat, t - 0.12, t, 0.0, joint_w))
-        m = b.math('MAXIMUM', m, jm)
+    if cover_shade is not None:
+        sun, opn = _snow_field(b)
+        # the shade edge wanders a little (drifts, footprints, the sun's arc)
+        shade = b.maprange(b.math('ADD', sun, b.math('MULTIPLY', b.math('SUBTRACT', n2, 0.5), 0.35)), 0.2, 0.75, 1.0, 0.0, 'SMOOTHSTEP')
+        cov = b.mixf(shade, min(cover, 1.0), min(cover_shade * SNOW['amount'], 1.0))
+        t = b.math('SUBTRACT', 0.62, b.math('MULTIPLY', cov, 0.24))
+        m = b.maprange(b.math('SUBTRACT', pat, t), 0.0, edge, 0.0, 1.0)
+        if joint is not None and joint_w > 0:
+            jm = b.math('MULTIPLY', joint, b.maprange(b.math('SUBTRACT', pat, t), -0.12, 0.0, 0.0, joint_w))
+            m = b.math('MAXIMUM', m, jm)
+    else:
+        t = 0.62 - 0.24 * min(cover, 1.0)
+        m = b.maprange(pat, t, t + edge, 0.0, 1.0)
+        if joint is not None and joint_w > 0:
+            jm = b.math('MULTIPLY', joint, b.maprange(pat, t - 0.12, t, 0.0, joint_w))
+            m = b.math('MAXIMUM', m, jm)
     if extra is not None:
         m = b.math('MAXIMUM', m, extra)
     m = b.math('MULTIPLY', m, upm)
+    if cover_shade is not None:
+        m = b.math('MULTIPLY', m, b.maprange(opn, 0.35, 0.8, 0.0, 1.0, 'SMOOTHSTEP'))
     sc = b.mixc(b.maprange(n2, 0.3, 0.7, 0.0, 1.0), SNOW['col'], tuple(c * 0.9 for c in SNOW['col']))
     return b.mixc(m, col, sc), b.mixf(m, rough, 0.72), m
+
+
+# fresh fall this evening: every open, up-facing surface under an even few centimetres
+TRAMPLE = [(-46.0, -708.0, 46.0, -598.0, 0.85),       # officials before the 鰲山
+           (-10.5, -1690.0, -4.0, -1110.0, 0.6),      # lantern procession up the 千步廊
+           (-12.0, -515.0, 12.0, -496.0, 0.5),        # guards at the 午門 openings
+           (-60.0, -600.0, 60.0, -578.0, 0.35)]
+
+
+def _trample(b):
+    """Trodden snow where crowds stood or walked (soft-edged boxes in plan)."""
+    if hasattr(b, '_tr'):
+        return b._tr
+    s = b.sep(b.geom('Position'))
+    n = b.noise(b.geom('Position'), 0.25, 3, 0.6)
+    acc = None
+    for (x0, y0, x1, y1, a) in TRAMPLE:
+        mx = b.math('MULTIPLY', b.maprange(s[0], x0 - 3.0, x0 + 1.0, 0.0, 1.0, 'SMOOTHSTEP'), b.maprange(s[0], x1 - 1.0, x1 + 3.0, 1.0, 0.0, 'SMOOTHSTEP'))
+        my = b.math('MULTIPLY', b.maprange(s[1], y0 - 3.0, y0 + 1.0, 0.0, 1.0, 'SMOOTHSTEP'), b.maprange(s[1], y1 - 1.0, y1 + 3.0, 1.0, 0.0, 'SMOOTHSTEP'))
+        t = b.math('MULTIPLY', b.math('MULTIPLY', mx, my), a)
+        acc = t if acc is None else b.math('MAXIMUM', acc, t)
+    b._tr = b.math('MULTIPLY', acc, b.maprange(n, 0.3, 0.6, 0.7, 1.0))
+    return b._tr
+
+
+def _trails(b):
+    """Footpaths trodden across the courts since the fall: a network of slightly wandering
+    straight-ish lanes (Voronoi cell edges ~20 m apart), broken and soft-edged."""
+    pos = b.geom('Position')
+    s = b.sep(pos)
+    wob = b.noise(pos, 0.08, 2, 0.5)
+    p2 = b.comb(b.math('ADD', s[0], b.math('MULTIPLY', wob, 4.0)), b.math('ADD', s[1], b.math('MULTIPLY', wob, 3.0)), 0.0)
+    vor = b.N.new('ShaderNodeTexVoronoi')
+    vor.feature = 'DISTANCE_TO_EDGE'
+    b.set(vor.inputs['Vector'], p2)
+    vor.inputs['Scale'].default_value = 0.05
+    w = b.maprange(vor.outputs['Distance'], 0.012, 0.045, 1.0, 0.0, 'SMOOTHSTEP')       # ~0.5..0.9 m wide
+    keep = b.maprange(b.noise(pos, 0.05, 2, 0.5), 0.42, 0.55, 0.0, 1.0)
+    return b.math('MULTIPLY', w, keep)
+
+
+def _snow_normal(b, m, nrm=None, amp=1.0):
+    """Normal for snow-covered parts: soft wind-moulded undulation instead of the surface below."""
+    pos = b.geom('Position')
+    h = b.math('ADD', b.noise(pos, 0.45, 3, 0.5), b.math('MULTIPLY', b.noise(pos, 4.0, 3, 0.55), 0.12))
+    sn = b.bump(h, 1.0 * amp, 0.16)
+    if nrm is None:
+        nrm = b.geom('Normal')
+    return b.vmath('NORMALIZE', b.mixc(m, nrm, sn))
+
+
+def _fresh(b, col, rough, up=(0.7, 0.9), holes=0.0, scale=0.3, joint=None, joint_dark=0.0, sheltered=True, swept=None,
+           trample=False, extra=None, gain=1.0, trails=False):
+    """Fresh snow from this evening's fall: an unbroken layer on every up-facing open surface,
+    thinning to nothing under the eaves (baked shelter map), its depth and brightness drifting
+    softly; `holes` lets the surface show through in places, `joint` darkens faintly where the
+    layer sags into brick joints, `trample` greys and breaks it where crowds stood.
+    Returns (col, rough, mask)."""
+    if not SNOW['on']:
+        return col, rough, None
+    pos = b.geom('Position')
+    nz = b.sep(b.geom('Normal'))[2]
+    m = b.maprange(nz, up[0], up[1], 0.0, 1.0, 'SMOOTHSTEP')
+    n1 = b.noise(pos, scale, 5, 0.62)
+    n2 = b.noise(pos, 1.7, 3, 0.55)
+    if holes > 0:
+        t = 0.30 + 0.4 * holes
+        m = b.math('MULTIPLY', m, b.maprange(b.math('ADD', n1, b.math('MULTIPLY', b.math('SUBTRACT', n2, 0.5), 0.25)), t - 0.06, t + 0.02, 0.0, 1.0))
+    if extra is not None:
+        m = b.math('MULTIPLY', m, extra)
+    if sheltered:
+        _, opn = _snow_field(b)
+        m = b.math('MULTIPLY', m, b.maprange(b.math('ADD', opn, b.math('MULTIPLY', b.math('SUBTRACT', n2, 0.5), 0.3)), 0.3, 0.8, 0.0, 1.0, 'SMOOTHSTEP'))
+    if swept is not None:
+        m = b.math('MULTIPLY', m, b.math('SUBTRACT', 1.0, swept))
+    # the layer's brightness: broad drifts and a fine crust
+    big = b.noise(pos, 0.04, 3, 0.5)
+    k = b.math('MULTIPLY', b.maprange(big, 0.3, 0.7, 0.9, 1.0), b.maprange(n2, 0.2, 0.8, 0.93, 1.0))
+    k = b.math('MULTIPLY', k, gain)
+    if joint is not None and joint_dark > 0:
+        k = b.math('MULTIPLY', k, b.math('SUBTRACT', 1.0, b.math('MULTIPLY', joint, joint_dark)))
+    sc = b.mixc(1.0, SNOW['col'], b.comb(k, k, k), 'MULTIPLY')
+    if trails:
+        tl = _trails(b)
+        fp = b.noise(pos, 6.0, 2, 0.5)                                   # footprint dents
+        sc = b.mixc(b.math('MULTIPLY', tl, b.maprange(fp, 0.3, 0.7, 0.55, 0.8)), sc, (0.48, 0.49, 0.52))
+    if trample:
+        tr = _trample(b)
+        sc = b.mixc(tr, sc, b.mixc(b.maprange(n1, 0.3, 0.7, 0.0, 1.0), (0.42, 0.42, 0.43), (0.62, 0.63, 0.66)))
+        m = b.math('MULTIPLY', m, b.math('SUBTRACT', 1.0, b.math('MULTIPLY', tr, b.maprange(n1, 0.45, 0.55, 0.6, 0.0))))
+    return b.mixc(m, col, sc), b.mixf(m, rough, 0.62), m
 
 
 def m_snow(name):
@@ -267,8 +395,10 @@ def m_snow(name):
     pos = b.geom('Position')
     n = b.noise(pos, 1.6, 5, 0.6)
     dirt = b.noise(pos, 0.4, 4, 0.6)
-    c = b.mixc(b.maprange(dirt, 0.35, 0.7, 0.2, 0.75), SNOW['col'], (0.30, 0.29, 0.28))
-    b.out(b.principled(base=c, rough=0.8, normal=b.bump(n, 0.6, 0.04)))
+    # shovelled tonight: clean on top, a little grey grit toward the foot of the heap
+    foot = b.maprange(b.sep(pos)[2], 0.02, 0.12, 1.0, 0.0)
+    c = b.mixc(b.math('MAXIMUM', b.maprange(dirt, 0.45, 0.75, 0.0, 0.25), b.math('MULTIPLY', foot, 0.45)), SNOW['col'], (0.40, 0.40, 0.41))
+    b.out(b.principled(base=c, rough=0.7, normal=b.bump(n, 1.0, 0.05)))
     return m
 
 
@@ -295,7 +425,11 @@ def m_tile_y(name, hi=(0.50, 0.335, 0.10), lo=(0.34, 0.215, 0.065)):
     joint = b.maprange(fr, 0.0, 0.07, 0.0, 1.0, 'SMOOTHSTEP')
     nrm = b.bump(joint, 0.6, 0.02)
     rough = b.maprange(big, 0.2, 0.8, 0.16, 0.42)
-    col, rough, sm = _snow(b, col, rough, cover=0.12, up=(0.8, 0.95), scale=0.3)
+    # fresh snow: a thin line along the crest of each roll (the glazed flanks shed it), broken
+    prof = b.math('FRACT', b.math('DIVIDE', uv[0], 10.0))
+    crest = b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', b.math('MULTIPLY', prof, 10.0), 0.5)), 0.12, 0.2, 1.0, 0.0)
+    crest = b.math('MULTIPLY', crest, b.maprange(st, 0.3, 0.42, 0.0, 1.0))
+    col, rough, sm = _fresh(b, col, rough, up=(0.45, 0.7), scale=0.5, extra=crest, sheltered=False)
     coat = 0.6 if sm is None else b.mixf(sm, 0.6, 0.0)
     bs = b.principled(base=col, rough=rough, coat=coat, coat_rough=0.11, spec=0.5, normal=nrm)
     b.out(bs)
@@ -316,12 +450,10 @@ def m_tile_y_pan(name):
     rough = b.maprange(big, 0.2, 0.8, 0.3, 0.55)
     if SNOW['on']:
         gn = b.sep(b.geom('Normal'))
-        north = b.maprange(gn[1], -0.35, 0.35, 0.0, 1.0)
-        up = b.maprange(gn[2], 0.3, 0.55, 0.0, 1.0)
         streak = b.noise(b.comb(b.math('MULTIPLY', uv[0], 2.6), b.math('MULTIPLY', uv[1], 0.22), b.n('ShaderNodeObjectInfo').outputs['Random']),
                          1.0, 3, 0.5)
-        t = b.mixf(north, 0.53, 0.25)
-        sm = b.math('MULTIPLY', b.maprange(b.math('SUBTRACT', streak, t), 0.0, 0.06, 0.0, 1.0), up)
+        # every channel full; where the slope steepens toward the ridge the layer slides in streaks
+        sm = b.maprange(b.math('ADD', gn[2], b.math('MULTIPLY', b.math('SUBTRACT', streak, 0.5), 0.3)), 0.5, 0.62, 0.0, 1.0)
         sm = b.math('MULTIPLY', sm, SNOW['amount'])
         fine = b.noise(b.geom('Position'), 3.0, 3, 0.5)
         sc = b.mixc(fine, SNOW['col'], tuple(c * 0.86 for c in SNOW['col']))
@@ -346,7 +478,7 @@ def m_tile_gray(name):
     nrm = b.bump(b.maprange(fr, 0, 0.1, 0, 1, 'SMOOTHSTEP'), 0.5, 0.01)
     # grey roofs carry their snow in the channels between the rolls (u is across the slope)
     ch = b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', b.math('FRACT', b.math('DIVIDE', uv[0], 0.36)), 0.5)), 0.12, 0.3, 1.0, 0.0)
-    col, rough, _ = _snow(b, col, 0.82, cover=0.35, up=(0.35, 0.6), scale=0.12, joint=ch, joint_w=1.0)
+    col, rough, _ = _fresh(b, col, 0.82, up=(0.4, 0.6), scale=0.12, extra=b.math('MAXIMUM', ch, 0.55), sheltered=False)
     b.out(b.principled(base=col, rough=rough, normal=nrm))
     return m
 
@@ -384,7 +516,7 @@ def m_ridge_y(name):
     m = new_mat(name)
     b = NB(m.node_tree)
     col, big = _glaze_color(b, (0.62, 0.42, 0.11), (0.44, 0.28, 0.07), 0.15)
-    col, rough, sm = _snow(b, col, b.maprange(big, 0.2, 0.8, 0.16, 0.4), cover=0.7, up=(0.75, 0.92), scale=0.35)
+    col, rough, sm = _fresh(b, col, b.maprange(big, 0.2, 0.8, 0.16, 0.4), up=(0.72, 0.9), holes=0.08, scale=0.35, sheltered=False)
     b.out(b.principled(base=col, rough=rough, coat=0.4 if sm is None else b.mixf(sm, 0.4, 0.0), coat_rough=0.1, spec=0.5))
     return m
 
@@ -482,12 +614,12 @@ def m_marble(name):
     pos = b.geom('Position')
     n = b.noise(pos, 0.8, 6, 0.6)
     n2 = b.noise(pos, 7.0, 4, 0.6)
-    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.80, 0.80, 0.775), (0.70, 0.70, 0.68))
+    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.67, 0.665, 0.645), (0.57, 0.565, 0.55))
     ao = b.n('ShaderNodeAmbientOcclusion', props={'samples': 8, 'only_local': True})
     ao.inputs['Distance'].default_value = 0.35
     c = b.mixc(b.maprange(ao.outputs['AO'], 0.2, 1.0, 0.8, 0.0), c, (0.20, 0.20, 0.19))
     c = b.mixc(b.maprange(n2, 0.55, 0.8, 0, 0.25), c, (0.55, 0.55, 0.53))
-    c, rough, _ = _snow(b, c, b.maprange(n2, 0, 1, 0.38, 0.6), cover=0.55, up=(0.82, 0.95), scale=0.3)
+    c, rough, _ = _fresh(b, c, b.maprange(n2, 0, 1, 0.38, 0.6), up=(0.8, 0.94), holes=0.04, scale=0.3)
     b.out(b.principled(base=c, rough=rough, normal=b.bump(n2, 0.12, 0.01)))
     return m
 
@@ -531,7 +663,7 @@ def m_stone_gray(name):
     pos = b.geom('Position')
     n = b.noise(pos, 1.2, 6, 0.6)
     c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.22, 0.22, 0.21), (0.15, 0.15, 0.145))
-    c, rough, _ = _snow(b, c, 0.7, cover=0.5, up=(0.82, 0.95), scale=0.3)
+    c, rough, _ = _fresh(b, c, 0.7, up=(0.8, 0.94), holes=0.05, scale=0.3)
     b.out(b.principled(base=c, rough=rough, normal=b.bump(b.noise(pos, 12, 4), 0.15, 0.01)))
     return m
 
@@ -579,8 +711,8 @@ def m_pave(name):
     h = b.math('ADD', b.math('MULTIPLY', b.math('SUBTRACT', 1.0, br.outputs['Factor']), 1.0), b.math('MULTIPLY', lum, 2.0))
     jt = br.outputs['Factor']
     on_ground = b.maprange(s[2], 0.6, 0.3, 0.0, 1.0)        # ground courts only (terrace tops keep less)
-    c, rough, _ = _snow(b, c, rough, cover=0.22, up=(0.7, 0.9), scale=0.06, edge=0.06, joint=jt, joint_w=0.8)
-    b.out(b.principled(base=c, rough=rough, normal=b.bump(h, 0.35, 0.012)))
+    c, rough, sm = _fresh(b, c, rough, up=(0.7, 0.9), scale=0.06, joint=jt, joint_dark=0.08, trample=True)
+    b.out(b.principled(base=c, rough=rough, normal=_snow_normal(b, sm, b.bump(h, 0.35, 0.012))))
     return m
 
 
@@ -602,9 +734,14 @@ def m_imperial_path(name):
     br.inputs['Row Height'].default_value = 1.3
     n = b.noise(pos, 0.5, 5, 0.6)
     c = b.mixc(b.maprange(n, 0.3, 0.7, 0.8, 1.1), br.outputs['Color'], (1, 1, 1), 'MULTIPLY')
-    # swept clean; only a little snow left in the slab joints
-    c, rough, _ = _snow(b, c, b.maprange(n, 0, 1, 0.62, 0.85), cover=0.05, up=(0.7, 0.9), scale=0.1,
-                        joint=br.outputs['Factor'], joint_w=0.8)
+    # swept clean this evening and still wet: dark, glossy slabs that mirror the lanterns, a little
+    # snow left in the joints and in the odd unswept scrap
+    wet = b.maprange(b.noise(pos, 0.9, 4, 0.6), 0.3, 0.6, 0.55, 1.0)
+    c = b.mixc(wet, c, b.mixc(1.0, c, (0.5, 0.5, 0.52), 'MULTIPLY'))
+    rough = b.mixf(wet, 0.55, 0.16)
+    jm = b.math('MULTIPLY', br.outputs['Factor'], b.maprange(b.noise(pos, 0.35, 3, 0.6), 0.45, 0.6, 0.0, 0.8))
+    scrap = b.maprange(b.noise(pos, 0.12, 4, 0.6), 0.7, 0.74, 0.0, 1.0)
+    c, rough, _ = _fresh(b, c, rough, up=(0.7, 0.9), scale=0.1, extra=b.math('MAXIMUM', jm, scrap), sheltered=False)
     b.out(b.principled(base=c, rough=rough, normal=b.bump(b.math('SUBTRACT', 1, br.outputs['Factor']), 0.08, 0.01)))
     return m
 
@@ -816,6 +953,7 @@ def flicker(b, amount=0.12, speed=0.22):
 
 def m_lantern_silk(name, color=(1.0, 0.27, 0.05), strength=3.1):
     """Red silk lantern skin lit from inside (candle). 'Col' attribute modulates ribs."""
+    strength *= 0.77          # keep the painted silk readable instead of clipping to white
     m = new_mat(name)
     b = NB(m.node_tree)
     uv = b.sep(b.coord('UV'))
@@ -903,12 +1041,15 @@ def m_ice(name):
     b.set(vor.inputs['Vector'], pos)
     vor.inputs['Scale'].default_value = 0.22
     crack = b.maprange(vor.outputs['Distance'], 0.0, 0.03, 1, 0)
-    snow = b.maprange(b.noise(pos, 0.06, 6, 0.65), 0.42, 0.62, 0, 1)
-    drift = b.maprange(b.noise(b.vmath('MULTIPLY', pos, (0.3, 1.0, 1.0)), 0.25, 4, 0.6), 0.45, 0.7, 0, 1)
-    snow = b.math('MAXIMUM', b.math('MULTIPLY', snow, 0.7), b.math('MULTIPLY', drift, 0.5))
+    # tonight's snow lies on the ice in long wind-combed drifts (NW wind), the dark ice scoured
+    # clear between them
+    s_ = b.sep(pos)
+    wind = b.comb(b.math('MULTIPLY', b.math('ADD', s_[0], s_[1]), 0.18), b.math('MULTIPLY', b.math('SUBTRACT', s_[0], s_[1]), 1.0), 0.0)
+    drift = b.noise(wind, 0.2, 5, 0.62)
+    snow = b.maprange(b.math('ADD', drift, b.math('MULTIPLY', b.math('SUBTRACT', b.noise(pos, 0.9, 3, 0.5), 0.5), 0.2)), 0.38, 0.48, 0, 1)
     clear = b.maprange(b.noise(pos, 0.03, 3, 0.5), 0.6, 0.72, 0, 1)
-    ice = b.mixc(clear, (0.11, 0.125, 0.14), (0.03, 0.038, 0.048))
-    col = b.mixc(snow, ice, (0.31, 0.325, 0.36))
+    ice = b.mixc(clear, (0.09, 0.105, 0.12), (0.025, 0.032, 0.042))
+    col = b.mixc(snow, ice, tuple(c * 0.92 for c in SNOW['col']))
     col = b.mixc(b.math('MULTIPLY', crack, b.math('SUBTRACT', 1.0, snow)), col, (0.24, 0.255, 0.28))
     rough = b.mixf(clear, 0.55, 0.12)
     rough = b.mixf(snow, rough, 0.9)
@@ -934,7 +1075,7 @@ def m_foliage(name, c1=(0.016, 0.042, 0.022), c2=(0.03, 0.06, 0.03)):
     col = b.mixc(n, c1, c2)
     nrm = b.bump(b.noise(pos, 30, 3, 0.7), 0.9, 0.05)
     # snow lodged on the tops of the needle clumps: each layer of the crown gets a white upper edge
-    col, rough, _ = _snow(b, col, 0.75, cover=0.5, up=(0.4, 0.8), scale=0.7, edge=0.12)
+    col, rough, _ = _fresh(b, col, 0.75, up=(0.35, 0.75), holes=0.25, scale=0.7, sheltered=False)
     b.out(b.principled(base=col, rough=rough, sheen=0.3, normal=nrm))
     return m
 
@@ -960,11 +1101,11 @@ def m_ground(name):
     n = b.noise(pos, 0.08, 6, 0.65)
     n2 = b.noise(pos, 1.5, 4, 0.6)
     col = b.mixc(n, (0.07, 0.06, 0.05), (0.11, 0.095, 0.08))
-    col2, rough, sm = _snow(b, col, 0.92, cover=0.85, up=(0.6, 0.85), scale=0.02, edge=0.25)
+    col2, rough, sm = _fresh(b, col, 0.92, up=(0.6, 0.85), holes=0.03, scale=0.02, trample=True)
     # trampled and thawing toward the outer plain; beyond ~3 km the fields are dark under the haze
-    far = b.maprange(b.vmath('LENGTH', b.geom('Position'), out=1), 2200.0, 4200.0, 1.0, 0.0)
+    far = b.maprange(b.vmath('LENGTH', b.geom('Position'), out=1), 1800.0, 3200.0, 1.0, 0.0)
     col = b.mixc(far, col, b.mixc(0.35, col2, (0.36, 0.37, 0.39)))
-    b.out(b.principled(base=col, rough=rough, normal=b.bump(n2, 0.3, 0.02)))
+    b.out(b.principled(base=col, rough=rough, normal=_snow_normal(b, sm, b.bump(n2, 0.3, 0.02))))
     return m
 
 
@@ -998,9 +1139,10 @@ def m_aoshan_silk(name):
     # paint: pale silk ground, mineral green, azurite, ochre
     # 青绿山水: ochre and buff at the foot, malachite green and azurite blue toward the peaks
     tz = b.maprange(b.sep(pos)[2], 3.0, 22.0, 0.0, 1.0)
-    key = b.math('ADD', b.math('MULTIPLY', n1, 0.8), b.math('MULTIPLY', tz, 0.3))
-    paint = b.ramp(key, [(0.0, (0.55, 0.30, 0.10)), (0.30, (0.70, 0.50, 0.26)), (0.44, (0.66, 0.40, 0.16)), (0.52, (0.16, 0.44, 0.20)),
-                         (0.68, (0.10, 0.34, 0.16)), (0.84, (0.08, 0.20, 0.52)), (1.0, (0.06, 0.15, 0.44))])
+    key = b.math('ADD', b.math('MULTIPLY', n1, 0.85), b.math('MULTIPLY', tz, 0.25))
+    # mostly warm (vermilion, gold-ochre, buff silk, amber); malachite and azurite only as accents up high
+    paint = b.ramp(key, [(0.0, (0.62, 0.20, 0.07)), (0.22, (0.72, 0.46, 0.18)), (0.40, (0.78, 0.62, 0.36)), (0.55, (0.72, 0.40, 0.13)),
+                         (0.66, (0.16, 0.42, 0.22)), (0.76, (0.10, 0.24, 0.52)), (0.86, (0.66, 0.28, 0.10)), (1.0, (0.74, 0.52, 0.22))])
     # rock outlines (勾勒) and 皴 strokes in ink
     vor = b.N.new('ShaderNodeTexVoronoi')
     vor.feature = 'DISTANCE_TO_EDGE'
@@ -1081,8 +1223,9 @@ def m_tile_palace(name, lo=(0.33, 0.20, 0.045), hi=(0.50, 0.34, 0.085), dark=(0.
     col = b.mixc(tone, lo, hi)
     col = b.mixc(b.math('MULTIPLY', rib, 0.3), col, dark)
     cov = b.maprange(rnd, 0.0, 1.0, 0.3, 0.8)
-    col, rough, sm = _snow(b, col, b.maprange(n, 0, 1, 0.22, 0.45), cover=0.4, up=(0.3, 0.55), scale=0.06,
-                           joint=b.math('MULTIPLY', b.math('SUBTRACT', 1.0, rib), cov), joint_w=1.0)
+    # fresh snow: channels white, the rolls showing as yellow lines
+    col, rough, sm = _fresh(b, col, b.maprange(n, 0, 1, 0.22, 0.45), up=(0.3, 0.55), scale=0.06, sheltered=False,
+                            extra=b.math('MAXIMUM', b.maprange(rib, 0.55, 0.85, 1.0, 0.0), b.math('MULTIPLY', cov, 0.5)))
     b.out(b.principled(base=col, rough=rough, coat=0.3 if sm is None else b.mixf(sm, 0.3, 0.0), coat_rough=0.1,
                        normal=b.bump(rib, 0.4, 0.02)))
     return m

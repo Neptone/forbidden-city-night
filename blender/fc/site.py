@@ -82,22 +82,22 @@ def paving(mb, x0, y0, x1, y1, z=0.0, mat=0):
 
 
 def snow_banks(mb, hw, y0, y1, z, mat, seed=0, skip=()):
-    """Snow shovelled off the swept imperial way, banked in low uneven ridges along both kerbs."""
+    """Snow shovelled off the swept imperial way, heaped in low lumpy berms along both kerbs,
+    broken where carts and feet crossed (each berm a separate tapered heap - no ribbon)."""
     from .core import grid
     r = rng(seed)
     lo, hi = min(y0, y1), max(y0, y1)
-    n = max(int((hi - lo) / 0.6), 2)
+    n = max(int((hi - lo) / 0.5), 2)
     ys = np.linspace(lo, hi, n)
-    keep = np.ones(n, bool)
-    for (a, b) in skip:
-        keep &= ~((ys > a) & (ys < b))
     ph = r.uniform(0, 10, 4)
-    amp = (0.07 + 0.05 * np.sin(ys / 7.0 + ph[0]) + 0.03 * np.sin(ys / 2.3 + ph[1])).clip(0.0, None)
-    amp *= r.uniform(0.55, 1.35, n)                                                 # lumpy heaps, not a ruled line
-    amp *= (np.sin(ys / 13.0 + ph[2]) + 0.6 * np.sin(ys / 4.1 + ph[1]) + r.uniform(-0.2, 0.2, n) > 0.1)   # frequent gaps
-    us = np.linspace(0, 1, 7)
+    us = np.linspace(0, 1, 8)
     for sx in (-1, 1):
-        wid = 0.45 + 0.25 * np.sin(ys / 5.0 + ph[3] + sx) + r.uniform(-0.08, 0.08, n)
+        keep = np.ones(n, bool)
+        for (a, b) in skip:
+            keep &= ~((ys > a) & (ys < b))
+        keep &= (np.sin(ys / 11.0 + ph[2] + 2 * sx) + 0.7 * np.sin(ys / 3.7 + ph[1] * sx) + r.uniform(-0.3, 0.3, n)) > 0.15
+        amp = (0.16 + 0.07 * np.sin(ys / 6.0 + ph[0] + sx) + 0.04 * np.sin(ys / 1.9 + ph[1])) * r.uniform(0.6, 1.3, n)
+        wid = 0.75 + 0.3 * np.sin(ys / 5.0 + ph[3] + sx) + r.uniform(-0.12, 0.12, n)
         runs, cur = [], []
         for k in range(n):
             if keep[k]:
@@ -108,16 +108,18 @@ def snow_banks(mb, hw, y0, y1, z, mat, seed=0, skip=()):
         if cur:
             runs.append(cur)
         for run in runs:
-            if len(run) < 2:
+            if len(run) < 3:
                 continue
-            P = np.zeros((len(run), len(us), 3))
+            m_ = len(run)
+            taper = np.sin(np.linspace(0, np.pi, m_)) ** 0.6          # each heap rises and falls away
+            P = np.zeros((m_, len(us), 3))
             for a, k in enumerate(run):
-                x0 = sx * (hw + 0.05)
-                xs = x0 + sx * us * wid[k]
-                hgt = amp[k] * (np.sin(np.pi * us) ** 0.8) * (1 - 0.35 * us)
+                x0 = sx * (hw + 0.04)
+                xs = x0 + sx * us * wid[k] * (0.55 + 0.45 * taper[a])
+                hgt = amp[k] * taper[a] * (np.sin(np.pi * us) ** 0.7) * (1 - 0.3 * us) * (1 + 0.25 * r.uniform(-1, 1, len(us)) * np.sin(np.pi * us))
                 P[a, :, 0] = xs
-                P[a, :, 1] = ys[k]
-                P[a, :, 2] = z + hgt - 0.01
+                P[a, :, 1] = ys[k] + r.uniform(-0.08, 0.08)
+                P[a, :, 2] = z + hgt - 0.02
             grid(mb, P, mat=mat, smooth=True, flip=(sx > 0))
 
 
@@ -148,7 +150,7 @@ def build_halls(C):
     # ---------------- 中極殿: square, single-eave pyramid with gilt finial
     H['zhongji'] = Hall('Zhongji_Dian', 0, Y['zhongji'], 8.13, bw=[4.2, 5.0, 5.4, 5.0, 4.2], bd=[4.2, 5.0, 5.4, 5.0, 4.2], ch=6.6,
                         roof='zanjian', gallery='around', dg=(2, 0.1), ove=2.2, plaque='zhongji_dian', beasts=7, finial=True,
-                        glow=0.08, doors=5, slopes=(0.55, 0.7, 0.85, 1.0)).build(C)
+                        glow=0.08, doors=5, slopes=(0.42, 0.58, 0.8, 1.06, 1.36)).build(C)
     # ---------------- 建極殿: 9 bays, 重檐歇山
     H['jianji'] = Hall('Jianji_Dian', 0, Y['jianji'], 8.13, bw=[4.6, 5.2, 5.6, 5.8, 7.2, 5.8, 5.6, 5.2, 4.6], bd=[4.6, 5.4, 5.6, 5.4, 4.6],
                        ch=7.0, roof='xieshan', double=True, gallery='around', dg=(2, 0.11), dg2=(3, 0.12), ove=2.2, ove2=2.6,
@@ -432,8 +434,8 @@ def gate_tower(C, name, x, y, rz, plat, tower, arches, plaque=None, plat_mat='wa
     hx, hy, h = plat
     mb = MB()
     M = T(x, y, 0, rz)
-    parts.gate_platform(mb, hx, hy, h, arches, 0, 1, 2, batter=0.03 * h, M=M, parapet=parapet, mat_cap=3)
-    mb.obj(name + '_platform', M_mat([plat_mat, 'brick_gray', 'pave', 'ridge_y']), C)
+    parts.gate_platform(mb, hx, hy, h, arches, 0, 1, 2, batter=0.03 * h, M=M, parapet=parapet, mat_cap=3, door_at=0.5, mat_door=4)
+    mb.obj(name + '_platform', M_mat([plat_mat, 'brick_gray', 'pave', 'ridge_y', 'gate_door']), C)
     t = dict(tower)
     t.setdefault('plaque', plaque)
     hh = Hall(name + '_tower', x, y, h + 0.5, rz=rz, **t).build(C)
@@ -454,12 +456,14 @@ def wumen(C):
     h = 12.0
     yc = -489.0
     # central block x ±63, y -506.5..-471.5 with three arches
-    parts.gate_platform(mb, 63, 17.5, h, [(0, 6.0, 7.0), (-13, 5.0, 6.0), (13, 5.0, 6.0)], 0, 1, 2, batter=0.35, M=T(0, yc, 0), parapet=True, mat_cap=3)
+    # 外方内圓: square-headed on the south face, arched behind the doors
+    parts.gate_platform(mb, 63, 17.5, h, [(0, 6.0, 7.0), (-13, 5.0, 6.0), (13, 5.0, 6.0)], 0, 1, 2, batter=0.35, M=T(0, yc, 0), parapet=True, mat_cap=3,
+                        square_front=True, door_at=0.4, mat_door=4)
     # arms
     for sx in (-1, 1):
         cx = sx * 50.5
         parts.gate_platform(mb, 12.5, 35, h, [], 0, 1, 2, batter=0.35, M=T(cx, -541.5, 0), parapet=True, mat_cap=3)
-    mb.obj('Wumen_platform', M_mat(['wall_red', 'brick_gray', 'pave', 'ridge_y']), C)
+    mb.obj('Wumen_platform', M_mat(['wall_red', 'brick_gray', 'pave', 'ridge_y', 'gate_door']), C)
     hh = Hall('Wumen_tower', 0, yc, h + 0.5, bw=[5.2, 5.8, 6.4, 6.8, 7.6, 6.8, 6.4, 5.8, 5.2], bd=[4.4, 5.2, 5.6, 5.2, 4.4], ch=7.2, roof='wudian',
               double=True, gallery='around', dg=(2, 0.11), dg2=(3, 0.12), ove=2.2, ove2=2.7, plaque='wu_men', beasts=9, push=1.4, glow=0.3,
               doors=5, slopes=(0.5, 0.65, 0.8, 0.95, 1.1)).build(C)
@@ -580,8 +584,8 @@ def south_axis(C):
     # 大明門: single-storey three-arch gate, 单檐歇山 (brick, red)
     mb = MB()
     parts.gate_platform(mb, 20, 9, 9.0, [(0, 5.0, 4.6), (-11, 4.2, 4.0), (11, 4.2, 4.0)], 0, 1, 2, batter=0.2, M=T(0, Y['daming'], 0),
-                        parapet=False)
-    mb.obj('Daming_body', M_mat(['wall_red', 'brick_gray', 'pave']), C)
+                        parapet=False, door_at=0.5, mat_door=3)
+    mb.obj('Daming_body', M_mat(['wall_red', 'brick_gray', 'pave', 'gate_door']), C)
     rb = MB()
     roofm.Roof('xieshan', 23.0, 12.0, 9.4, 2.0, scale=0.9, beasts=7).build(rb, M=T(0, Y['daming'], 0))
     rb.obj('Daming_roof', roofm.roof_mats('y'), C)
@@ -595,8 +599,8 @@ def south_axis(C):
     for sx, nm in ((1, 'Changan_Zuo'), (-1, 'Changan_You')):
         mb = MB()
         parts.gate_platform(mb, 16, 7, 8.0, [(0, 4.6, 4.2), (-9, 3.8, 3.6), (9, 3.8, 3.6)], 0, 1, 2, batter=0.2, M=T(sx * 232, Y['tianjie'], math.pi / 2),
-                            parapet=False)
-        mb.obj(nm + '_body', M_mat(['wall_red', 'brick_gray', 'pave']), C)
+                            parapet=False, door_at=0.5, mat_door=3)
+        mb.obj(nm + '_body', M_mat(['wall_red', 'brick_gray', 'pave', 'gate_door']), C)
         rb = MB()
         roofm.Roof('xieshan', 18.5, 9.5, 8.4, 1.8, scale=0.8, beasts=5).build(rb, M=T(sx * 232, Y['tianjie'], 0, math.pi / 2))
         rb.obj(nm + '_roof', roofm.roof_mats('y'), C)
@@ -1099,8 +1103,9 @@ def side_gates(C):
                                    dg=(2, 0.08), dg2=(2, 0.09), ove=1.6, beasts=7, glow=0.3, doors=3),
                               [(0, 5.0, 6.0)], plaque='xihua_men')
     out['xuanwu'] = gate_tower(C, 'Xuanwu_Men', 0, WALL_Y - 4.3, math.pi, (22, 9, 10.0),
-                               dict(bw=[4.0, 4.6, 5.0, 5.6, 5.0, 4.6, 4.0], bd=[3.8, 4.6, 3.8], ch=5.8, roof='wudian', double=True, gallery='around',
-                                    dg=(2, 0.09), dg2=(2, 0.1), ove=1.7, beasts=7, glow=0.3, doors=3),
+                               dict(bw=[4.4, 5.2, 5.6, 6.2, 5.6, 5.2, 4.4], bd=[4.2, 5.4, 4.2], ch=6.9, roof='wudian', double=True, gallery='around',
+                                    dg=(2, 0.1), dg2=(3, 0.11), ove=2.0, ove2=2.4, beasts=7, glow=0.3, doors=3,
+                                    slopes=(0.5, 0.65, 0.8, 0.95, 1.1)),
                                [(0, 5.2, 6.0), (-10, 4.2, 5.0), (10, 4.2, 5.0)], plaque='xuanwu_men')
     return out
 
@@ -1134,8 +1139,9 @@ def festival(C, H, gates):
         xs, ys = I['xs'], I['ys']
         sc = scale if scale else float(np.clip(I['ch'] / 6.0, 0.8, 1.4))
         zb = I['zbb'] - 0.9 * sc
-        pts = []
-        rr = rng(seed)
+        groups = {}
+        rr = rng(seed + len(h.name))
+        nb = len(xs) - 1
         for side in ((-1, 1) if back else (-1,)):
             yy = ys[0] - 1.1 if side < 0 else ys[-1] + 1.1
             k = int(rr.integers(0, every))
@@ -1144,9 +1150,24 @@ def festival(C, H, gates):
                     if i < k:
                         continue
                     k = i + every + int(rr.integers(-1, 2))
-                pts.append(((a + b) / 2, yy, zb))
-        P = xf(np.array(pts), h.M)
-        dressing.hang(h.name + '_lan', P, L, kind, color, sc, seed=hash(h.name) % 1000, yaw=h.rz)
+                centre = abs(i - (nb - 1) / 2) < 1.6
+                if not centre and every == 1 and rr.random() < 0.22:
+                    continue                                     # not every bay is hung
+                # the central bays carry big palace lanterns, the rest smaller ones of mixed kinds
+                if centre:
+                    key = ('gongdeng', color, round(sc * 1.18, 2))
+                else:
+                    key = (kind if rr.random() < 0.7 else ('shadeng' if kind == 'gongdeng' else 'gongdeng'), color, round(sc * rr.choice([0.85, 0.95]), 2))
+                drop = rr.uniform(-0.12, 0.2) * sc
+                if every == 1 and not centre and rr.random() < 0.3:
+                    # a pair hung either side of the bay's middle
+                    for f in (0.36, 0.64):
+                        groups.setdefault(key, []).append((a + (b - a) * f, yy, zb - drop))
+                else:
+                    groups.setdefault(key, []).append(((a + b) / 2, yy, zb - drop))
+        for gi, ((kd, col, s_), pts) in enumerate(sorted(groups.items())):
+            P = xf(np.array(pts), h.M)
+            dressing.hang(f'{h.name}_lan{"" if gi == 0 else "_" + str(gi)}', P, L, kd, col, s_, seed=(sum(map(ord, h.name)) + gi) % 1000, yaw=h.rz)
     for k in ('huangji', 'zhongji', 'jianji', 'huangji_men', 'qianqing_men', 'qianqing', 'jiaotai', 'kunning', 'kunning_men', 'qinan',
               'wenlou', 'wulou', 'huiji_men', 'guiji_men', 'jingyun_men', 'longzong_men', 'wenhua', 'wuying'):
         if k in H:
@@ -1161,43 +1182,32 @@ def festival(C, H, gates):
     #    approaches; the 皇極殿 courtyard stays bare (no lamps in the great court).
     r = rng(71)
     tian = [(-27, Y['duan'] + 58, 0), (28, Y['duan'] + 64, 0), (-33, -738, 0), (32, -744, 0), (-40, -421, 0), (41, -417, 0)]
-    dressing.tiandeng('Tiandeng', tian, L, seed=72)
+    dressing.lantern_trees('Dengshu', tian, L, seed=72)
     rack_pts, rack_yaw = [], []
     for (y, x) in ((Y['daming'] + 140, 11.0), (Y['daming'] + 404, 11.5), (Y['chengtian'] + 52, 13.0), (Y['duan'] - 40, 12.5),
                    (-454, 14.0)):
         for sx in (-1, 1):
             rack_pts.append((sx * x, y + r.uniform(-3, 3), 0.0))
             rack_yaw.append(-sx * math.pi / 2)              # front (local -y) faces the axis
-    dressing.racks('Racks', rack_pts, rack_yaw, L, seed=73)
+    dressing.racks('Racks', rack_pts, rack_yaw, L, seed=73, w=7.0, h=6.0, n=4)
     # 3. 三台: two lantern stands at the head of the central stairs (top tier) instead of a row of dots
     st = [(-11.2, Y['santai_s'] + 10.2, 8.13), (11.6, Y['santai_s'] + 9.8, 8.13)]
     dressing.racks('Santai_stand', st, [0.0, 0.0], L, seed=74, w=2.6, h=3.6, n=1, scale=0.95)
-    # 4. 午門 / 端門 / 承天門: big palace lanterns hung over the parapet from bracket arms, irregularly spaced
-    def spaced(a, b):
-        out, t = [], a + r.uniform(0.5, 4.0)
-        while t < b - 0.5:
-            out.append(t)
-            t += r.uniform(8.0, 14.5)
-        return out
-    runs = [('wu_s', [(x, -506.5, 13.2) for x in spaced(-36, 36)], 0.0),
-            ('wu_e', [(38.0, y, 13.2) for y in spaced(-572, -511)], -math.pi / 2),
-            ('wu_w', [(-38.0, y, 13.2) for y in spaced(-572, -511)], math.pi / 2),
-            ('duan', [(x, Y['duan'] - 15.0, 13.2) for x in spaced(-58, 58)], 0.0),
-            ('chengtian', [(x, Y['chengtian'] - 20.0, 14.2) for x in spaced(-58, 58)], 0.0)]
-    for k, (nm, P, yw) in enumerate(runs):
-        dressing.bracket_lanterns(f'Parapet_lan_{nm}', P, yw, L, seed=40 + k, scale=1.0 + 0.08 * (k % 2))
     # 6. 鳌山 in the 午門 forecourt (south part), facing north toward the tower
     dressing.aoshan('Aoshan', 0, -628, L, w=40, d=16, h=21)
     # 7. lantern market street east of 東華門 (燈市), and lit hutong lanes
     P = []
     r = rng(33)
-    for x in np.arange(WALL_X + 80, WALL_X + 1200, 6.0):
+    for x in np.arange(WALL_X + 80, WALL_X + 1200, 3.2):
         for side in (-1, 1):
-            P.append((x, -335 + side * 9 + r.normal(0, 0.4), 4.0 + r.normal(0, 0.3)))
+            if r.random() < 0.15:
+                continue
+            for row in range(1 + int(r.random() < 0.45)):
+                P.append((x + r.normal(0, 0.5), -335 + side * (8.5 - row * 1.4) + r.normal(0, 0.3), 4.2 - row * 0.9 + r.normal(0, 0.25)))
     P = np.array(P)
-    cols = r.choice(['red', 'red', 'yellow', 'white'], len(P))
-    for c in ('red', 'yellow', 'white'):
-        dressing.hang(f'Dengshi_{c}', P[cols == c], L, 'shadeng', c, 0.7, seed=hash(c) % 99, power=60.0)
+    cols = r.choice(['red', 'red', 'red', 'yellow', 'yellow', 'white', 'green'], len(P))
+    for c in ('red', 'yellow', 'white', 'green'):
+        dressing.hang(f'Dengshi_{c}', P[cols == c], L, 'shadeng', c, 0.75, seed=hash(c) % 99, power=55.0)
     return L
 
 

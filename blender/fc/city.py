@@ -38,7 +38,8 @@ def m_tile_city(name):
     # lingering snow in the tile channels and in patches, varying from roof to roof
     cov = b.maprange(rnd, 0.0, 1.0, 0.25, 0.75)
     ch = b.math('SUBTRACT', 1.0, rib)
-    col, rough, _ = mats._snow(b, col, 0.8, cover=0.45, up=(0.3, 0.55), scale=0.06, joint=b.math('MULTIPLY', ch, cov), joint_w=1.0)
+    col, rough, _ = mats._fresh(b, col, 0.8, up=(0.3, 0.55), scale=0.06, sheltered=False,
+                                extra=b.math('MAXIMUM', b.maprange(ch, 0.15, 0.45, 0.0, 1.0), b.math('MULTIPLY', cov, 0.6)))
     b.out(b.principled(base=col, rough=rough, normal=nrm))
     return m
 
@@ -78,8 +79,17 @@ def m_lantern_city(name):
     m = new_mat(name)
     b = NB(m.node_tree)
     rnd = b.attr('wrnd', 'INSTANCER', 'Fac')
-    e = b.n('ShaderNodeEmission', Color=(1.0, 0.16, 0.05))
-    b.link(b.maprange(rnd, 0, 1, 5.0, 9.0), e.inputs['Strength'])
+    # each lantern its own: about half the gates lit, brightness and colour varying (red silk, amber gauze)
+    nd = b.N.new('ShaderNodeTexWhiteNoise')
+    nd.noise_dimensions = '4D'
+    b.link(b.vmath('FLOOR', b.vmath('MULTIPLY', b.coord('Object'), (1.3, 1.3, 1.3))), nd.inputs['Vector'])
+    b.link(b.math('MULTIPLY', rnd, 53.0), nd.inputs['W'])
+    v = nd.outputs['Value']
+    c2 = b.sep(nd.outputs['Color'])
+    lit = b.math('GREATER_THAN', v, 0.48)
+    e = b.n('ShaderNodeEmission')
+    b.link(b.mixc(b.math('GREATER_THAN', c2[1], 0.72), (1.0, 0.16, 0.05), (1.0, 0.42, 0.10)), e.inputs['Color'])
+    b.link(b.math('MULTIPLY', lit, b.maprange(c2[0], 0, 1, 2.5, 9.0)), e.inputs['Strength'])
     b.out(e)
     m.cycles.emission_sampling = 'NONE'
     return m

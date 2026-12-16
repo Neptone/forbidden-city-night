@@ -526,10 +526,18 @@ def arch_loop(cx, w, hs, nseg=14):
     return out
 
 
-def face_with_arches(mb, x0, x1, y, z0, z1, arches, mat, outward=-1, batter=0.0, M=None, uv_mode='box'):
-    """Vertical wall face (plane y) with arched holes. arches: list of (cx, w, hs)."""
+def rect_loop(cx, w, hs):
+    """Square-headed opening (x,z) CCW, as high as the arch of the same width would be."""
+    r = w / 2
+    return [(cx - r, 0.0), (cx + r, 0.0), (cx + r, hs + r), (cx - r, hs + r)]
+
+
+def face_with_arches(mb, x0, x1, y, z0, z1, arches, mat, outward=-1, batter=0.0, M=None, uv_mode='box', square=False):
+    """Vertical wall face (plane y) with arched holes. arches: list of (cx, w, hs).
+    square: square-headed openings instead (the 外方 south face of 午門)."""
     outer = [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
-    loops = [outer] + [[(p[0], z0 + p[1]) for p in arch_loop(cx, w, hs)][::-1] for (cx, w, hs) in arches]
+    shape = rect_loop if square else arch_loop
+    loops = [outer] + [[(p[0], z0 + p[1]) for p in shape(cx, w, hs)][::-1] for (cx, w, hs) in arches]
     vl = []
     allpts = []
     for lp in loops:
@@ -565,10 +573,75 @@ def arch_tunnel(mb, cx, w, hs, y0, y1, z0, mat, M=None):
     mb.add(V if M is None else xform(V, M), F, mat=mat)
 
 
-def gate_platform(mb, hx, hy, h, arches, mat_wall, mat_tunnel, mat_top, batter=0.5, M=None, cap_mat=None, parapet=True, mat_cap=None):
+def gate_tunnel(mb, cx, w, hs, hy, b, h, mat, M=None, square_front=False, door_at=None, mat_door=None, mat_face=None):
+    """Tunnel through a battered 墩台 (faces at y = ±(hy + b(1 - z/h))).  square_front: the front
+    (-y) part is square-headed back to the door plane, the rest arched (外方内圆).  door_at: the
+    door plane as a fraction of the depth from the front; closed vermilion leaves with gilt studs."""
+    r = w / 2
+    yd = -hy + 2 * hy * (door_at if door_at is not None else 0.5)
+
+    def yf(z, side):
+        return side * (hy + b * (1 - z / h))
+
+    def tube(loop, ya, yb, cap_a=False, cap_b=False):
+        n = len(loop)
+        V = [(x, ya if ya is not None else yf(z, -1), z) for x, z in loop] + \
+            [(x, yb if yb is not None else yf(z, 1), z) for x, z in loop]
+        arc = np.concatenate([[0.0], np.cumsum([math.hypot(loop[(i + 1) % n][0] - loop[i][0], loop[(i + 1) % n][1] - loop[i][1])
+                                                 for i in range(n)])])
+        F, UV = [], []
+        for i in range(n):
+            j = (i + 1) % n
+            if loop[i][1] <= 1e-6 and loop[j][1] <= 1e-6:
+                continue
+            F.append((i, n + i, n + j, j))
+            UV += [(V[i][1], arc[i]), (V[n + i][1], arc[i]), (V[n + j][1], arc[i + 1]), (V[j][1], arc[i + 1])]
+        mb.add(np.array(V, float) if M is None else xform(np.array(V, float), M), F, UV=UV, mat=mat)
+
+    arch = arch_loop(cx, w, hs, 16)
+    if square_front:
+        tube(rect_loop(cx, w, hs), None, yd)
+        tube(arch, yd, None)
+        # spandrels in the door plane between the square head and the arch, facing the front
+        crown = hs + r
+        for sx in (-1, 1):
+            pts = [(cx + sx * r, hs)] + [(cx + sx * r * math.cos(a), hs + r * math.sin(a)) for a in np.linspace(0, math.pi / 2, 9)[1:]] + \
+                  [(cx, crown), (cx + sx * r, crown)]
+            pts = [p for k, p in enumerate(pts) if k == 0 or abs(p[0] - pts[k - 1][0]) + abs(p[1] - pts[k - 1][1]) > 1e-6]
+            V = np.array([(x, yd, z) for x, z in pts], float)
+            tri = tessellate_polygon([[Vector((x, z, 0)) for x, z in pts]])
+            F = []
+            for a_, b_, c_ in tri:
+                nrm = np.cross(V[b_] - V[a_], V[c_] - V[a_])
+                F.append((a_, b_, c_) if nrm[1] < 0 else (a_, c_, b_))
+            mb.add(V if M is None else xform(V, M), F, UV=[(V[k][0], V[k][2]) for f in F for k in f],
+                   mat=mat_face if mat_face is not None else mat)
+    else:
+        tube(arch, None, None)
+    if door_at is None or mat_door is None:
+        return
+    # two leaves in the arch, front face toward -y and a back face toward +y
+    for sx in (-1, 1):
+        rim = [(cx, 0.0), (cx + sx * r, 0.0), (cx + sx * r, hs)] + \
+              [(cx + sx * r * math.cos(a), hs + r * math.sin(a)) for a in np.linspace(0, math.pi / 2, 10)[1:]]
+        rim = [(cx + sx * 0.012 if abs(x - cx) < 1e-6 else x, z) for x, z in rim]
+        crown = hs + r
+        for side, yy in ((-1, yd + 0.04), (1, yd + 0.2)):
+            V = np.array([(x, yy, z) for x, z in rim], float)
+            tri = tessellate_polygon([[Vector((x, z, 0)) for x, z in rim]])
+            F = []
+            for a_, b_, c_ in tri:
+                nrm = np.cross(V[b_] - V[a_], V[c_] - V[a_])
+                F.append((a_, b_, c_) if nrm[1] * side > 0 else (a_, c_, b_))
+            UV = [(1.0 - abs(V[k][0] - cx) / r, V[k][2] / crown) for f in F for k in f]
+            mb.add(V if M is None else xform(V, M), F, UV=UV, mat=mat_door)
+
+
+def gate_platform(mb, hx, hy, h, arches, mat_wall, mat_tunnel, mat_top, batter=0.5, M=None, cap_mat=None, parapet=True, mat_cap=None,
+                  square_front=False, door_at=None, mat_door=None):
     """Rectangular 墩台 centred at origin (|x|<=hx, |y|<=hy, 0..h) with arched tunnels through y."""
     b = batter
-    face_with_arches(mb, -hx - b, hx + b, -hy, 0, h, arches, mat_wall, outward=-1, batter=b, M=M)
+    face_with_arches(mb, -hx - b, hx + b, -hy, 0, h, arches, mat_wall, outward=-1, batter=b, M=M, square=square_front)
     face_with_arches(mb, -hx - b, hx + b, hy, 0, h, arches, mat_wall, outward=1, batter=b, M=M)
     # side faces (battered)
     for sx in (-1, 1):
@@ -579,7 +652,8 @@ def gate_platform(mb, hx, hy, h, arches, mat_wall, mat_tunnel, mat_top, batter=0
     V = np.array([(-hx, -hy, h), (hx, -hy, h), (hx, hy, h), (-hx, hy, h)], float)
     mb.add(V if M is None else xform(V, M), [(0, 1, 2, 3)], mat=mat_top)
     for (cx, w, hs) in arches:
-        arch_tunnel(mb, cx, w, hs, -hy - b * 0.0, hy + b * 0.0, 0.0, mat_tunnel, M=M)
+        gate_tunnel(mb, cx, w, hs, hy, b, h, mat_tunnel, M=M, square_front=square_front, door_at=door_at,
+                    mat_door=mat_door, mat_face=mat_wall)
     if parapet:
         # low parapet (宇墙) with coping around the top
         pt = 0.5

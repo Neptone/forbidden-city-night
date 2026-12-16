@@ -24,11 +24,12 @@ def m_robe(name):
     m = new_mat(name)
     b = NB(m.node_tree)
     rnd = b.attr('pcol', 'INSTANCER', 'Fac')
-    col = b.ramp(rnd, [(0.0, (0.30, 0.035, 0.03)), (0.45, (0.05, 0.075, 0.16)), (0.78, (0.04, 0.10, 0.06)),
-                       (0.93, (0.025, 0.025, 0.03))])
+    col = b.ramp(rnd, [(0.0, (0.46, 0.045, 0.035)), (0.3, (0.40, 0.05, 0.04)), (0.45, (0.065, 0.11, 0.27)),
+                       (0.7, (0.06, 0.12, 0.25)), (0.78, (0.06, 0.17, 0.085)), (0.9, (0.05, 0.15, 0.08)),
+                       (0.93, (0.03, 0.03, 0.036))])
     n = b.noise(b.coord('Object'), 9.0, 3, 0.5)
-    col = b.mixc(b.math('MULTIPLY', n, 0.35), col, (0.0, 0.0, 0.0))
-    p = b.principled(base=col, rough=0.55)
+    col = b.mixc(b.math('MULTIPLY', n, 0.18), col, (0.0, 0.0, 0.0))
+    p = b.principled(base=col, rough=0.5)
     try:
         p.inputs['Sheen Weight'].default_value = 0.6
         p.inputs['Sheen Roughness'].default_value = 0.35
@@ -41,7 +42,15 @@ def m_robe(name):
 def m_robe_dark(name):
     m = new_mat(name)
     b = NB(m.node_tree)
-    b.out(b.principled(base=(0.03, 0.032, 0.045), rough=0.6))
+    # 內使 曳撒 in deep indigo silk: dark, but with a sheen that picks up the lantern above
+    n = b.noise(b.coord('Object'), 7.0, 3, 0.5)
+    p = b.principled(base=b.mixc(n, (0.035, 0.045, 0.10), (0.06, 0.07, 0.15)), rough=0.5)
+    try:
+        p.inputs['Sheen Weight'].default_value = 0.7
+        p.inputs['Sheen Roughness'].default_value = 0.3
+    except KeyError:
+        pass
+    b.out(p)
     return m
 
 
@@ -80,11 +89,16 @@ def _mats(robe='robe'):
 SQ = Matrix.Diagonal((1.0, 0.74, 1.0, 1.0))      # flatten lathe bodies front-to-back
 
 
-def _body(mb, h=1.0, waist=0.2, hem=0.31):
+def _body(mb, h=1.0, waist=0.2, hem=0.27):
+    """Long robe hanging from the shoulders: the shoulders (not the hem) are the widest part, so
+    the figure reads as a person in a gown rather than a chess pawn.  Boots peep out at the hem."""
     s = h
-    prof = [(0.0, 0.0), (hem, 0.0), (hem - 0.01, 0.15), (hem - 0.05, 0.6), (waist, 0.98), (waist + 0.01, 1.22),
-            (waist + 0.025, 1.34), (0.17, 1.42), (0.07, 1.47), (0.0, 1.475)]
-    lathe(mb, [(r * s, z * s) for r, z in prof], n=12, mat=S_ROBE, M=SQ)
+    sh = waist + 0.04
+    prof = [(0.0, 0.03), (hem, 0.03), (hem - 0.005, 0.12), (hem - 0.025, 0.45), (waist + 0.02, 0.8), (waist, 1.0),
+            (waist + 0.015, 1.18), (sh, 1.3), (sh - 0.012, 1.36), (sh - 0.05, 1.41), (0.12, 1.445), (0.07, 1.47), (0.0, 1.475)]
+    lathe(mb, [(r * s, z * s) for r, z in prof], n=14, mat=S_ROBE, M=SQ)
+    for sx in (-1, 1):                                                   # black boots under the hem
+        _blob(mb, (sx * 0.09 * s, -0.1 * s, 0.035 * s), (0.055 * s, 0.13 * s, 0.045 * s), S_HAT)
     cyl(mb, (0, 0, 1.44 * s), 0.05 * s, 0.09 * s, n=8, mat=S_SKIN)
     lathe(mb, [(0.0, 1.5), (0.07, 1.51), (0.1, 1.56), (0.1, 1.62), (0.085, 1.68), (0.05, 1.71), (0.0, 1.72)],
           n=10, mat=S_SKIN)
@@ -106,13 +120,21 @@ def _sleeves(mb, clasp=True):
         lathe(mb, bag, n=10, mat=S_ROBE, M=M)
 
 
+def _blob(mb, c, r, mat, n=8):
+    prof = [(math.sin(t), -math.cos(t)) for t in np.linspace(0, math.pi, 6)]
+    lathe(mb, prof, n=n, mat=mat, M=Matrix.Translation(c) @ Matrix.Diagonal((r[0], r[1], r[2], 1.0)))
+
+
 def _wusha(mb):
-    """乌纱帽: low front crown, raised round back crown, two oval wings (展角) at the sides."""
+    """乌纱帽: low front crown, raised round back crown, and two short oval wings (展角) set on
+    the back of the cap, tilted a little upward (Ming 常服 form, not the long Song 直脚)."""
     lathe(mb, [(0.0, 1.66), (0.105, 1.66), (0.11, 1.71), (0.1, 1.74), (0.0, 1.745)], n=10, mat=S_HAT)
     lathe(mb, [(0.0, 1.70), (0.085, 1.70), (0.09, 1.79), (0.07, 1.82), (0.0, 1.83)], n=10, mat=S_HAT,
           M=Matrix.Translation((0, 0.05, 0)))
     for sx in (-1, 1):
-        box(mb, (sx * 0.27, 0.07, 1.765), (0.31, 0.012, 0.078), mat=S_HAT)
+        M = Matrix.Translation((sx * 0.2, 0.1, 1.775)) @ Matrix.Rotation(sx * 0.18, 4, 'Y') @ Matrix.Diagonal((0.095, 0.012, 0.055, 1.0))
+        lathe(mb, [(math.sin(t), -math.cos(t)) for t in np.linspace(0, math.pi, 6)], n=10, mat=S_HAT,
+              M=M @ Matrix.Rotation(math.pi / 2, 4, 'X'))
 
 
 _PROTOS = {}
@@ -126,7 +148,7 @@ def proto_official(variant=0):
         return _PROTOS[key]
     mb = MB()
     _body(mb)
-    _sleeves(mb, variant != 2)
+    _sleeves(mb, variant not in (2,))
     _wusha(mb)
     box(mb, (0, -0.158, 1.2), (0.22, 0.012, 0.22), mat=S_GOLD)            # 补子 rank badge
     if variant == 0:
@@ -134,13 +156,13 @@ def proto_official(variant=0):
             M=Matrix.Translation((0, -0.30, 1.1)) @ Matrix.Rotation(0.35, 4, 'X') @ Matrix.Translation((0, 0.30, -1.1)))  # 笏
     lathe(mb, [(0.0, 0.96), (0.225, 0.96), (0.225, 1.0), (0.0, 1.0)], n=12, mat=S_GOLD, M=SQ)  # 革帶
     ob = mb.obj(f'proto_official_{variant}', _mats('robe'), proto_coll())
-    if variant == 1:                       # bow the head and hat: rotate the top verts about the neck
+    if variant in (1, 3):                  # bow (1) or raise (3) the head and hat about the neck
         me = ob.data
         co = np.zeros(len(me.vertices) * 3, np.float32)
         me.vertices.foreach_get('co', co)
         co = co.reshape(-1, 3)
         top = co[:, 2] > 1.46
-        a = 0.22
+        a = 0.22 if variant == 1 else -0.32
         y, z = co[top, 1], co[top, 2] - 1.44
         co[top, 1] = y * math.cos(a) - z * math.sin(a)
         co[top, 2] = y * math.sin(a) + z * math.cos(a) + 1.44
@@ -180,7 +202,7 @@ def proto_guard():
     return mb.obj('proto_guard', _mats('robe'), proto_coll())
 
 
-LANTERN_OFFSET = (0.04, -1.05, 2.32)
+LANTERN_OFFSET = (0.04, -1.32, 1.74)
 
 
 def mesh_bearer():
@@ -188,7 +210,7 @@ def mesh_bearer():
     bamboo pole raised forward; the gauze lantern hangs from its tip above and ahead of the head,
     so its light falls on the bearer's face and shoulders (mesh for real, animated objects)."""
     mb = MB()
-    _body(mb, 1.0, waist=0.19, hem=0.29)
+    _body(mb, 1.0, waist=0.19, hem=0.25)
     prof = [(0.07 * math.cos(a), 0.07 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 7)[:-1]]
     sweep(mb, prof, np.array([(0.21, 0.0, 1.36), (0.25, -0.12, 1.18), (0.1, -0.3, 1.2)]), mat=S_ROBE, caps=True, smooth=True)
     sweep(mb, prof, np.array([(-0.21, 0.0, 1.36), (-0.2, -0.16, 1.3), (0.02, -0.4, 1.38)]), mat=S_ROBE, caps=True, smooth=True)
@@ -197,14 +219,14 @@ def mesh_bearer():
     lathe(mb, [(0.105, 1.63), (0.15, 1.635), (0.15, 1.655), (0.105, 1.66)], n=12, mat=S_HAT)
     box(mb, (0, 0.11, 1.66), (0.17, 0.02, 0.12), mat=S_HAT)
     # pole: from the low hand, through the high hand, up and forward to the tip
-    tip = np.array([0.04, -1.05, 2.78])
-    pole = np.array([(0.08, -0.22, 1.05), (0.06, -0.42, 1.4), (0.05, -0.75, 2.12), tuple(tip)])
+    tip = np.array([0.04, -1.36, 2.2])
+    pole = np.array([(0.08, -0.22, 1.05), (0.06, -0.42, 1.32), (0.05, -0.9, 1.88), tuple(tip)])
     sweep(mb, [(0.014 * math.cos(a), 0.014 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 5)[:-1]], pole, mat=S_WOOD, caps=True)
     # cord, lantern (ribbed gauze body, lacquered rims) and tassel
     c = np.array(LANTERN_OFFSET)
     cyl(mb, (c[0], c[1], c[2] + 0.2), 0.005, tip[2] - c[2] - 0.2, n=4, mat=S_WOOD)
-    lathe(mb, [(0.0, -0.21), (0.09, -0.2), (0.16, -0.12), (0.18, 0.0), (0.16, 0.12), (0.09, 0.2), (0.0, 0.21)],
-          n=12, c=tuple(c), mat=S_LAN)
+    lathe(mb, [(0.0, -0.23), (0.1, -0.22), (0.18, -0.13), (0.2, 0.0), (0.18, 0.13), (0.1, 0.22), (0.0, 0.23)],
+          n=14, c=tuple(c), mat=S_LAN)
     for dz in (-0.205, 0.195):
         cyl(mb, (c[0], c[1], c[2] + dz), 0.1, 0.03, n=10, mat=S_GOLD)
     cyl(mb, (c[0], c[1], c[2] - 0.5), 0.03, 0.3, n=6, mat=S_ROBE, r2=0.012)
@@ -215,6 +237,23 @@ def mesh_bearer():
 
 
 # ─────────────────────────────────────────────────────────── placement
+def _tilted(yaw, tx, ty):
+    """Quaternions (wxyz): a small lean (tx about x, ty about y) then the yaw about z."""
+    def q(ax, ang):
+        o = np.zeros((len(ang), 4))
+        o[:, 0] = np.cos(ang / 2)
+        o[:, ax] = np.sin(ang / 2)
+        return o
+
+    def mul(a, b):
+        w1, x1, y1, z1 = a.T
+        w2, x2, y2, z2 = b.T
+        return np.c_[w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2, w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
+                     w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2, w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2]
+    yaw = np.asarray(yaw, float)
+    return mul(q(3, yaw), mul(q(1, np.asarray(tx, float)), q(2, np.asarray(ty, float))))
+
+
 def _face(P, target):
     """Yaw so the figure's front (-y) faces target."""
     d = np.asarray(target, float)[None, :2] - np.asarray(P, float)[:, :2]
@@ -231,18 +270,19 @@ def crowd(C, name, P, target, seed, kind='official'):
         d = np.linalg.norm(P[:, :2] - P[i, :2], axis=1)
         d[i] = 1e9
         yaw[i] = _face(P[i:i + 1], P[int(np.argmin(d))])[0] + r.normal(0, 0.2)
-    g = r.uniform(0.92, 1.1, n)
-    S = np.c_[g, g * r.uniform(0.95, 1.05, n), r.uniform(0.93, 1.07, n)]
+    g = r.uniform(0.9, 1.12, n)
+    S = np.c_[g, g * r.uniform(0.92, 1.08, n), r.uniform(0.9, 1.08, n)]
+    Q = _tilted(yaw, r.normal(0, 0.035, n), r.normal(0, 0.03, n))
     if kind == 'eunuch':
         pc = r.choice([0.55, 0.9, 0.95], n) + r.uniform(-0.03, 0.03, n)
-        instance(name, proto_eunuch(), P, quat_z(yaw), S, C, attrs={'pcol': pc})
+        instance(name, proto_eunuch(), P, Q, S, C, attrs={'pcol': pc})
         return
     pc = r.choice([0.1, 0.1, 0.55, 0.55, 0.55, 0.85, 0.85], n) + r.uniform(-0.05, 0.05, n)
-    var = r.choice(3, n, p=[0.5, 0.3, 0.2])
-    for v in range(3):
+    var = r.choice(4, n, p=[0.35, 0.2, 0.15, 0.3])
+    for v in range(4):
         sel = var == v
         if sel.any():
-            instance(f'{name}_{v}', proto_official(v), P[sel], quat_z(yaw[sel]), S[sel], C, attrs={'pcol': pc[sel]})
+            instance(f'{name}_{v}', proto_official(v), P[sel], Q[sel], S[sel], C, attrs={'pcol': pc[sel]})
 
 
 def guards(C, name, P, yaw):
@@ -347,8 +387,9 @@ def populate(root, Y):
     guards(C, 'Guards', G, Gy)
     # 3. lantern processions: north along the 千步廊 street (shot S02), and across the
     #    乾清宮 courtyard (shot S09)
-    procession(C, L, 'Bearers_qianbu', (0, Y['daming'] + 150, 0.0), 0.0, 8, (1, 4500), speed=1.0, seed=3)
+    # beside the 御路 (the axial way itself is the emperor's), on its west side
+    procession(C, L, 'Bearers_qianbu', (-7.2, Y['daming'] + 150, 0.0), 0.0, 8, (1, 4500), speed=1.0, files=(-1.3, 1.3), power=62.0, seed=3)
     procession(C, L, 'Bearers_qianqing', (0, Y['qianqing_men'] + 16, 0.0), 0.0, 4, (3217, 4500), speed=0.9,
-               files=(-1.4, 1.4), z=1.5, seed=4)
+               files=(-1.4, 1.4), z=1.5, power=55.0, seed=4)
     print(f'[people] officials {len(P)}, guards {len(G)}')
     return C

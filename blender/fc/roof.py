@@ -307,7 +307,7 @@ class Roof:
             for f in F:
                 for vi in f:
                     j, q = divmod(vi, nprof)
-                    UV.append((idx * 10 + q * r * 0.52 + face * 1000, along[j]))
+                    UV.append((idx * 10 + q / (nprof - 1) + face * 1000, along[j]))      # u: rib id, profile 0..1 across (crest 0.5)
             Vs.append(V)
             Fs.append(np.array(F) + base)
             UVs.append(np.array(UV))

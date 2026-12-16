@@ -32,6 +32,8 @@ def main(argv=None):
     env.render_settings(a.engine, (3840, 2160), samples=128)
     look.apply()
     shots.setup()
+    from fc import snowmap
+    snowmap.bake()
     n_obj = len(bpy.data.objects)
     n_v = sum(len(o.data.vertices) for o in bpy.data.objects if o.type == 'MESH')
     print(f'[build] objects {n_obj}  mesh verts {n_v:,}  time {time.time() - t0:.1f}s')

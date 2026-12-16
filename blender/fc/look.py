@@ -4,11 +4,11 @@ import bpy
 from . import env, mats
 
 LOOK = dict(
-    sky=0.42, sky_cam=1.8, hor=(0.040, 0.053, 0.092), zen=(0.006, 0.011, 0.034), glow=(0.012, 0.006, 0.002), stars=7.0,
-    star_cut=0.985, moon_glow=0.035, hor_band=1.3,
-    clouds=0.6, moon=2.0, moon_col=(0.84, 0.89, 1.0), exposure=0.0, mist_start=40.0, mist_depth=2200.0, mist_falloff='LINEAR',
-    fog=(0.048, 0.057, 0.092), fog_max=0.93, glare=0.4, vignette=0.35, shadow_desat=0.55,
-    lantern=1.0, door=1.0, wash=1.0,
+    sky=0.42, sky_cam=1.8, hor=(0.040, 0.053, 0.092), zen=(0.010, 0.020, 0.062), glow=(0.012, 0.006, 0.002), stars=7.0,
+    star_cut=0.985, moon_glow=0.07, hor_band=1.3,
+    clouds=0.6, moon=1.15, moon_col=(0.6, 0.76, 1.0), exposure=0.55, mist_start=0.0, mist_depth=2800.0, mist_falloff='INVERSE_QUADRATIC',
+    fog=(0.041, 0.053, 0.090), fog_max=0.97, glare=0.55, vignette=0.35, shadow_desat=0.3,
+    lantern=4.0, door=2.0, wash=1.0, moon_az=env.MOON_AZ, moon_el=env.MOON_EL,
 )
 
 
@@ -30,10 +30,16 @@ def apply(**over):
     env.world(P['sky'], hor=P['hor'], zen=P['zen'], glow=P['glow'], star_gain=P['stars'],
               mist_start=P['mist_start'], mist_depth=P['mist_depth'], clouds=P['clouds'], cam_gain=P['sky_cam'],
               falloff=P['mist_falloff'], star_cut=P['star_cut'], moon_glow=P['moon_glow'],
-              hor_band=P['hor_band'])
+              hor_band=P['hor_band'], az=P['moon_az'], el=P['moon_el'])
     moon = bpy.data.objects.get('Moon')
     if not moon:
-        moon, _ = env.moon(energy=P['moon'])
+        moon, _ = env.moon(energy=P['moon'], az=P['moon_az'], el=P['moon_el'])
+    md = env.moon_dir(P['moon_az'], P['moon_el'])
+    moon.rotation_euler = md.to_track_quat('Z', 'Y').to_euler()
+    disc = bpy.data.objects.get('MoonDisc')
+    if disc:
+        disc.location = md * disc.location.length
+        disc.rotation_euler = (-md).to_track_quat('-Z', 'Y').to_euler()
     moon.data.energy = P['moon']
     moon.data.color = P['moon_col']
     sc.view_settings.exposure = P['exposure']
