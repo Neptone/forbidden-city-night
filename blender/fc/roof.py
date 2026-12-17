@@ -10,7 +10,7 @@ import math
 import numpy as np
 from .core import MB, sweep, prism, lathe, box, cyl, xform
 
-S_PAN, S_RIB, S_RIDGE, S_UNDER, S_RED, S_VCOL, S_GOLD, S_SHANHUA, S_DRIP, S_SNOW, S_BLANKET = range(11)
+S_PAN, S_RIB, S_RIDGE, S_UNDER, S_RED, S_VCOL, S_GOLD, S_SHANHUA, S_DRIP, S_SNOW, S_BLANKET, S_ICE = range(12)
 
 GREEN = (0.04, 0.19, 0.12, 1)
 BLUE = (0.045, 0.10, 0.29, 1)
@@ -157,6 +157,7 @@ class Roof:
         self._eave(mb, M)
         self._snow_lip(mb, M)
         self._snow_blanket(mb, M)
+        self._icicles(mb, M)
         if self.has_ridge:
             self._ridges(mb, M)
         return self
@@ -432,6 +433,59 @@ class Roof:
                 F.append(tuple(cap[::-1] if rev else cap))
             mb.add(xform(V, M) if M is not None else V, F, mat=S_SNOW, smooth=True)
 
+    def _icicles(self, mb, M):
+        """A sparse fringe of icicles under the south eaves of the larger roofs: snow from earlier
+        falls thawed on the sunny slopes by day and froze again at the drip line each dusk.  Mostly
+        short, a few a forearm long; none near the corners, where the hips carry the melt away."""
+        from . import mats
+        if not mats.SNOW['on'] or self.lod or self.sc < 0.5:
+            return
+        R = np.eye(3) if M is None else np.array(M.to_3x3())
+        seed = int(abs(self.A * 1009.0 + self.B * 37.0 + self.z0 * 11.0)) % (2 ** 31)
+        r = np.random.default_rng(seed)
+        sc = self.sc
+        V, F = [], []
+        ang = np.linspace(0, 2 * math.pi, 7)[:-1]
+        ca, sa = np.cos(ang), np.sin(ang)
+        for face, t0, t1, upper in self.faces():
+            if t0 != 0 or upper:
+                continue
+            uh = float(self.u_half(face, 0.0, upper))
+            sp = 0.21 * sc
+            n = int(2 * uh / sp)
+            if n < 4:
+                continue
+            U = (np.arange(n) - (n - 1) / 2) * sp + r.uniform(-0.25, 0.25, n) * sp
+            U = U[np.abs(U) < uh - self.Lc - 0.5 * sc]
+            if len(U) == 0:
+                continue
+            P0, Pu, Pt, N = self.frame(face, U, np.zeros(len(U)))
+            out = -np.asarray(Pt, float).copy()
+            out[:, 2] = 0
+            out /= np.linalg.norm(out, axis=1, keepdims=True) + 1e-9
+            if float((out @ R.T)[:, 1].mean()) > -0.5:          # south-facing eaves only
+                continue
+            # clustered: runs of icicles where a valley of the tiles drains, gaps between
+            dens = 0.5 + 0.5 * np.sin(U * 0.9 + r.uniform(0, 6.3)) * np.sin(U * 0.37 + r.uniform(0, 6.3))
+            keep = r.random(len(U)) < 0.42 * dens
+            for c0, o in zip(P0[keep], out[keep]):
+                u_ = r.random()
+                L = (0.05 + 0.42 * u_ ** 2.6) * min(sc, 1.2)
+                rt = 0.012 + 0.07 * L
+                c = np.asarray(c0, float) + o * 0.06 * sc + np.array([0.0, 0.0, -0.04 * sc])
+                b0 = sum(len(v) for v in V)
+                ring0 = np.c_[c[0] + rt * ca, c[1] + rt * sa, np.full(6, c[2])]
+                ring1 = np.c_[c[0] + 0.5 * rt * ca, c[1] + 0.5 * rt * sa, np.full(6, c[2] - 0.38 * L)]
+                tip = np.array([[c[0], c[1], c[2] - L]])
+                V.append(np.vstack([ring0, ring1, tip]))
+                for i in range(6):
+                    j = (i + 1) % 6
+                    F.append((b0 + i, b0 + 6 + i, b0 + 6 + j, b0 + j))
+                    F.append((b0 + 6 + i, b0 + 12, b0 + 6 + j))
+        if V:
+            VV = np.vstack(V)
+            mb.add(xform(VV, M) if M is not None else VV, F, mat=S_ICE, smooth=True)
+
     def _eave(self, mb, M):
         """Fascia, soffit (rafter underside) and rafter ends around eave edges."""
         sc = self.sc
@@ -660,11 +714,7 @@ class Roof:
         nb = self.beasts
         sp = 0.5 * self.sc
         Lb = Ltot - (nb + 1.6) * sp  # position of 垂兽
-        self._rsweep(mb, hh, hw, path[L <= Lb + 0.01] if (L <= Lb + 0.01).sum() >= 2 else path[:2], M)
-        low = path[L >= Lb - 0.01]
-        if len(low) >= 2:
-            self._rsweep(mb, hh * 0.62, hw * 0.9, low, M)
-        # 垂兽
+
         def at(l):
             i = np.searchsorted(L, l)
             i = int(np.clip(i, 1, len(L) - 1))
@@ -673,6 +723,18 @@ class Roof:
             dv = path[i] - path[i - 1]
             dv /= np.linalg.norm(dv) + 1e-9
             return pt, dv
+        # 兽后 and 兽前 both run right up to the 垂兽 (split the path at Lb itself, not at the nearest
+        # path points, which left a dark slot either side of the beast)
+        if Lb > 0.05:
+            pb, _ = at(Lb)
+            hi_ = np.vstack([path[L < Lb - 0.02], pb[None]])
+            lo_ = np.vstack([pb[None], path[L > Lb + 0.02]])
+            self._rsweep(mb, hh, hw, hi_, M)
+            if len(lo_) >= 2:
+                self._rsweep(mb, hh * 0.62, hw * 0.9, lo_, M)
+        else:
+            self._rsweep(mb, hh * 0.62, hw * 0.9, path, M)
+        # 垂兽
         if Lb > 0:
             pt, dv = at(Lb)
             self._beast(mb, M, pt + np.array([0, 0, 0.55 * hh]), dv, hh * 1.5, big=True)
@@ -771,9 +833,9 @@ def roof_mats(tile='y'):
     from . import mats
     if tile == 'y':
         return [mats.mat('tile_y_pan'), mats.mat('tile_y'), mats.mat('ridge_y'), mats.mat('rafter'), mats.mat('paint'),
-                mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_drip'), mats.mat('snow'), mats.mat('roof_snow_y')]
+                mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_drip'), mats.mat('snow'), mats.mat('roof_snow_y'), mats.mat('ice')]
     if tile == 'g':
         return [mats.mat('tile_green_pan'), mats.mat('tile_green'), mats.mat('ridge_green'), mats.mat('rafter'), mats.mat('paint'),
-                mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_green_drip'), mats.mat('snow'), mats.mat('roof_snow_g')]
+                mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_green_drip'), mats.mat('snow'), mats.mat('roof_snow_g'), mats.mat('ice')]
     return [mats.mat('tile_gray'), mats.mat('tile_gray'), mats.mat('ridge_gray'), mats.mat('rafter'), mats.mat('paint'),
-            mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_gray'), mats.mat('snow'), mats.mat('roof_snow_gray')]
+            mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_gray'), mats.mat('snow'), mats.mat('roof_snow_gray'), mats.mat('ice')]

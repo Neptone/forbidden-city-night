@@ -45,7 +45,8 @@ if piece == 'trees':
 if piece == 'hall':
     from fc.hall import Hall
     Hall('T_hall', 0, -628, 0.0, bw=[4.2, 5.0, 5.6, 5.0, 4.2], bd=[4.4, 5.2, 4.4], ch=5.6,
-         roof=kw.get('roof', 'xieshan'), double=kw.get('double', '0') == '1').build(C)
+         roof=kw.get('roof', 'xieshan'), double=kw.get('double', '0') == '1',
+         tm=(1.05, 1.5) if kw.get('tm', '0') == '1' else None).build(C)
     for x, y in ((-6, -640), (6, -640)):
         lt = bpy.data.lights.new('l', 'POINT'); lt.energy = 400; lt.color = (1, 0.45, 0.2); lt.shadow_soft_size = 0.1
         o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (x, y, 3.0)

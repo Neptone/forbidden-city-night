@@ -662,12 +662,30 @@ def m_ridge_y(name):
     """Ridges / 正吻 / beasts: glazed yellow, smoother."""
     m = new_mat(name)
     b = NB(m.node_tree)
-    # old ochre glaze on fired clay - a soft sheen, never the mirror of polished brass
-    col, big = _glaze_color(b, (0.5, 0.33, 0.085), (0.36, 0.22, 0.055), 0.15)
+    # old amber-ochre glaze on fired clay - a soft sheen, never the mirror of polished brass (an
+    # olive-yellow reads as metal under the blue moon: keep it on the orange side)
+    col, big = _glaze_color(b, (0.46, 0.24, 0.04), (0.30, 0.15, 0.028), 0.15)
+    # built of 脊筒 sections: a dark mortar joint every 0.72 m along the ridge (UV v = metres along
+    # the sweep; the beasts, with no UVs, sit at fract 0 and stay unjointed)
+    fr = b.math('FRACT', b.math('DIVIDE', b.sep(b.coord('UV'))[1], 0.72))
+    jt = b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', fr, 0.5)), 0.006, 0.022, 1.0, 0.0)
+    col = b.mixc(b.math('MULTIPLY', jt, 0.8), col, (0.05, 0.04, 0.03))
     # tonight's fall rides the rounded ridge tiles as a thick cap, the glaze showing only on the
     # flanks below it
     col, rough, sm = _fresh(b, col, b.maprange(big, 0.2, 0.8, 0.4, 0.62), up=(0.3, 0.56), holes=0.02, scale=0.35, sheltered=False)
-    b.out(b.principled(base=col, rough=rough, coat=0.18 if sm is None else b.mixf(sm, 0.18, 0.0), coat_rough=0.32, spec=0.38))
+    b.out(b.principled(base=col, rough=rough, coat=0.12 if sm is None else b.mixf(sm, 0.12, 0.0), coat_rough=0.36, spec=0.32,
+                       normal=b.bump(b.math('SUBTRACT', 1.0, jt), 0.5, 0.012)))
+    return m
+
+
+def m_ice(name):
+    """Icicles: clear ice clouded at the root, catching the moon and the lanterns as thin glints."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    n = b.noise(b.geom('Position'), 30.0, 3, 0.6)
+    bs = b.principled(base=(0.86, 0.92, 0.98), rough=b.maprange(n, 0.2, 0.8, 0.03, 0.14), trans=0.9, normal=b.bump(n, 0.25, 0.004))
+    bs.inputs['IOR'].default_value = 1.31
+    b.out(bs)
     return m
 
 

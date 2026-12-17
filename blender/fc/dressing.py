@@ -1041,12 +1041,13 @@ def proto_brazier():
             lathe(mb, [(0.0, -0.5 * q), (q * 0.9, -0.3 * q), (q, 0.15 * q), (q * 0.6, 0.55 * q), (0.0, 0.6 * q)], n=5, mat=1, smooth=False,
                   M=Matrix.Translation((rr * math.cos(a), rr * math.sin(a), z)) @ Matrix.Rotation(r.uniform(0, 6.3), 4, 'Z')
                   @ Matrix.Rotation(r.uniform(-0.6, 0.6), 4, 'X') @ Matrix.Diagonal((1.0, r.uniform(0.6, 1.0), r.uniform(0.6, 1.0), 1.0)))
-        # flames: small, low tongues over the hottest middle of the heap
-        for k in range(7):
-            rr = 0.22 * math.sqrt(r.random())
+        # flames: a clump of tongues over the hottest middle of the heap, tall enough to read as
+        # fire from across the court (a freshly fed charcoal fire flares half a metre)
+        for k in range(11):
+            rr = 0.3 * math.sqrt(r.random())
             a = r.uniform(0, 2 * math.pi)
-            hk = r.uniform(0.1, 0.26) * (1.0 - 0.8 * rr)
-            wk = r.uniform(0.045, 0.08)
+            hk = r.uniform(0.22, 0.5) * (1.0 - 1.6 * rr)
+            wk = r.uniform(0.07, 0.12)
             M = (Matrix.Translation((rr * math.cos(a), rr * math.sin(a), top - 0.05 - 0.1 * rr)) @ Matrix.Rotation(r.uniform(-0.25, 0.25), 4, 'X')
                  @ Matrix.Rotation(r.uniform(-0.2, 0.25), 4, 'Y') @ Matrix.Diagonal((wk, wk * r.uniform(0.6, 1.0), hk, 1.0)))
             lathe(mb, [(0.0, 0.0), (0.8, 0.06), (1.0, 0.2), (0.85, 0.4), (0.5, 0.66), (0.18, 0.88), (0.0, 1.0)], n=10, mat=2, M=M)
@@ -1754,7 +1755,7 @@ def m_brazier_coal(name):
     pos = b.coord('Object')
     n1 = b.noise(pos, 26.0, 4.0, 0.62)
     n2 = b.noise(pos, 7.0, 2.0, 0.5)
-    crack = b.maprange(b.math('ADD', n1, b.math('MULTIPLY', b.math('SUBTRACT', n2, 0.5), 0.5)), 0.5, 0.68, 0.0, 1.0)
+    crack = b.maprange(b.math('ADD', n1, b.math('MULTIPLY', b.math('SUBTRACT', n2, 0.5), 0.5)), 0.46, 0.64, 0.0, 1.0)
     crack = b.math('POWER', crack, 1.6)
     z = b.sep(pos)[2]
     heat = b.maprange(z, 0.93, 1.1, 0.3, 1.0)
@@ -1762,7 +1763,7 @@ def m_brazier_coal(name):
     ecol = b.mixc(glow, (0.9, 0.06, 0.005), (1.0, 0.3, 0.04))
     ash = b.maprange(n2, 0.58, 0.78, 0.0, 0.5)
     base = b.mixc(ash, (0.004, 0.0035, 0.003), (0.022, 0.02, 0.019))
-    es = b.math('ADD', b.math('MULTIPLY', glow, 1.6), b.math('MULTIPLY', b.math('MULTIPLY', heat, b.maprange(n2, 0.3, 0.6, 1.0, 0.1)), 0.035))
+    es = b.math('ADD', b.math('MULTIPLY', glow, 3.0), b.math('MULTIPLY', b.math('MULTIPLY', heat, b.maprange(n2, 0.3, 0.6, 1.0, 0.1)), 0.06))
     # the crust is near-black anyway; shading it as emission + a faint sheen keeps the fire
     # light hanging over the heap from washing the coals out to a lit brown mound
     e = b.n('ShaderNodeEmission')
@@ -1783,8 +1784,8 @@ def m_brazier_flame(name):
     m = mats.new_mat(name)
     b = mats.NB(m.node_tree)
     z = b.sep(b.coord('Object'))[2]
-    t = b.maprange(z, 1.0, 1.3, 0.0, 1.0)
-    col = b.mixc(b.maprange(t, 0.0, 0.55, 0.0, 1.0), (1.0, 0.46, 0.1), (1.0, 0.2, 0.025))
+    t = b.maprange(z, 1.0, 1.55, 0.0, 1.0)
+    col = b.mixc(b.maprange(t, 0.0, 0.55, 0.0, 1.0), (1.0, 0.5, 0.13), (1.0, 0.22, 0.03))
     col = b.mixc(b.maprange(t, 0.55, 1.0, 0.0, 1.0), col, (0.9, 0.12, 0.02))
     lw = b.n('ShaderNodeLayerWeight', Blend=0.35)
     core = b.math('POWER', b.math('SUBTRACT', 1.0, lw.outputs['Facing']), 1.6)
@@ -1792,7 +1793,7 @@ def m_brazier_flame(name):
     dens = b.math('MULTIPLY', b.math('MULTIPLY', core, lick), b.maprange(t, 0.0, 1.0, 1.0, 0.1))
     e = b.n('ShaderNodeEmission')
     b.link(col, e.inputs['Color'])
-    b.link(b.math('MULTIPLY', dens, 0.85), e.inputs['Strength'])
+    b.link(b.math('MULTIPLY', dens, 3.2), e.inputs['Strength'])
     tr = b.n('ShaderNodeBsdfTransparent', Color=(1, 1, 1))
     lp = b.n('ShaderNodeLightPath')
     fac = b.math('MULTIPLY', b.math('SUBTRACT', 1.0, lp.outputs['Is Shadow Ray']), b.math('MINIMUM', b.math('MULTIPLY', dens, 1.1), 1.0))

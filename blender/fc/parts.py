@@ -462,15 +462,22 @@ def stairs(mb, cx, y_top, z0, z1, width, run_per_step=0.32, rise=0.15, direction
             _quad(mb, [(xa, y1, zt - rh), (xb, y1, zt - rh), (xb, y1, zt - nt), (xa, y1, zt - nt)], dv, rm, M)     # riser
             for xs, sd in ((xa, -1.0), (xb, 1.0)):                                                                  # step ends
                 _quad(mb, [(xs, y0, z0), (xs, y1, z0), (xs, y1, zt), (xs, y0, zt)], (sd, 0, 0), mat, M)
-    # side walls (垂带)
+    # side walls: a sloping 垂带 slab over a triangular 象眼 whose face is set back under the slab's
+    # edge and sunk within a raised border, on a projecting 土衬 ground course - so the flank reads
+    # as cut and fitted stone, not one blank wedge
     sm = mat if side_mat is None else side_mat
-    for xs in (cx - width / 2 - 0.35, cx + width / 2):
-        V = np.array([(xs, y_top, z0), (xs, y_top + direction * L, z0), (xs, y_top + direction * L, z0 + 0.25), (xs, y_top, z1 + 0.15),
-                      (xs + 0.35, y_top, z0), (xs + 0.35, y_top + direction * L, z0), (xs + 0.35, y_top + direction * L, z0 + 0.25), (xs + 0.35, y_top, z1 + 0.15)], float)
-        F = [(0, 1, 2, 3), (5, 4, 7, 6), (3, 2, 6, 7), (4, 5, 1, 0), (0, 3, 7, 4), (1, 5, 6, 2)]
-        if direction > 0:
-            F = [tuple(reversed(f)) for f in F]
-        mb.add(V if M is None else xform(V, M), F, mat=sm)
+    W, tv, yf = 0.35, 0.15, y_top + direction * L
+    zt0, zt1 = z1 + 0.15, z0 + 0.25                    # slab top at the head and at the foot
+    for xi, o in ((cx - width / 2, -1.0), (cx + width / 2, 1.0)):
+        xo = xi + o * W
+        _hexa(mb, xi, xo + o * 0.04, y_top, yf + direction * 0.06, z0, z0, z0 + 0.08, z0 + 0.08, sm, M)           # 土衬
+        _hexa(mb, xi, xo - o * 0.055, y_top, yf, z0 + 0.08, z0 + 0.08, zt0 - tv, zt1 - tv, sm, M)               # 象眼 field
+        bw = 0.09
+        _hexa(mb, xo - o * 0.055, xo - o * 0.03, y_top, yf, z0 + 0.08, z0 + 0.08, z0 + 0.08 + bw, z0 + 0.08 + bw, sm, M)
+        _hexa(mb, xo - o * 0.055, xo - o * 0.03, y_top, y_top + direction * bw, z0 + 0.08, z0 + 0.08, zt0 - tv,
+              zt0 - tv + (zt1 - zt0) * bw / max(L, 1e-6), sm, M)
+        _hexa(mb, xo - o * 0.055, xo - o * 0.03, y_top, yf, zt0 - tv - bw, zt1 - tv - bw, zt0 - tv, zt1 - tv, sm, M)
+        _hexa(mb, xi, xo, y_top, yf, zt0 - tv, zt1 - tv, zt0, zt1, sm, M)                                           # 垂带 slab
     if yulu > 0:
         ym = yulu_mat if yulu_mat is not None else mat
         V = np.array([(cx - yulu / 2, y_top, z1 + 0.02), (cx + yulu / 2, y_top, z1 + 0.02), (cx + yulu / 2, y_top + direction * L, z0 + 0.1), (cx - yulu / 2, y_top + direction * L, z0 + 0.1)], float)
@@ -483,6 +490,27 @@ def stairs(mb, cx, y_top, z0, z1, width, run_per_step=0.32, rise=0.15, direction
         Vs = np.vstack([V, Vb])
         mb.add(Vs if M is None else xform(Vs, M), [(4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], mat=mat)
     return L
+
+
+def _hexa(mb, xa, xb, ya, yb, zab, zbb, zat, zbt, mat, M=None):
+    """Block spanning x xa..xb and y ya..yb whose bottom and top run straight from z(ya) to z(yb):
+    bottom zab -> zbb, top zat -> zbt.  Faces are wound outward whatever the order of the bounds."""
+    if zat - zab < 1e-4 and zbt - zbb < 1e-4:
+        return
+    zbt = max(zbt, zbb + 1e-3)
+    zat = max(zat, zab + 1e-3)
+    V = np.array([(xa, ya, zab), (xa, yb, zbb), (xa, yb, zbt), (xa, ya, zat),
+                  (xb, ya, zab), (xb, yb, zbb), (xb, yb, zbt), (xb, ya, zat)], float)
+    c = V.mean(0)
+    F = []
+    for f in ((0, 1, 2, 3), (4, 5, 6, 7), (3, 2, 6, 7), (0, 1, 5, 4), (0, 3, 7, 4), (1, 2, 6, 5)):
+        P = V[list(f)]
+        n = np.zeros(3)
+        for i in range(4):
+            a, b2 = P[i], P[(i + 1) % 4]
+            n += np.array([(a[1] - b2[1]) * (a[2] + b2[2]), (a[2] - b2[2]) * (a[0] + b2[0]), (a[0] - b2[0]) * (a[1] + b2[1])])
+        F.append(f if np.dot(n, P.mean(0) - c) >= 0 else tuple(reversed(f)))
+    mb.add(V if M is None else xform(V, M), F, mat=mat)
 
 
 def _shear_box(mb, x, ya, za, yb, zb, w0, w1, t, mat):
