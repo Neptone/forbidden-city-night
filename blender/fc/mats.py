@@ -386,7 +386,8 @@ def _snow_normal(b, m, nrm=None, amp=1.0, joint=None, trample=False):
     # wind-combed ripples and low dunes (the night wind is from the north-west): long, soft crests
     # a metre or two apart that the low moon picks out in light and shade
     rip = b.noise(b.vmath('MULTIPLY', pos, (0.55, 1.0, 1.0)), 0.42, 3, 0.55, dist=0.35)
-    h = b.math('ADD', h, b.math('MULTIPLY', b.maprange(rip, 0.25, 0.75, 0.0, 1.0, 'SMOOTHSTEP'), 1.3))
+    # (kept faint: a courtyard swept by a night's light wind, not a desert of dunes)
+    h = b.math('ADD', h, b.math('MULTIPLY', b.maprange(rip, 0.3, 0.7, 0.0, 1.0, 'SMOOTHSTEP'), 0.45))
     if joint is not None:
         h = b.math('SUBTRACT', h, b.math('MULTIPLY', joint, 0.022))
     sn = b.bump(h, 0.55 * amp, 0.16)
@@ -849,9 +850,9 @@ def m_fangzhuan(name):
     br = b.N.new('ShaderNodeTexBrick')
     br.offset = 0.0
     b.set(br.inputs['Vector'], b.comb(s[0], s[1], 0.0))
-    br.inputs['Color1'].default_value = (0.105, 0.104, 0.102, 1)
-    br.inputs['Color2'].default_value = (0.07, 0.07, 0.072, 1)
-    br.inputs['Mortar'].default_value = (0.16, 0.155, 0.15, 1)
+    br.inputs['Color1'].default_value = (0.08, 0.083, 0.088, 1)
+    br.inputs['Color2'].default_value = (0.056, 0.058, 0.063, 1)
+    br.inputs['Mortar'].default_value = (0.13, 0.13, 0.13, 1)
     br.inputs['Scale'].default_value = 1.0
     br.inputs['Mortar Size'].default_value = 0.006
     br.inputs['Bias'].default_value = 0.0
@@ -861,9 +862,11 @@ def m_fangzhuan(name):
     k = b.maprange(n, 0.3, 0.7, 0.8, 1.15)
     c = b.mixc(1.0, br.outputs['Color'], b.comb(k, k, k), 'MULTIPLY')
     wear = b.noise(pos, 1.2, 3, 0.6)
-    rough = b.maprange(wear, 0.3, 0.7, 0.32, 0.7)
+    # rubbed and oiled (金磚 style): a dull sheen that carries the lanterns' reflections
+    rough = b.maprange(wear, 0.3, 0.7, 0.16, 0.4)
     c, rough, sm = _fresh(b, c, rough, up=(0.7, 0.9), scale=0.06)
-    b.out(b.principled(base=c, rough=rough, normal=b.bump(b.math('SUBTRACT', 1.0, br.outputs['Factor']), 0.25, 0.004)))
+    b.out(b.principled(base=c, rough=rough, coat=0.25, coat_rough=0.18,
+                       normal=b.bump(b.math('SUBTRACT', 1.0, br.outputs['Factor']), 0.25, 0.004)))
     return m
 
 
@@ -1131,7 +1134,7 @@ def flicker(b, amount=0.12, speed=0.22):
     return b.maprange(nd.outputs['Fac'], 0.3, 0.7, 1.0 - amount, 1.0 + amount)
 
 
-def m_lantern_silk(name, color=(1.0, 0.27, 0.05), strength=3.1):
+def m_lantern_silk(name, color=(1.0, 0.3, 0.06), strength=3.1):
     """Silk lantern skin lit by one candle standing low inside: a small hot amber core on the
     silk nearest the flame, the rest a deep saturated colour that darkens toward the caps, the
     frame ribs in silhouette; every lantern its own brightness, the odd one guttering."""
@@ -1143,19 +1146,25 @@ def m_lantern_silk(name, color=(1.0, 0.27, 0.05), strength=3.1):
     rnd = b.n('ShaderNodeObjectInfo').outputs['Random']
     rnd2 = b.attr('lan_rnd', 'INSTANCER', 'Factor')
     k = b.maprange(b.math('ADD', rnd, rnd2), 0, 2, 0.5, 1.3)
+    k = b.math('MULTIPLY', k, b.math('ADD', 1.0, b.attr('lan_gain', 'INSTANCER', 'Factor')))
     k = b.math('MULTIPLY', k, b.mixf(b.math('GREATER_THAN', rnd2, 0.965), 1.0, 0.18))       # guttering
     # the flame: ~0.65 below the hook in every prototype's frame
     d = b.vmath('LENGTH', b.vmath('SUBTRACT', obj, (0.0, 0.0, -0.66)), out=1)
-    near = b.math('DIVIDE', 0.05, b.math('ADD', b.math('MULTIPLY', d, d), 0.05))          # 1 at the flame, ~0.3 at 0.3 m
+    near = b.math('DIVIDE', 0.022, b.math('ADD', b.math('MULTIPLY', d, d), 0.022))        # 1 at the flame, ~0.2 at 0.3 m
     lw = b.n('ShaderNodeLayerWeight', Blend=0.35)
     face = b.math('POWER', b.math('SUBTRACT', 1.0, lw.outputs['Facing']), 2.0)            # silk seen face-on shows the flame
-    core = b.math('MULTIPLY', near, b.maprange(face, 0.0, 1.0, 0.25, 1.0))
-    c_deep = (color[0] * 0.55, color[1] * 0.3, color[2] * 0.25)
+    core = b.math('MULTIPLY', near, b.maprange(face, 0.0, 1.0, 0.3, 1.0))
+    # colour follows heat, as in a flame-lit lantern photographed at night: deep saturated silk
+    # where it is dim, orange as it brightens, a small yellow-white core over the candle - so a
+    # lantern never passes through pink on its way to white
+    c_deep = (color[0] * 0.42, color[1] * 0.17, color[2] * 0.14)
     c_mid = color
-    c_hot = tuple(0.5 * c + 0.5 * f for c, f in zip(color, (1.0, 0.62, 0.2)))
-    col = b.mixc(b.maprange(core, 0.25, 0.75, 0.0, 1.0), c_deep, c_mid)
-    col = b.mixc(b.maprange(core, 0.7, 1.0, 0.0, 1.0), col, c_hot)
-    es = b.math('MULTIPLY', b.maprange(core, 0.0, 1.0, 0.35, 2.6), k)
+    c_org = tuple(0.5 * c + 0.5 * f for c, f in zip(color, (1.0, 0.52, 0.12)))
+    c_hot = tuple(0.2 * c + 0.8 * f for c, f in zip(color, (1.0, 0.76, 0.4)))
+    col = b.mixc(b.maprange(core, 0.0, 0.3, 0.0, 1.0), c_deep, c_mid)
+    col = b.mixc(b.maprange(core, 0.3, 0.6, 0.0, 1.0), col, c_org)
+    col = b.mixc(b.maprange(core, 0.6, 0.95, 0.0, 1.0), col, c_hot)
+    es = b.math('MULTIPLY', b.math('ADD', 0.2, b.math('MULTIPLY', b.math('POWER', core, 2.2), 3.4)), k)
     es = b.math('MULTIPLY', es, b.maprange(ribs, 0, 1, 1.0, 0.25))
     es = b.math('MULTIPLY', es, flicker(b, 0.14, 0.3))
     e = b.n('ShaderNodeEmission')
@@ -1213,6 +1222,17 @@ def m_window_warm(name):
 
 
 # ─────────────────────────────────────────────────────────── nature
+def m_icicle(name):
+    """Icicles: clear ice, glossy, a little milky at the root where it froze in layers."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    z = b.sep(b.coord('Object'))[2]
+    milk = b.maprange(z, -0.25, 0.0, 0.0, 0.6)
+    col = b.mixc(milk, (0.78, 0.86, 0.95), (0.85, 0.88, 0.92))
+    b.out(b.principled(base=col, rough=b.mixf(milk, 0.06, 0.35), trans=b.mixf(milk, 0.92, 0.4), IOR=1.31))
+    return m
+
+
 def m_ice(name):
     """Frozen moat / river under tonight's calm snowfall: an even, unbroken white layer over the
     ice, swelling faintly over the pressure ridges beneath, thinner and greyer in a few broad
@@ -1353,8 +1373,9 @@ def m_aoshan_silk(name):
     n1 = b.noise(pos, 0.55, 3, 0.55)
     n2 = b.noise(pos, 2.2, 4, 0.6)
     key = b.math('ADD', b.math('ADD', b.math('MULTIPLY', hgt, 0.78), b.math('MULTIPLY', prnd, 0.3)), b.math('MULTIPLY', b.math('SUBTRACT', n1, 0.5), 0.3))
-    paint = b.ramp(key, [(0.0, (0.3, 0.15, 0.05)), (0.14, (0.42, 0.25, 0.09)), (0.26, (0.12, 0.3, 0.12)), (0.42, (0.04, 0.32, 0.17)),
-                         (0.56, (0.03, 0.24, 0.2)), (0.7, (0.04, 0.14, 0.36)), (0.84, (0.03, 0.09, 0.3)), (1.0, (0.06, 0.2, 0.3))])
+    # dense mineral pigments - malachite and azurite laid on thick, never pastel
+    paint = b.ramp(key, [(0.0, (0.2, 0.09, 0.025)), (0.14, (0.28, 0.14, 0.04)), (0.26, (0.04, 0.17, 0.06)), (0.42, (0.01, 0.19, 0.085)),
+                         (0.56, (0.008, 0.13, 0.11)), (0.7, (0.01, 0.05, 0.24)), (0.84, (0.008, 0.03, 0.19)), (1.0, (0.015, 0.08, 0.18))])
     # within a panel the wash is laid on in graded layers: deeper toward the panel's foot
     paint = b.mixc(1.0, paint, b.comb(*(b.maprange(uv[1], 0.0, 1.0, 0.72, 1.08),) * 3), 'MULTIPLY')
     ledge_col = b.mixc(b.maprange(n1, 0.4, 0.7, 0.0, 1.0), (0.11, 0.07, 0.03), (0.2, 0.14, 0.06))
@@ -1362,7 +1383,7 @@ def m_aoshan_silk(name):
     # 粉 highlights: pale strokes catching the upper third of the cliff panels
     hi = b.math('MULTIPLY', b.math('MULTIPLY', b.maprange(uv[1], 0.62, 0.86, 0.0, 1.0), b.maprange(n2, 0.56, 0.68, 0.0, 0.55)),
                 b.math('SUBTRACT', 1.0, ledge))
-    paint = b.mixc(b.math('MULTIPLY', hi, 0.45), paint, (0.5, 0.56, 0.46))
+    paint = b.mixc(b.math('MULTIPLY', hi, 0.2), paint, (0.34, 0.38, 0.3))
     # 皴 brush strokes across the cliff faces
     wv = b.N.new('ShaderNodeTexWave')
     wv.wave_type = 'BANDS'
@@ -1394,14 +1415,14 @@ def m_aoshan_silk(name):
     # candlelight through the painted silk takes the pigment's hue, lifted (light passes through it)
     warm = b.mixc(1.0, b.vmath('POWER', b.mixc(gold, paint, (0.9, 0.62, 0.22)), (0.9, 0.9, 0.9)), (1.0, 0.8, 0.52), 'MULTIPLY')
     hs = b.n('ShaderNodeHueSaturation')
-    hs.inputs["Saturation"].default_value = 1.3
+    hs.inputs["Saturation"].default_value = 1.05
     b.link(warm, hs.inputs['Color'])
     warm = hs.outputs['Color']
     e = b.n('ShaderNodeEmission')
     b.link(warm, e.inputs['Color'])
     b.link(b.math('MULTIPLY', glow, AOSHAN_GLOW[0]), e.inputs['Strength'])
-    diff = b.principled(base=b.vmath('MULTIPLY', c, (0.6, 0.6, 0.6)), rough=b.mixf(gold, 0.72, 0.32), metal=b.math('MULTIPLY', gold, 0.85),
-                        sheen=0.3, normal=b.bump(ink, 0.3, 0.01))
+    diff = b.principled(base=b.vmath('MULTIPLY', c, (0.95, 0.95, 0.95)), rough=b.mixf(gold, 0.62, 0.22), metal=b.math('MULTIPLY', gold, 0.9),
+                        sheen=0.2, coat=0.12, coat_rough=0.35, normal=b.bump(ink, 0.3, 0.01))
     add = b.n('ShaderNodeAddShader')
     b.link(e.outputs[0], add.inputs[0])
     b.link(diff.outputs[0], add.inputs[1])
@@ -1409,7 +1430,7 @@ def m_aoshan_silk(name):
     return m
 
 
-AOSHAN_GLOW = [3.0]
+AOSHAN_GLOW = [0.3]
 
 
 def m_wood_dark(name):
@@ -1438,9 +1459,16 @@ def m_lantern_tassel(name):
     """Red silk cords and tassels (流苏), a soft sheen, a little light through the threads."""
     m = new_mat(name)
     b = NB(m.node_tree)
+    # dark against the glow: the lantern's base plate shades them from its own flame, so they
+    # are drawn unlit - a faint deep-red sheen at the silhouette, no response to the light
+    # sitting a hand's breadth above them (that clipped them to glowing pink streaks)
     n = b.noise(b.coord('Object'), 30, 2, 0.5)
-    col = b.mixc(n, (0.32, 0.025, 0.02), (0.45, 0.05, 0.03))
-    b.out(b.principled(base=col, rough=0.75, sheen=0.8, sss=0.2))
+    col = b.mixc(n, (0.30, 0.03, 0.02), (0.42, 0.06, 0.03))
+    lw = b.n('ShaderNodeLayerWeight', Blend=0.4)
+    e = b.n('ShaderNodeEmission')
+    b.link(col, e.inputs['Color'])
+    b.link(b.maprange(lw.outputs['Facing'], 0.0, 1.0, 0.006, 0.05), e.inputs['Strength'])
+    b.out(e)
     return m
 
 

@@ -263,25 +263,36 @@ def rect(cx, cy, hx, hy):
 
 
 # ───────────────────────────────────────────────────────── railings (栏杆)
-def railing_protos(scale=1.0):
-    key = ('rail', round(scale, 2))
+def railing_protos(scale=1.0, snow=True):
+    key = ('rail', round(scale, 2), snow)
     if key in _protos:
         return _protos[key]
     s = scale
-    # 望柱 post with 云龙 head (lathe)
+    ms = [mats.mat('marble'), mats.mat('snow')]
+    # 望柱 post: a stout square shaft under a carved cloud head, a rounded cap of snow on top
     mb = MB()
-    box(mb, (0, 0, 0.55 * s), (0.2 * s, 0.2 * s, 1.1 * s))
-    lathe(mb, [(0.13 * s, 1.1 * s), (0.135 * s, 1.16 * s), (0.11 * s, 1.2 * s), (0.125 * s, 1.27 * s), (0.12 * s, 1.36 * s), (0.08 * s, 1.44 * s), (0.03 * s, 1.5 * s), (0.0, 1.52 * s)], n=12)
-    post = mb.obj('proto_rail_post', [mats.mat('marble')], proto_coll())
-    # 栏板 panel of unit length 1 along x (scaled per span): 寻杖 rail + 净瓶 + 华板
+    box(mb, (0, 0, 0.54 * s), (0.23 * s, 0.23 * s, 1.08 * s))
+    lathe(mb, [(0.15 * s, 1.08 * s), (0.155 * s, 1.13 * s), (0.13 * s, 1.17 * s), (0.142 * s, 1.23 * s), (0.135 * s, 1.3 * s),
+               (0.09 * s, 1.36 * s), (0.035 * s, 1.4 * s), (0.0, 1.41 * s)], n=12)
+    if snow:
+        lathe(mb, [(0.0, 1.448 * s), (0.055 * s, 1.44 * s), (0.092 * s, 1.41 * s), (0.106 * s, 1.37 * s), (0.1 * s, 1.35 * s), (0.0, 1.35 * s)],
+              n=12, mat=1)
+    post = mb.obj('proto_rail_post' + ('' if snow else '_dry'), ms, proto_coll())
+    # 栏板 panel of unit length 1 along x (scaled per span): one carved slab - a solid 华板 below,
+    # 净瓶 balusters with narrow openings, the 寻杖 handrail - so from any distance the
+    # balustrade reads as an almost solid white band, its handrail drawn by a line of snow
     mb = MB()
-    box(mb, (0, 0, 0.08 * s), (1.0, 0.12 * s, 0.16 * s))                # 地栿
-    box(mb, (0, 0, 0.36 * s), (1.0, 0.1 * s, 0.36 * s))                 # 华板
-    box(mb, (0, 0, 0.56 * s), (1.0, 0.13 * s, 0.05 * s))
+    box(mb, (0, 0, 0.08 * s), (1.0, 0.14 * s, 0.16 * s))                # 地栿
+    box(mb, (0, 0, 0.40 * s), (1.0, 0.11 * s, 0.44 * s))                # 华板
+    box(mb, (0, 0, 0.645 * s), (1.0, 0.13 * s, 0.05 * s))
     for xx in (-0.33, 0.0, 0.33):                                        # 净瓶
-        box(mb, (xx, 0, 0.7 * s), (0.08, 0.09 * s, 0.24 * s))
-    box(mb, (0, 0, 0.86 * s), (1.0, 0.13 * s, 0.09 * s))                # 寻杖
-    panel = mb.obj('proto_rail_panel', [mats.mat('marble')], proto_coll())
+        box(mb, (xx, 0, 0.74 * s), (0.15, 0.1 * s, 0.14 * s))
+    box(mb, (0, 0, 0.855 * s), (1.0, 0.14 * s, 0.09 * s))               # 寻杖
+    if snow:
+        prof = [(-0.08 * s, 0.0), (-0.066 * s, 0.03 * s), (-0.036 * s, 0.05 * s), (0.0, 0.056 * s), (0.036 * s, 0.05 * s),
+                (0.066 * s, 0.03 * s), (0.08 * s, 0.0)]
+        sweep(mb, prof, [(-0.5, 0.0, 0.895 * s), (0.5, 0.0, 0.895 * s)], up=(0, 0, 1), mat=1, caps=True)
+    panel = mb.obj('proto_rail_panel' + ('' if snow else '_dry'), ms, proto_coll())
     # 螭首 dragon-head spout: lofted head tapering to a snout, brow ridge, slightly raised tip.
     # It sits in the 上枋 just below the deck and projects ~0.8 m beyond the tier edge.
     mb = MB()
@@ -298,15 +309,35 @@ def railing_protos(scale=1.0):
     m = 4 * (len(secs) - 1)
     F.append((m, m + 1, m + 2, m + 3))
     mb.add(np.array(V, float), F, smooth=True)
-    chi = mb.obj('proto_chishou', [mats.mat('marble')], proto_coll())
+    if snow:
+        # a cushion of snow along the spout's back, and short icicles from its lip (meltwater
+        # from the deck runs out through the spout by day and freezes at dusk)
+        Vc, Fc = [], []
+        cs = secs[1:6]
+        for (y, w, zb, zt) in cs:
+            Vc += [(-w * 0.44 * s, y * s, (zt - 0.01) * s), (w * 0.44 * s, y * s, (zt - 0.01) * s), (w * 0.3 * s, y * s, (zt + 0.04) * s),
+                   (-w * 0.3 * s, y * s, (zt + 0.04) * s)]
+        for i in range(len(cs) - 1):
+            a, b = 4 * i, 4 * (i + 1)
+            for e in range(4):
+                Fc.append((a + e, a + (e + 1) % 4, b + (e + 1) % 4, b + e))
+        Fc.append((0, 3, 2, 1))
+        m_ = 4 * (len(cs) - 1)
+        Fc.append((m_, m_ + 1, m_ + 2, m_ + 3))
+        mb.add(np.array(Vc, float), Fc, mat=1, smooth=True)
+        for (ix, L_) in ((-0.025, 0.26), (0.03, 0.17), (0.0, 0.11)):
+            lathe(mb, [(0.0, 0.0), (0.018 * s, 0.0), (0.012 * s, -0.3 * L_ * s), (0.005 * s, -0.75 * L_ * s), (0.0, -L_ * s)], n=6, mat=2,
+                  M=T(ix * s, -1.12 * s, -0.06 * s, 0.0))
+    chi = mb.obj('proto_chishou' + ('' if snow else '_dry'), [mats.mat('marble'), mats.mat('snow'), mats.mat('icicle')], proto_coll())
     _protos[key] = (post, panel, chi)
     return post, panel, chi
 
 
-def railing(name, poly, z, coll, M=None, spacing=1.6, closed=True, scale=1.0, chishou=True, gaps=()):
+def railing(name, poly, z, coll, M=None, spacing=1.6, closed=True, scale=1.0, chishou=True, gaps=(), snow=True):
     """Balustrade along a polygon (in building/local coords), returns instancer objects.
-    gaps: list of (x0,x1,y0,y1) boxes where no railing is placed (stair openings)."""
-    post, panel, chi = railing_protos(scale)
+    gaps: list of (x0,x1,y0,y1) boxes where no railing is placed (stair openings).
+    snow: caps of snow on the handrail and post heads (off under eaves)."""
+    post, panel, chi = railing_protos(scale, snow)
     P = np.asarray(poly, float)
     n = len(P)
     posts, pq, panels, panq, pans = [], [], [], [], []
@@ -366,7 +397,7 @@ def railing(name, poly, z, coll, M=None, spacing=1.6, closed=True, scale=1.0, ch
                         chs.append((1.5, 1.6, 1.5))
                 panels.append((*pm, z))
                 panq.append(ang)
-                pans.append((sl / k - 0.2 * scale, 1, 1))
+                pans.append((sl / k - 0.23 * scale, 1, 1))
             # closing post where the next piece is a gap (or the end of an open polyline)
             nxt_open = open_[si + 1] if si + 1 < len(segs) else None
             if (nxt_open is False) or (nxt_open is None and not closed and i == n - 2):

@@ -58,10 +58,11 @@ def m_window_city(name):
     v = nd.outputs['Value']
     c = nd.outputs['Color']
     # most households are dark (lamp oil was dear); whole compounds stay unlit
-    lit = b.math('MULTIPLY', b.math('GREATER_THAN', v, 0.76), b.math('GREATER_THAN', rnd, 0.3))     # festival night: up late
-    lvl = b.maprange(b.sep(c)[0], 0, 1, 0.35, 1.3)
-    s = b.math('MULTIPLY', b.math('MULTIPLY', lit, lvl), 1.5)
-    warm = b.mixc(b.sep(c)[1], (1.0, 0.42, 0.14), (1.0, 0.55, 0.22))
+    # an oil lamp behind paper: few windows, dim, the glow diffused across the whole paper pane
+    lit = b.math('MULTIPLY', b.math('GREATER_THAN', v, 0.88), b.math('GREATER_THAN', rnd, 0.42))     # festival night: some up late
+    lvl = b.maprange(b.sep(c)[0], 0, 1, 0.25, 1.0)
+    s = b.math('MULTIPLY', b.math('MULTIPLY', lit, lvl), 0.55)
+    warm = b.mixc(b.sep(c)[1], (1.0, 0.4, 0.13), (1.0, 0.5, 0.2))
     e = b.n('ShaderNodeEmission')
     b.link(warm, e.inputs['Color'])
     b.link(s, e.inputs['Strength'])
@@ -86,10 +87,10 @@ def m_lantern_city(name):
     b.link(b.math('MULTIPLY', rnd, 53.0), nd.inputs['W'])
     v = nd.outputs['Value']
     c2 = b.sep(nd.outputs['Color'])
-    lit = b.math('GREATER_THAN', v, 0.38)
+    lit = b.math('GREATER_THAN', v, 0.5)
     e = b.n('ShaderNodeEmission')
-    b.link(b.mixc(b.math('GREATER_THAN', c2[1], 0.72), (1.0, 0.16, 0.05), (1.0, 0.42, 0.10)), e.inputs['Color'])
-    b.link(b.math('MULTIPLY', lit, b.maprange(c2[0], 0, 1, 7.0, 22.0)), e.inputs['Strength'])
+    b.link(b.mixc(b.math('GREATER_THAN', c2[1], 0.72), (1.0, 0.22, 0.05), (1.0, 0.45, 0.12)), e.inputs['Color'])
+    b.link(b.math('MULTIPLY', lit, b.maprange(c2[0], 0, 1, 2.5, 8.0)), e.inputs['Strength'])
     b.out(e)
     m.cycles.emission_sampling = 'NONE'
     return m
@@ -376,14 +377,17 @@ def build(C, zones, lakes, seed=17):
         S = np.c_[r.choice([-1.0, 1.0], m), r.uniform(0.95, 1.0, m), r.uniform(0.82, 1.22, m)]
         instance(f'City_court_{k}', ob, P[sel], quat_z(rot[sel]), S, C, attrs={'wrnd': r.random(m)})
     print(f'[city] compounds {n}')
-    # a bare tree in about a third of the courtyards
-    sel = r.random(n) < 0.35
-    T_ = P[sel] + np.c_[r.uniform(-4, 4, sel.sum()), r.uniform(-3, 3, sel.sum()), np.zeros(sel.sum())]
+    # old Beijing from the air is half trees: a big bare 槐 or 榆 in most courtyards, a second
+    # one in many, overtopping the roofs
+    sel = r.random(n) < 0.72
+    T_ = P[sel] + np.c_[r.uniform(-5, 5, sel.sum()), r.uniform(-4, 4, sel.sum()), np.zeros(sel.sum())]
+    sel2 = r.random(n) < 0.38
+    T_ = np.vstack([T_, P[sel2] + np.c_[r.uniform(-9, 9, sel2.sum()), r.uniform(-8, 8, sel2.sum()), np.zeros(sel2.sum())]])
     grp = r.integers(0, 3, len(T_))
     for v in range(3):
         g = grp == v
         instance(f'City_trees_{v}', proto_tree_lite(v), T_[g], quat_z(r.uniform(0, 2 * math.pi, g.sum())),
-                 r.uniform(0.8, 1.35, g.sum()), C)
+                 r.uniform(1.3, 2.3, g.sum()), C)
     # festival lanterns along the main avenues: irregular clusters at shop fronts and
     # crossings (not continuous lines, which read as modern street lighting)
     L = []

@@ -102,7 +102,7 @@ class Hall:
             k_ = cr / 0.5
             boxz(mb, cx - cr * 1.6, cy - cr * 1.6, -0.02, cx + cr * 1.6, cy + cr * 1.6, 0.035 * k_, mat=B_PLINTH)
             lathe(mb, [(cr * 1.5, 0.0), (cr * 1.5, 0.07 * k_), (cr * 1.4, 0.16 * k_), (cr * 1.22, 0.23 * k_), (cr * 1.02, 0.26 * k_),
-                       (0.0, 0.26 * k_)], n=20, mat=B_PLINTH)
+                       (0.0, 0.26 * k_)], n=20, mat=B_MARBLE)
         # ------------------------------------------------ beam band on the outer ring
         dep = cr * 1.6
         for (a, b) in parts.ring_edges(xs, ys):

@@ -51,3 +51,14 @@ for name in sel:
     t0 = time.time()
     bpy.ops.render.render(write_still=True)
     print('VIEW', name, round(time.time() - t0, 1), flush=True)
+    # alt=Transform|Look|exposure;...  re-save the same render under other view settings
+    if 'alt' in kw:
+        vs = sc.view_settings
+        keep = (vs.view_transform, vs.look, vs.exposure)
+        for j, spec in enumerate(kw['alt'].split(';')):
+            tr, lk_, ex = (spec.split('|') + ['', '', ''])[:3]
+            vs.view_transform = tr or keep[0]
+            vs.look = lk_ or 'None'
+            vs.exposure = float(ex) if ex else keep[2]
+            bpy.data.images['Render Result'].save_render(os.path.join(outdir, f'{name}_alt{j}.png'), scene=sc)
+        vs.view_transform, vs.look, vs.exposure = keep

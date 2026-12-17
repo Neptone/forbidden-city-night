@@ -1,14 +1,18 @@
 """Look development parameters: sky, moon, exposure, fog, glare and lantern power.
 Applied at build time and re-applicable to a saved scene (tests/t_review.py look.key=value)."""
+import math
 import bpy
 from . import env, mats
 
 LOOK = dict(
-    sky=0.75, sky_cam=0.67, hor=(0.040, 0.053, 0.092), zen=(0.010, 0.020, 0.062), glow=(0.012, 0.006, 0.002), stars=7.0,
+    sky=0.5, sky_cam=1.0, hor=(0.040, 0.053, 0.092), zen=(0.010, 0.020, 0.062), glow=(0.012, 0.006, 0.002), stars=7.0,
     star_cut=0.985, moon_glow=0.1, hor_band=1.38,
-    clouds=0.85, moon=1.15, moon_col=(0.6, 0.76, 1.0), exposure=0.55, mist_start=0.0, mist_depth=10000.0, mist_falloff='INVERSE_QUADRATIC',
-    fog=(0.032, 0.040, 0.070), fog_max=0.985, glare=0.7, vignette=0.35, shadow_desat=0.3,
-    lantern=4.0, door=0.8, wash=1.0, moon_az=env.MOON_AZ, moon_el=env.MOON_EL,
+    clouds=0.85, moon=0.6, moon_col=(0.6, 0.76, 1.0), exposure=0.55, mist_start=40.0, mist_depth=3400.0, mist_falloff='LINEAR',
+    fog=(0.03, 0.037, 0.062), fog_max=0.985, glare=0.7, vignette=0.35, shadow_desat=0.3,
+    lantern=4.0, door=0.3, wash=1.0, moon_az=env.MOON_AZ, moon_el=env.MOON_EL,
+    # hue-preserving tone map: vermilion and red silk stay deep red under flame light instead of
+    # going salmon-pink the way AgX takes bright reds; lantern lights are cut above the horizontal
+    view='Khronos PBR Neutral', vlook='None', lan_spot=180.0, lan_blend=0.3,
 )
 
 
@@ -43,6 +47,8 @@ def apply(**over):
     moon.data.energy = P['moon']
     moon.data.color = P['moon_col']
     sc.view_settings.exposure = P['exposure']
+    sc.view_settings.view_transform = P['view']
+    sc.view_settings.look = P['vlook']
     env.compositor(fog_color=P['fog'], fog_max=P['fog_max'], glare=P['glare'], vignette=P['vignette'],
                    shadow_desat=P['shadow_desat'])
     # light groups: lantern point lights, door glow areas, 鳌山 wash
@@ -50,13 +56,30 @@ def apply(**over):
         base = L.get('base_energy')
         if base is None:
             L['base_energy'] = base = L.energy
-        if L.type == 'POINT':
+        if L.type in ('POINT', 'SPOT') and L.get('lantern', _is_lantern(L.name)):
+            # a lantern's lid and base plate stop most of the light going up: the eaves above
+            # stay in moonlit shadow and the light falls in pools on the walls and the ground
+            if P['lan_spot'] > 0:
+                if L.type != 'SPOT':
+                    L.type = 'SPOT'
+                    L = bpy.data.lights[L.name]          # the RNA wrapper changes with the type
+                L.spot_size = math.radians(P['lan_spot'])
+                L.spot_blend = P['lan_blend']
+                L.show_cone = False
+            else:
+                L.type = 'POINT'
+            L.energy = base * P['lantern']
+        elif L.type == 'POINT':
             L.energy = base * P['lantern']
         elif L.type == 'AREA' and 'doorglow' in L.name:
             L.energy = base * P['door']
         elif L.type == 'AREA' and '_wash_' in L.name:
             L.energy = base * P['wash']
     return P
+
+
+def _is_lantern(name):
+    return ('_lan' in name or name.startswith(('Bearers', 'Attend', 'Dengshu', 'Racks', 'Santai_stand'))) and 'fire' not in name
 
 
 def rebuild_materials(names):

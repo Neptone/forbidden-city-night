@@ -201,8 +201,9 @@ def light_rig(name, P, coll_, color=(1.0, 0.4, 0.18), power=120.0, radius=0.25):
     return par
 
 
-def hang(name, P, coll_, kind='gongdeng', color='red', scale=1.0, seed=0, yaw=None, power=None):
-    """Instance hanging lanterns at hook points P (n,3) and light them."""
+def hang(name, P, coll_, kind='gongdeng', color='red', scale=1.0, seed=0, yaw=None, power=None, gain=0.0):
+    """Instance hanging lanterns at hook points P (n,3) and light them (gain: extra brightness of
+    the silk, for the lantern mountain's crowded, hotter lamps)."""
     P = np.asarray(P, float).reshape(-1, 3)
     if len(P) == 0:
         return None
@@ -210,7 +211,7 @@ def hang(name, P, coll_, kind='gongdeng', color='red', scale=1.0, seed=0, yaw=No
     proto = LANTERN_KINDS[kind](color)
     ang = r.uniform(0, math.pi, len(P)) if yaw is None else np.full(len(P), yaw)
     S = np.full(len(P), scale) * r.uniform(0.95, 1.05, len(P))
-    ob = instance(name, proto, P, quat_z(ang), S, coll_, attrs={'lan_rnd': r.random(len(P))})
+    ob = instance(name, proto, P, quat_z(ang), S, coll_, attrs={'lan_rnd': r.random(len(P)), 'lan_gain': np.full(len(P), gain)})
     if power is None:
         power = 90.0 * scale ** 2
     centre = P + np.array([0, 0, -0.6 if kind == 'gongdeng' else -0.5]) * scale
@@ -1204,12 +1205,13 @@ def _ellipsoid(mb, c, sc, mat, n=14, M=None):
     lathe(mb, prof, n=n, mat=mat, M=(M @ Mx) if M is not None else Mx)
 
 
-AOSHAN_HS = 4.2     # height of the 鳌 shell dome above its rim
+AOSHAN_HS = 6.0     # height of the 鳌 shell dome above its rim
+AOSHAN_HP = 0.42    # profile exponent: < 0.5 rises steeply at the rim like a carapace
 
 
 def _shell_h(px_, py_, x, y, a, bb, hs=AOSHAN_HS):
     rr2 = ((px_ - x) / a) ** 2 + ((py_ - y) / bb) ** 2
-    return 0.55 + hs * max(1 - rr2, 0.0) ** 0.5 if rr2 < 1 else 0.0
+    return 0.55 + hs * max(1 - rr2, 0.0) ** AOSHAN_HP if rr2 < 1 else 0.0
 
 
 def _turtle(name, x, y, a, bb, C, r, hs=AOSHAN_HS):
@@ -1223,7 +1225,7 @@ def _turtle(name, x, y, a, bb, C, r, hs=AOSHAN_HS):
     for rr in rho:
         for t in th:
             sc = 1 + 0.035 * math.sin(13 * t)                    # scalloped marginal scutes
-            V.append((x + a * rr * sc * math.cos(t), y + bb * rr * sc * math.sin(t), 0.55 + hs * (1 - rr ** 2) ** 0.5))
+            V.append((x + a * rr * sc * math.cos(t), y + bb * rr * sc * math.sin(t), 0.55 + hs * max(1 - rr ** 2, 0.0) ** AOSHAN_HP))
     F = []
     for i in range(nr - 1):
         for j in range(nt):
@@ -1305,6 +1307,8 @@ def _turtle(name, x, y, a, bb, C, r, hs=AOSHAN_HS):
     mb.obj(name + '_turtle', [mats.mat('turtle_lantern'), mats.mat('gold'), mats.mat('turtle'), mats.mat('window_warm'),
                               mats.mat('marble'), mats.mat('verm')], C)
     hang(name + '_mouth_pearl', [(hx, hy - 2.9, hz - 0.15)], C, 'shadeng', 'white', 0.62, 93, power=60.0)
+    # fire in the open jaws, lighting the fangs, the tongue and the underside of the snout
+    light_rig(name + '_mouth_fire', np.array([(hx, hy - 2.2, hz - 0.45)]), C, (1.0, 0.38, 0.1), 160.0)
 
 
 def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
@@ -1319,13 +1323,15 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
     _turtle(name, x, y, a_, b_, C, r)
     z0 = 1.6
     # peaks: (dx, dy, base radius, height)
-    peaks = [(0.0, 1.5, 7.4, h * 1.06), (-12.5, 0.5, 5.6, h * 0.66), (12.0, 1.0, 5.8, h * 0.72), (-21.0, 0.0, 4.4, h * 0.42),
-             (21.0, 0.5, 4.3, h * 0.38), (-6.0, -4.0, 3.9, h * 0.32), (6.5, -3.5, 4.0, h * 0.36)]
+    # an asymmetric massif, not a pyramid: the summit off the axis to the west, a tall eastern
+    # peak, a low western shoulder, lesser peaks stepping down unevenly
+    peaks = [(-2.5, 1.5, 7.4, h * 0.96), (-13.0, 0.5, 5.4, h * 0.56), (11.5, 1.0, 6.0, h * 0.8), (-21.5, 0.0, 4.4, h * 0.34),
+             (20.5, 0.5, 4.5, h * 0.47), (-7.0, -4.0, 3.9, h * 0.28), (6.0, -3.5, 4.1, h * 0.4)]
     phs = r.uniform(0, 2 * math.pi, len(peaks))
     # slender rock spires (as in the painted 鳌山: 奇峰) in the saddles between the peaks, so the
     # skyline is jagged rather than a row of cones
-    spires = [(-6.5, 3.5, 2.4, h * 0.74), (6.0, 4.0, 2.2, h * 0.8), (-17.0, 2.5, 2.0, h * 0.52), (16.8, 3.0, 2.1, h * 0.56),
-              (-2.8, -2.0, 1.8, h * 0.46), (3.2, -1.5, 1.7, h * 0.4)]
+    spires = [(-8.0, 3.5, 2.4, h * 0.64), (4.5, 4.0, 2.2, h * 0.86), (-17.5, 2.5, 2.0, h * 0.44), (16.5, 3.0, 2.1, h * 0.62),
+              (-3.6, -2.0, 1.8, h * 0.42), (2.6, -1.5, 1.7, h * 0.5)]
     allp = peaks + spires
     phs = np.r_[phs, r.uniform(0, 2 * math.pi, len(spires))]
     Js = []
@@ -1339,14 +1345,21 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
         for k in range(ns):
             if (k + 0.4) / ns * H > H - 1.4:
                 break
-            n = max(3, int(2 * math.pi * _crag(R, H, (k + 0.4) / ns, 0.0, ph) / r.uniform(1.1, 1.5)))
+            n = max(4, int(2 * math.pi * _crag(R, H, (k + 0.4) / ns, 0.0, ph) / r.uniform(0.5, 0.66)))
             seg_ = []
-            for j in range(n):
-                a = (j + 0.5 * (k % 2)) / n * 2 * math.pi + r.uniform(-0.06, 0.06)
+            # two or three strings of lamps down every cliff (叠灯), each on its own pole
+            fr = (0.56, 0.2) if r.random() < 0.55 else (0.72, 0.42, 0.1)
+            for j in range(n * len(fr)):
+                row, jj = divmod(j, n)
+                a = (jj + 0.5 * (k % 2) + 0.5 * (row % 2)) / n * 2 * math.pi + r.uniform(-0.06, 0.06)
                 ca, sa = math.cos(a), math.sin(a)
-                # hung halfway up this tier's cliff, wherever the tilted ledge puts it at this azimuth
+                if row > 0 and jj == 0:
+                    if len(seg_) > 1:
+                        rows_.append(seg_)
+                    seg_ = []
+                # hung partway up this tier's cliff, wherever the tilted ledge puts it at this azimuth
                 tz0, tz1 = _tier_z(k, a, ph, ns), _tier_z(k + 1, a, ph, ns)
-                zz = (tz0 + 0.42 * CLIFF * (tz1 - tz0)) * H + r.uniform(-0.15, 0.15)
+                zz = (tz0 + fr[row] * CLIFF * (tz1 - tz0)) * H + r.uniform(-0.12, 0.12)
                 rad = _crag(R, H, zz / H, a, ph) * _jit(Js[pi_], k, a)
                 gully = math.sin(3 * a + ph) < -0.55
                 if gully or abs(ca) > 0.86 or (sa > 0.35 and r.random() < 0.5):
@@ -1365,7 +1378,7 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
                 lan_out.append(o_ / np.linalg.norm(o_))
                 seg_.append((x + dx + (rad + 0.5) * ca, y + dy + (rad + 0.5) * sa * 0.8, z0 + zz + 0.75))
                 cr = r.random()
-                lan_cols.append('red' if cr < 0.72 else 'yellow' if cr < 0.9 else 'white' if cr < 0.95 else 'green')
+                lan_cols.append('red' if cr < 0.48 else 'yellow' if cr < 0.8 else 'white' if cr < 0.95 else 'green')
             if len(seg_) > 1:
                 rows_.append(seg_)
     # pavilions: summit, the two flanking peaks and the outer shoulders - open 格扇 pavilions lit
@@ -1373,8 +1386,7 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
     from .roof import Roof, roof_mats
     rb = MB()
     lb = MB()
-    pav = [(x, y + 1.5, z0 + h * 1.06 + 0.4, 1.0), (x - 12.5, y + 0.5, z0 + h * 0.66 + 0.2, 0.7), (x + 12.0, y + 1.0, z0 + h * 0.72 + 0.2, 0.7),
-           (x - 21.0, y, z0 + h * 0.42 + 0.1, 0.5), (x + 21.0, y + 0.5, z0 + h * 0.38 + 0.1, 0.5)]
+    pav = [(x + dx_, y + dy_, z0 + H_ + 0.4 * k_, k_) for (dx_, dy_, _, H_), k_ in zip(peaks[:5], (1.0, 0.6, 0.75, 0.45, 0.55))]
     corner = []
     for (px_, py_, pz, k) in pav:
         hw_ = 2.2 * k
@@ -1400,15 +1412,17 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
         Roof('zanjian', 2.7 * k, 2.7 * k, 0.0, 0.8, scale=0.4 * k, finial=True, beasts=0).build(rb, M=T(px_, py_, pz + 3.2 * k))
     rb.obj(name + '_pavroof', roof_mats('y'), C)
     lob = lb.obj(name + '_pavlattice', [mats.mat('leaf_door')], C)
-    lob['glow'] = 1.0
+    lob['glow'] = 2.6
     hang(name + '_pav_corner', np.array(corner), C, 'gongdeng', 'red', 0.4, seed + 21, power=6.0)
+    # a lamp inside every pavilion: the lattice glows and its columns stand dark against it
+    light_rig(name + '_pav_in', np.array([(px_, py_, pz + 1.4 * k) for (px_, py_, pz, k) in pav]), C, (1.0, 0.5, 0.22), 30.0)
     ob_ = mb.obj(name + '_mass', [mats.mat('aoshan_silk'), mats.mat('aoshan_pine'), mats.mat('paint'), mats.mat('verm')], C)
     ob_['glow'] = 0.35
     P = np.array(lan_pts)
     O = np.array(lan_out)
     cols = np.array(lan_cols)
-    sizes = (0.62, 0.8, 1.0)
-    size = r.choice(sizes, len(P), p=[0.35, 0.45, 0.2])
+    sizes = (0.42, 0.55, 0.72)
+    size = r.choice(sizes, len(P), p=[0.4, 0.4, 0.2])
     kinds = list(LANTERN_KINDS)
     kd_p = {'shadeng': 0.35, 'gongdeng': 0.2, 'lotus': 0.12, 'tong': 0.1, 'ball': 0.1, 'gourd': 0.07, 'fish': 0.06}
     kind = r.choice(kinds, len(P), p=[kd_p[k_] for k_ in kinds])
@@ -1419,7 +1433,8 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
                 sel = (cols == c) & (size == sz) & (kind == kd)
                 if sel.any():
                     hang(f'{name}_lan_{kd}_{c}_{int(sz * 100)}', P[sel] + np.array([0, 0, 0.75]), C, kd,
-                         ('red' if (kd == 'gongdeng' and c == 'green') else c), sz, seed + hash(c + kd) % 100 + int(sz * 10), power=0.0)
+                         ('red' if (kd == 'gongdeng' and c == 'green') else c), sz, seed + hash(c + kd) % 100 + int(sz * 10), power=0.0,
+                         gain=0.6)
                     n_ += int(sel.sum())
     # the lanterns hang from timber poles that follow the strata (the mountain is a built frame)
     pm_ = MB()
@@ -1430,7 +1445,7 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
     # big feature lanterns on the lower ledges
     low = np.where((P[:, 2] < h * 0.45) & (O[:, 1] < 0.2))[0]
     big = r.choice(low, min(12, len(low)), replace=False)
-    hang(f'{name}_lan_big', P[big] + np.c_[O[big] * 0.7, np.full(len(big), 1.7)], C, 'gongdeng', 'red', 1.35, seed + 7, power=0.0)
+    hang(f'{name}_lan_big', P[big] + np.c_[O[big] * 0.7, np.full(len(big), 1.7)], C, 'gongdeng', 'red', 1.1, seed + 7, power=0.0, gain=1.0)
     # little pines lodged in the gullies (as in the painting), dark against the lanterns
     pine_pts = np.array(pine_pts)
     pv = r.integers(0, 3, len(pine_pts))
@@ -1474,9 +1489,9 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
     _aoshan_extras(name, x, y, w, d, h, C, r)
     # light: the candle in every other lantern, so each warms its own patch of the painted cliff
     # behind it and the silk between stays dark
-    lit = r.random(len(P)) < 0.5
+    lit = r.random(len(P)) < 0.3
     LP = P[lit] + np.c_[O[lit] * 0.05, 0.75 - 0.62 * size[lit]]
-    light_rig(f'{name}_lights', LP, C, (1.0, 0.42, 0.16), 16.0)
+    light_rig(f'{name}_lights', LP, C, (1.0, 0.44, 0.17), 12.0)
     print('[aoshan] lanterns', n_, 'lights', int(lit.sum()), 'pines', len(pine_pts))
     # festoons: lantern strings draped between the peaks across the front
     pts = []
@@ -1552,9 +1567,16 @@ def m_turtle_lantern(name):
     body = b.mixc(1.0, body, b.comb(*([b.maprange(rnd, 0, 1, 0.75, 1.2)] * 3)), 'MULTIPLY')
     col = b.mixc(seam, body, (0.008, 0.01, 0.008))
     col = b.mixc(gilt, col, (0.8, 0.56, 0.2))
-    bs = b.principled(base=col, metal=b.math('MULTIPLY', gilt, 0.9), rough=b.mixf(gilt, 0.6, 0.3), sheen=0.04,
+    # snow lodged on the upper, flatter scutes, drifted into the seams, gone from the steep rim
+    nz = b.sep(b.geom('Normal'))[2]
+    sn = b.math('MULTIPLY', b.maprange(nz, 0.55, 0.85, 0.0, 1.0), b.maprange(b.noise(pos, 0.6, 3, 0.6), 0.3, 0.55, 0.0, 1.0))
+    sn = b.math('MAXIMUM', sn, b.math('MULTIPLY', seam, b.maprange(nz, 0.4, 0.7, 0.0, 1.0)))
+    col = b.mixc(sn, col, (0.62, 0.66, 0.72))
+    gilt = b.math('MULTIPLY', gilt, b.math('SUBTRACT', 1.0, sn))
+    bs = b.principled(base=col, metal=b.math('MULTIPLY', gilt, 0.9), rough=b.mixf(gilt, b.mixf(sn, 0.6, 0.75), 0.3), sheen=0.04,
                       normal=b.bump(b.math('ADD', dome, b.math('MULTIPLY', gilt, 0.15)), 0.8, 0.12))
     cen = b.maprange(e_, 0.08, 0.45, 0.0, 1.0)
+    cen = b.math('MULTIPLY', cen, b.math('SUBTRACT', 1.0, sn))
     e = b.n('ShaderNodeEmission', Color=(0.42, 0.62, 0.26))
     es = b.math('MULTIPLY', cen, b.maprange(n, 0.2, 0.8, 0.1, 0.26))
     es = b.math('MULTIPLY', es, b.maprange(rnd, 0, 1, 0.5, 1.3))

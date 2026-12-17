@@ -734,8 +734,16 @@ def populate(root, Y):
     crowd(C, 'Eunuchs_aoshan', E, (0, -628), 12, kind='eunuch')
     # 2. guards flanking the gate openings: 午門 (south face y -506.5), 端門 (-881/-851), 承天門 (-1130)
     G, Gy = [], []
-    for (yf, arches, facing) in ((-508.2, [(0, 6.0), (-13, 5.0), (13, 5.0)], math.pi),
-                                 (-882.8, [(0, 6.0), (-14, 5.0), (14, 5.0)], math.pi),
+    # 午門: not a mirrored line-up - a pair at the central opening (one a step forward), one man at
+    # each side opening on whichever side, and two off duty warming their hands at the braziers
+    # (yaw 0 faces south, -y; yaw t faces (sin t, -cos t))
+    for (x, y, t) in ((-3.9, -508.6, 0.0), (4.4, -509.6, 0.35), (-15.6, -508.4, -0.2), (9.8, -508.9, 0.15)):
+        G.append((x, y, 0.0))
+        Gy.append(t)
+    for (x, y, bx, by) in ((-6.3, -514.4, -7.4, -515.5), (8.9, -513.0, 8.1, -514.2)):
+        G.append((x, y, 0.0))
+        Gy.append(math.atan2(bx - x, -(by - y)))
+    for (yf, arches, facing) in ((-882.8, [(0, 6.0), (-14, 5.0), (14, 5.0)], math.pi),
                                  (-849.2, [(0, 6.0), (-14, 5.0), (14, 5.0)], 0.0),
                                  (-1131.8, [(0, 6.5), (-14, 5.5), (14, 5.5)], math.pi)):
         for (ax, w) in arches:

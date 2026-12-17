@@ -449,7 +449,7 @@ def gate_tower(C, name, x, y, rz, plat, tower, arches, plaque=None, plat_mat='wa
     simple_platform(mb2, 0, 0, xs[-1] + 1.6, ys[-1] + 1.6, 0.5, 0, 1, xumi=False)
     ob = mb2.obj(name + '_tplat', M_mat(['marble', 'pave']), C)
     ob.matrix_world = T(x, y, h, rz)
-    parts.railing(name + '_balc', parts.offset_poly(parts.rect(0, 0, xs[-1] + 1.4, ys[-1] + 1.4), 0), h + 0.5, C, M=T(x, y, 0, rz), scale=0.9,
+    parts.railing(name + '_balc', parts.offset_poly(parts.rect(0, 0, xs[-1] + 1.4, ys[-1] + 1.4), 0), h + 0.5, C, M=T(x, y, 0, rz), scale=0.9, snow=False,
                   chishou=False, gaps=[(-4, 4, -100, -ys[-1] - 0.5)])
     return hh
 
@@ -469,7 +469,7 @@ def wumen(C):
         parts.gate_platform(mb, 12.5, 35, h, [], 0, 1, 2, batter=0.35, M=T(cx, -541.5, 0), parapet=True, mat_cap=3, mat_base=5, mat_snow=6)
     mb.obj('Wumen_platform', M_mat(['wall_red', 'brick_gray', 'pave', 'ridge_y', 'gate_door', 'marble', 'snow']), C)
     hh = Hall('Wumen_tower', 0, yc, h + 0.5, bw=[5.2, 5.8, 6.4, 6.8, 7.6, 6.8, 6.4, 5.8, 5.2], bd=[4.4, 5.2, 5.6, 5.2, 4.4], ch=7.2, roof='wudian',
-              double=True, gallery='around', dg=(2, 0.11), dg2=(3, 0.12), ove=2.2, ove2=2.7, plaque='wu_men', beasts=9, push=1.4, glow=0.3,
+              double=True, gallery='around', dg=(2, 0.11), dg2=(3, 0.12), ove=2.2, ove2=2.7, plaque='wu_men', beasts=9, push=1.4, glow=0.06,
               doors=5, slopes=(0.5, 0.65, 0.8, 0.95, 1.1)).build(C)
     mb2 = MB()
     simple_platform(mb2, 0, yc, 31, 14.5, 0.5, 0, 1, xumi=False)
@@ -897,11 +897,11 @@ def terrain(C):
     ys = np.linspace(Y['wansui'] - 150, Y['wansui'] + 150, ny)
     X, Yg = np.meshgrid(xs, ys, indexing='ij')
     Z = np.zeros_like(X)
-    peaks = [(0, 45.0, 60), (-70, 32.0, 50), (70, 32.0, 50), (-135, 22.0, 45), (135, 22.0, 45)]
+    peaks = [(0, 46.0, 46), (-72, 34.0, 40), (72, 33.0, 40), (-138, 24.0, 36), (136, 23.0, 36)]
     for px, ph, pr in peaks:
         d = np.hypot((X - px) / (pr * 1.6), (Yg - Y['wansui']) / pr)
         Z = np.maximum(Z, ph * np.exp(-d ** 2 * 1.2))
-    ridge = 18.0 * np.exp(-((Yg - Y['wansui']) / 55) ** 2) * np.clip(1 - np.abs(X) / 230, 0, 1)
+    ridge = 21.0 * np.exp(-((Yg - Y['wansui']) / 50) ** 2) * np.clip(1 - np.abs(X) / 230, 0, 1)
     Z = np.maximum(Z, ridge)
     r = rng(5)
     from .tex import fbm
@@ -1058,6 +1058,21 @@ def moat_and_ground(C):
         for (ax, ay), (bx, by) in zip(pl[:-1], pl[1:]):
             V = np.array([(ax, ay, zb), (bx, by, zb), (bx, by, zb + hb), (ax, ay, zb + hb)], float)
             mb.add(V, [(0, 1, 2, 3), (3, 2, 1, 0)], mat=2)
+    # low parapets along both banks (a waist-high wall on the city side, a kerb on the palace
+    # side), their copings carrying a line of snow: from any height the moat reads as a sunken
+    # channel between two white-edged walls, not a road
+    for bi, (pl, hp, t_) in enumerate(((banks[0], 0.55, 0.45), (banks[1], 0.95, 0.55))):
+        for (ax, ay), (bx, by) in zip(pl[:-1], pl[1:]):
+            if ay == by:                                   # an east-west run
+                ny_ = (-1.0 if ay > 0 else 1.0) * (1 if bi == 0 else -1)
+                x0, x1 = sorted((ax, bx))
+                y0, y1 = sorted((ay, ay + ny_ * t_))
+            else:                                          # a north-south run
+                nx_ = (-1.0 if ax > 0 else 1.0) * (1 if bi == 0 else -1)
+                x0, x1 = sorted((ax, ax + nx_ * t_))
+                y0, y1 = sorted((ay, by))
+            boxz(mb, x0, y0, -0.1, x1, y1, hp, mat=2)
+            boxz(mb, x0 + 0.04, y0 + 0.04, hp, x1 - 0.04, y1 - 0.04, hp + 0.07, mat=3)
     # ground: big plane with a hole is complex — use pieces around the moat + inside walls
     big = 40000.0                       # out to the fogged horizon
     for (x0, y0, x1, y1) in [(-big, -big, -WA, -Yw - o1), (WA, -big, big, -Yw - o1), (-WA, -big, WA, -578.5),
@@ -1067,7 +1082,7 @@ def moat_and_ground(C):
     for (x0, y0, x1, y1) in [(-X - o0, -Yw - o0, -WA, -Yw), (WA, -Yw - o0, X + o0, -Yw), (-X - o0, Yw, X + o0, Yw + o0),
                              (-X - o0, -Yw, -X, Yw), (X, -Yw, X + o0, Yw)]:
         paving(mb, x0, y0, x1, y1, 0.0, 0)
-    mb.obj('Ground_outer', M_mat(['ground', 'ice', 'stone_gray']), C)
+    mb.obj('Ground_outer', M_mat(['ground', 'ice', 'stone_gray', 'snow']), C)
     # inside the palace: paved courtyards everywhere (one big quad), imperial path on axis
     mb = MB()
     paving(mb, -X, -Yw, X, Yw, 0.0, 0)
@@ -1093,11 +1108,75 @@ def moat_and_ground(C):
     lakes = [[(-560, 200), (-700, 120), (-820, 300), (-860, 700), (-760, 1250), (-620, 1300), (-560, 900), (-600, 500)],
              [(-560, -500), (-720, -520), (-800, -200), (-760, 120), (-640, 160), (-580, -100)],
              [(-560, -980), (-760, -960), (-800, -700), (-700, -560), (-580, -600)]]
+    # natural shores, not ruler lines: every edge broken into bays and points
+    lakes = [_wobbly(lk, seed=31 + i) for i, lk in enumerate(lakes)]
     for lk in lakes:
         parts.poly_cap(mb, lk, -1.2, 0)
-        parts.poly_profile(mb, lk[::-1] if False else lk, [(0, 0), (0, 1)], -1.6, 1.6, 1)
+        parts.poly_profile(mb, lk, [(0, 0), (0, 1)], -1.6, 1.6, 1)
     mb.obj('Xiyuan_lakes', M_mat(['ice', 'stone_gray']), C)
     _world['lakes'] = lakes
+    # islands: the 瓊華島 in the north lake (a wooded hill) and the 南臺 in the south lake
+    r = rng(33)
+    im = MB()
+    TP = []
+    for (cx, cy, rad, hh, nt) in ((-680, 360, 62.0, 26.0, 160), (-690, -790, 30.0, 5.0, 40)):
+        nr_, na_ = 14, 48
+        ph = r.uniform(0, 6.28, 3)
+        V = []
+        for i in range(nr_):
+            t = i / (nr_ - 1)
+            for j in range(na_):
+                a = 2 * math.pi * j / na_
+                rr = rad * (1 + 0.16 * math.sin(3 * a + ph[0]) + 0.08 * math.sin(7 * a + ph[1])) * t
+                z = -1.2 + (hh + 1.2) * (1 - t ** 2) ** 1.3 * (1 + 0.1 * math.sin(5 * a + ph[2]))
+                V.append((cx + rr * math.cos(a), cy + rr * math.sin(a), z))
+        F = [(i * na_ + j, i * na_ + (j + 1) % na_, (i + 1) * na_ + (j + 1) % na_, (i + 1) * na_ + j) for i in range(nr_ - 1) for j in range(na_)]
+        im.add(np.array(V, float), F, mat=0, smooth=True)
+        for _ in range(nt):
+            a, t = r.uniform(0, 2 * math.pi), math.sqrt(r.uniform(0.0, 0.8))
+            rr = rad * t * (1 + 0.16 * math.sin(3 * a + ph[0]) + 0.08 * math.sin(7 * a + ph[1]))
+            z = -1.2 + (hh + 1.2) * (1 - t ** 2) ** 1.3 * (1 + 0.1 * math.sin(5 * a + ph[2]))
+            TP.append((cx + rr * math.cos(a), cy + rr * math.sin(a), z - 0.3))
+    im.obj('Xiyuan_islands', [mats.mat('ground')], C)
+    TP = np.array(TP)
+    k = r.random(len(TP))
+    dressing.trees('Island_pine', TP[k < 0.55], 'pine', C, seed=34, scale=(0.7, 1.1))
+    dressing.trees('Island_bare', TP[k >= 0.55], 'bare', C, seed=35, scale=(0.8, 1.2))
+    # bare willows leaning over the shores
+    W = []
+    for lk in lakes:
+        P_ = np.asarray(lk, float)
+        for i in range(len(P_)):
+            a_, b_ = P_[i], P_[(i + 1) % len(P_)]
+            L_ = float(np.linalg.norm(b_ - a_))
+            for t in np.arange(0.0, L_, 16.0):
+                if r.random() < 0.55:
+                    q = a_ + (b_ - a_) * (t / L_)
+                    nrm = np.array([-(b_ - a_)[1], (b_ - a_)[0]]) / L_
+                    W.append((q[0] - nrm[0] * r.uniform(3, 9), q[1] - nrm[1] * r.uniform(3, 9), 0.0))
+    dressing.trees('Lake_willows', np.array(W), 'bare', C, seed=36, scale=(0.9, 1.3))
+
+
+def _wobbly(poly, seg=20.0, amp=0.13, seed=0):
+    """Break a straight-edged polygon into a natural shoreline: each edge subdivided, pushed in
+    and out by a few smooth bumps (zero at the corners) and a little noise."""
+    r = rng(seed)
+    P = np.asarray(poly, float)
+    out = []
+    for i in range(len(P)):
+        a, b = P[i], P[(i + 1) % len(P)]
+        L = float(np.linalg.norm(b - a))
+        n = max(2, int(L / seg))
+        nrm = np.array([-(b - a)[1], (b - a)[0]]) / L
+        ph = r.uniform(0, 2 * math.pi, 3)
+        f = r.uniform(0.8, 1.6, 3)
+        for k in range(n):
+            t = k / n
+            d = math.sin(math.pi * t) * (0.6 * math.sin(2 * math.pi * f[0] * t + ph[0]) + 0.3 * math.sin(2 * math.pi * 3.1 * f[1] * t + ph[1])
+                                         + 0.12 * math.sin(2 * math.pi * 7.3 * f[2] * t + ph[2]) + r.normal(0, 0.05))
+            q = a + (b - a) * t + nrm * d * amp * min(L, 420.0)
+            out.append((float(q[0]), float(q[1])))
+    return out
 
 
 def corner_towers(C):
@@ -1220,11 +1299,23 @@ def festival(C, H, gates):
                 for sx in (-1, 1):
                     GP.append((cx + sx * (w / 2 - 0.45), yd + sy * 3.2, 1.9))
         dressing.light_rig(f'Gate_passage_torch_{int(-yd)}', GP, L, (1.0, 0.5, 0.2), power)
-    # the 午門's doors are lit from outside: a pair of palace lanterns on timber arms flanking each
-    # opening of the south face, so the leaves and their gilt studs catch the light and a warm
-    # pool lies on the snow before each door, fading into the moonlit forecourt
-    WP = [(ax + sx * (w / 2 + 0.75), -506.5, 6.6) for (ax, w) in ((0, 6.0), (-13, 5.0), (13, 5.0)) for sx in (-1, 1)]
-    dressing.bracket_lanterns('Wumen_door_lan', WP, 0.0, L, seed=41, scale=0.85)
+    # the 午門's doors are lit from outside by palace lanterns on dragon-armed posts standing out
+    # on the snow before each opening (not fixed to the wall): warm pools on the ground before the
+    # doors, the leaves and their gilt studs catching the light from a few metres away
+    WP = [(ax + sx * (w / 2 + 2.1), -511.0 + 0.4 * sx * (1 if ax <= 0 else -1), 0.0) for (ax, w) in ((0, 6.0), (-13, 5.0), (13, 5.0))
+          for sx in (-1, 1)]
+    dressing.lamp_posts('Wumen_door', WP, math.pi, L, seed=41, scale=0.8)
+    # festival lanterns hung over the 午門 parapets from timber arms: along the south face of the
+    # central block and down the inner faces of both arms, each throwing its own pool down the wall
+    PP, PY = [], []
+    for x in (-31.0, -19.5, -7.0, 7.0, 19.5, 31.0):
+        PP.append((x, -506.5 + 0.35, 13.37))
+        PY.append(0.0)
+    for sx in (-1, 1):
+        for y in (-519.0, -534.0, -549.0, -564.0):
+            PP.append((sx * (38.0 + 0.35), y + 0.8 * sx, 13.37))
+            PY.append(-sx * math.pi / 2)
+    dressing.bracket_lanterns('Wumen_parapet', PP, PY, L, seed=43, scale=1.05)
     # 6. 鳌山 in the 午門 forecourt (south part), facing north toward the tower
     dressing.aoshan('Aoshan', 0, -628, L, w=40, d=16, h=21)
     # 7. lantern market street east of 東華門 (燈市), and lit hutong lanes
@@ -1273,7 +1364,8 @@ def build_all(parent=None, lod='full'):
     people.populate(root, Y)
     # charcoal braziers in the 午門 forecourt, south of the 鳌山 crowd (after populate: their trodden
     # rings go into the footfall list it resets)
-    dressing.braziers('Braziers', [(-8.0, -706.0), (8.5, -703.5), (-30.0, -687.0), (30.5, -684.5)], coll('Festival_fire', root))
+    dressing.braziers('Braziers', [(-8.0, -706.0), (8.5, -703.5), (-30.0, -687.0), (30.5, -684.5), (-7.4, -515.5), (8.1, -514.2)],
+                      coll('Festival_fire', root))
     # bronze vats and incense burners in the main courtyards
     dressing.objects('Vats', 'vat', [(-48, -150, 0), (48, -150, 0), (-30, 130, 0), (30, 130, 0), (-50, -280, 0), (50, -280, 0)], 0.0, C_main)
     dressing.objects('Incense', 'incense', [(-20, Y['huangji'] - 24, 8.13), (20, Y['huangji'] - 24, 8.13)], 0.0, C_main)
