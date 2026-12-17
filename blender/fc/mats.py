@@ -450,9 +450,9 @@ def _fresh(b, col, rough, up=(0.7, 0.9), holes=0.0, scale=0.3, joint=None, joint
         churn = b.noise(pos, 1.3, 3, 0.62)
         trc = b.math('MULTIPLY', tr, b.maprange(churn, 0.3, 0.7, 0.72, 1.18))
         # (greyest where crowds stood a long while; a lane walked once only dulls the crust)
-        k2 = b.maprange(b.math('POWER', trc, 1.6), 0.02, 0.85, 1.0, 0.62)
+        k2 = b.maprange(b.math('POWER', trc, 1.6), 0.02, 0.85, 1.0, 0.52)
         sc = b.mixc(1.0, sc, b.comb(k2, k2, k2), 'MULTIPLY')
-        sc = b.mixc(b.maprange(trc, 0.15, 1.0, 0.0, 0.25), sc, (0.5, 0.47, 0.43))               # boot grit, grey-brown
+        sc = b.mixc(b.maprange(trc, 0.15, 1.0, 0.0, 0.34), sc, (0.5, 0.47, 0.43))               # boot grit, grey-brown
         # each print a shallow dimple of packed snow, only a little greyer than the crust round it -
         # a lane of prints, not a dark band
         sc = b.mixc(b.math('MULTIPLY', fp, 0.5), sc, b.mixc(b.maprange(n2, 0.3, 0.7, 0.0, 1.0), (0.48, 0.48, 0.49), (0.6, 0.6, 0.61)))
@@ -481,6 +481,51 @@ def m_snow(name):
     b.out(b.principled(base=c, rough=0.7, normal=b.bump(b.math('ADD', n, b.math('MULTIPLY', clods, 0.4)), 1.0, 0.08), coat=cw, coat_rough=0.03,
                        **{'Coat Normal': cn}))
     return m
+
+
+def _roof_snow(name, glaze):
+    """Tonight's snow lying on a glazed roof (fc.roof Roof._snow_blanket): an even fresh layer
+    draped over each 筒瓦 roll in a soft ridge, so the lines of tiles show as a gentle ribbing that
+    the moon picks out; along the crests it lies thin here and there and the glaze shows through.
+    UV: u = rib pitches across the slope (a crest at every whole number), v = metres down it."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.geom('Position')
+    uv = b.sep(b.coord('UV'))
+    du = b.math('SUBTRACT', b.math('FRACT', b.math('ADD', uv[0], 0.5)), 0.5)
+    ridge = b.maprange(b.math('ABSOLUTE', du), 0.0, 0.4, 1.0, 0.0, 'SMOOTHSTEP')
+    rib_id = b.math('FLOOR', b.math('ADD', uv[0], 0.5))
+    n1 = b.noise(pos, 0.3, 3, 0.55)
+    n2 = b.noise(pos, 4.0, 3, 0.55)
+    # each roll's crest bared in short runs where the layer is thinnest
+    along = b.noise(b.comb(b.math('MULTIPLY', rib_id, 0.731), b.math('MULTIPLY', uv[1], 0.42), 0.0), 1.0, 2, 0.5)
+    # how much the rolls show through: in broad patches the layer lies deep and smooth, in others
+    # it settles into the channels and the ribbing shows - never an even corrugation
+    show = b.maprange(b.noise(pos, 0.12, 2, 0.5), 0.35, 0.65, 0.08, 0.7)
+    ridge_s = b.math('MULTIPLY', ridge, show)
+    bare = b.math('MULTIPLY', b.math('POWER', ridge, 3.0), b.maprange(b.math('ADD', along, b.math('MULTIPLY', b.math('SUBTRACT', n1, 0.5), 0.3)),
+                                                                     0.68, 0.76, 0.0, 0.6))
+    bare = b.math('MULTIPLY', bare, b.maprange(show, 0.3, 0.7, 0.0, 1.0))
+    k = b.math('MULTIPLY', b.maprange(n1, 0.3, 0.7, 0.9, 1.0), b.maprange(ridge_s, 0.0, 1.0, 0.96, 1.0))
+    sc = b.mixc(1.0, SNOW['col'], b.comb(k, k, k), 'MULTIPLY')
+    c = b.mixc(bare, sc, glaze)
+    h = b.math('ADD', b.math('MULTIPLY', ridge_s, 1.0), b.math('ADD', b.math('MULTIPLY', n1, 1.2), b.math('MULTIPLY', n2, 0.05)))
+    nrm = b.bump(h, 0.32, 0.035)
+    cw, cn = _sparkle(b, b.math('SUBTRACT', 1.0, bare))
+    b.out(b.principled(base=c, rough=b.mixf(bare, 0.62, 0.25), normal=nrm, coat=cw, coat_rough=0.03, **{'Coat Normal': cn}))
+    return m
+
+
+def m_roof_snow_y(name):
+    return _roof_snow(name, (0.42, 0.25, 0.04))
+
+
+def m_roof_snow_g(name):
+    return _roof_snow(name, (0.05, 0.17, 0.07))
+
+
+def m_roof_snow_gray(name):
+    return _roof_snow(name, (0.09, 0.09, 0.1))
 
 
 def m_snow_drift(name):
@@ -1166,9 +1211,11 @@ def m_lantern_silk(name, color=(1.0, 0.3, 0.06), strength=3.1):
     obj = b.coord('Object')
     rnd = b.n('ShaderNodeObjectInfo').outputs['Random']
     rnd2 = b.attr('lan_rnd', 'INSTANCER', 'Factor')
-    k = b.maprange(b.math('ADD', rnd, rnd2), 0, 2, 0.5, 1.3)
+    k = b.maprange(b.math('ADD', rnd, rnd2), 0, 2, 0.35, 1.45)
     k = b.math('MULTIPLY', k, b.math('ADD', 1.0, b.attr('lan_gain', 'INSTANCER', 'Factor')))
     k = b.math('MULTIPLY', k, b.mixf(b.math('GREATER_THAN', rnd2, 0.965), 1.0, 0.18))       # guttering
+    # a lantern carried in the open (a bearer's) burns a smaller candle: 'lan_dim' on its mesh
+    k = b.math('MULTIPLY', k, b.math('SUBTRACT', 1.0, b.attr('lan_dim', 'GEOMETRY', 'Factor')))
     # the flame: ~0.65 below the hook in every prototype's frame; a lantern built into a larger
     # mesh (a bearer's pole lantern) carries the flame's offset from there in 'lan_off'
     obj = b.vmath('SUBTRACT', obj, b.attr('lan_off', 'GEOMETRY', 'Vector'))
@@ -1191,7 +1238,7 @@ def m_lantern_silk(name, color=(1.0, 0.3, 0.06), strength=3.1):
     col = b.mixc(b.maprange(heat, 0.3, 0.6, 0.0, 1.0), col, c_org)
     col = b.mixc(b.maprange(heat, 0.6, 0.95, 0.0, 1.0), col, c_hot)
     es = b.math('MULTIPLY', b.math('ADD', 0.2, b.math('MULTIPLY', b.math('POWER', core, 2.2), 3.4)), k)
-    es = b.math('MULTIPLY', es, b.maprange(ribs, 0, 1, 1.0, 0.25))
+    es = b.math('MULTIPLY', es, b.maprange(ribs, 0, 1, 1.0, 0.1))
     es = b.math('MULTIPLY', es, flicker(b, 0.14, 0.3))
     e = b.n('ShaderNodeEmission')
     b.link(col, e.inputs['Color'])
@@ -1400,8 +1447,10 @@ def m_aoshan_silk(name):
     n2 = b.noise(pos, 2.2, 4, 0.6)
     key = b.math('ADD', b.math('ADD', b.math('MULTIPLY', hgt, 0.78), b.math('MULTIPLY', prnd, 0.3)), b.math('MULTIPLY', b.math('SUBTRACT', n1, 0.5), 0.3))
     # dense mineral pigments - malachite and azurite laid on thick, never pastel
-    paint = b.ramp(key, [(0.0, (0.2, 0.09, 0.025)), (0.14, (0.28, 0.14, 0.04)), (0.26, (0.04, 0.17, 0.06)), (0.42, (0.01, 0.19, 0.085)),
-                         (0.56, (0.008, 0.13, 0.11)), (0.7, (0.01, 0.05, 0.24)), (0.84, (0.008, 0.03, 0.19)), (1.0, (0.015, 0.08, 0.18))])
+    # (rock first: ochre and umber cliffs through the lower half, the green and blue laid on the
+    # upper faces and crowns, so the massif reads as painted crags, not as green cones)
+    paint = b.ramp(key, [(0.0, (0.2, 0.09, 0.025)), (0.2, (0.3, 0.16, 0.05)), (0.34, (0.2, 0.14, 0.06)), (0.48, (0.05, 0.15, 0.07)),
+                         (0.62, (0.02, 0.12, 0.11)), (0.76, (0.02, 0.06, 0.2)), (0.9, (0.01, 0.035, 0.17)), (1.0, (0.02, 0.08, 0.17))])
     # within a panel the wash is laid on in graded layers: deeper toward the panel's foot
     paint = b.mixc(1.0, paint, b.comb(*(b.maprange(uv[1], 0.0, 1.0, 0.72, 1.08),) * 3), 'MULTIPLY')
     ledge_col = b.mixc(b.maprange(n1, 0.4, 0.7, 0.0, 1.0), (0.11, 0.07, 0.03), (0.2, 0.14, 0.06))
@@ -1439,7 +1488,8 @@ def m_aoshan_silk(name):
     glow = b.math('MULTIPLY', glow, b.mixf(ledge, 1.0, 0.06))
     glow = b.math('MULTIPLY', glow, flicker(b, 0.08, 0.15))
     # candlelight through the painted silk takes the pigment's hue, lifted (light passes through it)
-    warm = b.mixc(1.0, b.vmath('POWER', b.mixc(gold, paint, (0.9, 0.62, 0.22)), (0.9, 0.9, 0.9)), (1.0, 0.8, 0.52), 'MULTIPLY')
+    # (a candle behind green silk reads olive-amber, not LED green)
+    warm = b.mixc(1.0, b.vmath('POWER', b.mixc(b.math('MAXIMUM', gold, 0.35), paint, (0.9, 0.62, 0.22)), (0.9, 0.9, 0.9)), (1.0, 0.8, 0.52), 'MULTIPLY')
     hs = b.n('ShaderNodeHueSaturation')
     hs.inputs["Saturation"].default_value = 1.05
     b.link(warm, hs.inputs['Color'])

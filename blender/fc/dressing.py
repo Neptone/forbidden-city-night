@@ -917,9 +917,10 @@ def proto_huabiao():
             c = (R * 0.98 * math.cos(a), R * 0.98 * math.sin(a), z)
             _blob(mb, c, (0.11, 0.11, 0.08), r, mat=0, n=6)
         # cloud plate: a scrolled cloud outline, 2.1 m wide, piercing the shaft, slightly raked
-        xs = np.linspace(-1.35, 1.35, 27)
-        top = [(x, 0.36 + 0.07 * math.cos(5.0 * x) + 0.1 * abs(x) ** 2) for x in xs]
-        bot = [(x, -0.22 + 0.06 * math.cos(4.0 * x + 1) + 0.12 * abs(x) ** 3) for x in xs[::-1]]
+        # (a billowing cloud swept up at both ends like wings - not a straight crossbar)
+        xs = np.linspace(-1.05, 1.05, 29)
+        top = [(x, 0.4 + 0.12 * math.cos(6.5 * x) + 0.34 * abs(x) ** 1.6) for x in xs]
+        bot = [(x, -0.26 + 0.09 * math.cos(5.5 * x + 1) + 0.36 * abs(x) ** 1.8) for x in xs[::-1]]
         poly = top + bot
         tris = tess(poly)
         zc = z1s - 1.25
@@ -932,7 +933,7 @@ def proto_huabiao():
         mb.add(V, [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], mat=0)
         for sx in (-1, 1):                                    # curled scroll ends
             lathe(mb, [(0.0, -0.09), (0.2, -0.09), (0.24, 0.0), (0.2, 0.09), (0.0, 0.09)], n=10,
-                  M=Matrix.Translation((sx * 1.35, 0, zc + 0.3)) @ Matrix.Rotation(math.pi / 2, 4, 'X'), mat=0)
+                  M=Matrix.Translation((sx * 1.05, 0, zc + 0.62)) @ Matrix.Rotation(math.pi / 2, 4, 'X'), mat=0)
         # 承露盤: double lotus disc
         lathe(mb, [(0.44, z1s), (0.62, z1s + 0.06), (0.78, z1s + 0.16), (0.84, z1s + 0.26), (0.78, z1s + 0.34),
                    (0.84, z1s + 0.42), (0.78, z1s + 0.52), (0.6, z1s + 0.58), (0.0, z1s + 0.58)], n=16, mat=0)
@@ -1460,7 +1461,7 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
                 if sel.any():
                     hang(f'{name}_lan_{kd}_{c}_{int(sz * 100)}', P[sel] + np.array([0, 0, 0.75]), C, kd,
                          ('red' if (kd == 'gongdeng' and c == 'green') else c), sz, seed + hash(c + kd) % 100 + int(sz * 10), power=0.0,
-                         gain=2.2)
+                         gain=1.3)
                     n_ += int(sel.sum())
     # the lanterns hang from timber poles that follow the strata (the mountain is a built frame)
     pm_ = MB()
@@ -1471,7 +1472,7 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
     # big feature lanterns on the lower ledges
     low = np.where((P[:, 2] < h * 0.45) & (O[:, 1] < 0.2))[0]
     big = r.choice(low, min(12, len(low)), replace=False)
-    hang(f'{name}_lan_big', P[big] + np.c_[O[big] * 0.7, np.full(len(big), 1.7)], C, 'gongdeng', 'red', 1.1, seed + 7, power=0.0, gain=3.0)
+    hang(f'{name}_lan_big', P[big] + np.c_[O[big] * 0.7, np.full(len(big), 1.7)], C, 'gongdeng', 'red', 1.1, seed + 7, power=0.0, gain=2.0)
     # little pines lodged in the gullies (as in the painting), dark against the lanterns
     pine_pts = np.array(pine_pts)
     pv = r.integers(0, 3, len(pine_pts))

@@ -10,7 +10,7 @@ import math
 import numpy as np
 from .core import MB, sweep, prism, lathe, box, cyl, xform
 
-S_PAN, S_RIB, S_RIDGE, S_UNDER, S_RED, S_VCOL, S_GOLD, S_SHANHUA, S_DRIP, S_SNOW = range(10)
+S_PAN, S_RIB, S_RIDGE, S_UNDER, S_RED, S_VCOL, S_GOLD, S_SHANHUA, S_DRIP, S_SNOW, S_BLANKET = range(11)
 
 GREEN = (0.04, 0.19, 0.12, 1)
 BLUE = (0.045, 0.10, 0.29, 1)
@@ -41,7 +41,7 @@ def make_profile(run, ove, s0=0.32, slopes=(0.5, 0.65, 0.75, 0.9)):
 class Roof:
     def __init__(self, kind, A, B, z0, ove, s0=0.32, slopes=(0.5, 0.65, 0.75, 0.9), push=0.0,
                  xg=None, tb=0.45, gov=0.6, skirt_t=None, top_t=0.8, lift=None, flare=None, Lc=None,
-                 pitch=None, scale=1.0, under=None, ridge_h=None, beasts=5, finial=False, ridge=True):
+                 pitch=None, scale=1.0, under=None, ridge_h=None, beasts=5, finial=False, ridge=True, lod=0):
         self.kind, self.A, self.B, self.z0, self.ove = kind, A, B, z0, ove
         self.sc = scale
         m = min(A, B)
@@ -54,6 +54,7 @@ class Roof:
         self.beasts = beasts
         self.finial = finial
         self.has_ridge = ridge
+        self.lod = lod                  # 1: coarse rolls, no eave caps (long galleries only ever seen from afar)
         if kind in ('xuanshan', 'yingshan'):
             R = A
         elif kind == 'zanjian':
@@ -155,6 +156,7 @@ class Roof:
         self._ribs(mb, M)
         self._eave(mb, M)
         self._snow_lip(mb, M)
+        self._snow_blanket(mb, M)
         if self.has_ridge:
             self._ridges(mb, M)
         return self
@@ -284,7 +286,7 @@ class Roof:
 
     def _ribs(self, mb, M):
         r = self.rr
-        nprof = 7
+        nprof = 4 if self.lod else 7
         th = np.linspace(0, math.pi, nprof)
         Vs, Fs, UVs = [], [], []
         base = 0
@@ -292,7 +294,7 @@ class Roof:
         drip = []
         for face, u, t0, t1, idx in self._rib_ranges():
             L = (t1 - t0) * self.B
-            ns = max(4, int(L / 0.45) + 3)
+            ns = max(3, int(L / 1.6) + 2) if self.lod else max(4, int(L / 0.45) + 3)
             ts = np.linspace(t0, t1, ns)
             P0, Pu, Pt, N = self.frame(face, np.full(ns, u), ts)
             side = Pu
@@ -314,7 +316,7 @@ class Roof:
             UVs.append(np.array(UV))
             base += len(V)
             # eave end caps (勾头) only for ribs that start at the eave
-            if t0 == 0.0:
+            if t0 == 0.0 and not self.lod:
                 c = P0[0] + N[0] * r * 0.6
                 dvec = -Pt[0]
                 nc = 10
@@ -354,6 +356,41 @@ class Roof:
             pts = np.array(pts) + out * 0.04
             F = [(0, 1, 2, 3, 4)] if face in (0, 3) else [(4, 3, 2, 1, 0)]
             mb.add(xform(pts, M) if M is not None else pts, F, mat=S_DRIP)
+
+    def _snow_blanket(self, mb, M):
+        """Tonight's fall as a soft blanket laid over the tiles: on the gentle lower slopes thick
+        enough to bury the rolls, only their crests showing as a faint ribbing where it lies
+        thinner; thinning as the roof steepens, until the glaze shows bare on the steep upper
+        slopes by the ridge.  An offset copy of each face along its normal."""
+        from . import mats
+        if not mats.SNOW['on']:
+            return
+        from .core import grid
+        r = self.rr
+        for face, t0, t1, upper in self.faces():
+            nt = max(5, int((t1 - t0) * self.B / 0.9) + 3)
+            ts = np.linspace(t0, t1, nt)
+            span = 2 * float(self.u_half(face, t0, upper))
+            if span < 0.3:
+                continue
+            ns = max(5, int(span / 1.2))
+            s = np.linspace(-1, 1, ns + 1)
+            q = 1 - np.linspace(0, 1, 7) ** 2 * (self.Lc / max(span / 2, 1e-3))
+            s = np.unique(np.round(np.concatenate([s, q, -q]), 6))
+            s = s[(s >= -1) & (s <= 1)] * 0.996
+            U = s[None, :] * self.u_half(face, ts, upper)[:, None]
+            Tm = np.repeat(ts[:, None], len(s), 1)
+            P0, Pu, Pt, N = self.frame(face, U, Tm)
+            f = np.clip((N[..., 2] - 0.5) / 0.22, 0.0, 1.0)            # full below ~44 deg, gone by ~60 deg
+            f = f * f * (3 - 2 * f)
+            ph = 1.7 * face + 0.37 * self.A + 0.23 * self.z0
+            wob = 0.5 * np.sin(U * 0.83 + ph) * np.sin(Tm * self.B * 0.61 + 0.5 * ph) + 0.3 * np.sin(U * 2.9 - Tm * self.B * 1.7 + ph)
+            off = r * (-0.8 + 2.4 * f + 0.4 * wob * f)
+            Pp = P0 + N * off[..., None]
+            # u in rib pitches (a roll's crest at every whole number) for the blanket's ribbing
+            uv = np.stack([U / self.pitch, Tm * self.B], -1)
+            grid(mb, Pp if M is None else xform(Pp.reshape(-1, 3), M).reshape(Pp.shape), mat=S_BLANKET, UV=uv, smooth=True,
+                 flip=not (face in (0, 3)))
 
     def _snow_lip(self, mb, M):
         """Tonight's snow lying thickest on the flat of the eave and curling a hand's breadth over
@@ -728,9 +765,9 @@ def roof_mats(tile='y'):
     from . import mats
     if tile == 'y':
         return [mats.mat('tile_y_pan'), mats.mat('tile_y'), mats.mat('ridge_y'), mats.mat('rafter'), mats.mat('paint'),
-                mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_drip'), mats.mat('snow')]
+                mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_drip'), mats.mat('snow'), mats.mat('roof_snow_y')]
     if tile == 'g':
         return [mats.mat('tile_green_pan'), mats.mat('tile_green'), mats.mat('ridge_green'), mats.mat('rafter'), mats.mat('paint'),
-                mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_green_drip'), mats.mat('snow')]
+                mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_green_drip'), mats.mat('snow'), mats.mat('roof_snow_g')]
     return [mats.mat('tile_gray'), mats.mat('tile_gray'), mats.mat('ridge_gray'), mats.mat('rafter'), mats.mat('paint'),
-            mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_gray'), mats.mat('snow')]
+            mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_gray'), mats.mat('snow'), mats.mat('roof_snow_gray')]

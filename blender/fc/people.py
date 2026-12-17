@@ -399,11 +399,34 @@ def _lantern(mb, c, rad=0.2, hgt=0.46):
     """Ribbed gauze lantern with lacquered rims and a tassel, centred at c."""
     c = np.asarray(c, float)
     h2 = hgt / 2
-    lathe(mb, [(0.0, -h2), (rad * 0.5, -h2 * 0.96), (rad * 0.9, -h2 * 0.57), (rad, 0.0), (rad * 0.9, h2 * 0.57),
-               (rad * 0.5, h2 * 0.96), (0.0, h2)], n=14, c=tuple(c), mat=S_LAN)
-    for dz in (-h2 * 0.9, h2 * 0.85):
-        cyl(mb, (c[0], c[1], c[2] + dz), rad * 0.5, 0.03, n=10, mat=S_GOLD)
-    cyl(mb, (c[0], c[1], c[2] - h2 - 0.28), 0.028, 0.28, n=6, mat=S_ROBE, r2=0.01)
+    # a melon (西瓜) lantern: gauze stretched over twelve bowed ribs, so it reads as a lantern
+    # and not a glowing ball even when small - lobed silhouette, dark ribs, broad lacquered caps
+    nr, nl = 12, 48
+    prof = [(0.0, -h2), (rad * 0.62, -h2 * 0.93), (rad * 0.92, -h2 * 0.55), (rad, 0.0), (rad * 0.92, h2 * 0.55),
+            (rad * 0.62, h2 * 0.93), (0.0, h2)]
+    a = np.linspace(0, 2 * math.pi, nl, endpoint=False)
+    lobe = 1.0 - 0.07 * np.abs(np.sin(a * nr / 2)) ** 0.6           # the gauze sags inward between ribs
+    V, F, UV = [], [], []
+    for j, (r_, z_) in enumerate(prof):
+        for i in range(nl):
+            rr_ = r_ * lobe[i]
+            V.append((c[0] + rr_ * math.cos(a[i]), c[1] + rr_ * math.sin(a[i]), c[2] + z_))
+    for j in range(len(prof) - 1):
+        for i in range(nl):
+            i1 = (i + 1) % nl
+            F.append((j * nl + i, j * nl + i1, (j + 1) * nl + i1, (j + 1) * nl + i))
+            # u phased so the silk material's dark rib lines (period pi/37.7) fall on the twelve ribs
+            u0, u1 = 0.04167 + i / nl, 0.04167 + (i + 1) / nl
+            UV += [(u0, j), (u1, j), (u1, j + 1), (u0, j + 1)]
+    mb.add(np.array(V, np.float32), F, UV=UV, mat=S_LAN, smooth=True)
+    for i in range(nr):                                               # the bamboo ribs, proud of the gauze
+        t = a[0] + 2 * math.pi * i / nr
+        P = np.array([(c[0] + r_ * 1.01 * math.cos(t), c[1] + r_ * 1.01 * math.sin(t), c[2] + z_) for r_, z_ in prof[1:-1]])
+        sweep(mb, [(0.006 * math.cos(q), 0.006 * math.sin(q)) for q in np.linspace(0, 2 * math.pi, 4)[:-1]], P, mat=S_WOOD)
+    for dz, rr_ in ((-h2 * 0.97, rad * 0.66), (h2 * 0.9, rad * 0.66)):
+        cyl(mb, (c[0], c[1], c[2] + dz), rr_, 0.055, n=12, mat=S_GOLD)
+    cyl(mb, (c[0], c[1], c[2] + h2 * 0.9 + 0.055), rad * 0.3, 0.04, n=8, mat=S_WOOD)
+    cyl(mb, (c[0], c[1], c[2] - h2 - 0.3), 0.032, 0.3, n=6, mat=S_ROBE, r2=0.012)
 
 
 # lantern centre (bearer-local) for each pole variant: how high and how far ahead the bamboo
@@ -462,6 +485,8 @@ def mesh_bearer(kind='high', v=0):
     flame = np.array(c, float) + (0.0, 0.0, -0.05)
     off = ob.data.attributes.new('lan_off', 'FLOAT_VECTOR', 'POINT')
     off.data.foreach_set('vector', np.tile(flame - (0.0, 0.0, -0.66), len(ob.data.vertices)).astype(np.float32))
+    dim = ob.data.attributes.new('lan_dim', 'FLOAT', 'POINT')       # a carried lantern's smaller candle
+    dim.data.foreach_set('value', np.full(len(ob.data.vertices), 0.4, np.float32))
     _PROTOS[key] = ob
     return ob
 
@@ -599,7 +624,7 @@ def procession(C, L, name, start, heading, n, frames, speed=1.05, spacing=2.0, f
             sp = speed * r.uniform(0.97, 1.03)
             pe = p0 + d * sp * (f1 - f0) / 24.0
             pb = p0 - d * r.uniform(45.0, 70.0)            # they came up this way: their own tracks behind them
-            FOOTFALL.append(('line', float(pb[0]), float(pb[1]), float(pe[0]), float(pe[1]), 0.36, 0.5))
+            FOOTFALL.append(('line', float(pb[0]), float(pb[1]), float(pe[0]), float(pe[1]), 0.5, 0.35))
             for f in sorted({1, f0, f1}):       # stand still until f0, then walk
                 ob.location = tuple(p0 + d * sp * max(f - f0, 0) / 24.0)
                 ob.keyframe_insert('location', frame=f)
@@ -681,6 +706,8 @@ def knots(zones, r, size=(4, 15), sigma=1.0, min_d=0.62, src=()):
                 FOOTFALL.append(('line', ox, oy, cx, cy, 0.6, 0.55))
             if placed:
                 centres.append((cx, cy))
+                # the ground the knot milled about on, churned all over, not just under each man
+                FOOTFALL.append(('spot', cx, cy, 0.8 + max(1.5, 1.6 * sx * math.sqrt(k / 6)), 0.7))
     return pts
 
 

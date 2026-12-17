@@ -624,7 +624,7 @@ def south_axis(C):
         L = Y['qianbu1'] - Y['qianbu0']
         H[f'qianbu_{sx}'] = Hall(f'Qianbulang_{sx}', sx * 42, (Y['qianbu0'] + Y['qianbu1']) / 2, 0.6, rz=(-math.pi / 2 if sx > 0 else math.pi / 2),
                                  bw=[L / n] * n, bd=[3.4, 3.4], ch=4.0, roof='xuanshan', gallery='front', dg=None, ove=1.2, doors=0, beasts=0,
-                                 glow=0.03, paint='xuanzi', s0=0.36, slopes=(0.5, 0.6, 0.7)).build(C)
+                                 glow=0.03, paint='xuanzi', s0=0.36, slopes=(0.5, 0.6, 0.7), lod=1).build(C)
     # T-square red walls
     mb = MB()
     wall_loop(mb, [(-52, Y['daming'] + 9), (-52, Y['tianjie'] - 22), (-232, Y['tianjie'] - 22), (-232, Y['tianjie'] + 22),
@@ -640,7 +640,7 @@ def south_axis(C):
     for sx in (1, -1):
         H[f'chaofang_{sx}'] = Hall(f'Chaofang_{sx}', sx * 54, (Y['duan'] + 15 - 578) / 2, 0.5, rz=(-math.pi / 2 if sx > 0 else math.pi / 2),
                                    bw=[3.6] * 70, bd=[3.0, 3.0], ch=3.8, roof='xuanshan', gallery='front', dg=None, ove=1.1, doors=0, beasts=0,
-                                   glow=0.05, paint='xuanzi', s0=0.36, slopes=(0.5, 0.6, 0.7), tile='y').build(C)
+                                   glow=0.05, paint='xuanzi', s0=0.36, slopes=(0.5, 0.6, 0.7), tile='y', lod=1).build(C)
     # outer Golden Water River with 5 + 2 bridges and 華表 / lions
     mb = MB()
     xs = np.linspace(-232, 232, 80)
@@ -1314,18 +1314,8 @@ def festival(C, H, gates):
     WP = [(ax + sx * (w / 2 + 2.1), -511.0 + 0.4 * sx * (1 if ax <= 0 else -1), 0.0) for (ax, w) in ((0, 6.0), (-13, 5.0), (13, 5.0))
           for sx in (-1, 1)]
     dressing.lamp_posts('Wumen_door', WP, math.pi, L, seed=41, scale=0.8)
-    # festival lanterns hung over the 午門 parapets from timber arms: along the south face of the
-    # central block and down the inner faces of both arms, each throwing its own pool down the wall
-    PP, PY = [], []
-    for x in (-31.0, -19.5, -7.0, 7.0, 19.5, 31.0):
-        PP.append((x, -506.5 + 0.35, 13.37))
-        PY.append(0.0)
-    for sx in (-1, 1):
-        for y in (-519.0, -534.0, -549.0, -564.0):
-            PP.append((sx * (38.0 + 0.35), y + 0.8 * sx, 13.37))
-            PY.append(-sx * math.pi / 2)
-    # (a candle in a gauze lantern: a faint warm smudge on the wall beneath, not a floodlit spot)
-    dressing.bracket_lanterns('Wumen_parapet', PP, PY, L, seed=43, scale=1.05, power=26.0)
+    # (no lanterns on the 午門 parapets: arms fixed to the wall read as modern sconces; the wall
+    # is lit from the forecourt by the dragon-post lanterns and the 鳌山)
     # 6. 鳌山 in the 午門 forecourt (south part), facing north toward the tower
     dressing.aoshan('Aoshan', 0, -628, L, w=40, d=16, h=21)
     # 7. lantern market street east of 東華門 (燈市), and lit hutong lanes

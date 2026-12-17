@@ -28,7 +28,7 @@ def grid_from_bays(b):
 DEFAULT = dict(bw=[5.0] * 5, bd=[5.0] * 3, ch=5.5, cr=None, roof='xieshan', double=False, gallery='none', dg=(2, 0.08), dg2=None,
                ove=1.6, ove2=None, paint='xuanzi', doors=3, back_doors=False, plaque=None, beasts=5, tile='y', glow=0.6,
                gate=False, s0=0.32, slopes=(0.5, 0.65, 0.75, 0.9), push=0.0, scale=None, finial=False, wall_all=False,
-               top_t=0.8, open_front=False, side_windows=False, tm=None)
+               top_t=0.8, open_front=False, side_windows=False, tm=None, lod=0)
 
 
 class Hall:
@@ -216,7 +216,7 @@ class Hall:
         z0 = z_dt + lift_to_surface - s['s0'] * ove
         rmats = roofm.roof_mats(s['tile'])
         if not s['double']:
-            r = roofm.Roof(s['roof'], A, B, z0, ove, s0=s['s0'], slopes=s['slopes'], push=s['push'], scale=sc,
+            r = roofm.Roof(s['roof'], A, B, z0, ove, s0=s['s0'], slopes=s['slopes'], push=s['push'], scale=sc, lod=s['lod'],
                            beasts=s['beasts'], finial=s['finial'], top_t=s['top_t'])
             r.build(rb, M=None)
             self.info.update(z_eave=z0, z_top=r.ztop, roof=r)
