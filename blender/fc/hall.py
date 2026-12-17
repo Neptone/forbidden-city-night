@@ -26,7 +26,7 @@ def grid_from_bays(b):
 
 
 DEFAULT = dict(bw=[5.0] * 5, bd=[5.0] * 3, ch=5.5, cr=None, roof='xieshan', double=False, gallery='none', dg=(2, 0.08), dg2=None,
-               ove=1.6, ove2=None, paint='hexi', doors=3, back_doors=False, plaque=None, beasts=5, tile='y', glow=0.6,
+               ove=1.6, ove2=None, paint='xuanzi', doors=3, back_doors=False, plaque=None, beasts=5, tile='y', glow=0.6,
                gate=False, s0=0.32, slopes=(0.5, 0.65, 0.75, 0.9), push=0.0, scale=None, finial=False, wall_all=False,
                top_t=0.8, open_front=False, side_windows=False, tm=None)
 

@@ -449,7 +449,8 @@ def _fresh(b, col, rough, up=(0.7, 0.9), holes=0.0, scale=0.3, joint=None, joint
         fp = _footprints(b)
         churn = b.noise(pos, 1.3, 3, 0.62)
         trc = b.math('MULTIPLY', tr, b.maprange(churn, 0.3, 0.7, 0.72, 1.18))
-        k2 = b.maprange(trc, 0.04, 0.9, 1.0, 0.78)
+        # (greyest where crowds stood a long while; a lane walked once only dulls the crust)
+        k2 = b.maprange(b.math('POWER', trc, 1.6), 0.02, 0.85, 1.0, 0.62)
         sc = b.mixc(1.0, sc, b.comb(k2, k2, k2), 'MULTIPLY')
         sc = b.mixc(b.maprange(trc, 0.15, 1.0, 0.0, 0.25), sc, (0.5, 0.47, 0.43))               # boot grit, grey-brown
         # each print a shallow dimple of packed snow, only a little greyer than the crust round it -
@@ -969,10 +970,17 @@ def m_dougong(name):
     col = b.attr('Col')
     n = b.noise(b.coord('Object'), 3, 4, 0.6)
     col = b.mixc(1.0, col, b.comb(b.maprange(n, 0, 1, 0.8, 1.1), b.maprange(n, 0, 1, 0.8, 1.1), b.maprange(n, 0, 1, 0.8, 1.1)), 'MULTIPLY')
+    # smoke-dulled blue and green, dark under the eaves at night: the sets read by their gilt and
+    # white outlines, not as coloured lumps
+    hs = b.n('ShaderNodeHueSaturation')
+    hs.inputs['Saturation'].default_value = 0.7
+    hs.inputs['Value'].default_value = 0.72
+    b.link(col, hs.inputs['Color'])
+    col = hs.outputs['Color']
     # 沥粉贴金 edge lines: where a bevelled normal departs from the true face normal
-    bev = b.n('ShaderNodeBevel', props={'samples': 4}, Radius=0.011)
+    bev = b.n('ShaderNodeBevel', props={'samples': 4}, Radius=0.016)
     d = b.vmath('DOT_PRODUCT', bev.outputs[0], b.geom('True Normal'), out=1)
-    edge = b.maprange(d, 0.93, 0.99, 1.0, 0.0)
+    edge = b.maprange(d, 0.9, 0.985, 1.0, 0.0)
     col = b.mixc(edge, col, (0.66, 0.47, 0.15))
     b.out(b.principled(base=col, rough=b.mixf(edge, 0.6, 0.32), metal=b.mixf(edge, 0.0, 0.55)))
     return m
@@ -991,6 +999,13 @@ def _image_paint(name, img, gold_mask=None, rough=0.5, tile=False):
     m = new_mat(name)
     b = NB(m.node_tree)
     c = b.img(T(img))
+    # mineral pigments under seventeen winters of lamp and charcoal smoke: a little duller and
+    # darker than the fresh pattern
+    hs = b.n('ShaderNodeHueSaturation')
+    hs.inputs['Saturation'].default_value = 0.8
+    hs.inputs['Value'].default_value = 0.86
+    b.link(c, hs.inputs['Color'])
+    c = hs.outputs['Color']
     if gold_mask:
         g = b.img(T(gold_mask), colorspace='Non-Color')
         bs = b.principled(base=c, metal=b.math('MULTIPLY', b.sep(g)[0], 0.9), rough=b.mixf(b.sep(g)[0], rough, 0.25), normal=b.bump(b.sep(g)[0], 0.4, 0.004))
