@@ -458,6 +458,10 @@ def mesh_bearer(kind='high', v=0):
     ob = mb.obj(f'proto_bearer_{kind}_{v}', [mats.mat('robe_dark'), mats.mat('skin'), mats.mat('hat_black'), mats.mat('gold'),
                                             mats.mat('wood_dark'), mats.mat('lantern_silk')], proto_coll())
     _rest(ob)
+    # where the candle stands in this mesh, for the silk's glow (m_lantern_silk reads 'lan_off')
+    flame = np.array(c, float) + (0.0, 0.0, -0.05)
+    off = ob.data.attributes.new('lan_off', 'FLOAT_VECTOR', 'POINT')
+    off.data.foreach_set('vector', np.tile(flame - (0.0, 0.0, -0.66), len(ob.data.vertices)).astype(np.float32))
     _PROTOS[key] = ob
     return ob
 
@@ -568,7 +572,7 @@ def block(x0, x1, y0, y1, dx, dy, r, jitter=0.45, keep=1.0):
     return pts
 
 
-def procession(C, L, name, start, heading, n, frames, speed=1.05, spacing=2.0, files=(-1.6, 1.6), z=0.0, power=26.0, seed=0,
+def procession(C, L, name, start, heading, n, frames, speed=1.05, spacing=2.0, files=(-1.6, 1.6), z=0.0, power=11.0, seed=0,
                low=0.0):
     """Two files of lantern bearers walking from `start` along `heading` (radians, 0 = +y)
     over the frame range; most raise their lanterns on tall poles, some (fraction `low`) carry
@@ -595,7 +599,7 @@ def procession(C, L, name, start, heading, n, frames, speed=1.05, spacing=2.0, f
             sp = speed * r.uniform(0.97, 1.03)
             pe = p0 + d * sp * (f1 - f0) / 24.0
             pb = p0 - d * r.uniform(45.0, 70.0)            # they came up this way: their own tracks behind them
-            FOOTFALL.append(('line', float(pb[0]), float(pb[1]), float(pe[0]), float(pe[1]), 0.36, 0.9))
+            FOOTFALL.append(('line', float(pb[0]), float(pb[1]), float(pe[0]), float(pe[1]), 0.36, 0.5))
             for f in sorted({1, f0, f1}):       # stand still until f0, then walk
                 ob.location = tuple(p0 + d * sp * max(f - f0, 0) / 24.0)
                 ob.keyframe_insert('location', frame=f)
@@ -710,9 +714,9 @@ def populate(root, Y):
     for sx in (-1, 1):
         lane = [(sx * 13.0, -508.0), (sx * 12.0, -540.0), (sx * 14.5, -572.0), (sx * 12.0, -598.0), (sx * 10.0, -614.0)]
         for (xa, ya), (xb, yb) in zip(lane[:-1], lane[1:]):
-            FOOTFALL.append(('line', xa, ya, xb, yb, 1.5, 0.75))
+            FOOTFALL.append(('line', xa, ya, xb, yb, 1.5, 0.5))
         for (xa, ya, xb, yb) in ((sx * 13.0, -530.0, sx * 30.0, -600.0), (sx * 14.0, -560.0, sx * 6.0, -604.0)):
-            FOOTFALL.append(('line', xa, ya, xb, yb, 0.7, 0.45))
+            FOOTFALL.append(('line', xa, ya, xb, yb, 0.7, 0.3))
     # small loose knots - two to ten men talking, a few apart - rather than packed blocks
     P = knots([(30, 44, -652, -606, 15), (-44, -30, -652, -606, 16), (11.5, 26, -700, -668, 11), (-26, -11.5, -700, -668, 11)], r,
               size=(2, 10), sigma=1.35, min_d=0.8, src=[(49.0, None), (-49.0, None), (14.0, -849.0), (-14.0, -849.0)])
@@ -758,8 +762,8 @@ def populate(root, Y):
     # 3. lantern processions: north along the 千步廊 street (shot S02), and across the
     #    乾清宮 courtyard (shot S09)
     # beside the 御路 (the axial way itself is the emperor's), on its west side
-    procession(C, L, 'Bearers_qianbu', (-7.2, Y['daming'] + 150, 0.0), 0.0, 8, (1, 4500), speed=1.0, files=(-1.3, 1.3), power=16.0, seed=3)
+    procession(C, L, 'Bearers_qianbu', (-7.2, Y['daming'] + 150, 0.0), 0.0, 8, (1, 4500), speed=1.0, files=(-1.3, 1.3), power=7.0, seed=3)
     procession(C, L, 'Bearers_qianqing', (0, Y['qianqing_men'] + 16, 0.0), 0.0, 4, (3217, 4500), speed=0.9,
-               files=(-1.4, 1.4), z=1.5, power=14.0, seed=4)
+               files=(-1.4, 1.4), z=1.5, power=7.0, seed=4)
     print(f'[people] officials {len(P)}, guards {len(G)}')
     return C

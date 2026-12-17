@@ -8,8 +8,8 @@ LOOK = dict(
     sky=0.5, sky_cam=1.0, hor=(0.040, 0.053, 0.092), zen=(0.010, 0.020, 0.062), glow=(0.012, 0.006, 0.002), stars=7.0,
     star_cut=0.985, moon_glow=0.1, hor_band=1.38,
     clouds=0.85, moon=0.6, moon_col=(0.6, 0.76, 1.0), exposure=0.55, mist_start=40.0, mist_depth=3400.0, mist_falloff='LINEAR',
-    fog=(0.03, 0.037, 0.062), fog_max=0.985, glare=0.7, vignette=0.35, shadow_desat=0.3,
-    lantern=4.0, door=0.3, wash=1.0, moon_az=env.MOON_AZ, moon_el=env.MOON_EL,
+    fog=(0.026, 0.035, 0.068), fog_max=0.985, glare=0.7, vignette=0.35, shadow_desat=0.3,
+    lantern=2.4, door=0.3, wash=1.0, moon_az=env.MOON_AZ, moon_el=env.MOON_EL,
     # hue-preserving tone map: vermilion and red silk stay deep red under flame light instead of
     # going salmon-pink the way AgX takes bright reds; lantern lights are cut above the horizontal
     view='Khronos PBR Neutral', vlook='None', lan_spot=180.0, lan_blend=0.3,

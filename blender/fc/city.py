@@ -59,7 +59,7 @@ def m_window_city(name):
     c = nd.outputs['Color']
     # most households are dark (lamp oil was dear); whole compounds stay unlit
     # an oil lamp behind paper: few windows, dim, the glow diffused across the whole paper pane
-    lit = b.math('MULTIPLY', b.math('GREATER_THAN', v, 0.88), b.math('GREATER_THAN', rnd, 0.42))     # festival night: some up late
+    lit = b.math('MULTIPLY', b.math('GREATER_THAN', v, 0.8), b.math('GREATER_THAN', rnd, 0.3))       # festival night: many up late
     lvl = b.maprange(b.sep(c)[0], 0, 1, 0.25, 1.0)
     s = b.math('MULTIPLY', b.math('MULTIPLY', lit, lvl), 0.55)
     warm = b.mixc(b.sep(c)[1], (1.0, 0.4, 0.13), (1.0, 0.5, 0.2))
@@ -87,10 +87,10 @@ def m_lantern_city(name):
     b.link(b.math('MULTIPLY', rnd, 53.0), nd.inputs['W'])
     v = nd.outputs['Value']
     c2 = b.sep(nd.outputs['Color'])
-    lit = b.math('GREATER_THAN', v, 0.5)
+    lit = b.math('GREATER_THAN', v, 0.3)                    # the Lantern Festival: most gates hang one out
     e = b.n('ShaderNodeEmission')
     b.link(b.mixc(b.math('GREATER_THAN', c2[1], 0.72), (1.0, 0.22, 0.05), (1.0, 0.45, 0.12)), e.inputs['Color'])
-    b.link(b.math('MULTIPLY', lit, b.maprange(c2[0], 0, 1, 2.5, 8.0)), e.inputs['Strength'])
+    b.link(b.math('MULTIPLY', lit, b.maprange(c2[0], 0, 1, 4.0, 12.0)), e.inputs['Strength'])
     b.out(e)
     m.cycles.emission_sampling = 'NONE'
     return m

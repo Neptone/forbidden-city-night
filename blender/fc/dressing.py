@@ -287,6 +287,8 @@ def proto_mast(h=11.0):
             x0, x1 = sorted((sx * 0.15, sx * 0.42))
             boxz(mb, x0, -0.36, 0.14, x1, 0.36, 1.35, mat=1)
             boxz(mb, x0 + 0.03, -0.3, 1.35, x1 - 0.03, 0.3, 1.45, mat=1)
+            lathe(mb, [(0.0, 0.0), (1.0, 0.0), (1.05, 0.35), (0.8, 0.8), (0.0, 1.0)], n=8, mat=4,
+                  M=T((x0 + x1) / 2, 0, 1.45) @ Matrix.Rotation(math.pi / 8, 4, 'Z') @ Matrix.Diagonal((0.15, 0.33, 0.07, 1.0)))
         cyl(mb, (0, 0, 0.14), 0.16, h - 0.1, n=10, mat=0, r2=0.095)
         for zb in (0.5, 1.05, h * 0.55, h - 0.9):             # iron hoops
             cyl(mb, (0, 0, zb), 0.175 - 0.07 * zb / h, 0.06, n=10, mat=2)
@@ -296,7 +298,8 @@ def proto_mast(h=11.0):
                   [(sx * 0.1, 0, h - 1.4), (sx * 0.45, 0, h - 0.95), (sx * 0.8, 0, h - 0.62)], mat=0, caps=True)  # braces
             cyl(mb, (sx * 1.3, 0, h - 0.62), 0.06, 0.14, n=8, mat=3)                # gilt end caps
         lathe(mb, [(0.0, h), (0.1, h), (0.14, h + 0.1), (0.1, h + 0.24), (0.04, h + 0.34), (0.0, h + 0.4)], n=10, mat=3)
-        return mb.obj(f'proto_mast_{int(h)}', [mats.mat('wood_dark'), mats.mat('stone_gray'), mats.mat('black'), mats.mat('gold')], proto_coll())
+        return mb.obj(f'proto_mast_{int(h)}', [mats.mat('wood_dark'), mats.mat('stone_gray'), mats.mat('black'), mats.mat('gold'),
+                                               mats.mat('snow')], proto_coll())
     return _p(('mast', round(h, 1)), make)
 
 
@@ -449,6 +452,9 @@ def proto_rack(w=6.0, h=5.4):
                 box(mb, (x, sy * 0.22, 0.1 + cl / 2), (0.56, 0.26, cl), mat=1)
                 lathe(mb, [(0.0, 0.0), (0.28, 0.0), (0.25, 0.07), (0.15, 0.13), (0.0, 0.16)], n=10, mat=1,
                       M=T(x, sy * 0.22, 0.1 + cl) @ Matrix.Diagonal((1.0, 0.46, 1.0, 1.0)))
+                # the night's snow on each crown (the frame overhead does not keep it off)
+                lathe(mb, [(0.27, 0.02), (0.29, 0.05), (0.26, 0.11), (0.15, 0.19), (0.0, 0.215)], n=10, mat=5,
+                      M=T(x, sy * 0.22, 0.1 + cl) @ Matrix.Diagonal((1.0, 0.48, 1.0, 1.0)))
                 box(mb, (x, sy * 0.22, 0.1 + cl * 0.62), (0.58, 0.28, 0.07), mat=4, col=(0.03, 0.03, 0.035, 1.0))   # iron hoop
             cyl(mb, (x, 0, 0.1), 0.15 if big else 0.1, h - 0.1, n=12, mat=0, r2=0.13 if big else 0.09)
             for zb in (0.1 + cl + 0.12, h - 1.05):
@@ -509,7 +515,7 @@ def proto_rack(w=6.0, h=5.4):
                         UVs += [(k / nw, 1 - i / ns), ((k + 1) / nw, 1 - i / ns), ((k + 1) / nw, 1 - (i + 1) / ns), (k / nw, 1 - (i + 1) / ns)]
                 mb.add(V, F, UV=UVs, mat=2, smooth=True)
         return mb.obj(f'proto_rack_{int(w * 10)}', [mats.mat('verm'), mats.mat('stone_gray'), mats.mat('banner_silk'), mats.mat('gold'),
-                                                    mats.mat('vcol')], proto_coll())
+                                                    mats.mat('vcol'), mats.mat('snow')], proto_coll())
     return _p(('rack', round(w, 2), round(h, 2)), make)
 
 
@@ -571,13 +577,13 @@ def proto_bracket():
     return _p('bracket', make)
 
 
-def bracket_lanterns(name, P, yaw, coll_, seed=11, scale=1.0, color='red'):
+def bracket_lanterns(name, P, yaw, coll_, seed=11, scale=1.0, color='red', power=None):
     """Big palace lanterns hung over a parapet face from bracket arms at parapet-top points P."""
     P = np.asarray(P, float).reshape(-1, 3)
     yaw = np.broadcast_to(np.asarray(yaw, float), (len(P),))
     instance(name + '_arms', proto_bracket(), P, quat_z(yaw), None, coll_)
     tips = P + np.stack([np.sin(yaw) * 1.0, -np.cos(yaw) * 1.0, np.full(len(P), 0.3 - 1.4 * scale)], 1)
-    return hang(name + '_lan', tips, coll_, 'gongdeng', color, scale, seed, power=110.0 * scale ** 2)
+    return hang(name + '_lan', tips, coll_, 'gongdeng', color, scale, seed, power=110.0 * scale ** 2 if power is None else power)
 
 
 # ─────────────────────────────────────────────────────────── trees
@@ -974,7 +980,10 @@ def proto_incense():
         # domed lid in two tiers with a lion knob (a fat pearl on a stem)
         lathe(mb, [(0.6, 2.1), (0.58, 2.18), (0.48, 2.3), (0.34, 2.36), (0.3, 2.42), (0.24, 2.5), (0.12, 2.54), (0.0, 2.55)], n=24, mat=0)
         lathe(mb, [(0.0, 2.54), (0.06, 2.56), (0.05, 2.62), (0.12, 2.68), (0.13, 2.78), (0.08, 2.86), (0.0, 2.88)], n=12, mat=0)
-        return mb.obj('proto_incense', [mats.mat('bronze'), mats.mat('marble')], proto_coll())
+        # the night's snow: a cap on the lid round the knob, a tuft on the knob, pads on the lips
+        lathe(mb, [(0.59, 2.16), (0.55, 2.26), (0.46, 2.35), (0.35, 2.41), (0.3, 2.47), (0.22, 2.56), (0.12, 2.61), (0.0, 2.62)], n=24, mat=2)
+        lathe(mb, [(0.125, 2.8), (0.11, 2.86), (0.06, 2.9), (0.0, 2.91)], n=12, mat=2)
+        return mb.obj('proto_incense', [mats.mat('bronze'), mats.mat('marble'), mats.mat('snow')], proto_coll())
     return _p('incense', make)
 
 
@@ -1206,6 +1215,7 @@ def _ellipsoid(mb, c, sc, mat, n=14, M=None):
 
 
 AOSHAN_HS = 6.0     # height of the 鳌 shell dome above its rim
+AOSHAN_VRIM = [20.0]  # arc length (m) from the crown of the shell to its rim, set by _turtle
 AOSHAN_HP = 0.42    # profile exponent: < 0.5 rises steeply at the rim like a carapace
 
 
@@ -1237,7 +1247,23 @@ def _turtle(name, x, y, a, bb, C, r, hs=AOSHAN_HS):
     o = (nr - 1) * nt
     for j in range(nt):
         F.append((o + j, o + (j + 1) % nt, base + (j + 1) % nt, base + j))
-    mb.add(V, F, mat=0, smooth=True)
+    # UV laid out over the carapace itself (arc along each ring, arc length down the dome from the
+    # crown), so the scutes keep their shape on the steep rim instead of smearing into chevrons
+    Rm = 0.5 * (a + bb)
+    rr_ = np.r_[rho, 1.02]
+    zz_ = np.r_[[0.55 + hs * max(1 - q ** 2, 0.0) ** AOSHAN_HP for q in rho], 0.0]
+    sarc = np.r_[0.0, np.cumsum(np.hypot(np.diff(rr_) * Rm, np.diff(zz_)))]
+    AOSHAN_VRIM[0] = float(sarc[nr - 1])
+    ring_of = lambda vi: (vi // nt) if vi < base else nr
+    UV = []
+    for f in F:
+        js = [(vi % nt) if vi < base else (vi - base) for vi in f]
+        wrap = max(js) == nt - 1 and min(js) == 0
+        for vi, j in zip(f, js):
+            t = th[j] + (2 * math.pi if wrap and j == 0 else 0.0)
+            k = ring_of(vi)
+            UV.append((t * Rm * max(rr_[k], 0.12), sarc[k]))
+    mb.add(V, F, UV=UV, mat=0, smooth=True)
     yf = y - bb
     # neck rising from under the shell, head looking out and a little up
     path = np.array([(x, yf + 4.5, 1.6), (x, yf + 1.4, 2.6), (x, yf - 1.6, 3.5), (x, yf - 3.9, 4.0)])
@@ -1434,7 +1460,7 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
                 if sel.any():
                     hang(f'{name}_lan_{kd}_{c}_{int(sz * 100)}', P[sel] + np.array([0, 0, 0.75]), C, kd,
                          ('red' if (kd == 'gongdeng' and c == 'green') else c), sz, seed + hash(c + kd) % 100 + int(sz * 10), power=0.0,
-                         gain=0.6)
+                         gain=2.2)
                     n_ += int(sel.sum())
     # the lanterns hang from timber poles that follow the strata (the mountain is a built frame)
     pm_ = MB()
@@ -1445,7 +1471,7 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
     # big feature lanterns on the lower ledges
     low = np.where((P[:, 2] < h * 0.45) & (O[:, 1] < 0.2))[0]
     big = r.choice(low, min(12, len(low)), replace=False)
-    hang(f'{name}_lan_big', P[big] + np.c_[O[big] * 0.7, np.full(len(big), 1.7)], C, 'gongdeng', 'red', 1.1, seed + 7, power=0.0, gain=1.0)
+    hang(f'{name}_lan_big', P[big] + np.c_[O[big] * 0.7, np.full(len(big), 1.7)], C, 'gongdeng', 'red', 1.1, seed + 7, power=0.0, gain=3.0)
     # little pines lodged in the gullies (as in the painting), dark against the lanterns
     pine_pts = np.array(pine_pts)
     pv = r.integers(0, 3, len(pine_pts))
@@ -1555,7 +1581,19 @@ def m_turtle_lantern(name):
     m = mats.new_mat(name)
     b = mats.NB(m.node_tree)
     pos = b.geom('Position')
-    e_, cen_id = _hex(b, pos, 2.1)
+    uvv = b.coord('UV')
+    uvs = b.sep(uvv)
+    e_h, cen_h = _hex(b, uvv, 6.5)
+    # marginal scutes: one row of rectangular plates ~4.5 m long along the rim (the last 3.2 m
+    # of arc above the skirt; v of the rim ring is AOSHAN_VRIM)
+    vr = b.math('SUBTRACT', AOSHAN_VRIM[0], uvs[1])
+    marg = b.math('LESS_THAN', vr, 3.2)
+    fu = b.math('FRACT', b.math('DIVIDE', uvs[0], 4.5))
+    e_m = b.math('MINIMUM', b.math('MINIMUM', fu, b.math('SUBTRACT', 1.0, fu)),
+                 b.math('MINIMUM', b.math('DIVIDE', b.math('ABSOLUTE', vr), 4.5), b.math('DIVIDE', b.math('ABSOLUTE', b.math('SUBTRACT', 3.2, vr)), 4.5)))
+    e_m = b.math('MULTIPLY', e_m, 0.75)
+    e_ = b.mixf(marg, e_h, e_m)
+    cen_id = b.mixc(marg, cen_h, b.comb(b.math('FLOOR', b.math('DIVIDE', uvs[0], 4.5)), 7.0, 0.0))
     rnd = b.white(cen_id)
     seam = b.maprange(e_, 0.0, 0.025, 1.0, 0.0)
     gilt = b.math('MULTIPLY', b.maprange(e_, 0.03, 0.04, 0.0, 1.0), b.maprange(e_, 0.065, 0.075, 1.0, 0.0))
@@ -1638,8 +1676,9 @@ def m_haze_glow(name):
 
 
 def m_turtle(name):
-    """The 鳌 head and neck: carved scales gilded over red lacquer, the candle inside leaking a
-    warm glow through the seams between them."""
+    """The 鳌 head and neck, a lantern like the rest: scales of painted silk - gold, vermilion and
+    a little malachite - stretched over a bamboo frame and lit from within, each scale glowing
+    hottest in its middle, the frame dark and gilt along the seams."""
     m = mats.new_mat(name)
     b = mats.NB(m.node_tree)
     pos = b.geom('Position')
@@ -1648,15 +1687,23 @@ def m_turtle(name):
     b.set(vor.inputs['Vector'], pos)
     vor.inputs['Scale'].default_value = 2.4
     dist = vor.outputs['Distance']
+    vc = b.N.new('ShaderNodeTexVoronoi')
+    b.set(vc.inputs['Vector'], pos)
+    vc.inputs['Scale'].default_value = 2.4
+    crnd = b.sep(vc.outputs['Color'])[0]
     seam = b.maprange(dist, 0.0, 0.045, 1.0, 0.0)
     swell = b.maprange(dist, 0.0, 0.25, 0.0, 1.0, 'SMOOTHSTEP')
     n = b.noise(pos, 3.0, 3, 0.5)
+    silk = b.ramp(crnd, [(0.0, (1.0, 0.62, 0.16)), (0.55, (1.0, 0.62, 0.16)), (0.56, (1.0, 0.24, 0.06)), (0.86, (1.0, 0.24, 0.06)),
+                         (0.87, (0.36, 0.8, 0.3)), (1.0, (0.36, 0.8, 0.3))])
     gold = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.42, 0.24, 0.06), (0.66, 0.42, 0.12))
-    col = b.mixc(seam, gold, (0.16, 0.025, 0.012))
-    bs = b.principled(base=col, metal=b.math('MULTIPLY', b.math('SUBTRACT', 1.0, seam), 0.9), rough=b.mixf(seam, 0.42, 0.6),
+    col = b.mixc(seam, b.vmath('MULTIPLY', silk, (0.3, 0.3, 0.3)), gold)
+    bs = b.principled(base=col, metal=b.math('MULTIPLY', seam, 0.9), rough=b.mixf(seam, 0.55, 0.4),
                       normal=b.bump(swell, 0.7, 0.05))
-    e = b.n('ShaderNodeEmission', Color=(1.0, 0.32, 0.06))
-    b.link(b.math('MULTIPLY', seam, b.maprange(n, 0.2, 0.8, 0.15, 0.5)), e.inputs['Strength'])
+    hot = b.maprange(dist, 0.03, 0.3, 0.0, 1.0, 'SMOOTHSTEP')
+    e = b.n('ShaderNodeEmission')
+    b.link(b.mixc(b.math('MULTIPLY', hot, 0.35), silk, (1.0, 0.78, 0.4)), e.inputs['Color'])
+    b.link(b.math('MULTIPLY', b.math('MULTIPLY', hot, b.math('SUBTRACT', 1.0, seam)), b.maprange(n, 0.2, 0.8, 0.45, 1.2)), e.inputs['Strength'])
     add = b.n('ShaderNodeAddShader')
     b.link(bs.outputs[0], add.inputs[0])
     b.link(e.outputs[0], add.inputs[1])

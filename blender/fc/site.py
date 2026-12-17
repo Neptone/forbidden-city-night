@@ -508,6 +508,15 @@ def corner_tower(C, x, y, rz):
         dx, dy = -math.sin(a) * 8.2, -math.cos(a) * 8.2
         Hall(f'{nm}_baosha{k}', x + dx * 0.0 + math.sin(a) * 0 + (dx), y + dy, z, rz=a + 0.0, bw=[2.6, 3.8, 2.6], bd=[2.8], ch=3.8,
              roof='xieshan', gallery='none', dg=(2, 0.06), ove=1.2, beasts=5, glow=0.0, doors=1).build(C)
+    # a pair of lanterns under each porch eave: the corner towers stay findable from afar at night
+    LP = []
+    for k in range(4):
+        a = rz + k * math.pi / 2
+        ux, uy = -math.sin(a), -math.cos(a)
+        sx_, sy_ = math.cos(a), -math.sin(a)
+        for sd in (-1, 1):
+            LP.append((x + ux * 9.9 + sx_ * sd * 2.0, y + uy * 9.9 + sy_ * sd * 2.0, z + 4.1))
+    dressing.hang(nm + '_lan', np.array(LP), C, 'gongdeng', 'red', 0.8, seed=61, power=30.0)
     return core
 
 
@@ -1315,7 +1324,8 @@ def festival(C, H, gates):
         for y in (-519.0, -534.0, -549.0, -564.0):
             PP.append((sx * (38.0 + 0.35), y + 0.8 * sx, 13.37))
             PY.append(-sx * math.pi / 2)
-    dressing.bracket_lanterns('Wumen_parapet', PP, PY, L, seed=43, scale=1.05)
+    # (a candle in a gauze lantern: a faint warm smudge on the wall beneath, not a floodlit spot)
+    dressing.bracket_lanterns('Wumen_parapet', PP, PY, L, seed=43, scale=1.05, power=26.0)
     # 6. 鳌山 in the 午門 forecourt (south part), facing north toward the tower
     dressing.aoshan('Aoshan', 0, -628, L, w=40, d=16, h=21)
     # 7. lantern market street east of 東華門 (燈市), and lit hutong lanes
