@@ -1152,6 +1152,7 @@ def moat_and_ground(C):
     dressing.trees('Island_pine', TP[k < 0.55], 'pine', C, seed=34, scale=(0.7, 1.1))
     dressing.trees('Island_bare', TP[k >= 0.55], 'bare', C, seed=35, scale=(0.8, 1.2))
     # bare willows leaning over the shores
+    from . import city as citym
     W = []
     for lk in lakes:
         P_ = np.asarray(lk, float)
@@ -1162,7 +1163,12 @@ def moat_and_ground(C):
                 if r.random() < 0.55:
                     q = a_ + (b_ - a_) * (t / L_)
                     nrm = np.array([-(b_ - a_)[1], (b_ - a_)[0]]) / L_
-                    W.append((q[0] - nrm[0] * r.uniform(3, 9), q[1] - nrm[1] * r.uniform(3, 9), 0.0))
+                    dd = r.uniform(3, 9)
+                    w_ = q + nrm * dd
+                    if citym._in_poly(w_[0], w_[1], lk):          # on the bank, never out on the ice
+                        w_ = q - nrm * dd
+                    if not any(citym._in_poly(w_[0], w_[1], lk2) for lk2 in lakes):
+                        W.append((w_[0], w_[1], 0.0))
     dressing.trees('Lake_willows', np.array(W), 'bare', C, seed=36, scale=(0.9, 1.3))
 
 

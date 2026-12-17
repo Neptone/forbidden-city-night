@@ -471,8 +471,9 @@ def beam_texture(style='hexi', swap=False, W=2048, H=256, seed=1):
             pt.disc(u, v, 0.03, G, True)
         if not swap:
             t = np.linspace(0, 1, 60)
-            _dragon(pt, np.stack([1.98 + 1.62 * t, 0.5 + 0.17 * np.sin(2 * math.pi * 1.6 * t + 0.9) * (1 - 0.3 * t)], 1),
-                    0.058, seed + 3)
+            # (a bold body filling the panel, as painted: thin gilt lines read as squiggles at a distance)
+            _dragon(pt, np.stack([1.98 + 1.62 * t, 0.5 + 0.13 * np.sin(2 * math.pi * 1.6 * t + 0.9) * (1 - 0.3 * t)], 1),
+                    0.08, seed + 3)
             _pearl(pt, HALF, 0.47, 0.07)
     pt.mirror()
     col, gm = pt.to_np()

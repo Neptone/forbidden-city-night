@@ -1386,11 +1386,14 @@ def m_pine(name):
 
 
 def m_bark(name):
+    """Dark winter bark; tonight's calm fall lodged along the top of every branch and fork, so a
+    bare tree reads as a snowy winter tree and not a dead one."""
     m = new_mat(name)
     b = NB(m.node_tree)
     pos = b.coord('Object')
     n = b.noise(b.vmath('MULTIPLY', pos, (4, 4, 0.6)), 4, 5, 0.7)
-    b.out(b.principled(base=b.mixc(n, (0.04, 0.032, 0.026), (0.08, 0.065, 0.05)), rough=0.9, normal=b.bump(n, 0.6, 0.02)))
+    col, rough, sm = _snow(b, b.mixc(n, (0.04, 0.032, 0.026), (0.08, 0.065, 0.05)), 0.9, cover=1.0, up=(0.25, 0.6), scale=1.4, edge=0.1)
+    b.out(b.principled(base=col, rough=rough, normal=b.bump(n, 0.6, 0.02)))
     return m
 
 

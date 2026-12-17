@@ -623,8 +623,24 @@ def procession(C, L, name, start, heading, n, frames, speed=1.05, spacing=2.0, f
             p0[2] = z
             sp = speed * r.uniform(0.97, 1.03)
             pe = p0 + d * sp * (f1 - f0) / 24.0
-            pb = p0 - d * r.uniform(45.0, 70.0)            # they came up this way: their own tracks behind them
-            FOOTFALL.append(('line', float(pb[0]), float(pb[1]), float(pe[0]), float(pe[1]), 0.5, 0.35))
+            # they came up this way: each man's own line of prints behind him, wandering a little and
+            # broken where he stepped wide - not a ruled pair of ruts
+            ts = np.linspace(-r.uniform(45.0, 70.0), float(np.dot(pe - p0, d)), 10)
+            lat = r.normal(0, 0.3, len(ts))
+            lat[-2:] = 0.0
+            for k in range(len(ts) - 1):
+                if k < len(ts) - 3 and r.random() < 0.2:
+                    continue
+                a_ = p0 + d * ts[k] + side * lat[k]
+                b_ = p0 + d * ts[k + 1] + side * lat[k + 1]
+                FOOTFALL.append(('line', float(a_[0]), float(a_[1]), float(b_[0]), float(b_[1]), 0.42, 0.22))
+            if i == 0 and fx == files[0]:
+                # and the lane the whole procession scuffed between and around its files
+                c0 = np.array(start, float) + side * float(np.mean(files))
+                a_ = c0 - d * (n * spacing + 60.0)
+                b_ = c0 + d * speed * (f1 - f0) / 24.0
+                hw = (max(files) - min(files)) / 2 + 0.9
+                FOOTFALL.append(('line', float(a_[0]), float(a_[1]), float(b_[0]), float(b_[1]), hw, 0.2))
             for f in sorted({1, f0, f1}):       # stand still until f0, then walk
                 ob.location = tuple(p0 + d * sp * max(f - f0, 0) / 24.0)
                 ob.keyframe_insert('location', frame=f)
