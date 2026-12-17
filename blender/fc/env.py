@@ -50,14 +50,16 @@ def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(
     dm = b.vmath('DOT_PRODUCT', dn, tuple(md), out=1)
     dmc = b.math('MAXIMUM', dm, 0.0)
     halo = b.math('ADD', b.math('MULTIPLY', b.math('POWER', dmc, 60.0), 0.10), b.math('MULTIPLY', b.math('POWER', dmc, 900.0), 0.6))
-    # broad moonlit-haze brightening across the whole moon side of the dome
-    broad = b.math('MULTIPLY', b.math('ADD', b.math('POWER', dmc, 4.0), b.math('MULTIPLY', b.math('POWER', dmc, 18.0), 1.5)), moon_glow)
+    # broad moonlit-haze brightening on the moon side of the dome: scattered moonlight, so the same
+    # blue as a day sky only dim - never the grey of an overcast (only the tight aureole is white)
+    broad = b.math('MULTIPLY', b.math('ADD', b.math('POWER', dmc, 8.0), b.math('MULTIPLY', b.math('POWER', dmc, 24.0), 1.5)), moon_glow)
     # and a gentle gradient over the whole dome, so even looking away from the moon the sky
     # brightens toward its side
     grad = b.math('MULTIPLY', b.math('POWER', b.math('MULTIPLY', b.math('ADD', dm, 1.0), 0.5), 2.0), moon_glow * 0.5)
-    broad = b.math('ADD', broad, grad)
-    halo = b.math('ADD', halo, b.math('MULTIPLY', broad, b.maprange(zc, 0.0, 0.08, 0.15, 1.0, 'SMOOTHSTEP')))
+    # (none of it right at the horizon, which must equal the haze the far ground fades into)
+    broad = b.math('MULTIPLY', b.math('ADD', broad, grad), b.maprange(zc, 0.0, 0.1, 0.0, 1.0, 'SMOOTHSTEP'))
     sky = b.mixc(1.0, sky, b.comb(b.math('MULTIPLY', halo, 0.80), b.math('MULTIPLY', halo, 0.86), b.math('MULTIPLY', halo, 1.0)), 'ADD')
+    sky = b.mixc(1.0, sky, b.comb(b.math('MULTIPLY', broad, 0.32), b.math('MULTIPLY', broad, 0.52), b.math('MULTIPLY', broad, 1.0)), 'ADD')
     # stars (camera rays only)
     vor = b.N.new('ShaderNodeTexVoronoi')
     vor.feature = 'F1'
@@ -190,7 +192,7 @@ def render_settings(engine='CYCLES', res=(1920, 1080), samples=64, pct=100, fps=
 
 
 def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignette=0.35, grade=True, shadow_desat=0.0,
-               desat_lo=0.02, desat_hi=0.16, desat_tint=(0.93, 0.98, 1.08)):
+               desat_lo=0.02, desat_hi=0.2, desat_tint=(0.93, 0.98, 1.08)):
     sc = bpy.context.scene
     ng = bpy.data.node_groups.get('FC_Comp')
     if ng:
@@ -296,14 +298,14 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
             pass
         gl.inputs['Threshold'].default_value = 0.9
         gl.inputs['Strength'].default_value = glare
-        gl.inputs['Size'].default_value = 0.6 if gl.inputs['Size'].type == 'VALUE' else gl.inputs['Size'].default_value
+        gl.inputs['Size'].default_value = 0.7 if gl.inputs['Size'].type == 'VALUE' else gl.inputs['Size'].default_value
         L.new(cur, gl.inputs['Image'])
         cur = gl.outputs['Image']
         # wide soft halo (fog glow) for lanterns in mist
         g2 = N.new('CompositorNodeGlare')
         g2.inputs['Type'].default_value = 'Fog Glow'
-        g2.inputs['Threshold'].default_value = 1.4
-        g2.inputs['Strength'].default_value = glare * 0.35
+        g2.inputs['Threshold'].default_value = 1.0
+        g2.inputs['Strength'].default_value = glare * 0.6
         L.new(cur, g2.inputs['Image'])
         cur = g2.outputs['Image']
     if grade:

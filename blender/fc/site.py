@@ -99,8 +99,11 @@ def snow_banks(mb, hw, y0, y1, z, mat, seed=0, skip=()):
         for (a, b) in skip:
             keep &= ~((ys > a) & (ys < b))
         keep &= (np.sin(ys / 11.0 + ph[2] + 2 * sx) + 0.7 * np.sin(ys / 3.7 + ph[1] * sx) + r.uniform(-0.3, 0.3, n)) > -1.5
-        amp = (0.26 + 0.09 * np.sin(ys / 6.0 + ph[0] + sx) + 0.05 * np.sin(ys / 1.9 + ph[1])) * r.uniform(0.65, 1.3, n)
-        wid = 1.05 + 0.35 * np.sin(ys / 5.0 + ph[3] + sx) + r.uniform(-0.15, 0.15, n)
+        # height and spread wander smoothly along the berm (no per-row noise: that read as coral)
+        q = r.uniform(0, 2 * np.pi, 6)
+        amp = (0.26 + 0.09 * np.sin(ys / 6.0 + ph[0] + sx) + 0.05 * np.sin(ys / 1.9 + ph[1])) * \
+            (1 + 0.2 * np.sin(ys / 2.3 + q[0]) + 0.1 * np.sin(ys / 0.95 + q[1]))
+        wid = 1.05 + 0.35 * np.sin(ys / 5.0 + ph[3] + sx) + 0.1 * np.sin(ys / 1.7 + q[2])
         runs, cur = [], []
         for k in range(n):
             if keep[k]:
@@ -119,9 +122,13 @@ def snow_banks(mb, hw, y0, y1, z, mat, seed=0, skip=()):
             for a, k in enumerate(run):
                 x0 = sx * (hw + 0.04)
                 xs = x0 + sx * us * wid[k] * (0.55 + 0.45 * taper[a])
-                hgt = amp[k] * taper[a] * prof * (1 + 0.38 * r.uniform(-1, 1, len(us)) * (us > 0.08))
+                # rounded clods thrown off the shovel, a few hand-spans across, softened by the night's snow
+                yy = ys[k]
+                lump = 0.55 * np.sin(yy / 0.85 + q[3] + 2.6 * us) * np.sin(yy / 0.53 + q[4] - 1.9 * us) + \
+                    0.45 * np.sin(yy / 1.6 + q[5] + 4.1 * us)
+                hgt = amp[k] * taper[a] * prof * (1 + 0.22 * lump * np.clip((us - 0.06) / 0.1, 0, 1))
                 P[a, :, 0] = xs
-                P[a, :, 1] = ys[k] + r.uniform(-0.08, 0.08)
+                P[a, :, 1] = yy + 0.05 * np.sin(yy / 1.3 + q[0] + 3 * us)
                 P[a, :, 2] = z + hgt - 0.02
             grid(mb, P, mat=mat, smooth=True, flip=(sx > 0))
 

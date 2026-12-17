@@ -53,6 +53,22 @@ def _cloth(b, col):
     return col, b.bump(f, 0.55, 0.04)
 
 
+def _dust(b, col, rough, thr=0.6, cover=0.5, scale=40.0):
+    """A patchy dusting of the evening's snow on whatever faces up - hat crowns, shoulders - on
+    people who stood out through the fall: each person a different scatter (object random)."""
+    if not mats.SNOW['on']:
+        return col, rough
+    o = b.coord('Object')
+    rnd = b.n('ShaderNodeObjectInfo').outputs['Random']
+    q = b.vmath('ADD', o, b.comb(b.math('MULTIPLY', rnd, 17.0), b.math('MULTIPLY', rnd, 5.0), 0.0))
+    n = b.noise(q, scale, 3, 0.6)
+    up = b.maprange(b.sep(b.geom('Normal'))[2], thr, thr + 0.2, 0.0, 1.0)
+    t = 0.5 + 0.25 * (0.5 - cover) * 2
+    m = b.math('MULTIPLY', up, b.maprange(n, t - 0.04, t + 0.04, 0.0, 1.0))
+    m = b.math('MULTIPLY', m, b.maprange(rnd, 0.0, 0.25, 0.0, 1.0))      # a quarter brushed it off
+    return b.mixc(m, col, tuple(c * 0.92 for c in mats.SNOW['col'])), b.mixf(m, rough, 0.75)
+
+
 def m_robe_dark(name):
     m = new_mat(name)
     b = NB(m.node_tree)
@@ -145,15 +161,18 @@ def m_cloak(name):
     fur = b.maprange(b.sep(o)[2], 1.36, 1.4, 0.0, 1.0)
     col = b.mixc(fur, col, b.mixc(b.noise(o, 60.0, 2, 0.6), (0.16, 0.12, 0.08), (0.3, 0.24, 0.17)))
     col, nrm = _cloth(b, col)
-    b.out(b.principled(base=col, rough=b.mixf(fur, 0.8, 0.95), sheen=b.mixf(fur, 0.15, 0.8), normal=nrm))
+    col, rough = _dust(b, col, b.mixf(fur, 0.8, 0.95), thr=0.7, cover=0.4)
+    b.out(b.principled(base=col, rough=rough, sheen=b.mixf(fur, 0.15, 0.8), normal=nrm))
     return m
 
 
 def m_hat_black(name):
-    """乌纱 black gauze lacquer: dark with a soft sheen that catches lantern light."""
+    """乌纱 black gauze lacquer: dark with a soft sheen that catches lantern light, the crown
+    dusted with the evening's snow."""
     m = new_mat(name)
     b = NB(m.node_tree)
-    b.out(b.principled(base=(0.012, 0.012, 0.014), rough=0.32))
+    col, rough = _dust(b, (0.012, 0.012, 0.014), 0.32, thr=0.55, cover=0.6, scale=30.0)
+    b.out(b.principled(base=col, rough=rough))
     return m
 
 
@@ -543,14 +562,14 @@ def _face(P, target):
     return np.arctan2(d[:, 1], d[:, 0]) + math.pi / 2
 
 
-def crowd(C, name, P, target, seed, kind='official'):
+def crowd(C, name, P, target, seed, kind='official', yaw_sd=0.35, talk=0.35):
     """Instanced crowd facing `target`: mixed poses, girth and height, some turned to talk."""
     r = rng(seed)
     P = np.asarray(P, float)
     n = len(P)
     _spots(P, 1.5, 1.0)
-    yaw = _face(P, target) + r.normal(0, 0.35, n)
-    for i in np.where(r.random(n) < 0.35)[0]:          # talking to a neighbour
+    yaw = _face(P, target) + r.normal(0, yaw_sd, n)
+    for i in np.where(r.random(n) < talk)[0]:          # talking to a neighbour
         d = np.linalg.norm(P[:, :2] - P[i, :2], axis=1)
         d[i] = 1e9
         yaw[i] = _face(P[i:i + 1], P[int(np.argmin(d))])[0] + r.normal(0, 0.2)
@@ -760,10 +779,30 @@ def populate(root, Y):
             FOOTFALL.append(('line', xa, ya, xb, yb, 1.5, 0.5))
         for (xa, ya, xb, yb) in ((sx * 13.0, -530.0, sx * 30.0, -600.0), (sx * 14.0, -560.0, sx * 6.0, -604.0)):
             FOOTFALL.append(('line', xa, ya, xb, yb, 0.7, 0.3))
-    # small loose knots - two to ten men talking, a few apart - rather than packed blocks
-    P = knots([(30, 44, -652, -606, 15), (-44, -30, -652, -606, 16), (11.5, 26, -700, -668, 11), (-26, -11.5, -700, -668, 11)], r,
-              size=(2, 10), sigma=1.35, min_d=0.8, src=[(49.0, None), (-49.0, None), (14.0, -849.0), (-14.0, -849.0)])
+    # the court drawn up to view the 鳌山 (as at the 元宵 賜宴觀燈): a block of officials in ranks on
+    # either flank, facing in, and two smaller blocks to the south facing north - the ranks a little
+    # ragged, a man stepped out here and there; behind them a few loose knots still arriving
+    def ranks(cx, cy, nr, nc, dr, dc, facing):
+        f = np.array([math.cos(facing), math.sin(facing)])
+        s_ = np.array([-f[1], f[0]])
+        out = []
+        for i in range(nr):
+            for j in range(nc):
+                if r.random() < 0.07:
+                    continue
+                q = np.array([cx, cy]) - f * (i * dr) + s_ * ((j - (nc - 1) / 2) * dc) + r.normal(0, 0.13, 2)
+                out.append((float(q[0]), float(q[1]), 0.0))
+        # the block's trodden ground: they stood here a long while
+        FOOTFALL.append(('spot', float(cx - f[0] * dr * (nr - 1) / 2), float(cy - f[1] * dr * (nr - 1) / 2),
+                         0.6 + 0.5 * max(nr * dr, nc * dc), 0.55))
+        return out
+    R = (ranks(31.0, -630.0, 5, 14, 1.25, 0.95, math.pi) + ranks(-31.0, -630.0, 5, 14, 1.25, 0.95, 0.0)
+         + ranks(17.5, -683.0, 4, 8, 1.2, 0.95, math.pi / 2) + ranks(-17.5, -683.0, 4, 8, 1.2, 0.95, math.pi / 2))
+    crowd(C, 'Officials_ranks', R, (0, -628), 14, yaw_sd=0.1, talk=0.06)
+    P = knots([(38, 46, -656, -604, 5), (-46, -38, -656, -604, 5), (11.5, 26, -704, -694, 3), (-26, -11.5, -704, -694, 3)], r,
+              size=(2, 6), sigma=1.2, min_d=0.8, src=[(49.0, None), (-49.0, None), (14.0, -849.0), (-14.0, -849.0)])
     crowd(C, 'Officials_aoshan', P, (0, -628), 11)
+    P = list(P) + R
     A = []
     for (x0, x1, y0, y1) in ((30, 44, -650, -610), (-44, -30, -650, -610), (12, 25, -698, -670), (-25, -12, -698, -670)):
         for _ in range(4):
@@ -805,7 +844,8 @@ def populate(root, Y):
     # 3. lantern processions: north along the 千步廊 street (shot S02), and across the
     #    乾清宮 courtyard (shot S09)
     # beside the 御路 (the axial way itself is the emperor's), on its west side
-    procession(C, L, 'Bearers_qianbu', (-7.2, Y['daming'] + 150, 0.0), 0.0, 8, (1, 4500), speed=1.0, files=(-1.3, 1.3), power=14.0, seed=3)
+    procession(C, L, 'Bearers_qianbu', (-7.2, Y['daming'] + 150, 0.0), 0.0, 10, (1, 4500), speed=1.0, spacing=3.4, files=(-1.3, 1.3),
+               power=14.0, seed=3)
     procession(C, L, 'Bearers_qianqing', (0, Y['qianqing_men'] + 16, 0.0), 0.0, 4, (3217, 4500), speed=0.9,
                files=(-1.4, 1.4), z=1.5, power=14.0, seed=4)
     print(f'[people] officials {len(P)}, guards {len(G)}')

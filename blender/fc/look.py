@@ -8,16 +8,18 @@ LOOK = dict(
     # a clear night: the moon is the key and the sky a weak fill (sky), the sky as seen several times
     # brighter than the light it casts (sky_cam multiplies sky for camera rays) - long, hard moon
     # shadows with deep blue-black in them, the lanterns the only saturated light
-    sky=0.35, sky_cam=1.4, hor=(0.040, 0.052, 0.080), zen=(0.013, 0.019, 0.044), glow=(0.014, 0.007, 0.002), stars=7.0,
+    sky=0.35, sky_cam=1.4, hor=(0.040, 0.052, 0.080), zen=(0.013, 0.019, 0.044), glow=(0.022, 0.011, 0.0035), stars=7.0,
     star_cut=0.985, moon_glow=0.25, hor_band=1.2,
     clouds=0.35, moon=1.8, moon_col=(0.6, 0.76, 1.0), exposure=0.55, mist_start=40.0, mist_depth=3400.0, mist_falloff='LINEAR',
     # fog None: the haze takes the colour of the horizon sky as the camera sees it, so the far
     # city fades into the sky with no line where the ground ends
-    fog=None, fog_max=0.985, glare=0.7, vignette=0.35, shadow_desat=0.5,
+    fog=None, fog_max=1.0, fog_gain=1.02, glare=0.85, vignette=0.42, shadow_desat=0.62,
     lantern=3.4, door=0.3, wash=1.0, moon_az=env.MOON_AZ, moon_el=env.MOON_EL,
     # hue-preserving tone map: vermilion and red silk stay deep red under flame light instead of
     # going salmon-pink the way AgX takes bright reds; lantern lights are cut above the horizontal
-    view='Khronos PBR Neutral', vlook='None', lan_spot=180.0, lan_blend=0.3,
+    # lantern lights are points: the silk walls pass light upward too, so the brackets and painted
+    # beams over a hanging lantern are lit from below (lan_spot > 0 cuts them off as a spot)
+    view='Khronos PBR Neutral', vlook='None', lan_spot=0.0, lan_blend=0.3,
 )
 
 
@@ -37,7 +39,7 @@ def apply(**over):
     P.update({k: _f(v) for k, v in over.items()})
     if P['fog'] is None:
         g = P['sky'] * P['sky_cam']
-        P['fog'] = tuple((h * P['hor_band'] + w) * g for h, w in zip(P['hor'], P['glow']))
+        P['fog'] = tuple((h * P['hor_band'] + w) * g * P['fog_gain'] for h, w in zip(P['hor'], P['glow']))
     sc = bpy.context.scene
     env.world(P['sky'], hor=P['hor'], zen=P['zen'], glow=P['glow'], star_gain=P['stars'],
               mist_start=P['mist_start'], mist_depth=P['mist_depth'], clouds=P['clouds'], cam_gain=P['sky_cam'],

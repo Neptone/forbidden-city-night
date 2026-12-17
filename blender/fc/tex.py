@@ -541,9 +541,11 @@ def ceiling_texture(W=512):
 
 # ───────────────────────────────────────────── plaques (匾额), Ming: Chinese only
 def plaque_texture(text, W=512, H=1152, seed=3):
+    """A gilt-framed plaque: an upright 豎匾 (characters top to bottom) when H > W, a 橫匾
+    (characters right to left) when W > H."""
     img = Image.new('RGB', (W, H), tuple(int(c) for c in GOLD_D))
     d = ImageDraw.Draw(img)
-    fr = int(W * 0.16)
+    fr = int(min(W, H) * 0.16)
     # carved gilt frame with cloud-dragon relief (stylised)
     rng = np.random.default_rng(seed)
     d.rectangle([0, 0, W - 1, H - 1], fill=tuple(int(c) for c in GOLD))
@@ -558,15 +560,24 @@ def plaque_texture(text, W=512, H=1152, seed=3):
     d.rectangle([fr - 4, fr - 4, W - fr + 4, H - fr + 4], fill=tuple(int(c) for c in GOLD))
     d.rectangle([fr, fr, W - fr, H - fr], fill=(20, 36, 82))
     n = len(text)
-    fs = int(min((W - 2 * fr) * 0.82, (H - 2 * fr) * 0.86 / n))
+    horiz = W > H
+    if horiz:
+        fs = int(min((H - 2 * fr) * 0.82, (W - 2 * fr) * 0.86 / n))
+    else:
+        fs = int(min((W - 2 * fr) * 0.82, (H - 2 * fr) * 0.86 / n))
     font = ImageFont.truetype(FONT, fs, index=FONT_TC)
     tot = fs * n * 1.04
     y0 = H / 2 - tot / 2
+    x0 = W / 2 + tot / 2
     for i, ch in enumerate(text):
         bb = d.textbbox((0, 0), ch, font=font)
         tw, th = bb[2] - bb[0], bb[3] - bb[1]
-        tx = W / 2 - tw / 2 - bb[0]
-        ty = y0 + i * fs * 1.04 + (fs - th) / 2 - bb[1]
+        if horiz:
+            tx = x0 - (i + 1) * fs * 1.04 + (fs - tw) / 2 - bb[0]
+            ty = H / 2 - th / 2 - bb[1]
+        else:
+            tx = W / 2 - tw / 2 - bb[0]
+            ty = y0 + i * fs * 1.04 + (fs - th) / 2 - bb[1]
         d.text((tx + 3, ty + 3), ch, font=font, fill=(10, 14, 30))
         d.text((tx, ty), ch, font=font, fill=(236, 190, 90))
     a = np.asarray(img).astype(float)
@@ -827,13 +838,16 @@ PLAQUES = {
     'xihua_men': '西華門', 'wenhua_dian': '文華殿', 'wuying_dian': '武英殿', 'taimiao': '太廟',
     'zhengyang_men': '正陽門', 'huiji_men': '會極門', 'guiji_men': '歸極門', 'wenzhao_ge': '文昭閣',
     'wucheng_ge': '武成閣', 'jiaotai_men': '交泰門', 'longzong_men': '隆宗門', 'jingyun_men': '景運門',
+    'rack_yumin': '與民同樂',
 }
+PLAQUE_SIZE = {'rack_yumin': (1152, 400)}       # 橫匾 on the festival archways
 
 
 def plaque(key):
     n = f'plaque_{key}.png'
     if not os.path.exists(p(n)):
-        save(plaque_texture(PLAQUES[key], seed=abs(hash(key)) % 1000), n)
+        W, H = PLAQUE_SIZE.get(key, (512, 1152))
+        save(plaque_texture(PLAQUES[key], W=W, H=H, seed=sum(map(ord, key)) % 1000), n)
     return p(n)
 
 

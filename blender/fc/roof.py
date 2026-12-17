@@ -388,7 +388,18 @@ class Roof:
             if t1 > 0.99:
                 # near the ridge the layer breaks up: wind-scoured, and slid off the steep top
                 # courses, so the rows show bare with snow lodged only in their channels
-                edge = 0.86 + 0.05 * np.sin(U * 0.41 + ph) + 0.035 * np.sin(U * 1.7 - ph) + 0.02 * np.sin(U * 3.9 + 2 * ph)
+                # each face scoured its own way: its own band height and wobble, and on some a slab
+                # slid off and bared the courses lower down
+                mt = (0.0, 0.0) if M is None else (float(M[0][3]), float(M[1][3]))      # (cloned halls differ by place)
+                rg = np.random.default_rng(int(abs(self.A * 1009.0 + self.z0 * 7919.0 + face * 104729.0 + span * 31.0
+                                                   + mt[0] * 13.7 + mt[1] * 3.1)) % (2 ** 31))
+                fq = rg.uniform((0.22, 0.9, 2.6), (0.6, 2.2, 5.0))
+                am = rg.uniform((0.025, 0.015, 0.008), (0.07, 0.045, 0.025))
+                pq = rg.uniform(0, 2 * math.pi, 3)
+                edge = rg.uniform(0.76, 0.93) + sum(am[i] * np.sin(U * fq[i] + pq[i]) for i in range(3))
+                if rg.random() < 0.5:
+                    uc, wd = rg.uniform(-0.6, 0.6) * span / 2, rg.uniform(1.5, 4.5)
+                    edge = edge - rg.uniform(0.08, 0.2) * np.exp(-((U - uc) / wd) ** 2)
                 g = np.clip((edge - Tm) / 0.17, 0.0, 1.0)       # the roll crests surface first, then the channels
                 f = f * g * g * (3 - 2 * g)
             wob = 0.5 * np.sin(U * 0.83 + ph) * np.sin(Tm * self.B * 0.61 + 0.5 * ph) + 0.3 * np.sin(U * 2.9 - Tm * self.B * 1.7 + ph)

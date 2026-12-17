@@ -471,7 +471,7 @@ def stairs(mb, cx, y_top, z0, z1, width, run_per_step=0.32, rise=0.15, direction
     for xi, o in ((cx - width / 2, -1.0), (cx + width / 2, 1.0)):
         xo = xi + o * W
         _hexa(mb, xi, xo + o * 0.04, y_top, yf + direction * 0.06, z0, z0, z0 + 0.08, z0 + 0.08, sm, M)           # 土衬
-        _hexa(mb, xi, xo - o * 0.055, y_top, yf, z0 + 0.08, z0 + 0.08, zt0 - tv, zt1 - tv, sm, M)               # 象眼 field
+        _hexa(mb, xi, xo - o * 0.055, y_top, yf, z0 + 0.08, z0 + 0.08, zt0 - tv, zt1 - tv, rm, M)               # 象眼 field
         bw = 0.09
         _hexa(mb, xo - o * 0.055, xo - o * 0.03, y_top, yf, z0 + 0.08, z0 + 0.08, z0 + 0.08 + bw, z0 + 0.08 + bw, sm, M)
         _hexa(mb, xo - o * 0.055, xo - o * 0.03, y_top, y_top + direction * bw, z0 + 0.08, z0 + 0.08, zt0 - tv,
@@ -776,18 +776,30 @@ def gate_platform(mb, hx, hy, h, arches, mat_wall, mat_tunnel, mat_top, batter=0
         # low parapet (宇墙) with coping around the top
         pt = 0.5
         ph = 1.1
+        mc = mat_cap if mat_cap is not None else mat_wall
         for (ax, ay, bx, by) in [(-hx, -hy, hx, -hy + pt), (-hx, hy - pt, hx, hy), (-hx, -hy, -hx + pt, hy), (hx - pt, -hy, hx, hy)]:
             boxz(mb, ax, ay, h, bx, by, h + ph, mat=mat_wall, M=M)
-            boxz(mb, ax - 0.06, ay - 0.06, h + ph, bx + 0.06, by + 0.06, h + ph + 0.18, mat=mat_cap if mat_cap is not None else mat_wall, M=M)
+            # 墙帽: a little glazed-tile roof over the parapet - eaves overhanging both faces, a
+            # ridge roll along the top - that carries tonight's snow on its slopes
+            along_x = (bx - ax) > (by - ay)
+            ov, zc = 0.2, h + ph
+            boxz(mb, ax - ov, ay - ov, zc, bx + ov, by + ov, zc + 0.09, mat=mc, M=M)
+            if along_x:
+                yc, hw = (ay + by) / 2, (by - ay) / 2 + ov
+                V = np.array([(ax - ov, yc - hw, zc + 0.09), (bx + ov, yc - hw, zc + 0.09), (bx + ov, yc + hw, zc + 0.09), (ax - ov, yc + hw, zc + 0.09),
+                              (ax - ov, yc, zc + 0.36), (bx + ov, yc, zc + 0.36)], float)
+            else:
+                xc, hw = (ax + bx) / 2, (bx - ax) / 2 + ov
+                V = np.array([(xc + hw, ay - ov, zc + 0.09), (xc + hw, by + ov, zc + 0.09), (xc - hw, by + ov, zc + 0.09), (xc - hw, ay - ov, zc + 0.09),
+                              (xc, ay - ov, zc + 0.36), (xc, by + ov, zc + 0.36)], float)
+            F = [(0, 1, 5, 4), (2, 3, 4, 5), (0, 4, 3), (1, 2, 5), (3, 2, 1, 0)]
+            mb.add(V if M is None else xform(V, M), F, mat=mc)
             if mat_snow is not None:
-                # a soft, rounded cushion of snow on the coping, bulging just past its edges
-                wx, wy = bx - ax + 0.12, by - ay + 0.12
-                along_x = wx > wy
-                hw = (wy if along_x else wx) / 2 + 0.03
-                prof = [(-hw, 0.0), (-hw + 0.03, 0.05), (-hw * 0.5, 0.085), (0.0, 0.1), (hw * 0.5, 0.085), (hw - 0.03, 0.05), (hw, 0.0)]
-                zc = h + ph + 0.18
+                # the snow on it: a soft ridge of white along the crest, rounded over the roll
+                prof = [(-hw * 0.95, -0.02), (-hw * 0.6, 0.1), (-hw * 0.25, 0.2), (0.0, 0.235), (hw * 0.25, 0.2), (hw * 0.6, 0.1), (hw * 0.95, -0.02)]
+                z_ = zc + 0.17
                 if along_x:
-                    path = np.array([(ax - 0.06, (ay + by) / 2, zc), (bx + 0.06, (ay + by) / 2, zc)])
+                    path = np.array([(ax - ov, yc, z_), (bx + ov, yc, z_)])
                 else:
-                    path = np.array([((ax + bx) / 2, ay - 0.06, zc), ((ax + bx) / 2, by + 0.06, zc)])
+                    path = np.array([(xc, ay - ov, z_), (xc, by + ov, z_)])
                 sweep(mb, prof, path, up=(0, 0, 1), mat=mat_snow, closed=True, caps=True, smooth=True, M=M)

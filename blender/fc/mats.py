@@ -423,7 +423,11 @@ def _fresh(b, col, rough, up=(0.7, 0.9), holes=0.0, scale=0.3, joint=None, joint
         # the drip line under the eaves: a crisp, wandering edge to a layer some 10 cm thick, its
         # rounded lip a little shaded
         v = b.math('ADD', opn, b.math('MULTIPLY', b.math('SUBTRACT', n2, 0.5), 0.22))
-        m = b.math('MULTIPLY', m, b.maprange(v, 0.46, 0.5, 0.0, 1.0))
+        full = b.maprange(v, 0.46, 0.5, 0.0, 1.0)
+        # inside the drip line the wind has blown in a thin, patchy dusting - lodged on the front
+        # of each step and along the plinths, thinning to nothing deeper under the eaves
+        dust = b.math('MULTIPLY', b.maprange(v, 0.16, 0.46, 0.0, 0.6), b.maprange(n1, 0.4, 0.58, 0.0, 1.0))
+        m = b.math('MULTIPLY', m, b.math('MAXIMUM', full, dust))
         lip = b.maprange(v, 0.5, 0.6, 0.72, 1.0)
     if swept is not None:
         m = b.math('MULTIPLY', m, b.math('SUBTRACT', 1.0, swept))
@@ -450,16 +454,18 @@ def _fresh(b, col, rough, up=(0.7, 0.9), holes=0.0, scale=0.3, joint=None, joint
         churn = b.noise(pos, 1.3, 3, 0.62)
         trc = b.math('MULTIPLY', tr, b.maprange(churn, 0.3, 0.7, 0.72, 1.18))
         # (greyest where crowds stood a long while; a lane walked once only dulls the crust)
-        k2 = b.maprange(b.math('POWER', trc, 1.6), 0.02, 0.85, 1.0, 0.52)
+        # (packed snow stays snow: a dulled, dimpled white, greying only a little - never the dark
+        # smudge of bare wet paving except in a few churned spots)
+        k2 = b.maprange(b.math('POWER', trc, 1.6), 0.02, 0.85, 1.0, 0.7)
         sc = b.mixc(1.0, sc, b.comb(k2, k2, k2), 'MULTIPLY')
-        sc = b.mixc(b.maprange(trc, 0.15, 1.0, 0.0, 0.34), sc, (0.5, 0.47, 0.43))               # boot grit, grey-brown
+        sc = b.mixc(b.maprange(trc, 0.15, 1.0, 0.0, 0.2), sc, (0.5, 0.47, 0.43))                # boot grit, grey-brown
         # each print a shallow dimple of packed snow, only a little greyer than the crust round it -
         # a lane of prints, not a dark band
         sc = b.mixc(b.math('MULTIPLY', fp, 0.5), sc, b.mixc(b.maprange(n2, 0.3, 0.7, 0.0, 1.0), (0.48, 0.48, 0.49), (0.6, 0.6, 0.61)))
-        m = b.math('MULTIPLY', m, b.math('SUBTRACT', 1.0, b.math('MULTIPLY', b.maprange(tr, 0.5, 0.92, 0.0, 1.0),
-                                                                  b.maprange(n1, 0.42, 0.58, 0.9, 0.0))))
-        wet = b.maprange(b.math('ADD', trc, b.math('MULTIPLY', b.math('SUBTRACT', n1, 0.5), 0.3)), 0.92, 1.05, 0.0, 1.0)
-        sc = b.mixc(wet, sc, (0.09, 0.088, 0.085))                                           # slush
+        m = b.math('MULTIPLY', m, b.math('SUBTRACT', 1.0, b.math('MULTIPLY', b.maprange(tr, 0.8, 1.0, 0.0, 0.6),
+                                                                  b.maprange(n1, 0.45, 0.6, 0.9, 0.0))))
+        wet = b.maprange(b.math('ADD', trc, b.math('MULTIPLY', b.math('SUBTRACT', n1, 0.5), 0.3)), 1.0, 1.15, 0.0, 1.0)
+        sc = b.mixc(wet, sc, (0.3, 0.29, 0.28))                                              # slush
     out_rough = b.mixf(m, rough, 0.62)
     if wet is not None:
         out_rough = b.mixf(b.math('MULTIPLY', wet, m), out_rough, 0.22)
@@ -543,7 +549,7 @@ def m_snow_drift(name):
     return m
 
 
-def m_tile_y(name, hi=(0.50, 0.335, 0.10), lo=(0.34, 0.215, 0.065)):
+def m_tile_y(name, hi=(0.52, 0.315, 0.045), lo=(0.36, 0.2, 0.028)):
     """筒瓦 glazed ribs. UV: v = metres along the rib."""
     m = new_mat(name)
     b = NB(m.node_tree)
@@ -590,7 +596,7 @@ def m_tile_y_pan(name):
     m = new_mat(name)
     b = NB(m.node_tree)
     uv = b.sep(b.coord('UV'))
-    col, big = _glaze_color(b, (0.38, 0.25, 0.075), (0.23, 0.14, 0.045))
+    col, big = _glaze_color(b, (0.38, 0.235, 0.035), (0.23, 0.135, 0.02))
     fr = b.math('FRACT', b.math('DIVIDE', uv[1], 0.26))
     lap = b.maprange(fr, 0.0, 0.12, 0.0, 1.0, 'SMOOTHSTEP')
     nrm = b.bump(lap, 0.5, 0.015)
@@ -743,8 +749,17 @@ def m_verm(name):
     vor.inputs['Scale'].default_value = 9.0
     crack = b.math('MULTIPLY', b.maprange(vor.outputs['Distance'], 0.0, 0.04, 1.0, 0.0), b.maprange(n, 0.35, 0.6, 0.0, 1.0))
     c = b.mixc(b.math('MULTIPLY', crack, 0.6), c, (0.12, 0.018, 0.01))
+    # a century of weather: broad patches faded toward brick-pink and brown where the lacquer has
+    # chalked, darker runs down the grain - no two columns or metres alike
+    fade = b.noise(b.vmath('MULTIPLY', obj, (1.0, 1.0, 0.35)), 0.7, 3, 0.55)
+    c = b.mixc(b.maprange(fade, 0.5, 0.72, 0.0, 0.55), c, (0.3, 0.075, 0.045))
+    run = b.noise(b.vmath('MULTIPLY', obj, (3.0, 3.0, 0.06)), 5.0, 2, 0.5)
+    dk = b.maprange(run, 0.55, 0.8, 1.0, 0.7)
+    c = b.mixc(1.0, c, b.comb(dk, dk, dk), 'MULTIPLY')
     nrm = b.bump(b.math('ADD', b.math('MULTIPLY', n2, 0.6), b.math('MULTIPLY', crack, -0.4)), 0.12, 0.01)
-    b.out(b.principled(base=c, rough=b.maprange(n, 0, 1, 0.42, 0.62), coat=0.08, coat_rough=0.35, sheen=0.15, normal=nrm))
+    # (matte, chalky lacquer: no clear coat, so it never reads as plastic)
+    rough = b.math('ADD', b.maprange(n, 0, 1, 0.5, 0.68), b.maprange(fade, 0.5, 0.72, 0.0, 0.14))
+    b.out(b.principled(base=c, rough=rough, sheen=0.05, normal=nrm))
     return m
 
 
@@ -756,9 +771,11 @@ def m_wall_red(name):
     pos = b.geom('Position')
     n = b.noise(pos, 0.35, 6, 0.65)
     streak = b.noise(b.vmath('MULTIPLY', pos, (1.6, 1.6, 0.07)), 1.0, 4, 0.6)
-    c = b.mixc(b.maprange(n, 0.25, 0.75, 0, 1), (0.30, 0.055, 0.035), (0.22, 0.035, 0.025))
+    # iron-oxide red, a little deeper than fresh paint: by moonlight alone it should sink toward
+    # oxblood, keeping its vermilion only where a lantern reaches it
+    c = b.mixc(b.maprange(n, 0.25, 0.75, 0, 1), (0.255, 0.046, 0.03), (0.18, 0.03, 0.021))
     brk = b.maprange(b.noise(b.vmath('MULTIPLY', pos, (0.8, 0.8, 0.35)), 0.6, 2, 0.5), 0.35, 0.65, 0.0, 1.0)
-    c = b.mixc(b.math('MULTIPLY', b.maprange(streak, 0.44, 0.72, 0, 0.85), brk), c, (0.12, 0.034, 0.027))
+    c = b.mixc(b.math('MULTIPLY', b.maprange(streak, 0.4, 0.7, 0, 0.9), brk), c, (0.1, 0.03, 0.025))
     low = b.maprange(b.sep(pos)[2], 0.0, 2.5, 1.0, 0.0)
     c = b.mixc(b.math('MULTIPLY', low, b.maprange(n, 0.2, 0.8, 0.3, 0.7)), c, (0.10, 0.04, 0.03))
     patch = b.noise(pos, 1.6, 3, 0.5)
@@ -1587,7 +1604,7 @@ def m_aoshan_pine(name):
     return m
 
 
-def m_tile_palace(name, lo=(0.33, 0.20, 0.045), hi=(0.50, 0.34, 0.085), dark=(0.16, 0.10, 0.03)):
+def m_tile_palace(name, lo=(0.34, 0.19, 0.026), hi=(0.52, 0.32, 0.045), dark=(0.16, 0.095, 0.02)):
     """Distant yellow glazed roofs (low-poly palace compounds): ribs from UV u (metres along ridge)."""
     m = new_mat(name)
     b = NB(m.node_tree)

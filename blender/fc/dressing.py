@@ -474,6 +474,11 @@ def proto_rack(w=6.0, h=5.4):
         if big:
             _painted_beam(mb, h - 0.86, w - 0.6, 0.24, 0.16, 4)
             box(mb, (0, 0, h - 0.56), (w - 0.6, 0.08, 0.3), mat=0)        # 墊板 between the beams
+            # a gilt-framed 橫匾 hung on the board's front: 與民同樂, "joy shared with the people"
+            pw, ph_, zc, yp = 1.9, 0.66, h - 0.56, -0.2
+            box(mb, (0, yp + 0.045, zc), (pw + 0.08, 0.07, ph_ + 0.08), mat=3)
+            mb.add([(-pw / 2, yp, zc - ph_ / 2), (pw / 2, yp, zc - ph_ / 2), (pw / 2, yp, zc + ph_ / 2), (-pw / 2, yp, zc + ph_ / 2)],
+                   [(0, 1, 2, 3)], UV=[(0, 0), (1, 0), (1, 1), (0, 1)], mat=6)
         # silk valance with a scalloped hem, hung on the front of the lower beam
         zt = h - (1.0 if big else 0.33)
         dv = 0.42 if big else 0.26
@@ -494,18 +499,18 @@ def proto_rack(w=6.0, h=5.4):
                 x = sx * (hw - 0.3 - off)
                 L_ = (1.7 if big else 0.9) * (1.0 if off < 0.4 else 0.8)
                 wd = 0.14 if big else 0.1
-                ns, nw = 14, 4
+                ns, nw = 18, 6
                 V, F, UVs = [], [], []
                 for i in range(ns + 1):
                     t_ = i / ns
                     z = zt - L_ * t_
-                    sway = 0.05 * math.sin(t_ * 2.6 + sx + j_) * t_
-                    tw = 0.5 * math.sin(t_ * 3.1 + j_ * 1.7)
+                    sway = 0.13 * math.sin(t_ * 2.6 + sx + j_) * t_ + 0.04 * math.sin(t_ * 7.0 + j_) * t_
+                    tw = 0.95 * math.sin(t_ * 3.1 + j_ * 1.7 + sx)
                     half = wd / 2 * (1.0 - 0.25 * t_)
                     for k in range(nw + 1):
                         u = k / nw
                         xx = (u - 0.5) * 2 * half
-                        fold = 0.018 * math.sin(u * math.pi * 2 + t_ * 4.0)
+                        fold = 0.032 * math.sin(u * math.pi * 2 + t_ * 4.0) + 0.012 * math.sin(u * math.pi * 5 - t_ * 9.0)
                         tail = 0.12 * L_ * abs(u - 0.5) * 2 if i == ns else 0.0          # swallow-tail cut
                         V.append((x + sway + xx * math.cos(tw), yv - 0.02 + xx * math.sin(tw) + fold, z + tail))
                 for i in range(ns):
@@ -515,7 +520,7 @@ def proto_rack(w=6.0, h=5.4):
                         UVs += [(k / nw, 1 - i / ns), ((k + 1) / nw, 1 - i / ns), ((k + 1) / nw, 1 - (i + 1) / ns), (k / nw, 1 - (i + 1) / ns)]
                 mb.add(V, F, UV=UVs, mat=2, smooth=True)
         return mb.obj(f'proto_rack_{int(w * 10)}', [mats.mat('verm'), mats.mat('stone_gray'), mats.mat('banner_silk'), mats.mat('gold'),
-                                                    mats.mat('vcol'), mats.mat('snow')], proto_coll())
+                                                    mats.mat('vcol'), mats.mat('snow'), mats.plaque_mat('rack_yumin')], proto_coll())
     return _p(('rack', round(w, 2), round(h, 2)), make)
 
 
@@ -1226,46 +1231,99 @@ def _shell_h(px_, py_, x, y, a, bb, hs=AOSHAN_HS):
     return 0.55 + hs * max(1 - rr2, 0.0) ** AOSHAN_HP if rr2 < 1 else 0.0
 
 
+AOSHAN_LAY = {}       # carapace layout shared by the shell mesh and its material (set by _turtle)
+
+
+def _scute_layout(L_rim, VR):
+    """Scutes of the 鳌's carapace: a ring of marginal plates round the rim (Nm of them, a nuchal
+    plate at the front centre), a ring of big costal plates above them (one over every two
+    marginals, a seam on the centre line) and the vertebral plates under the mountain."""
+    Nm = 2 * max(6, int(round(L_rim / 8.8)))
+    return dict(L=float(L_rim), VR=float(VR), Nm=Nm, Nc=Nm // 2, MH=3.0, CH=7.0)
+
+
+def _scute_e(u, v, rr, lay):
+    """numpy twin of the material's scute field: distance (m, on the surface) from a point at u (m
+    round the rim from the front centre), v (m of arc down from the crown), on the ring of relative
+    radius rr, to the nearest seam."""
+    L, Nm, Nc, MH, CH = lay['L'], lay['Nm'], lay['Nc'], lay['MH'], lay['CH']
+    vr = lay['VR'] - v
+    un = u / L
+    fm = np.mod(un * Nm + 0.5, 1.0)
+    fc_ = np.mod(un * Nc, 1.0)
+    fv = np.mod(un * Nc + 0.5, 1.0)
+    em = np.minimum(np.minimum(fm, 1 - fm) * (L / Nm) * rr, np.minimum(vr, MH - vr))
+    ec = np.minimum(np.minimum(fc_, 1 - fc_) * (L / Nc) * rr, np.minimum(vr - MH, MH + CH - vr))
+    ev = np.minimum(np.minimum(fv, 1 - fv) * (L / Nc) * rr, vr - MH - CH)
+    return np.where(vr < MH, em, np.where(vr < MH + CH, ec, ev))
+
+
 def _turtle(name, x, y, a, bb, C, r, hs=AOSHAN_HS):
-    """The 鳌 carrying the mountain: a lantern-skin shell (gilt scutes on jade-green silk, lit from
-    inside), front flippers, and a dragon-turtle head on a raised neck toward -y (the approach)."""
+    """The 鳌 carrying the mountain: a lantern-skin carapace (domed jade-silk scutes with gilt
+    borders and growth rings, lit from inside), front flippers, and a dragon-turtle head on a
+    raised neck toward -y (the approach)."""
     mb = MB()
-    nt, nr = 64, 12
-    th = np.linspace(0, 2 * math.pi, nt, endpoint=False)
-    rho = np.linspace(0, 1, nr)
-    V = []
-    for rr in rho:
-        for t in th:
-            sc = 1 + 0.035 * math.sin(13 * t)                    # scalloped marginal scutes
-            V.append((x + a * rr * sc * math.cos(t), y + bb * rr * sc * math.sin(t), 0.55 + hs * max(1 - rr ** 2, 0.0) ** AOSHAN_HP))
-    F = []
+    prof = lambda q: 0.55 + hs * np.maximum(1 - q ** 2, 0.0) ** AOSHAN_HP
+    Rm = 0.5 * (a + bb)
+    # rings spaced evenly in arc down the dome, points spaced evenly in arc round each ring, so
+    # the scutes keep their true size on the steep rim and on the narrow front alike
+    qf = np.linspace(0.0, 1.0, 2001)
+    sf = np.r_[0.0, np.cumsum(np.hypot(np.diff(qf) * Rm, np.diff(prof(qf))))]
+    VR = float(sf[-1])
+    nr = max(24, int(VR / 0.25))
+    vk = np.linspace(0.0, VR, nr)
+    rho = np.interp(vk, sf, qf)
+    ph = np.linspace(0.0, 2 * math.pi, 4001)
+    th_ = ph - math.pi / 2                                       # phase 0 at the front centre (-y)
+    ds = np.hypot(a * np.sin(th_), bb * np.cos(th_))
+    sl = np.r_[0.0, np.cumsum(0.5 * (ds[1:] + ds[:-1]) * np.diff(ph))]
+    L_rim = float(sl[-1])
+    lay = _scute_layout(L_rim, VR)
+    AOSHAN_LAY.clear()
+    AOSHAN_LAY.update(lay)
+    AOSHAN_VRIM[0] = VR
+    nt = int(L_rim / 0.25) // 4 * 4
+    un = np.arange(nt) / nt
+    th = np.interp(un * L_rim, sl, th_)
+    fm = np.mod(un * lay['Nm'] + 0.5, 1.0)
+    RR, TH = np.meshgrid(rho, th, indexing='ij')
+    UN = np.broadcast_to(un, RR.shape)
+    # each marginal plate bulges a little at the rim, so the edge of the shell is scalloped
+    sc = 1 + 0.012 * (1 - np.cos(2 * math.pi * fm))[None, :] * np.clip((RR - 0.85) / 0.15, 0, 1) ** 2
+    P = np.stack([x + a * RR * sc * np.cos(TH), y + bb * RR * sc * np.sin(TH), prof(RR)], -1)
+    # domed scutes: every plate swells to a broad crown and sinks into a groove at its seams
+    E = _scute_e(UN * L_rim, vk[:, None] + 0 * UN, RR, lay)
+    dk = np.gradient(P, axis=0)
+    dj = (np.roll(P, -1, axis=1) - np.roll(P, 1, axis=1)) * 0.5
+    Nn = np.cross(dj, dk)
+    Nn /= np.maximum(np.linalg.norm(Nn, axis=-1, keepdims=True), 1e-9)
+    out_ = np.stack([P[..., 0] - x, P[..., 1] - y, np.full(P.shape[:2], 1.0)], -1)   # outward and up
+    Nn[np.einsum('ijk,ijk->ij', Nn, out_) < 0] *= -1
+    t_ = np.clip(E / 1.7, 0, 1)
+    disp = 0.42 * t_ * t_ * (3 - 2 * t_) - 0.07 * (1 - np.clip(E / 0.13, 0, 1))
+    disp *= np.clip(vk / 2.0, 0, 1)[:, None]                     # (none at the crown, under the mountain)
+    P = P + Nn * disp[..., None]
+    V = P.reshape(-1, 3).tolist()
+    F, UV, COL = [], [], []
     for i in range(nr - 1):
         for j in range(nt):
-            F.append((i * nt + j, i * nt + (j + 1) % nt, (i + 1) * nt + (j + 1) % nt, (i + 1) * nt + j))
+            j1 = (j + 1) % nt
+            F.append((i * nt + j, i * nt + j1, (i + 1) * nt + j1, (i + 1) * nt + j))
+            u0, u1 = un[j] * L_rim, (un[j] + 1.0 / nt) * L_rim
+            UV += [(u0, vk[i]), (u1, vk[i]), (u1, vk[i + 1]), (u0, vk[i + 1])]
+            COL += [(rho[i], 0, 0, 1), (rho[i], 0, 0, 1), (rho[i + 1], 0, 0, 1), (rho[i + 1], 0, 0, 1)]
     base = len(V)
-    for t in th:                                                 # skirt down to the paving
-        sc = 1 + 0.035 * math.sin(13 * t)
-        V.append((x + a * 1.02 * sc * math.cos(t), y + bb * 1.02 * sc * math.sin(t), 0.0))
+    for j in range(nt):                                          # skirt down to the paving
+        V.append((x + a * 1.02 * math.cos(th[j]), y + bb * 1.02 * math.sin(th[j]), 0.0))
     o = (nr - 1) * nt
+    vs = VR + 0.6
     for j in range(nt):
-        F.append((o + j, o + (j + 1) % nt, base + (j + 1) % nt, base + j))
-    # UV laid out over the carapace itself (arc along each ring, arc length down the dome from the
-    # crown), so the scutes keep their shape on the steep rim instead of smearing into chevrons
-    Rm = 0.5 * (a + bb)
-    rr_ = np.r_[rho, 1.02]
-    zz_ = np.r_[[0.55 + hs * max(1 - q ** 2, 0.0) ** AOSHAN_HP for q in rho], 0.0]
-    sarc = np.r_[0.0, np.cumsum(np.hypot(np.diff(rr_) * Rm, np.diff(zz_)))]
-    AOSHAN_VRIM[0] = float(sarc[nr - 1])
-    ring_of = lambda vi: (vi // nt) if vi < base else nr
-    UV = []
-    for f in F:
-        js = [(vi % nt) if vi < base else (vi - base) for vi in f]
-        wrap = max(js) == nt - 1 and min(js) == 0
-        for vi, j in zip(f, js):
-            t = th[j] + (2 * math.pi if wrap and j == 0 else 0.0)
-            k = ring_of(vi)
-            UV.append((t * Rm * max(rr_[k], 0.12), sarc[k]))
-    mb.add(V, F, UV=UV, mat=0, smooth=True)
+        j1 = (j + 1) % nt
+        F.append((o + j, o + j1, base + j1, base + j))
+        u0, u1 = un[j] * L_rim, (un[j] + 1.0 / nt) * L_rim
+        UV += [(u0, VR), (u1, VR), (u1, vs), (u0, vs)]
+        COL += [(1, 0, 0, 1)] * 4
+    mb.add(V, F, UV=UV, mat=0, smooth=True, col=COL)
     yf = y - bb
     # neck rising from under the shell, head looking out and a little up
     path = np.array([(x, yf + 4.5, 1.6), (x, yf + 1.4, 2.6), (x, yf - 1.6, 3.5), (x, yf - 3.9, 4.0)])
@@ -1332,7 +1390,7 @@ def _turtle(name, x, y, a, bb, C, r, hs=AOSHAN_HS):
     for i_ in range(k_head, len(mb.V)):
         mb.V[i_] = (pivot + (mb.V[i_].astype(np.float64) - pivot) * HEAD_K).astype(np.float32)
     for Mf in flip:                                   # big paddle flippers, built after the scaling
-        _ellipsoid(mb, (0, 0, 0), (3.0, 6.2, 0.75), 0, M=Mf)
+        _ellipsoid(mb, (0, 0, 0), (3.0, 6.2, 0.75), 2, M=Mf)
     # bulging eyes: each its own object, gazing out and down the approach (local -y)
     em = MB()
     _ellipsoid(em, (0, 0, 0), (0.5, 0.5, 0.5), 0, n=18)
@@ -1545,10 +1603,13 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
     hang(name + '_festoon', np.array(pts), C, 'shadeng', 'red', 0.62, seed + 1, power=10.0)
     # the lantern mountain floods the plaza: broad soft area lights on each face (camera-invisible)
     # (kept in proportion to the mountain's own glow, so the snow it lights never outshines it)
-    for side, loc, rot, sz, power in (('S', (x, y - d / 2 - 1.5, h * 0.36), (-math.pi / 2, 0, 0), (w * 0.9, h * 0.5), 16000.0),
+    # The south face stands clear of the shell's rim, tipped 26 degrees down so its spill lies on the
+    # snow in front and the ranks flanking it - the warm footprint of ten thousand candles against
+    # the blue moonlit plaza.
+    for side, loc, rot, sz, power in (('S', (x, y - b_ - 2.5, h * 0.36), (-math.pi / 2 + 0.45, 0, 0), (w * 0.9, h * 0.5), 42000.0),
                                       ('N', (x, y + d / 2 + 1.5, h * 0.34), (math.pi / 2, 0, 0), (w * 0.85, h * 0.55), 20000.0),
-                                      ('E', (x + a_ + 0.5, y, h * 0.28), (0, -math.pi / 2, 0), (h * 0.5, d * 1.1), 7000.0),
-                                      ('W', (x - a_ - 0.5, y, h * 0.28), (0, math.pi / 2, 0), (h * 0.5, d * 1.1), 7000.0)):
+                                      ('E', (x + a_ + 0.5, y, h * 0.28), (0, -math.pi / 2 + 0.35, 0), (h * 0.5, d * 1.1), 16000.0),
+                                      ('W', (x - a_ - 0.5, y, h * 0.28), (0, math.pi / 2 - 0.35, 0), (h * 0.5, d * 1.1), 16000.0)):
         L = bpy.data.lights.new(f'{name}_wash_{side}', 'AREA')
         L.shape = 'RECTANGLE'
         L.size, L.size_y = sz
@@ -1563,63 +1624,49 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
     return C
 
 
-def _hex(b, p2, scale):
-    """Hexagonal tiling of the xy plane (cells `scale` across): distance to the cell edge (0 at
-    the seam, 0.5 at the centre) and the cell centre (for a per-cell random)."""
-    p = b.vmath('DIVIDE', p2, (scale, scale, 1.0))
-    rr = (1.0, 1.7320508, 1.0)
-    hh = (0.5, 0.8660254, 0.0)
-
-    def fmod(v):
-        return b.vmath('SUBTRACT', v, b.vmath('MULTIPLY', b.vmath('FLOOR', b.vmath('DIVIDE', v, rr)), rr))
-    ga = b.vmath('SUBTRACT', fmod(p), hh)
-    gb = b.vmath('SUBTRACT', fmod(b.vmath('SUBTRACT', p, hh)), hh)
-    la = b.vmath('DOT_PRODUCT', b.vmath('MULTIPLY', ga, (1, 1, 0)), b.vmath('MULTIPLY', ga, (1, 1, 0)), out=1)
-    lb_ = b.vmath('DOT_PRODUCT', b.vmath('MULTIPLY', gb, (1, 1, 0)), b.vmath('MULTIPLY', gb, (1, 1, 0)), out=1)
-    pick = b.math('LESS_THAN', la, lb_)
-    mx = b.N.new('ShaderNodeMix')
-    mx.data_type = 'VECTOR'
-    b.set(mx.inputs[0], pick)
-    b.set(mx.inputs[4], gb)
-    b.set(mx.inputs[5], ga)
-    g = mx.outputs[1]
-    gx, gy, _ = b.sep(g)
-    ax, ay = b.math('ABSOLUTE', gx), b.math('ABSOLUTE', gy)
-    d = b.math('MAXIMUM', b.math('ADD', b.math('MULTIPLY', ax, 0.5), b.math('MULTIPLY', ay, 0.8660254)), ax)
-    centre = b.vmath('SUBTRACT', p, g)
-    return b.math('SUBTRACT', 0.5, d), centre
-
-
 def m_turtle_lantern(name):
-    """鳌 shell: a lantern of deep jade silk stretched over a hexagonal frame - each raised scute
-    inked dark at its seam, framed by a gilt border and an inner gilt ring, the candle glow pooled
-    in its centre."""
+    """鳌 shell: a lantern of deep jade silk stretched over the carapace frame - marginal, costal
+    and vertebral scutes laid out as on a tortoise (AOSHAN_LAY, shared with the domed mesh), each
+    inked dark at its seam, edged with a gilt border, its growth rings inked toward its crown and
+    the candle glow pooled in its middle.
+    Mesh: UV = (m round the rim from the front centre, m of arc down from the crown); Col.r = the
+    ring's relative radius."""
     m = mats.new_mat(name)
     b = mats.NB(m.node_tree)
     pos = b.geom('Position')
-    uvv = b.coord('UV')
-    uvs = b.sep(uvv)
-    e_h, cen_h = _hex(b, uvv, 6.5)
-    # marginal scutes: one row of rectangular plates ~4.5 m long along the rim (the last 3.2 m
-    # of arc above the skirt; v of the rim ring is AOSHAN_VRIM)
-    vr = b.math('SUBTRACT', AOSHAN_VRIM[0], uvs[1])
-    marg = b.math('LESS_THAN', vr, 3.2)
-    fu = b.math('FRACT', b.math('DIVIDE', uvs[0], 4.5))
-    e_m = b.math('MINIMUM', b.math('MINIMUM', fu, b.math('SUBTRACT', 1.0, fu)),
-                 b.math('MINIMUM', b.math('DIVIDE', b.math('ABSOLUTE', vr), 4.5), b.math('DIVIDE', b.math('ABSOLUTE', b.math('SUBTRACT', 3.2, vr)), 4.5)))
-    e_m = b.math('MULTIPLY', e_m, 0.75)
-    e_ = b.mixf(marg, e_h, e_m)
-    cen_id = b.mixc(marg, cen_h, b.comb(b.math('FLOOR', b.math('DIVIDE', uvs[0], 4.5)), 7.0, 0.0))
-    rnd = b.white(cen_id)
-    seam = b.maprange(e_, 0.0, 0.025, 1.0, 0.0)
-    gilt = b.math('MULTIPLY', b.maprange(e_, 0.03, 0.04, 0.0, 1.0), b.maprange(e_, 0.065, 0.075, 1.0, 0.0))
-    ring = b.math('MULTIPLY', b.maprange(e_, 0.16, 0.17, 0.0, 1.0), b.maprange(e_, 0.185, 0.195, 1.0, 0.0))
-    gilt = b.math('MAXIMUM', gilt, b.math('MULTIPLY', ring, 0.85))
-    dome = b.maprange(e_, 0.0, 0.3, 0.0, 1.0, 'SMOOTHSTEP')                 # each scute swells toward its middle
+    uvs = b.sep(b.coord('UV'))
+    lay = AOSHAN_LAY or _scute_layout(110.0, 20.0)
+    L, Nm, Nc, MH, CH = lay['L'], lay['Nm'], lay['Nc'], lay['MH'], lay['CH']
+    rr = b.sep(b.attr('Col'))[0]
+    vr = b.math('SUBTRACT', lay['VR'], uvs[1])
+    un = b.math('DIVIDE', uvs[0], L)
+
+    def plates(n, off, w):
+        f = b.math('FRACT', b.math('ADD', b.math('MULTIPLY', un, n), off))
+        lat = b.math('MULTIPLY', b.math('MINIMUM', f, b.math('SUBTRACT', 1.0, f)), b.math('MULTIPLY', rr, w))
+        return lat, b.math('FLOOR', b.math('ADD', b.math('MULTIPLY', un, n), off))
+    lm, im = plates(Nm, 0.5, L / Nm)
+    lc, ic = plates(Nc, 0.0, L / Nc)
+    lv, iv = plates(Nc, 0.5, L / Nc)
+    e_m = b.math('MINIMUM', lm, b.math('MINIMUM', vr, b.math('SUBTRACT', MH, vr)))
+    e_c = b.math('MINIMUM', lc, b.math('MINIMUM', b.math('SUBTRACT', vr, MH), b.math('SUBTRACT', MH + CH, vr)))
+    e_v = b.math('MINIMUM', lv, b.math('SUBTRACT', vr, MH + CH))
+    row_m = b.math('LESS_THAN', vr, MH)
+    row_c = b.math('LESS_THAN', vr, MH + CH)
+    e_ = b.math('MAXIMUM', b.mixf(row_m, b.mixf(row_c, e_v, e_c), e_m), 0.0)       # metres from the seam
+    rnd = b.white(b.mixf(row_m, b.mixf(row_c, b.math('ADD', iv, 300.0), b.math('ADD', ic, 200.0)), b.math('ADD', im, 100.0)))
+    seam = b.maprange(e_, 0.0, 0.13, 1.0, 0.0)
+    gilt = b.math('MULTIPLY', b.maprange(e_, 0.17, 0.21, 0.0, 1.0), b.maprange(e_, 0.36, 0.40, 1.0, 0.0))
+    # growth rings: three fine inked lines following each scute's outline toward its crown
+    gr = b.math('ABSOLUTE', b.math('SUBTRACT', b.math('FRACT', b.math('DIVIDE', e_, 0.46)), 0.5))
+    ring = b.math('MULTIPLY', b.maprange(gr, 0.41, 0.47, 0.0, 1.0), b.maprange(e_, 0.62, 0.75, 0.0, 1.0))
+    ring = b.math('MULTIPLY', ring, b.maprange(e_, 1.7, 1.9, 1.0, 0.0))
+    dome = b.maprange(e_, 0.0, 1.7, 0.0, 1.0, 'SMOOTHSTEP')                 # (the swelling itself is in the mesh)
     n = b.noise(pos, 1.1, 4, 0.6)
     body = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.012, 0.065, 0.055), (0.03, 0.115, 0.09))
     body = b.mixc(1.0, body, b.comb(*([b.maprange(rnd, 0, 1, 0.75, 1.2)] * 3)), 'MULTIPLY')
-    col = b.mixc(seam, body, (0.008, 0.01, 0.008))
+    col = b.mixc(b.math('MULTIPLY', ring, 0.7), body, (0.006, 0.02, 0.016))
+    col = b.mixc(seam, col, (0.008, 0.01, 0.008))
     col = b.mixc(gilt, col, (0.8, 0.56, 0.2))
     # snow lodged on the upper, flatter scutes, drifted into the seams, gone from the steep rim
     nz = b.sep(b.geom('Normal'))[2]
@@ -1627,9 +1674,10 @@ def m_turtle_lantern(name):
     sn = b.math('MAXIMUM', sn, b.math('MULTIPLY', seam, b.maprange(nz, 0.4, 0.7, 0.0, 1.0)))
     col = b.mixc(sn, col, (0.62, 0.66, 0.72))
     gilt = b.math('MULTIPLY', gilt, b.math('SUBTRACT', 1.0, sn))
+    relief = b.math('SUBTRACT', b.math('ADD', b.math('MULTIPLY', gilt, 0.6), b.math('MULTIPLY', dome, 0.3)), b.math('MULTIPLY', ring, 0.35))
     bs = b.principled(base=col, metal=b.math('MULTIPLY', gilt, 0.9), rough=b.mixf(gilt, b.mixf(sn, 0.6, 0.75), 0.3), sheen=0.04,
-                      normal=b.bump(b.math('ADD', dome, b.math('MULTIPLY', gilt, 0.15)), 0.8, 0.12))
-    cen = b.maprange(e_, 0.08, 0.45, 0.0, 1.0)
+                      normal=b.bump(relief, 0.6, 0.03))
+    cen = b.maprange(e_, 0.4, 1.6, 0.0, 1.0)
     cen = b.math('MULTIPLY', cen, b.math('SUBTRACT', 1.0, sn))
     e = b.n('ShaderNodeEmission', Color=(0.42, 0.62, 0.26))
     es = b.math('MULTIPLY', cen, b.maprange(n, 0.2, 0.8, 0.1, 0.26))

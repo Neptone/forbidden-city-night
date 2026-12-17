@@ -91,7 +91,8 @@ def m_lantern_city(name):
     lit = b.math('GREATER_THAN', v, 0.3)                    # the Lantern Festival: most gates hang one out
     e = b.n('ShaderNodeEmission')
     b.link(b.mixc(b.math('GREATER_THAN', c2[1], 0.72), (1.0, 0.22, 0.05), (1.0, 0.45, 0.12)), e.inputs['Color'])
-    b.link(b.math('MULTIPLY', lit, b.maprange(c2[0], 0, 1, 4.0, 12.0)), e.inputs['Strength'])
+    # (bright enough that from the air, through the haze, the city glitters with them)
+    b.link(b.math('MULTIPLY', lit, b.maprange(c2[0], 0, 1, 12.0, 36.0)), e.inputs['Strength'])
     b.out(e)
     m.cycles.emission_sampling = 'NONE'
     return m
