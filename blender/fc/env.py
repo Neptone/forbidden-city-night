@@ -10,8 +10,11 @@ from .core import coll
 # 崇祯十七年正月十五 (22 Feb 1644), early evening in Beijing: the full moon a couple of hours
 # above the eastern horizon (az ~100-120, el ~25-40 between 19:30 and 21:00); set a little
 # south of its true bearing so it rakes across the south-facing fronts
-MOON_AZ = 128.0   # degrees from north, clockwise
-MOON_EL = 26.0
+# the full moon of 元宵 two or three hours after dusk: it rose a little north of east (opposite a
+# February sun that set south of west) and now stands low in the east, so it lights both slopes
+# of every east-west roof and lays long, hard shadows westward across the courts
+MOON_AZ = 100.0   # degrees from north, clockwise
+MOON_EL = 25.0
 
 
 def moon_dir(az=MOON_AZ, el=MOON_EL):

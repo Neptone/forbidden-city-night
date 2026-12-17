@@ -61,7 +61,8 @@ def m_window_city(name):
     # an oil lamp behind paper: few windows, dim, the glow diffused across the whole paper pane
     lit = b.math('MULTIPLY', b.math('GREATER_THAN', v, 0.8), b.math('GREATER_THAN', rnd, 0.3))       # festival night: many up late
     lvl = b.maprange(b.sep(c)[0], 0, 1, 0.25, 1.0)
-    s = b.math('MULTIPLY', b.math('MULTIPLY', lit, lvl), 0.55)
+    # (dim: a lamp behind paper glows, it does not shine like an electric window)
+    s = b.math('MULTIPLY', b.math('MULTIPLY', lit, lvl), 0.24)
     warm = b.mixc(b.sep(c)[1], (1.0, 0.4, 0.13), (1.0, 0.5, 0.2))
     e = b.n('ShaderNodeEmission')
     b.link(warm, e.inputs['Color'])

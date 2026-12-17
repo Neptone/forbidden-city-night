@@ -273,7 +273,7 @@ def santai(C):
     for k in range(3):
         poly = parts.offset_poly(poly0, -4.2 * k)
         z0 = th * k
-        parts.poly_profile(mb, poly, parts.XUMI, z0, th, 0, scale_o=1.6)
+        parts.poly_profile(mb, poly, parts.XUMI, z0, th, 0, scale_o=2.3)     # deep enough to draw shadow lines
         parts.poly_cap(mb, poly, z0 + th, 1)
         rp = parts.offset_poly(poly, -0.35)
         rails += parts.railing(f'Santai_rail_{k}', rp, z0 + th, C, spacing=1.55, gaps=gaps)
@@ -1296,7 +1296,8 @@ def festival(C, H, gates):
                    (-454, 14.0)):
         for sx in (-1, 1):
             rack_pts.append((sx * x, y + r.uniform(-3, 3), 0.0))
-            rack_yaw.append(-sx * math.pi / 2)              # front (local -y) faces the axis
+            rack_yaw.append(-sx * math.pi / 4)              # front (local -y) turned toward the axis and the approach,
+                                                            # so from the way its lanterns read one by one, never edge-on
     dressing.racks('Racks', rack_pts, rack_yaw, L, seed=73, w=7.0, h=6.0, n=4)
     # 3. 三台: two lantern stands at the head of the central stairs (top tier) instead of a row of dots
     st = [(-11.2, Y['santai_s'] + 10.2, 8.13), (11.6, Y['santai_s'] + 9.8, 8.13)]

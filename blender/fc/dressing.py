@@ -253,7 +253,7 @@ def lamp_posts(name, P, yaw, coll_, color='red', seed=3, scale=0.72):
     # the lantern's cord (1.4 m x scale above its hook) ends at the arm
     hz = 3.38 - 1.4 * scale
     hooks = P + np.stack([-np.sin(yaw) * 1.0, np.cos(yaw) * 1.0, np.full(len(P), hz)], 1)
-    return hang(name + '_lan', hooks, coll_, 'gongdeng', color, scale, seed, yaw=yaw, power=55.0)
+    return hang(name + '_lan', hooks, coll_, 'gongdeng', color, scale, seed, yaw=yaw, power=80.0)
 
 
 def proto_pole():
@@ -1215,7 +1215,7 @@ def _ellipsoid(mb, c, sc, mat, n=14, M=None):
     lathe(mb, prof, n=n, mat=mat, M=(M @ Mx) if M is not None else Mx)
 
 
-AOSHAN_HS = 6.0     # height of the 鳌 shell dome above its rim
+AOSHAN_HS = 8.0     # height of the 鳌 shell dome above its rim (a carapace, not a stage)
 AOSHAN_VRIM = [20.0]  # arc length (m) from the crown of the shell to its rim, set by _turtle
 AOSHAN_HP = 0.42    # profile exponent: < 0.5 rises steeply at the rim like a carapace
 
@@ -1269,9 +1269,13 @@ def _turtle(name, x, y, a, bb, C, r, hs=AOSHAN_HS):
     # neck rising from under the shell, head looking out and a little up
     path = np.array([(x, yf + 4.5, 1.6), (x, yf + 1.4, 2.6), (x, yf - 1.6, 3.5), (x, yf - 3.9, 4.0)])
     for k in range(len(path) - 1):
-        rad = 2.0 - 0.28 * k
+        rad = (2.0 - 0.28 * k) * 1.45
         ring = [(rad * math.cos(t), rad * 0.85 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 13)[:-1]]
         sweep(mb, ring, path[k:k + 2], up=(0, 0, 1), mat=2, caps=False, smooth=True)
+    # the head is built at its old size and then enlarged about the end of the neck, so it reads
+    # as the beast carrying the mountain from across the forecourt
+    HEAD_K, pivot = 1.65, np.array((x, yf - 3.9, 4.0))
+    k_head = len(mb.V)
     hx, hy, hz = x, yf - 6.0, 4.5
     _ellipsoid(mb, (hx, hy, hz), (1.85, 3.0, 1.45), 2)                # skull
     _ellipsoid(mb, (hx, hy - 2.7, hz + 0.05), (1.25, 1.55, 0.8), 2)   # upper snout
@@ -1282,6 +1286,7 @@ def _turtle(name, x, y, a, bb, C, r, hs=AOSHAN_HS):
     _ellipsoid(mb, (hx, hy - 2.3, hz - 0.5), (0.95, 1.7, 0.42), 5)
     _ellipsoid(mb, (hx, hy - 2.9, hz - 0.78), (0.42, 1.0, 0.14), 5)
     cone = [(0.0, 0.0), (0.12, 0.0), (0.1, 0.25), (0.05, 0.6), (0.0, 1.0)]
+    flip = []
     for sx in (-1, 1):
         for (fx, fy, fz, L_, dn) in ((0.72, -3.7, -0.3, 0.75, True), (0.42, -4.0, -0.22, 0.45, True), (0.82, -3.35, -1.35, 0.6, False)):
             Mf = Matrix.Translation((hx + sx * fx, hy + fy, hz + fz)) @ Matrix.Rotation(math.pi if dn else 0.0, 4, 'X') @ \
@@ -1303,8 +1308,8 @@ def _turtle(name, x, y, a, bb, C, r, hs=AOSHAN_HS):
               np.array([(hx + sx * 1.0, hy - 3.6, hz + 0.1), (hx + sx * 2.0, hy - 3.9, hz - 0.2), (hx + sx * 2.8, hy - 3.4, hz - 0.8),
                         (hx + sx * 3.1, hy - 2.6, hz - 1.0)]), mat=2, caps=True)
         # front flippers, splayed on the paving
-        Mf = Matrix.Translation((x + sx * a * 0.62, yf + 2.2, 0.6)) @ Matrix.Rotation(sx * 0.5, 4, 'Z') @ Matrix.Rotation(-0.15, 4, 'X')
-        _ellipsoid(mb, (0, 0, 0), (1.6, 3.4, 0.45), 0, M=Mf)
+        Mf = Matrix.Translation((x + sx * a * 0.55, yf + 0.8, 0.75)) @ Matrix.Rotation(sx * 0.62, 4, 'Z') @ Matrix.Rotation(-0.12, 4, 'X')
+        flip.append(Mf)
     # flame-like mane: broad tapering gilt spikes fanned back along the head and neck
     def spike(base_, tip_, r0, flat, mat):
         d_ = np.asarray(tip_, float) - np.asarray(base_, float)
@@ -1321,6 +1326,12 @@ def _turtle(name, x, y, a, bb, C, r, hs=AOSHAN_HS):
         sweep(mb, [(0.12 * math.cos(q), 0.12 * math.sin(q)) for q in np.linspace(0, 2 * math.pi, 6)[:-1]],
               np.array([(hx + sx * 0.3, hy - 3.0, hz - 1.6), (hx + sx * 0.5, hy - 3.2, hz - 2.4), (hx + sx * 0.9, hy - 2.9, hz - 3.0)]),
               mat=2, caps=True)
+    def head_xf(p_):
+        return tuple(pivot + (np.asarray(p_, float) - pivot) * HEAD_K)
+    for i_ in range(k_head, len(mb.V)):
+        mb.V[i_] = (pivot + (mb.V[i_].astype(np.float64) - pivot) * HEAD_K).astype(np.float32)
+    for Mf in flip:                                   # big paddle flippers, built after the scaling
+        _ellipsoid(mb, (0, 0, 0), (3.0, 6.2, 0.75), 0, M=Mf)
     # bulging eyes: each its own object, gazing out and down the approach (local -y)
     em = MB()
     _ellipsoid(em, (0, 0, 0), (0.5, 0.5, 0.5), 0, n=18)
@@ -1329,13 +1340,14 @@ def _turtle(name, x, y, a, bb, C, r, hs=AOSHAN_HS):
     for sx in (-1, 1):
         eo = bpy.data.objects.new(f'{name}_eye_{sx}', eye_me)
         C.objects.link(eo)
-        eo.location = (hx + sx * 1.22, hy - 1.5, hz + 0.72)
+        eo.location = head_xf((hx + sx * 1.22, hy - 1.5, hz + 0.72))
         eo.rotation_euler = (-0.15, 0.0, sx * 0.46)
+        eo.scale = (1.15,) * 3                     # (eyes kept near their old size: no cartoon stare)
     mb.obj(name + '_turtle', [mats.mat('turtle_lantern'), mats.mat('gold'), mats.mat('turtle'), mats.mat('window_warm'),
                               mats.mat('marble'), mats.mat('verm')], C)
-    hang(name + '_mouth_pearl', [(hx, hy - 2.9, hz - 0.15)], C, 'shadeng', 'white', 0.62, 93, power=60.0)
+    hang(name + '_mouth_pearl', [head_xf((hx, hy - 2.9, hz - 0.15))], C, 'shadeng', 'white', 0.62 * HEAD_K, 93, power=60.0)
     # fire in the open jaws, lighting the fangs, the tongue and the underside of the snout
-    light_rig(name + '_mouth_fire', np.array([(hx, hy - 2.2, hz - 0.45)]), C, (1.0, 0.38, 0.1), 160.0)
+    light_rig(name + '_mouth_fire', np.array([head_xf((hx, hy - 2.2, hz - 0.45))]), C, (1.0, 0.38, 0.1), 220.0)
 
 
 def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
@@ -1372,7 +1384,7 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
         for k in range(ns):
             if (k + 0.4) / ns * H > H - 1.4:
                 break
-            n = max(4, int(2 * math.pi * _crag(R, H, (k + 0.4) / ns, 0.0, ph) / r.uniform(0.5, 0.66)))
+            n = max(3, int(2 * math.pi * _crag(R, H, (k + 0.4) / ns, 0.0, ph) / r.uniform(0.82, 1.05)))
             seg_ = []
             # two or three strings of lamps down every cliff (叠灯), each on its own pole
             fr = (0.56, 0.2) if r.random() < 0.55 else (0.72, 0.42, 0.1)
@@ -1448,7 +1460,9 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
     P = np.array(lan_pts)
     O = np.array(lan_out)
     cols = np.array(lan_cols)
-    sizes = (0.42, 0.55, 0.72)
+    # (big enough to read as lanterns of different kinds from the far side of the forecourt,
+    # not as a string of points of light)
+    sizes = (0.62, 0.82, 1.08)
     size = r.choice(sizes, len(P), p=[0.4, 0.4, 0.2])
     kinds = list(LANTERN_KINDS)
     kd_p = {'shadeng': 0.35, 'gongdeng': 0.2, 'lotus': 0.12, 'tong': 0.1, 'ball': 0.1, 'gourd': 0.07, 'fish': 0.06}
@@ -1516,9 +1530,9 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
     _aoshan_extras(name, x, y, w, d, h, C, r)
     # light: the candle in every other lantern, so each warms its own patch of the painted cliff
     # behind it and the silk between stays dark
-    lit = r.random(len(P)) < 0.3
+    lit = r.random(len(P)) < 0.45
     LP = P[lit] + np.c_[O[lit] * 0.05, 0.75 - 0.62 * size[lit]]
-    light_rig(f'{name}_lights', LP, C, (1.0, 0.44, 0.17), 12.0)
+    light_rig(f'{name}_lights', LP, C, (1.0, 0.44, 0.17), 14.0)
     print('[aoshan] lanterns', n_, 'lights', int(lit.sum()), 'pines', len(pine_pts))
     # festoons: lantern strings draped between the peaks across the front
     pts = []
@@ -1686,25 +1700,29 @@ def m_turtle(name):
     vor = b.N.new('ShaderNodeTexVoronoi')
     vor.feature = 'DISTANCE_TO_EDGE'
     b.set(vor.inputs['Vector'], pos)
-    vor.inputs['Scale'].default_value = 2.4
+    vor.inputs['Scale'].default_value = 1.3
     dist = vor.outputs['Distance']
     vc = b.N.new('ShaderNodeTexVoronoi')
     b.set(vc.inputs['Vector'], pos)
-    vc.inputs['Scale'].default_value = 2.4
+    vc.inputs['Scale'].default_value = 1.3
     crnd = b.sep(vc.outputs['Color'])[0]
     seam = b.maprange(dist, 0.0, 0.045, 1.0, 0.0)
     swell = b.maprange(dist, 0.0, 0.25, 0.0, 1.0, 'SMOOTHSTEP')
     n = b.noise(pos, 3.0, 3, 0.5)
-    silk = b.ramp(crnd, [(0.0, (1.0, 0.62, 0.16)), (0.55, (1.0, 0.62, 0.16)), (0.56, (1.0, 0.24, 0.06)), (0.86, (1.0, 0.24, 0.06)),
-                         (0.87, (0.36, 0.8, 0.3)), (1.0, (0.36, 0.8, 0.3))])
+    # mostly gilt silk, a scale of vermilion here and there and very rarely green: one creature,
+    # not a patchwork
+    silk = b.ramp(crnd, [(0.0, (1.0, 0.62, 0.16)), (0.8, (1.0, 0.6, 0.15)), (0.81, (1.0, 0.24, 0.06)), (0.96, (1.0, 0.24, 0.06)),
+                         (0.97, (0.36, 0.8, 0.3)), (1.0, (0.36, 0.8, 0.3))])
     gold = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.42, 0.24, 0.06), (0.66, 0.42, 0.12))
     col = b.mixc(seam, b.vmath('MULTIPLY', silk, (0.3, 0.3, 0.3)), gold)
     bs = b.principled(base=col, metal=b.math('MULTIPLY', seam, 0.9), rough=b.mixf(seam, 0.55, 0.4),
                       normal=b.bump(swell, 0.7, 0.05))
-    hot = b.maprange(dist, 0.03, 0.3, 0.0, 1.0, 'SMOOTHSTEP')
+    # big painted scales glowing softly through the silk, the candle showing only as a broad warm
+    # swell in each - a lit figure, not a net of little lights
+    hot = b.maprange(dist, 0.02, 0.45, 0.35, 1.0, 'SMOOTHSTEP')
     e = b.n('ShaderNodeEmission')
-    b.link(b.mixc(b.math('MULTIPLY', hot, 0.35), silk, (1.0, 0.78, 0.4)), e.inputs['Color'])
-    b.link(b.math('MULTIPLY', b.math('MULTIPLY', hot, b.math('SUBTRACT', 1.0, seam)), b.maprange(n, 0.2, 0.8, 0.45, 1.2)), e.inputs['Strength'])
+    b.link(b.mixc(b.math('MULTIPLY', hot, 0.2), silk, (1.0, 0.78, 0.4)), e.inputs['Color'])
+    b.link(b.math('MULTIPLY', b.math('MULTIPLY', hot, b.math('SUBTRACT', 1.0, seam)), b.maprange(n, 0.2, 0.8, 0.3, 0.7)), e.inputs['Strength'])
     add = b.n('ShaderNodeAddShader')
     b.link(bs.outputs[0], add.inputs[0])
     b.link(e.outputs[0], add.inputs[1])

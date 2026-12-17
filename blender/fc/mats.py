@@ -506,7 +506,10 @@ def _roof_snow(name, glaze):
     bare = b.math('MULTIPLY', b.math('POWER', ridge, 3.0), b.maprange(b.math('ADD', along, b.math('MULTIPLY', b.math('SUBTRACT', n1, 0.5), 0.3)),
                                                                      0.68, 0.76, 0.0, 0.6))
     bare = b.math('MULTIPLY', bare, b.maprange(show, 0.3, 0.7, 0.0, 1.0))
-    k = b.math('MULTIPLY', b.maprange(n1, 0.3, 0.7, 0.9, 1.0), b.maprange(ridge_s, 0.0, 1.0, 0.96, 1.0))
+    # the rows read from any distance as fine lines: the layer lies thinnest along each roll's
+    # crest, greying it, while the channels between stay full and white
+    crest = b.math('MULTIPLY', b.math('POWER', ridge, 5.0), b.maprange(show, 0.08, 0.7, 0.45, 1.0))
+    k = b.math('MULTIPLY', b.maprange(n1, 0.3, 0.7, 0.9, 1.0), b.maprange(crest, 0.0, 1.0, 1.0, 0.72))
     sc = b.mixc(1.0, SNOW['col'], b.comb(k, k, k), 'MULTIPLY')
     c = b.mixc(bare, sc, glaze)
     h = b.math('ADD', b.math('MULTIPLY', ridge_s, 1.0), b.math('ADD', b.math('MULTIPLY', n1, 1.2), b.math('MULTIPLY', n2, 0.05)))
@@ -659,11 +662,12 @@ def m_ridge_y(name):
     """Ridges / 正吻 / beasts: glazed yellow, smoother."""
     m = new_mat(name)
     b = NB(m.node_tree)
-    col, big = _glaze_color(b, (0.62, 0.42, 0.11), (0.44, 0.28, 0.07), 0.15)
-    # tonight's fall rides the rounded ridge tiles as a cap over their upper half, the glaze
-    # showing on the flanks below it
-    col, rough, sm = _fresh(b, col, b.maprange(big, 0.2, 0.8, 0.16, 0.4), up=(0.42, 0.66), holes=0.05, scale=0.35, sheltered=False)
-    b.out(b.principled(base=col, rough=rough, coat=0.4 if sm is None else b.mixf(sm, 0.4, 0.0), coat_rough=0.1, spec=0.5))
+    # old ochre glaze on fired clay - a soft sheen, never the mirror of polished brass
+    col, big = _glaze_color(b, (0.5, 0.33, 0.085), (0.36, 0.22, 0.055), 0.15)
+    # tonight's fall rides the rounded ridge tiles as a thick cap, the glaze showing only on the
+    # flanks below it
+    col, rough, sm = _fresh(b, col, b.maprange(big, 0.2, 0.8, 0.4, 0.62), up=(0.3, 0.56), holes=0.02, scale=0.35, sheltered=False)
+    b.out(b.principled(base=col, rough=rough, coat=0.18 if sm is None else b.mixf(sm, 0.18, 0.0), coat_rough=0.32, spec=0.38))
     return m
 
 

@@ -626,14 +626,14 @@ def procession(C, L, name, start, heading, n, frames, speed=1.05, spacing=2.0, f
             # they came up this way: each man's own line of prints behind him, wandering a little and
             # broken where he stepped wide - not a ruled pair of ruts
             ts = np.linspace(-r.uniform(45.0, 70.0), float(np.dot(pe - p0, d)), 10)
-            lat = r.normal(0, 0.3, len(ts))
+            lat = r.normal(0, 0.6, len(ts))
             lat[-2:] = 0.0
             for k in range(len(ts) - 1):
                 if k < len(ts) - 3 and r.random() < 0.2:
                     continue
                 a_ = p0 + d * ts[k] + side * lat[k]
                 b_ = p0 + d * ts[k + 1] + side * lat[k + 1]
-                FOOTFALL.append(('line', float(a_[0]), float(a_[1]), float(b_[0]), float(b_[1]), 0.42, 0.22))
+                FOOTFALL.append(('line', float(a_[0]), float(a_[1]), float(b_[0]), float(b_[1]), 0.42, 0.13))
             if i == 0 and fx == files[0]:
                 # and the lane the whole procession scuffed between and around its files
                 c0 = np.array(start, float) + side * float(np.mean(files))
@@ -805,8 +805,8 @@ def populate(root, Y):
     # 3. lantern processions: north along the 千步廊 street (shot S02), and across the
     #    乾清宮 courtyard (shot S09)
     # beside the 御路 (the axial way itself is the emperor's), on its west side
-    procession(C, L, 'Bearers_qianbu', (-7.2, Y['daming'] + 150, 0.0), 0.0, 8, (1, 4500), speed=1.0, files=(-1.3, 1.3), power=7.0, seed=3)
+    procession(C, L, 'Bearers_qianbu', (-7.2, Y['daming'] + 150, 0.0), 0.0, 8, (1, 4500), speed=1.0, files=(-1.3, 1.3), power=14.0, seed=3)
     procession(C, L, 'Bearers_qianqing', (0, Y['qianqing_men'] + 16, 0.0), 0.0, 4, (3217, 4500), speed=0.9,
-               files=(-1.4, 1.4), z=1.5, power=7.0, seed=4)
+               files=(-1.4, 1.4), z=1.5, power=14.0, seed=4)
     print(f'[people] officials {len(P)}, guards {len(G)}')
     return C

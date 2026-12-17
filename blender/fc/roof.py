@@ -368,7 +368,7 @@ class Roof:
         from .core import grid
         r = self.rr
         for face, t0, t1, upper in self.faces():
-            nt = max(5, int((t1 - t0) * self.B / 0.9) + 3)
+            nt = max(5, int((t1 - t0) * self.B / 0.6) + 3)
             ts = np.linspace(t0, t1, nt)
             span = 2 * float(self.u_half(face, t0, upper))
             if span < 0.3:
@@ -384,6 +384,12 @@ class Roof:
             f = np.clip((N[..., 2] - 0.5) / 0.22, 0.0, 1.0)            # full below ~44 deg, gone by ~60 deg
             f = f * f * (3 - 2 * f)
             ph = 1.7 * face + 0.37 * self.A + 0.23 * self.z0
+            if t1 > 0.99:
+                # near the ridge the layer breaks up: wind-scoured, and slid off the steep top
+                # courses, so the rows show bare with snow lodged only in their channels
+                edge = 0.86 + 0.05 * np.sin(U * 0.41 + ph) + 0.035 * np.sin(U * 1.7 - ph) + 0.02 * np.sin(U * 3.9 + 2 * ph)
+                g = np.clip((edge - Tm) / 0.17, 0.0, 1.0)       # the roll crests surface first, then the channels
+                f = f * g * g * (3 - 2 * g)
             wob = 0.5 * np.sin(U * 0.83 + ph) * np.sin(Tm * self.B * 0.61 + 0.5 * ph) + 0.3 * np.sin(U * 2.9 - Tm * self.B * 1.7 + ph)
             off = r * (-0.8 + 2.4 * f + 0.4 * wob * f)
             Pp = P0 + N * off[..., None]

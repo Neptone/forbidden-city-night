@@ -741,6 +741,10 @@ def gate_platform(mb, hx, hy, h, arches, mat_wall, mat_tunnel, mat_top, batter=0
         gate_tunnel(mb, cx, w, hs, hy, b, h, mat_tunnel, M=M, square_front=square_front, door_at=door_at,
                     mat_door=mat_door, mat_face=mat_wall)
     if parapet:
+        # corbelled grey-brick cornice (冰盘檐) capping the red wall under the parapet: two courses
+        # stepping out, so a hard shadow line runs along the top of every face
+        for (z0_, z1_, o_) in ((h - 0.46, h - 0.26, 0.09), (h - 0.26, h, 0.19)):
+            boxz(mb, -hx - o_, -hy - o_, z0_, hx + o_, hy + o_, z1_, mat=mat_tunnel, M=M)
         # low parapet (宇墙) with coping around the top
         pt = 0.5
         ph = 1.1
