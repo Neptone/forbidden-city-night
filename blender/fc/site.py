@@ -9,7 +9,7 @@ import math
 import numpy as np
 import bpy
 from .core import MB, box, boxz, cyl, lathe, sweep, prism, xform, coll, T, rng, instance, quat_z
-from . import parts, hall, roof as roofm, mats, dressing
+from . import parts, hall, roof as roofm, mats, dressing, banks as bankm
 from .hall import Hall
 
 # key y-coordinates
@@ -123,90 +123,6 @@ def wall_loop(mb, pts, h=6.5, t=1.4, closed=True, gaps=()):
 def paving(mb, x0, y0, x1, y1, z=0.0, mat=0):
     V = np.array([(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], float)
     mb.add(V, [(0, 1, 2, 3)], UV=[(x0, y0), (x1, y0), (x1, y1), (x0, y1)], mat=mat)
-
-
-def snow_banks(mb, hw, y0, y1, z, mat, seed=0, skip=()):
-    """Snow shovelled off the swept imperial way, heaped in low berms along both kerbs, broken
-    where carts and feet crossed (each berm a separate tapered heap - no ribbon): cut square at
-    the kerb by the shovel, a flat facet for every stroke of the blade; its crown a heap of
-    thrown clods softened by the night's snow; slumping away from the path."""
-    from .core import grid
-    r = rng(seed)
-    lo, hi = min(y0, y1), max(y0, y1)
-    n = max(int((hi - lo) / 0.15), 2)
-    ys = np.linspace(lo, hi, n)
-    ph = r.uniform(0, 10, 4)
-    us = np.linspace(0, 1, 17)
-    # profile across a berm: a near-vertical face where the shovel cut it at the kerb, a lumpy
-    # crown of thrown clods, then a long slump away from the path
-    prof = np.where(us < 0.1, (us / 0.1) ** 0.45, 1.0) * (1 - (np.clip(us - 0.1, 0, None) / 0.9) ** 1.8)
-    cut = np.clip(1 - us / 0.16, 0, 1)                           # (how much of the stroke facet each column takes)
-    for sx in (-1, 1):
-        keep = np.ones(n, bool)
-        for (a, b) in skip:
-            keep &= ~((ys > a) & (ys < b))
-        keep &= (np.sin(ys / 11.0 + ph[2] + 2 * sx) + 0.7 * np.sin(ys / 3.7 + ph[1] * sx) + r.uniform(-0.3, 0.3, n)) > -1.5
-        # height and spread wander smoothly along the berm (no per-row noise: that read as coral)
-        q = r.uniform(0, 2 * np.pi, 6)
-        amp = (0.26 + 0.09 * np.sin(ys / 6.0 + ph[0] + sx) + 0.05 * np.sin(ys / 1.9 + ph[1])) * \
-            (1 + 0.2 * np.sin(ys / 2.3 + q[0]) + 0.1 * np.sin(ys / 0.95 + q[1]))
-        wid = 1.05 + 0.35 * np.sin(ys / 5.0 + ph[3] + sx) + 0.1 * np.sin(ys / 1.7 + q[2])
-        # the strokes of the blade along the kerb, each 0.3-0.45 m: its cut set a little in or out
-        # of the line and skewed a little, so the face is a row of flat facets with small steps
-        edges = lo - 0.4 + np.cumsum(r.uniform(0.3, 0.45, int((hi - lo) / 0.3) + 4))
-        sid = np.searchsorted(edges, ys)
-        mid = np.r_[lo - 0.2, 0.5 * (edges[1:] + edges[:-1]), hi + 0.2][np.clip(sid, 0, len(edges))]
-        f_off = r.uniform(-0.045, 0.045, len(edges) + 1)[np.clip(sid, 0, len(edges))] + \
-            r.uniform(-0.14, 0.14, len(edges) + 1)[np.clip(sid, 0, len(edges))] * (ys - mid)
-        runs, cur = [], []
-        for k in range(n):
-            if keep[k]:
-                cur.append(k)
-            elif cur:
-                runs.append(cur)
-                cur = []
-        if cur:
-            runs.append(cur)
-        for run in runs:
-            if len(run) < 23:                                        # (no stubs: they read as lumps)
-                continue
-            m_ = len(run)
-            taper = np.sin(np.linspace(0, np.pi, m_)) ** 0.6          # each heap rises and falls away
-            P = np.zeros((m_, len(us), 3))
-            for a, k in enumerate(run):
-                x0 = sx * (hw + 0.04 + f_off[k] * cut)
-                xs = x0 + sx * us * wid[k] * (0.55 + 0.45 * taper[a])
-                yy = ys[k]
-                lump = 0.55 * np.sin(yy / 0.85 + q[3] + 2.6 * us) * np.sin(yy / 0.53 + q[4] - 1.9 * us) + \
-                    0.45 * np.sin(yy / 1.6 + q[5] + 4.1 * us)
-                hgt = amp[k] * taper[a] * prof * (1 + 0.16 * lump * np.clip((us - 0.06) / 0.1, 0, 1))
-                P[a, :, 0] = xs
-                P[a, :, 1] = yy + 0.03 * np.sin(yy / 1.3 + q[0] + 3 * us)
-                P[a, :, 2] = z + hgt - 0.02
-            # clods thrown off the shovel onto the crown and down the slump: squarish lumps a hand
-            # or two across, rounded by the night's snow, the bigger ones near the kerb
-            yr0, yr1 = ys[run[0]], ys[run[-1]]
-            K = int((yr1 - yr0) * 5.5)
-            cyy = r.uniform(yr0, yr1, K)
-            cu = r.uniform(0.12, 0.85, K) ** 1.2
-            cr = r.uniform(0.09, 0.24, K) * (1.15 - 0.4 * cu)
-            ch = cr * r.uniform(0.35, 0.75, K)
-            ca = r.uniform(0, np.pi, K)
-            for kk in range(K):
-                a0 = max(0, int(np.searchsorted(ys[run], cyy[kk] - cr[kk] * 1.3)))
-                a1 = min(m_, int(np.searchsorted(ys[run], cyy[kk] + cr[kk] * 1.3)) + 1)
-                if a1 <= a0:
-                    continue
-                blk = P[a0:a1]
-                ac = min(max(int(np.searchsorted(ys[run], cyy[kk])), 0), m_ - 1)
-                xc = P[ac, 0, 0] + sx * cu[kk] * abs(P[ac, -1, 0] - P[ac, 0, 0])
-                dx_, dy_ = blk[..., 0] - xc, blk[..., 1] - cyy[kk]
-                c_, s_ = math.cos(ca[kk]), math.sin(ca[kk])
-                ex, ey = np.abs(c_ * dx_ + s_ * dy_) / cr[kk], np.abs(-s_ * dx_ + c_ * dy_) / cr[kk]
-                d4 = (ex ** 3 + ey ** 3) ** (1 / 3)
-                tp = taper[a0:a1, None]
-                blk[..., 2] += ch[kk] * tp * np.clip(1 - d4 ** 2, 0, 1) ** 0.6
-            grid(mb, P, mat=mat, smooth=True, flip=(sx > 0))
 
 
 def simple_platform(mb, cx, cy, hx, hy, h, mat_side=0, mat_top=1, xumi=True):
@@ -385,8 +301,8 @@ def santai(C):
                 parts.poly_cap(mb, lp, zb, 1)
                 ystart = yland
         for sx in (-1, 1):
-            parts.stair_rail(rb, cx + sx * (wd / 2 + 0.175), pts)
-    rb.obj('Santai_stair_rails', [mats.mat('marble')], C)
+            parts.stair_rail(rb, cx + sx * (wd / 2 + 0.175), pts, snow_mat=1)
+    rb.obj('Santai_stair_rails', [mats.mat('marble'), mats.mat('snow')], C)
     ob = mb.obj('Santai', M_mat(['marble', 'pave', 'marble_riser', 'yulu']), C)
     return ob
 
@@ -441,7 +357,7 @@ def hall_platforms(C, H):
     def flight_rails(cx, wd, ye, z1, d, inset=0.3, run=0.32, rise=0.15):
         Lf = max(1, int(round(z1 / rise))) * run
         for sx in (-1, 1):
-            parts.stair_rail(rb, cx + sx * (wd / 2 + 0.175), [(ye - d * inset, z1), (ye + d * Lf, 0.0)])
+            parts.stair_rail(rb, cx + sx * (wd / 2 + 0.175), [(ye - d * inset, z1), (ye + d * Lf, 0.0)], snow_mat=1)
     for d, ye in ((-1, Y['huangji_men'] - 16.5), (1, Y['huangji_men'] + 16.5)):
         flight_rails(0, 13, ye, 3.44, d, run=0.34)
         for sx in (-1, 1):
@@ -450,8 +366,8 @@ def hall_platforms(C, H):
     flight_rails(0, 10, 258, 2.9, 1)
     flight_rails(0, 6, Y['qinan'] - 11, 1.6, -1)
     for sx in (-1, 1):            # 丹陛 ramp up to the 后三宫 platform
-        parts.stair_rail(rb, sx * 5.8, [(127.0, 1.5), (140.3, 2.9)], drum=False)
-    rb.obj('Platform_stair_rails', [mats.mat('marble')], C)
+        parts.stair_rail(rb, sx * 5.8, [(127.0, 1.5), (140.3, 2.9)], drum=False, snow_mat=1)
+    rb.obj('Platform_stair_rails', [mats.mat('marble'), mats.mat('snow')], C)
     mb.obj('Platforms', M_mat(['marble', 'pave', 'marble_riser', 'yulu']), C)
 
 
@@ -1316,12 +1232,13 @@ def moat_and_ground(C):
     # inside the palace: paved courtyards everywhere (one big quad), imperial path on axis
     mb = MB()
     paving(mb, -X, -Yw, X, Yw, 0.0, 0)
-    # 御路 along the axis
-    for k, (y0, y1) in enumerate([(-471, Y['huangji_men'] - 16.5), (Y['huangji_men'] + 16.5, Y['santai_s'] - 22),
-                                  (Y['santai_n'] + 22, Y['qianqing_men'] - 9.5), (290, 335)]):
-        paving(mb, -3.2, y0, 3.2, y1, 0.03, 1)
-        snow_banks(mb, 3.2, y0, y1, 0.03, 2, seed=k, skip=[(-381, -359)])
-    mb.obj('Ground_palace', M_mat(['pave', 'imperial_path', 'snow']), C)
+    # 御路 along the axis, swept from step to step
+    loose = []
+    for k, (y0, y1) in enumerate([(-471, Y['huangji_men'] - 24.4), (Y['huangji_men'] + 24.4, Y['santai_s'] - 13.3),
+                                  (Y['santai_n'] + 13.3, Y['qianqing_men'] - 12.8), (290, 335)]):
+        paving(mb, -3.2, y0, 3.2, y1, 0.01, 1)
+        bankm.bank(mb, 3.2, y0, y1, 0.0, 2, seed=k, skip=[(-381, -359)], lumps=loose)
+    mb.obj('Ground_palace', M_mat(['pave', 'imperial_path', 'snow_bank']), C)
     # southern approach paving
     mb = MB()
     paving(mb, -WA, -578.5, WA, -WALL_Y, 0.02, 0)          # 午門 forecourt between the arms
@@ -1330,9 +1247,10 @@ def moat_and_ground(C):
     paving(mb, -232, Y['tianjie'] - 22, 232, Y['chengtian'] - 20, 0.02, 0)
     paving(mb, -52, Y['daming'] + 9, 52, Y['tianjie'] - 22, 0.02, 0)
     for k, (y0, y1) in enumerate([(-WALL_Y, Y['duan'] + 15), (Y['duan'] - 15, Y['chengtian'] + 20), (Y['chengtian'] - 20, Y['daming'] + 9)]):
-        paving(mb, -3.6, y0, 3.6, y1, 0.04, 1)
-        snow_banks(mb, 3.6, y0, y1, 0.04, 2, seed=10 + k, skip=[(Y['wai_jinshui'] - 10, Y['wai_jinshui'] + 10), (-650, -606)])
-    mb.obj('Ground_south', M_mat(['pave', 'imperial_path', 'snow']), C)
+        paving(mb, -3.6, y0, 3.6, y1, 0.03, 1)
+        bankm.bank(mb, 3.6, y0, y1, 0.02, 2, seed=10 + k, skip=[(Y['wai_jinshui'] - 10, Y['wai_jinshui'] + 10), (-650, -606)], lumps=loose)
+    mb.obj('Ground_south', M_mat(['pave', 'imperial_path', 'snow_bank']), C)
+    print('[banks] clods', bankm.clods('Clods', loose, C))
     # 西苑: the three lakes, their islands, bridges and shores
     lakes = xiyuan.ground(None, C, -X - o1)
     _world['lakes'] = lakes
@@ -1433,11 +1351,13 @@ def festival(C, H, gates):
                 centre = abs(i - (nb - 1) / 2) < 1.6
                 if not centre and every == 1 and rr.random() < 0.22:
                     continue                                     # not every bay is hung
-                # the central bays carry big palace lanterns, the rest smaller ones of mixed kinds
+                # the central bays carry big palace lanterns, the rest smaller ones of mixed kinds; and no
+                # two candles burn alike: some new and tall, some half gone, a few down to the stub
+                burn = 'b' if centre else rr.choice(['a', 'b', 'b', 'c'])
                 if centre:
-                    key = ('gongdeng', color, round(sc * 1.18, 2))
+                    key = ('gongdeng', color, round(sc * 1.18, 2), burn)
                 else:
-                    key = (kind if rr.random() < 0.7 else ('shadeng' if kind == 'gongdeng' else 'gongdeng'), color, round(sc * rr.choice([0.85, 0.95]), 2))
+                    key = (kind if rr.random() < 0.7 else ('shadeng' if kind == 'gongdeng' else 'gongdeng'), color, round(sc * rr.choice([0.85, 0.95]), 2), burn)
                 drop = rr.uniform(-0.12, 0.2) * sc
                 if every == 1 and not centre and rr.random() < 0.3:
                     # a pair hung either side of the bay's middle
@@ -1445,12 +1365,13 @@ def festival(C, H, gates):
                         groups.setdefault(key, []).append((a + (b - a) * f, yy, zb - drop))
                 else:
                     groups.setdefault(key, []).append(((a + b) / 2, yy, zb - drop))
-        for gi, ((kd, col, s_), pts) in enumerate(sorted(groups.items())):
+        for gi, ((kd, col, s_, burn), pts) in enumerate(sorted(groups.items())):
             P = xf(np.array(pts), h.M)
+            power, gain = {'a': (44.0, 0.45), 'b': (26.0, 0.0), 'c': (8.0, -0.6)}[burn]
+            # the lanterns themselves are the brightest thing under the eaves; what they throw on the doors
+            # behind is a pool each, with the dark between them
             dressing.hang(f'{h.name}_lan{"" if gi == 0 else "_" + str(gi)}', P, L, kd, col, s_, seed=(sum(map(ord, h.name)) + gi) % 1000, yaw=h.rz,
-                          # the big lanterns over the middle bays carry the light, the rest are small
-                          # candles: the front reads from its centre outward, not as one lit wall
-                          power=90.0 * s_ ** 2 * level * (0.8 if s_ == round(sc * 1.18, 2) else 0.22))
+                          power=power * s_ ** 2 * level * (1.35 if s_ == round(sc * 1.18, 2) else 1.0), gain=gain)
     for k in ('huangji', 'zhongji', 'jianji', 'huangji_men', 'qianqing_men', 'qianqing', 'jiaotai', 'kunning', 'kunning_men', 'qinan',
               'wenlou', 'wulou', 'huiji_men', 'guiji_men', 'jingyun_men', 'longzong_men', 'wenhua', 'wuying', 'zhongzuo', 'zhongyou',
               'houzuo', 'houyou', 'yuntai', 'rijing', 'yuehua', 'quezuo', 'queyou', 'wenhua_men', 'wuying_men'):
@@ -1474,7 +1395,7 @@ def festival(C, H, gates):
     # lantern hoisted to the crossbar and a silk streamer, as the court set up for the New Year -
     # so the festival carries on through the 皇極門 and the court is not a dark, empty field
     court = [(-31.0, -268.0, 0.0), (30.0, -271.0, 0.0), (-30.0, -177.0, 0.0), (31.5, -174.0, 0.0)]
-    dressing.tiandeng('Tiandeng', court, L, seed=76, h=14.0, scale=1.5)
+    dressing.tiandeng('Tiandeng', court, L, seed=76)
     rack_pts, rack_yaw = [], []
     for (y, x) in ((Y['daming'] + 140, 11.0), (Y['daming'] + 404, 11.5), (Y['chengtian'] + 52, 13.0), (Y['duan'] - 40, 12.5),
                    (-454, 14.0)):
@@ -1483,9 +1404,9 @@ def festival(C, H, gates):
             rack_yaw.append(-sx * math.pi / 4)              # front (local -y) turned toward the axis and the approach,
                                                             # so from the way its lanterns read one by one, never edge-on
     dressing.racks('Racks', rack_pts, rack_yaw, L, seed=73, w=7.0, h=6.0, n=4)
-    # 3. 三台: two lantern stands at the head of the central stairs (top tier) instead of a row of dots
-    st = [(-11.2, Y['santai_s'] + 10.2, 8.13), (11.6, Y['santai_s'] + 9.8, 8.13)]
-    dressing.racks('Santai_stand', st, [0.0, 0.0], L, seed=74, w=2.6, h=3.6, n=1, scale=0.95)
+    # 3. 三台: at the head of the central stairs and by the porch, palace lanterns on dragon-armed posts,
+    #    two and two, each with a small pool of its own on the swept deck
+    dressing.lamp_posts('Santai', [(-10.4, Y['santai_s'] + 9.9, 8.13), (10.4, Y['santai_s'] + 9.9, 8.13)], [math.pi / 2, -math.pi / 2], L, seed=74, scale=0.85)
     # 4. a lantern hung in the mouth of every gate passage, before the shut doors: it is seen, and
     #    it lights the vermilion leaves, their gilt studs and the jambs
     dressing.door_lanterns('Wumen_door_lan', [(0, -503.6, 10.0), (-13, -503.6, 8.5), (13, -503.6, 8.5)], L, 1.1, 2.3, seed=43, power=80.0)

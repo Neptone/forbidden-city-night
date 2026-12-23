@@ -4,7 +4,7 @@ import math
 import numpy as np
 import bpy
 from mathutils.geometry import tessellate_polygon
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from .core import MB, box, boxz, cyl, lathe, sweep, prism, xform, instance, proto_coll, quat_z, quat_from_axes, grid, T, _BOXF
 from . import mats
 
@@ -319,71 +319,148 @@ def rect(cx, cy, hx, hy):
 
 
 # ───────────────────────────────────────────────────────── railings (栏杆)
+def _loft(mb, secs, mat, M=None, n=10, caps=(True, True), smooth=True, square=2.6):
+    """Skin over cross-sections (y, z, half-width, half-height) set along +y, each a rounded square."""
+    a = np.linspace(0, 2 * math.pi, n, endpoint=False) + math.pi / n
+    e = 2.0 / square
+    cx, cz = np.sign(np.cos(a)) * np.abs(np.cos(a)) ** e, np.sign(np.sin(a)) * np.abs(np.sin(a)) ** e
+    V = np.concatenate([np.stack([w * cx, np.full(n, y), z + h * cz], 1) for (y, z, w, h) in secs])
+    F = [(k * n + j, k * n + (j + 1) % n, (k + 1) * n + (j + 1) % n, (k + 1) * n + j) for k in range(len(secs) - 1) for j in range(n)]
+    if caps[0]:
+        F.append(tuple(range(n))[::-1])
+    if caps[1]:
+        F.append(tuple(range((len(secs) - 1) * n, len(secs) * n)))
+    mb.add(V if M is None else xform(V, M), [f[::-1] for f in F], mat=mat, smooth=smooth)
+
+
+def dragon_head(mb, M=None, mat=0, horns=True, mane=True, gape=0.16):
+    """A carved dragon's head looking along +y, about 1.6 long from the back of the skull to the nose and 1.1
+    wide over the jaws (scale it with M): bossed brow, turned-up muzzle, open jaws with fangs, horns laid
+    back, ears, a mane of flame locks."""
+    M = Matrix.Identity(4) if M is None else M
+    _loft(mb, [(-0.35, 0.0, 0.36, 0.36), (0.0, 0.05, 0.46, 0.42), (0.3, 0.12, 0.5, 0.4), (0.55, 0.2, 0.44, 0.33), (0.8, 0.13, 0.33, 0.22), (1.05, 0.12, 0.29, 0.18),
+               (1.25, 0.18, 0.3, 0.19), (1.42, 0.17, 0.26, 0.15), (1.52, 0.13, 0.14, 0.08)], mat, M)
+    g = gape
+    _loft(mb, [(0.0, -0.3, 0.38, 0.17), (0.35, -0.34 - g * 0.3, 0.36, 0.13), (0.8, -0.3 - g * 0.9, 0.26, 0.085), (1.15, -0.24 - g * 1.4, 0.2, 0.07), (1.32, -0.2 - g * 1.5, 0.1, 0.045)], mat, M)
+    for sx in (-1, 1):
+        lathe(mb, [(0.0, -0.1), (0.075, -0.065), (0.1, 0.0), (0.075, 0.065), (0.0, 0.1)], n=8, mat=mat, M=M @ T(sx * 0.33, 0.62, 0.33))                     # eye
+        lathe(mb, [(0.0, -0.09), (0.07, -0.05), (0.085, 0.0), (0.06, 0.06), (0.0, 0.08)], n=8, mat=mat, M=M @ T(sx * 0.17, 1.38, 0.3))                      # nostril
+        for y, z, h in ((1.36, 0.02, -0.2), (1.05, -0.01, -0.12), (0.8, -0.03, -0.11)):                                                                    # upper teeth
+            lathe(mb, [(0.0, h), (0.035, 0.0), (0.0, 0.01)], n=5, mat=mat, M=M @ T(sx * 0.2, y, z))
+        for y, h in ((1.18, 0.17), (0.9, 0.1)):
+            lathe(mb, [(0.0, -0.01), (0.032, 0.0), (0.0, h)], n=5, mat=mat, M=M @ T(sx * 0.15, y, -0.22 - g * (1.3 if y > 1 else 1.0)))
+        # brow: three little flames
+        for k in range(3):
+            sweep(mb, [(-0.035, -0.02), (0.035, -0.02), (0.0, 0.03)], [(sx * (0.24 + 0.06 * k), 0.7 - 0.05 * k, 0.42), (sx * (0.27 + 0.09 * k), 0.58 - 0.1 * k, 0.56 + 0.03 * k),
+                                                                       (sx * (0.3 + 0.13 * k), 0.42 - 0.16 * k, 0.6 + 0.02 * k)], mat=mat, caps=True, M=M)
+        if horns:
+            q = [(sx * 0.2, 0.32, 0.46), (sx * 0.3, 0.02, 0.68), (sx * 0.36, -0.38, 0.78), (sx * 0.36, -0.75, 0.72)]
+            sweep(mb, [(0.055 * math.cos(t), 0.055 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 7, endpoint=False)], q, mat=mat, caps=True, smooth=True, M=M)
+            sweep(mb, [(0.04 * math.cos(t), 0.04 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 6, endpoint=False)],
+                  [(sx * 0.33, -0.15, 0.74), (sx * 0.37, -0.28, 0.93), (sx * 0.38, -0.48, 1.0)], mat=mat, caps=True, smooth=True, M=M)
+        V = np.array([(sx * 0.42, 0.18, 0.3), (sx * 0.5, 0.02, 0.36), (sx * 0.78, -0.28, 0.5), (sx * 0.52, -0.12, 0.2)])                                     # ear
+        mb.add(xform(V, M), [(0, 1, 2, 3), (3, 2, 1, 0)], mat=mat)
+        if mane:
+            for k, (x, z, ln, up) in enumerate(((0.44, 0.26, 0.62, 0.22), (0.47, 0.04, 0.75, 0.08), (0.43, -0.2, 0.7, -0.1), (0.3, -0.38, 0.55, -0.25))):
+                sweep(mb, [(-0.05, -0.028), (0.05, -0.028), (0.05, 0.028), (-0.05, 0.028)],
+                      [(sx * x, 0.02, z), (sx * (x + 0.12), -0.12 - ln * 0.2, z + up * 0.3 + 0.05), (sx * (x + 0.1), -0.1 - ln * 0.65, z + up * 0.6 - 0.04), (sx * (x + 0.2), -0.1 - ln, z + up)],
+                      mat=mat, caps=True, M=M)
+        # whisker curling from the lip
+        sweep(mb, [(-0.018, -0.018), (0.018, -0.018), (0.018, 0.018), (-0.018, 0.018)], [(sx * 0.27, 1.22, 0.06), (sx * 0.42, 1.2, 0.0), (sx * 0.5, 1.02, -0.05), (sx * 0.5, 0.82, 0.02)],
+              mat=mat, caps=True, M=M)
+    for k in range(4):                                                                    # crest down the nape
+        y = 0.12 - 0.2 * k
+        V = np.array([(-0.03, y + 0.12, 0.4), (0.03, y + 0.12, 0.4), (0.03, y - 0.1, 0.37), (-0.03, y - 0.1, 0.37), (0.0, y - 0.16, 0.62)])
+        mb.add(xform(V, M), [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], mat=mat)
+
+
+def _carved_post(s=1.0, snow=True, sm=1):
+    """望柱: a square shaft with a sunk panel on each face, a lotus collar, and a drum-shaped head cut
+    with clouds and dragons in relief (the relief is real, about a finger deep), a cap of snow on it."""
+    mb = MB()
+    h, w = 1.0, 0.23
+    box(mb, (0, 0, h / 2 * s), (w * s, w * s, h * s))
+    for k in range(4):                                                   # a raised border on each face
+        M = T(0, 0, 0, k * math.pi / 2)
+        f = w / 2 + 0.004
+        for (cx, cz, sx, sz) in ((-0.088, 0.57, 0.034, 0.74), (0.088, 0.57, 0.034, 0.74), (0.0, 0.923, 0.21, 0.034), (0.0, 0.217, 0.21, 0.034)):
+            box(mb, (cx * s, -f * s, cz * s), (sx * s, 0.018 * s, sz * s), M=M)
+    lathe(mb, [(0.115 * s, h * s), (0.142 * s, (h + 0.03) * s), (0.118 * s, (h + 0.065) * s), (0.086 * s, (h + 0.08) * s), (0.084 * s, (h + 0.105) * s),
+               (0.118 * s, (h + 0.125) * s), (0.138 * s, (h + 0.155) * s), (0.13 * s, (h + 0.185) * s), (0.1 * s, (h + 0.195) * s)], n=16)
+    # the head: bands of cloud scrolls winding up a slightly swelling drum
+    nz, na = 15, 26
+    P = np.zeros((nz, na + 1, 3))
+    t = np.linspace(0, 1, nz)
+    r0 = np.interp(t, [0, 0.06, 0.35, 0.72, 0.86, 0.94, 0.985, 1.0], [0.1, 0.116, 0.126, 0.122, 0.105, 0.075, 0.035, 0.0])
+    for i in range(nz):
+        for j in range(na + 1):
+            a = 2 * math.pi * (j % na) / na
+            q = math.sin(2 * a + 7.5 * t[i]) * math.sin(3 * a - 8.5 * t[i] + 0.8) + 0.45 * math.sin(5 * a + 12 * t[i])
+            rr = r0[i] + 0.017 * max(-0.6, min(q, 0.75)) * min(1.0, 9 * t[i] * (1 - t[i]) ** 0.7)
+            P[i, j] = (rr * math.cos(a) * s, rr * math.sin(a) * s, (h + 0.195 + 0.36 * t[i]) * s)
+    grid(mb, P, smooth=True, flip=True)
+    if snow:
+        zt = h + 0.195 + 0.36
+        lathe(mb, [(0.0, (zt - 0.05) * s), (0.082 * s, (zt - 0.052) * s), (0.094 * s, (zt - 0.03) * s), (0.083 * s, (zt + 0.008) * s),
+                   (0.05 * s, (zt + 0.034) * s), (0.0, (zt + 0.043) * s)], n=11, mat=sm, c=(0.008 * s, 0.012 * s, 0))
+    return mb
+
+
+def _carved_panel(s=1.0, snow=True, sm=1, nom=1.32):
+    """栏板, one span long (x from -0.5 to 0.5, stretched to the span; `nom`: the length it is drawn for):
+    a ground sill, a slab with two sunk cartouches, a ledge, vases under cloud brackets, a round handrail."""
+    mb = MB()
+    X = 1.0 / nom
+    box(mb, (0, 0, 0.07 * s), (1.0, 0.2 * s, 0.14 * s))
+    box(mb, (0, 0, 0.36 * s), (1.0, 0.09 * s, 0.46 * s))
+    for sy in (-1, 1):
+        y = sy * 0.052 * s
+        for (cx, cz, sx, sz) in ((0, 0.565, 1.0, 0.05), (0, 0.165, 1.0, 0.05), (-0.472, 0.365, 0.056, 0.36), (0.472, 0.365, 0.056, 0.36),
+                                 (0.0, 0.365, 0.05, 0.36)):
+            box(mb, (cx, y, cz * s), (sx, 0.026 * s, sz * s))
+        for cx in (-0.24, 0.24):                                         # a carved boss of clouds in each cartouche
+            lathe(mb, [(0.0, 0.0), (0.17, 0.0), (0.155, 0.35), (0.1, 0.8), (0.0, 1.0)], n=12,
+                  M=T(cx, sy * 0.044 * s, 0.365 * s) @ Matrix.Rotation(sy * -math.pi / 2, 4, 'X') @ Matrix.Diagonal((X, 0.55 * s, 0.026 * s, 1.0)))
+    box(mb, (0, 0, 0.612 * s), (1.0, 0.15 * s, 0.045 * s))
+    for cx, half in ((0.0, 0), (-0.5, 1), (0.5, -1)):                    # a vase in mid-span, half a vase at each post
+        S = Matrix.Diagonal((X, 1.0, 1.0, 1.0))
+        lathe(mb, [(0.05 * s, 0.63 * s), (0.036 * s, 0.655 * s), (0.066 * s, 0.705 * s), (0.07 * s, 0.735 * s), (0.04 * s, 0.78 * s), (0.05 * s, 0.8 * s)],
+              n=10, M=T(cx, 0, 0) @ S)
+        for dx, rr in ((-0.105, 0.045), (0.0, 0.056), (0.105, 0.045)):
+            if half and dx * half < 0:
+                continue
+            lathe(mb, [(0.0, -1.0), (0.6, -0.8), (1.0, 0.0), (0.7, 0.7), (0.0, 1.0)], n=8,
+                  M=T(cx + dx * X, 0, 0.815 * s) @ Matrix.Diagonal((rr * 1.25 * X, 0.055 * s, 0.036 * s, 1.0)))
+    ring = [(0.068 * s * math.cos(a), 0.06 * s * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 10, endpoint=False)]
+    sweep(mb, ring, [(-0.5, 0, 0.895 * s), (0.5, 0, 0.895 * s)], up=(0, 0, 1), smooth=True, caps=False)
+    if snow:
+        prof = [(-0.07 * s, -0.012 * s), (-0.064 * s, 0.022 * s), (-0.036 * s, 0.043 * s), (0.0, 0.05 * s), (0.034 * s, 0.041 * s),
+                (0.062 * s, 0.018 * s), (0.068 * s, -0.012 * s)]
+        sweep(mb, prof, [(-0.5, 0.0, 0.935 * s), (0.5, 0.0, 0.935 * s)], up=(0, 0, 1), mat=sm, smooth=True)
+        # and a thin line on the ledge below
+        box(mb, (0, 0, 0.64 * s), (0.8, 0.125 * s, 0.014 * s), mat=sm)
+    return mb
+
+
 def railing_protos(scale=1.0, snow=True):
     key = ('rail', round(scale, 2), snow)
     if key in _protos:
         return _protos[key]
     s = scale
     ms = [mats.mat('marble'), mats.mat('snow')]
-    # 望柱 post: a stout square shaft under a carved cloud head, a rounded cap of snow on top
+    post = _carved_post(s, snow).obj('proto_rail_post' + ('' if snow else '_dry'), ms, proto_coll())
+    panel = _carved_panel(s, snow).obj('proto_rail_panel' + ('' if snow else '_dry'), ms, proto_coll())
+    # 螭首, the terrace's rain spouts: a dragon's head at the end of a squared stone neck built into the
+    # deck, just below it, reaching some 0.9 m out over the tier beneath
     mb = MB()
-    box(mb, (0, 0, 0.54 * s), (0.23 * s, 0.23 * s, 1.08 * s))
-    lathe(mb, [(0.15 * s, 1.08 * s), (0.155 * s, 1.13 * s), (0.13 * s, 1.17 * s), (0.142 * s, 1.23 * s), (0.135 * s, 1.3 * s),
-               (0.09 * s, 1.36 * s), (0.035 * s, 1.4 * s), (0.0, 1.41 * s)], n=12)
+    _loft(mb, [(0.0, -0.05, 0.15, 0.15), (0.32, -0.05, 0.15, 0.15), (0.5, -0.03, 0.14, 0.14)], 0, Matrix.Diagonal((s, -s, s, 1.0)), n=8, square=6, caps=(False, False), smooth=False)
+    dragon_head(mb, Matrix.Translation((0, -0.62 * s, -0.045 * s)) @ Matrix.Rotation(math.pi, 4, 'Z') @ Matrix.Scale(0.345 * s, 4), 0, gape=0.22)
     if snow:
-        lathe(mb, [(0.0, 1.448 * s), (0.055 * s, 1.44 * s), (0.092 * s, 1.41 * s), (0.106 * s, 1.37 * s), (0.1 * s, 1.35 * s), (0.0, 1.35 * s)],
-              n=12, mat=1)
-    post = mb.obj('proto_rail_post' + ('' if snow else '_dry'), ms, proto_coll())
-    # 栏板 panel of unit length 1 along x (scaled per span): one carved slab - a solid 华板 below,
-    # 净瓶 balusters with narrow openings, the 寻杖 handrail - so from any distance the
-    # balustrade reads as an almost solid white band, its handrail drawn by a line of snow
-    mb = MB()
-    box(mb, (0, 0, 0.08 * s), (1.0, 0.14 * s, 0.16 * s))                # 地栿
-    box(mb, (0, 0, 0.40 * s), (1.0, 0.11 * s, 0.44 * s))                # 华板
-    box(mb, (0, 0, 0.645 * s), (1.0, 0.13 * s, 0.05 * s))
-    for xx in (-0.33, 0.0, 0.33):                                        # 净瓶
-        box(mb, (xx, 0, 0.74 * s), (0.15, 0.1 * s, 0.14 * s))
-    box(mb, (0, 0, 0.855 * s), (1.0, 0.14 * s, 0.09 * s))               # 寻杖
-    if snow:
-        prof = [(-0.08 * s, 0.0), (-0.066 * s, 0.03 * s), (-0.036 * s, 0.05 * s), (0.0, 0.056 * s), (0.036 * s, 0.05 * s),
-                (0.066 * s, 0.03 * s), (0.08 * s, 0.0)]
-        sweep(mb, prof, [(-0.5, 0.0, 0.895 * s), (0.5, 0.0, 0.895 * s)], up=(0, 0, 1), mat=1, caps=True)
-    panel = mb.obj('proto_rail_panel' + ('' if snow else '_dry'), ms, proto_coll())
-    # 螭首 dragon-head spout: lofted head tapering to a snout, brow ridge, slightly raised tip.
-    # It sits in the 上枋 just below the deck and projects ~0.8 m beyond the tier edge.
-    mb = MB()
-    secs = [(0.0, 0.30, -0.20, 0.10), (-0.36, 0.30, -0.20, 0.12), (-0.58, 0.28, -0.18, 0.17), (-0.74, 0.25, -0.16, 0.12),
-            (-0.95, 0.19, -0.13, 0.08), (-1.10, 0.13, -0.08, 0.06), (-1.17, 0.07, -0.03, 0.04)]
-    V, F = [], []
-    for (y, w, zb, zt) in secs:
-        V += [(-w / 2 * s, y * s, zb * s), (w / 2 * s, y * s, zb * s), (w / 2 * s, y * s, zt * s), (-w / 2 * s, y * s, zt * s)]
-    for i in range(len(secs) - 1):
-        a, b = 4 * i, 4 * (i + 1)
-        for e in range(4):
-            F.append((a + e, a + (e + 1) % 4, b + (e + 1) % 4, b + e))
-    F.append((0, 3, 2, 1))
-    m = 4 * (len(secs) - 1)
-    F.append((m, m + 1, m + 2, m + 3))
-    mb.add(np.array(V, float), F, smooth=True)
-    if snow:
-        # a cushion of snow along the spout's back, and short icicles from its lip (meltwater
-        # from the deck runs out through the spout by day and freezes at dusk)
-        Vc, Fc = [], []
-        cs = secs[1:6]
-        for (y, w, zb, zt) in cs:
-            Vc += [(-w * 0.44 * s, y * s, (zt - 0.01) * s), (w * 0.44 * s, y * s, (zt - 0.01) * s), (w * 0.3 * s, y * s, (zt + 0.04) * s),
-                   (-w * 0.3 * s, y * s, (zt + 0.04) * s)]
-        for i in range(len(cs) - 1):
-            a, b = 4 * i, 4 * (i + 1)
-            for e in range(4):
-                Fc.append((a + e, a + (e + 1) % 4, b + (e + 1) % 4, b + e))
-        Fc.append((0, 3, 2, 1))
-        m_ = 4 * (len(cs) - 1)
-        Fc.append((m_, m_ + 1, m_ + 2, m_ + 3))
-        mb.add(np.array(Vc, float), Fc, mat=1, smooth=True)
-        for (ix, L_) in ((-0.025, 0.26), (0.03, 0.17), (0.0, 0.11)):
-            lathe(mb, [(0.0, 0.0), (0.018 * s, 0.0), (0.012 * s, -0.3 * L_ * s), (0.005 * s, -0.75 * L_ * s), (0.0, -L_ * s)], n=6, mat=2,
-                  M=T(ix * s, -1.12 * s, -0.06 * s, 0.0))
+        # snow along the neck and between the horns, icicles from the lip (meltwater from the deck runs
+        # out through the spout by day and freezes at dusk)
+        _loft(mb, [(0.02, 0.1, 0.13, 0.03), (0.42, 0.1, 0.125, 0.04), (0.62, 0.12, 0.08, 0.045), (0.78, 0.14, 0.05, 0.02)], 1, Matrix.Diagonal((s, -s, s, 1.0)), n=8)
+        for (ix, iy, L_) in ((-0.03, -1.1, 0.26), (0.035, -1.08, 0.17), (0.0, -1.12, 0.11), (0.055, -0.95, 0.09)):
+            lathe(mb, [(0.0, -L_ * s), (0.005 * s, -0.75 * L_ * s), (0.012 * s, -0.3 * L_ * s), (0.018 * s, 0.0), (0.0, 0.0)], n=6, mat=2, M=T(ix * s, iy * s, -0.11 * s))
     chi = mb.obj('proto_chishou' + ('' if snow else '_dry'), [mats.mat('marble'), mats.mat('snow'), mats.mat('icicle')], proto_coll())
     _protos[key] = (post, panel, chi)
     return post, panel, chi
@@ -569,24 +646,19 @@ def _hexa(mb, xa, xb, ya, yb, zab, zbb, zat, zbt, mat, M=None):
     mb.add(V if M is None else xform(V, M), F, mat=mat)
 
 
-def _shear_box(mb, x, ya, za, yb, zb, w0, w1, t, mat):
-    """Box of thickness t (across x) between (ya,za)-(yb,zb), from w0 to w1 above that sloped
-    line: a rail or panel that follows the pitch of a stair while staying vertical."""
-    V = [(x - t / 2, ya, za + w0), (x + t / 2, ya, za + w0), (x + t / 2, yb, zb + w0), (x - t / 2, yb, zb + w0),
-         (x - t / 2, ya, za + w1), (x + t / 2, ya, za + w1), (x + t / 2, yb, zb + w1), (x - t / 2, yb, zb + w1)]
-    F = [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
-    if yb < ya:
-        F = [tuple(reversed(f)) for f in F]
-    mb.add(np.array(V, float), F, mat=mat)
+def _rail_piece(kind, s, snow_mat):
+    key = ('piece', kind, round(s, 2), snow_mat)
+    if key not in _protos:
+        fn = _carved_post if kind == 'post' else _carved_panel
+        _protos[key] = fn(s, snow_mat is not None, 0 if snow_mat is None else snow_mat)
+    return _protos[key]
 
 
-def _rail_post(mb, x, y, z, s, mat):
-    box(mb, (x, y, z + 0.5 * s), (0.2 * s, 0.2 * s, 1.2 * s), mat=mat)
-    lathe(mb, [(0.13 * s, 1.1 * s), (0.135 * s, 1.16 * s), (0.11 * s, 1.2 * s), (0.125 * s, 1.27 * s), (0.12 * s, 1.36 * s),
-               (0.08 * s, 1.44 * s), (0.03 * s, 1.5 * s), (0.0, 1.52 * s)], n=12, c=(x, y, z), mat=mat)
+def _rail_post(mb, x, y, z, s, snow_mat=None):
+    mb.extend(_rail_piece('post', s, snow_mat), T(x, y, z))
 
 
-def stair_rail(mb, x, pts, mat=0, spacing=1.45, s=1.0, first_post=False, drum=True):
+def stair_rail(mb, x, pts, mat=0, spacing=1.45, s=1.0, first_post=False, drum=True, snow_mat=None):
     """Balustrade along a stair's 垂带 and its landings, at constant x.  pts = [(y, z), ...]
     are base points from the top down; spans between them are split at ~spacing with 望柱
     posts, the 栏板 panels are sheared to the pitch (posts and 净瓶 stay vertical), and the
@@ -594,7 +666,7 @@ def stair_rail(mb, x, pts, mat=0, spacing=1.45, s=1.0, first_post=False, drum=Tr
     railing and is not repeated."""
     P = [np.array(p, float) for p in pts]
     if first_post:
-        _rail_post(mb, x, P[0][0], P[0][1], s, mat)
+        _rail_post(mb, x, P[0][0], P[0][1], s, snow_mat)
     for a, b in zip(P[:-1], P[1:]):
         k = max(1, int(round(abs(b[0] - a[0]) / spacing)))
         sg = 1.0 if b[0] > a[0] else -1.0
@@ -605,24 +677,18 @@ def stair_rail(mb, x, pts, mat=0, spacing=1.45, s=1.0, first_post=False, drum=Tr
             slope = (zb - za) / (yb - ya)
             pa, pb = ya + sg * 0.1 * s, yb - sg * 0.1 * s
             qa, qb = za + slope * (pa - ya), za + slope * (pb - ya)
-            _shear_box(mb, x, pa, qa, pb, qb, 0.0, 0.16 * s, 0.12 * s, mat)       # 地栿
-            _shear_box(mb, x, pa, qa, pb, qb, 0.16 * s, 0.54 * s, 0.09 * s, mat)  # 华板
-            _shear_box(mb, x, pa, qa, pb, qb, 0.54 * s, 0.59 * s, 0.13 * s, mat)
-            _shear_box(mb, x, pa, qa, pb, qb, 0.82 * s, 0.91 * s, 0.13 * s, mat)  # 寻杖
-            for f in (1 / 3, 2 / 3):                                              # 净瓶
-                yc = pa + (pb - pa) * f
-                zc = qa + (qb - qa) * f
-                boxz(mb, x - 0.045 * s, yc - 0.045 * s, zc + 0.58 * s, x + 0.045 * s, yc + 0.045 * s, zc + 0.83 * s, mat=mat)
-            _rail_post(mb, x, yb, zb, s, mat)
+            # the level panel, laid along the pitch: its length runs down the slope, uprights stay upright
+            M = Matrix(((0.0, -sg, 0.0, x), (pb - pa, 0.0, 0.0, (pa + pb) / 2), (qb - qa, 0.0, 1.0, (qa + qb) / 2), (0.0, 0.0, 0.0, 1.0)))
+            mb.extend(_rail_piece('panel', s, snow_mat), M)
+            _rail_post(mb, x, yb, zb, s, snow_mat)
     if drum:
         # 抱鼓石: slab with a drum and a small scroll beyond the foot post
         y_e, z_e = P[-1]
         dirn = 1.0 if P[-1][0] > P[-2][0] else -1.0
         boxz(mb, x - 0.08 * s, min(y_e, y_e + dirn * 0.8 * s), z_e, x + 0.08 * s, max(y_e, y_e + dirn * 0.8 * s), z_e + 0.42 * s, mat=mat)
-        from mathutils import Matrix as _M
         for (dy, dz, rr) in ((0.42, 0.66, 0.34), (0.86, 0.24, 0.14)):
             cyl(mb, (0, 0, 0), rr * s, 0.2 * s, n=18, mat=mat,
-                M=_M.Translation((x - 0.1 * s, y_e + dirn * dy * s, z_e + dz * s)) @ _M.Rotation(math.pi / 2, 4, 'Y'))
+                M=Matrix.Translation((x - 0.1 * s, y_e + dirn * dy * s, z_e + dz * s)) @ Matrix.Rotation(math.pi / 2, 4, 'Y'))
 
 
 # ───────────────────────────────────────────────────────── lattice bays

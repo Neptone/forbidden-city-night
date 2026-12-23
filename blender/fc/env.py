@@ -290,11 +290,24 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
         mr.inputs[2].default_value = desat_hi
         mr.inputs[3].default_value = shadow_desat
         mr.inputs[4].default_value = 0.0
+        # the grey is the brightness the rods see - hardly any red in it - so vermilion walls and columns
+        # sink to a deep blackish red under the moon instead of turning mauve
+        sp = N.new('CompositorNodeSeparateColor')
+        L.new(img, sp.inputs[0])
+        rod = None
+        for i, w in enumerate((0.05, 0.6, 0.35)):
+            q = N.new('ShaderNodeMath')
+            q.operation = 'MULTIPLY_ADD' if rod is not None else 'MULTIPLY'
+            L.new(sp.outputs[i], q.inputs[0])
+            q.inputs[1].default_value = w
+            if rod is not None:
+                L.new(rod, q.inputs[2])
+            rod = q.outputs[0]
         grey = N.new('ShaderNodeMix')
         grey.data_type = 'RGBA'
         grey.blend_type = 'MULTIPLY'
         grey.inputs[0].default_value = 1.0
-        L.new(bw.outputs['Val'], grey.inputs[6])
+        L.new(rod, grey.inputs[6])
         grey.inputs[7].default_value = (*desat_tint, 1.0)
         dm = N.new('ShaderNodeMix')
         dm.data_type = 'RGBA'

@@ -64,6 +64,18 @@ if piece == 'prints':                         # a walking party and the boot pri
     tracks.place(np.zeros(sh, np.float32), np.ones(sh, np.float32))
     if 'frame' in kw:
         bpy.context.scene.frame_set(int(kw['frame']))
+if piece == 'carving':                        # a lantern post, a length of balustrade with its spouts
+    from fc import parts, site
+    dressing.lamp_posts('Lp', [(-1.6, -628.0, 0.0)], [-math.pi / 2 - 0.5], C, seed=3, scale=0.85)
+    mb2 = core.MB()
+    site.simple_platform(mb2, 4.0, -624.5, 4.2, 3.0, 1.6, 0, 1)
+    mb2.obj('plat', site.M_mat(['marble', 'pave']), C)
+    parts.railing('Rl', parts.offset_poly(parts.rect(4.0, -624.5, 4.2, 3.0), -0.3), 1.6, C)
+if piece == 'lantern':                        # palace lanterns at arm's length, a red wall behind them
+    core.boxz(mb2 := core.MB(), -4, -625.6, 0, 4, -625, 5)
+    mb2.obj('wall', [mats.mat('wall_red')], C)
+    for i_, x_ in enumerate((-1.15, 0.0, 1.15)):
+        dressing.hang(f'Pl{i_}', [(x_, -627.2 - 0.2 * i_, 2.9)], C, 'gongdeng', 'red', 1.0, seed=3 + i_, power=float(kw.get('power', 9)))
 if piece == 'brazier':
     dressing.braziers('Bz', [(-1.5, -630), (2.5, -627.5)], C)
     dressing.racks('R', [(-6.5, -621, 0)], [0.0], C, w=7.0, h=6.0, n=4)

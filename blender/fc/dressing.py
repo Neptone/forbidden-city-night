@@ -5,8 +5,8 @@ import math
 import numpy as np
 import bpy
 from mathutils import Matrix, Vector
-from .core import MB, box, boxz, cyl, lathe, sweep, prism, xform, instance, proto_coll, quat_z, T, rng, coll
-from . import mats
+from .core import MB, box, boxz, cyl, lathe, sweep, prism, grid, xform, instance, proto_coll, quat_z, T, rng, coll
+from . import mats, parts
 
 _protos = {}
 
@@ -19,36 +19,68 @@ def _p(key, fn):
 
 # ─────────────────────────────────────────────────────────── lanterns
 def proto_gongdeng(color='red'):
-    """Hexagonal palace lantern, 1 m tall body, origin at the hook (top), hangs down."""
+    """宮燈, the hexagonal palace lantern: painted silk in six rosewood frames with fretwork above and below, a
+    flared gilt canopy whose six dragon-headed arms carry long tassels, a moulded foot with a tassel under it.
+    Body 0.62 m tall at scale 1, origin at the hook (top), hangs down."""
     def make():
         mb = MB()
-        h = 1.0
-        r = 0.34
-        n = 6
+        r, n = 0.33, 6
+        zt, zb = -0.36, -0.98                                 # head and foot of the silk
         a = np.linspace(0, 2 * math.pi, n, endpoint=False) + math.pi / 6
-        # silk panels (UV per panel u 0..1, v 0..1) -> slot 0
-        zt, zb = -0.30, -0.30 - 0.62 * h
+        C6 = [(math.cos(q), math.sin(q)) for q in a]
+        R6 = Matrix.Rotation(math.pi / 6, 4, 'Z')
+
+        def bar(p0, p1, w, h, mat):
+            sweep(mb, [(-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2)], [p0, p1], mat=mat, caps=True)
         for i in range(n):
-            a0, a1 = a[i], a[(i + 1) % n]
-            p0 = (r * math.cos(a0), r * math.sin(a0))
-            p1 = (r * math.cos(a1), r * math.sin(a1))
-            V = [(p0[0], p0[1], zb), (p1[0], p1[1], zb), (p1[0], p1[1], zt), (p0[0], p0[1], zt)]
-            mb.add(V, [(0, 1, 2, 3)], UV=[(0, 0), (1, 0), (1, 1), (0, 1)], mat=0)
-        # posts
+            (c0, s0), (c1, s1) = C6[i], C6[(i + 1) % n]
+            p0, p1 = (r * 0.965 * c0, r * 0.965 * s0), (r * 0.965 * c1, r * 0.965 * s1)
+            u0, u1 = (i % 3) / 3 + 0.004, (i % 3 + 1) / 3 - 0.004
+            mb.add([(p0[0], p0[1], zb), (p1[0], p1[1], zb), (p1[0], p1[1], zt), (p0[0], p0[1], zt)], [(0, 1, 2, 3)],
+                   UV=[(u0, 0), (u1, 0), (u1, 1), (u0, 1)], mat=0)
+            q0, q1 = np.array([r * c0, r * s0]), np.array([r * c1, r * s1])
+            for z, h in ((zt + 0.012, 0.034), (zt - 0.085, 0.014), (zb - 0.012, 0.034), (zb + 0.075, 0.014)):      # rails
+                bar((*q0, z), (*q1, z), 0.026, h, 3)
+            for z0, z1 in ((zt - 0.08, zt), (zb, zb + 0.07)):                       # fretwork: a run of little posts and crosses
+                for k in range(1, 6):
+                    q = q0 + (q1 - q0) * k / 6
+                    bar((*q, z0), (*q, z1), 0.009, 0.009, 1)
+                qa, qb = q0 + (q1 - q0) * 0.06, q0 + (q1 - q0) * 0.94
+                bar((*qa, (z0 + z1) / 2), (*qb, (z0 + z1) / 2), 0.009, 0.009, 1)
+            for e, d in ((q0, q1 - q0), (q1, q0 - q1)):                             # carved spandrels in the upper corners
+                g = d / np.linalg.norm(d)
+                V = [(*(e + g * x), zt - 0.092 - y) for x, y in ((0.012, 0.0), (0.105, 0.0), (0.085, 0.02), (0.05, 0.026), (0.034, 0.05), (0.012, 0.09))]
+                mb.add(V, [tuple(range(6)), tuple(range(5, -1, -1))], mat=1)
+            cyl(mb, (r * 1.01 * c0, r * 1.01 * s0, zb - 0.03), 0.017, zt - zb + 0.06, n=8, mat=3)                       # corner post
+            for z in (zt - 0.1, zb + 0.09):
+                lathe(mb, [(0.017, -0.012), (0.025, 0.0), (0.017, 0.012)], n=8, c=(r * 1.01 * c0, r * 1.01 * s0, z), mat=1)
+        # canopy: an eave of gilt leaves, a waist, a bud where the cord is made fast
+        lathe(mb, [(r * 1.0, zt + 0.03), (r * 1.17, zt + 0.045), (r * 1.22, zt + 0.07), (r * 1.08, zt + 0.09), (r * 0.74, zt + 0.135), (r * 0.46, zt + 0.2),
+                   (r * 0.3, zt + 0.235)], n=6, mat=1, M=R6, smooth=False)
+        lathe(mb, [(0.1, zt + 0.23), (0.125, zt + 0.25), (0.085, zt + 0.275), (0.05, zt + 0.285), (0.06, zt + 0.31), (0.03, zt + 0.345), (0.0, zt + 0.36)], n=12, mat=1)
         for i in range(n):
-            cyl(mb, (r * 1.02 * math.cos(a[i]), r * 1.02 * math.sin(a[i]), zb - 0.04), 0.022, zt - zb + 0.08, n=6, mat=1)
-        # top crown (flared, gold/dark) and bottom cap
-        lathe(mb, [(0.03, 0.0), (0.05, -0.05), (0.2, -0.12), (r * 1.25, -0.22), (r * 1.2, -0.27), (r * 1.05, -0.3)], n=6, mat=1)
-        lathe(mb, [(r * 1.05, zb), (r * 1.18, zb - 0.04), (r * 0.9, zb - 0.1), (0.12, zb - 0.16), (0.0, zb - 0.2)], n=6, mat=1)
-        # hook ring + cord
-        cyl(mb, (0, 0, 0.0), 0.012, 1.4, n=5, mat=2)
-        # tassels at bottom corners and centre
-        for i in range(n):
-            x, y = r * 1.15 * math.cos(a[i]), r * 1.15 * math.sin(a[i])
-            cyl(mb, (x, y, zb - 0.5), 0.03, 0.46, n=6, mat=2, r2=0.012)
-        cyl(mb, (0, 0, zb - 0.75), 0.05, 0.57, n=8, mat=2, r2=0.02)
-        L = mats.mat('lantern_panel') if color == 'panel' else mats.mat('lantern_silk')
-        return mb.obj('proto_gongdeng_' + color, [L, mats.mat('lantern_cap'), mats.mat('lantern_tassel')], proto_coll())
+            c0, s0 = C6[i]
+            pts = [(rr * c0, rr * s0, zt + z) for rr, z in ((r * 0.98, 0.075), (r * 1.24, 0.07), (r * 1.46, 0.1), (r * 1.56, 0.15))]
+            sweep(mb, [(-0.011, -0.013), (0.011, -0.013), (0.011, 0.013), (-0.011, 0.013)], pts, mat=1, caps=True)
+            tx, ty = r * 1.58 * c0, r * 1.58 * s0
+            lathe(mb, [(0.0, -0.03), (0.022, -0.02), (0.027, 0.0), (0.02, 0.022), (0.0, 0.034)], n=8, c=(tx, ty, zt + 0.155), mat=1)       # the dragon's head
+            for k in (-1, 1):
+                bar((tx, ty, zt + 0.17), (tx - 0.03 * c0 - k * 0.018 * s0, ty - 0.03 * s0 + k * 0.018 * c0, zt + 0.205), 0.006, 0.006, 1)     # and horns
+            # cord, bead, knot, bead, tassel
+            zc = zt + 0.13
+            cyl(mb, (tx, ty, zc - 0.17), 0.0035, 0.17, n=5, mat=2)
+            lathe(mb, [(0.0, -0.016), (0.016, 0.0), (0.0, 0.016)], n=8, c=(tx, ty, zc - 0.1), mat=1)
+            box(mb, (0, 0, 0), (0.034, 0.008, 0.034), mat=2, M=T(tx, ty, zc - 0.16, a[i]) @ Matrix.Rotation(math.pi / 4, 4, 'Y'))
+            lathe(mb, [(0.0, 0.012), (0.012, 0.004), (0.013, -0.016), (0.009, -0.026), (0.017, -0.06), (0.021, -0.3), (0.0, -0.302)], n=8, c=(tx, ty, zc - 0.19), mat=2)
+        # foot
+        lathe(mb, [(0.0, zb - 0.02), (r * 1.0, zb - 0.028), (r * 1.15, zb - 0.04), (r * 1.17, zb - 0.062), (r * 0.98, zb - 0.085), (r * 0.66, zb - 0.105),
+                   (r * 0.5, zb - 0.14), (0.05, zb - 0.165), (0.0, zb - 0.17)][::-1], n=6, mat=1, M=R6, smooth=False)
+        lathe(mb, [(0.0, -0.03), (0.03, 0.0), (0.0, 0.03)], n=10, c=(0, 0, zb - 0.2), mat=1)
+        box(mb, (0, 0, 0), (0.06, 0.012, 0.06), mat=2, M=T(0, 0, zb - 0.265) @ Matrix.Rotation(math.pi / 4, 4, 'Y'))
+        lathe(mb, [(0.0, 0.02), (0.022, 0.008), (0.024, -0.03), (0.016, -0.045), (0.03, -0.1), (0.037, -0.4), (0.0, -0.403)], n=10, c=(0, 0, zb - 0.32), mat=2)
+        cyl(mb, (0, 0, 0.0), 0.008, 1.4, n=5, mat=2)                                   # the line it hangs by
+        skin = 'lantern_panel' if color == 'panel' else 'palace_silk'
+        return mb.obj('proto_gongdeng_' + color, [mats.mat(skin), mats.mat('lantern_cap'), mats.mat('lantern_tassel'), mats.mat('lantern_wood')], proto_coll())
     return _p(('gongdeng', color), make)
 
 
@@ -171,7 +203,7 @@ LANTERN_KINDS = {'gongdeng': proto_gongdeng, 'shadeng': proto_shadeng, 'lotus': 
                  'ball': proto_ball, 'gourd': proto_gourd, 'fish': proto_fish}
 
 
-LIGHT_COLORS = {'red': (1.0, 0.5, 0.2), 'yellow': (1.0, 0.58, 0.26), 'white': (1.0, 0.64, 0.34), 'green': (0.55, 0.9, 0.48), 'panel': (1.0, 0.52, 0.24)}
+LIGHT_COLORS = {'red': (1.0, 0.53, 0.145), 'yellow': (1.0, 0.58, 0.26), 'white': (1.0, 0.64, 0.34), 'green': (0.55, 0.9, 0.48), 'panel': (1.0, 0.52, 0.24)}
 LIGHT_SCALE = 1.0  # global multiplier (set by build for engine/exposure)
 
 
@@ -229,7 +261,7 @@ def hang(name, P, coll_, kind='gongdeng', color='red', scale=1.0, seed=0, yaw=No
     ob = instance(name, proto, P, quat_z(ang), S, coll_, attrs={'lan_rnd': r.random(len(P)), 'lan_gain': np.full(len(P), gain)})
     if power is None:
         power = 90.0 * scale ** 2
-    centre = P + np.array([0, 0, -0.6 if kind == 'gongdeng' else -0.5]) * scale
+    centre = P + np.array([0, 0, -0.68 if kind == 'gongdeng' else -0.5]) * scale
     light_rig(name, centre, coll_, LIGHT_COLORS.get(color, (1, 0.4, 0.18)), power, 0.22 * scale)
     return ob
 
@@ -257,17 +289,24 @@ def proto_lamp_post():
         for zb in (0.62, 3.05, 3.72):
             cyl(mb, (0, 0, zb), 0.085, 0.07, n=10, mat=2)
         lathe(mb, [(0.0, 3.9), (0.07, 3.9), (0.11, 3.98), (0.09, 4.08), (0.04, 4.16), (0.0, 4.2)], n=10, mat=2)
-        # dragon-head arm: a curved, tapering beam ending in a head that looks down the cord
-        arm = [(0, 0.04, 3.52), (0, 0.35, 3.58), (0, 0.66, 3.6), (0, 0.86, 3.55)]
-        prof = [(-0.05, -0.06), (0.05, -0.06), (0.05, 0.06), (-0.05, 0.06)]
-        sweep(mb, prof, arm, mat=0, caps=True)
-        head = [(0, 0.84, 3.56), (0, 0.98, 3.52), (0, 1.06, 3.44)]
-        sweep(mb, [(-0.075, -0.07), (0.075, -0.07), (0.075, 0.08), (-0.075, 0.08)], head, mat=2, caps=True)
-        sweep(mb, [(-0.02, -0.02), (0.02, -0.02), (0.02, 0.02), (-0.02, 0.02)], [(0, 0.86, 3.62), (0, 0.78, 3.74), (0, 0.66, 3.78)],
-              mat=2, caps=True)                                                       # horn / mane
-        # carved cloud brace under the arm
-        sweep(mb, [(-0.035, -0.035), (0.035, -0.035), (0.035, 0.035), (-0.035, 0.035)],
-              [(0, 0.05, 3.1), (0, 0.22, 3.28), (0, 0.42, 3.48), (0, 0.5, 3.56)], mat=2, caps=True)
+        # 龍頭挑: the arm is the dragon's neck, rising from a gilt cloud on the pole, scaled and crested, and
+        # bending over at the end to a head that holds the lantern's cord in its jaws
+        t = np.linspace(0, 1, 9)
+        arm = [(0.0, 0.03 + 0.72 * q, 3.36 + 0.36 * math.sin(math.pi * (0.12 + 0.62 * q))) for q in t]
+        for i in range(len(arm) - 1):
+            (x0, y0, z0), (x1, y1, z1) = arm[i], arm[i + 1]
+            rr = 0.072 - 0.022 * t[i]
+            sweep(mb, [(rr * 0.8 * math.cos(q), rr * math.sin(q)) for q in np.linspace(0, 2 * math.pi, 10, endpoint=False)], [(x0, y0, z0), (x1, y1 + 0.01, z1)], mat=2,
+                  caps=False, smooth=True)
+            lathe(mb, [(rr * 0.98, -0.012), (rr * 1.12, 0.0), (rr * 0.98, 0.012)], n=10, mat=2,
+                  M=Matrix.Translation((x1, y1, z1)) @ Vector((x1 - x0, y1 - y0, z1 - z0)).to_track_quat('Z', 'X').to_matrix().to_4x4())
+            mz = rr + 0.045                                                            # a fin of the crest
+            mb.add([(-0.008, y0, z0 + rr * 0.9), (0.008, y0, z0 + rr * 0.9), (0.008, y1, z1 + rr * 0.85), (-0.008, y1, z1 + rr * 0.85), (0.0, y0 - 0.01, z0 + mz)],
+                   [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], mat=2)
+        parts.dragon_head(mb, T(0, 0.79, 3.6) @ Matrix.Rotation(-0.42, 4, 'X') @ Matrix.Scale(0.165, 4), 2, gape=0.3)
+        for (dz, w, l) in ((0.0, 0.17, 0.2), (0.11, 0.13, 0.15), (-0.12, 0.13, 0.13)):         # the cloud it springs from
+            lathe(mb, [(0.0, -1.0), (0.6, -0.8), (1.0, 0.0), (0.6, 0.8), (0.0, 1.0)], n=10, mat=2, M=T(0, 0.06, 3.32 + dz) @ Matrix.Diagonal((w, l * 0.7, 0.07, 1.0)))
+        sweep(mb, [(-0.03, -0.022), (0.03, -0.022), (0.03, 0.022), (-0.03, 0.022)], [(0, 0.05, 2.98), (0, 0.2, 3.1), (0, 0.34, 3.32), (0, 0.42, 3.55)], mat=2, caps=True)
         return mb.obj('proto_lamppost', [mats.mat('verm'), mats.mat('stone_gray'), mats.mat('gold')], proto_coll())
     return _p('lamppost', make)
 
@@ -354,31 +393,72 @@ def masts(name, P, coll_, seed=5, h=11.0, n=3, scale=0.85, color='red', yaw=None
     return len(hooks)
 
 
-def tiandeng(name, P, coll_, seed=5, h=14.0, scale=1.5):
-    """天燈: a tall mast with one big palace lantern hoisted to the crossbar and a long silk
-    streamer (幡) hanging from the other arm - one per pole, so it never reads as street lighting."""
+def streamer(mb, x, y, z, w, L, yaw, r, col=(0.4, 0.235, 0.05), edge=(0.2, 0.024, 0.016), mat=0, wood=1, nu=15, nv=52):
+    """幡: a length of silk hung from a small turned rod at (x, y, z), facing yaw: flat where it is sewn to
+    the rod, falling into deep soft folds, swung a little by the night air, cut in three tails with tassels."""
+    c, s_ = math.cos(yaw), math.sin(yaw)
+
+    def W(p, q, dz):                                     # (along the rod, out of its face, up)
+        return np.stack([x + p * c - q * s_, y + p * s_ + q * c, z + dz], -1)
+    cyl(mb, (0, 0, -(w / 2 + 0.1)), 0.022, w + 0.2, n=8, mat=wood, M=T(x, y, z, yaw) @ Matrix.Rotation(math.pi / 2, 4, 'Y'))
+    for sx in (-1, 1):
+        lathe(mb, [(0.0, -0.05), (0.04, -0.03), (0.045, 0.01), (0.02, 0.045), (0.0, 0.05)], n=8, mat=wood,
+              M=T(x + sx * (w / 2 + 0.12) * c, y + sx * (w / 2 + 0.12) * s_, z, yaw) @ Matrix.Rotation(math.pi / 2, 4, 'Y'))
+    f = r.uniform(0, 2 * math.pi, 6)
+    u, t = np.linspace(0, 1, nu), np.linspace(0, 1, nv)
+    U, V = np.meshgrid(u, t, indexing='ij')
+    amp = 0.012 + 0.105 * V ** 0.75
+    fold = amp * (np.sin(2 * math.pi * (1.35 * U + 0.32 * V) + f[0]) + 0.5 * np.sin(2 * math.pi * (2.7 * U - 0.55 * V) + f[1]) +
+                  0.2 * np.sin(2 * math.pi * (5.1 * U + 1.3 * V) + f[2]))
+    # the cloth keeps its width, so where it folds it draws in
+    half = w / 2 * (1 - 1.35 * amp / 0.117 * 0.3)
+    sway = 0.5 * V ** 1.8 * math.sin(f[3]) * 0.7 + 0.16 * V * np.sin(4.2 * V + f[4])
+    swing = 0.24 * V ** 1.6 * math.cos(f[5]) + 0.07 * V * np.sin(6.0 * V + f[2])
+    twist = 0.55 * V * np.sin(2.3 * V + f[1])
+    p, q = (U - 0.5) * 2 * half, fold
+    P = W(p * np.cos(twist) - q * np.sin(twist) + swing, p * np.sin(twist) + q * np.cos(twist) + sway, -L * V)
+    # three tails: the hem cut up between the points
+    hem = np.abs(((U * 3) % 1.0) - 0.5) * 2
+    P[..., 2] += np.where(V > 0.9, (V - 0.9) / 0.1, 0.0) * 0.32 * hem ** 1.4
+    band = (np.minimum(U, 1 - U) < 0.085) | (V < 0.02) | ((V > 0.86) & (V < 0.875)) | ((V > 0.045) & (V < 0.058))
+    C = np.ones((nu, nv, 4))
+    C[..., :3] = np.where(band[..., None], np.array(edge), np.array(col))
+    grid(mb, P, mat=mat, UV=np.stack([U * w, V * L], -1), smooth=True, vcol=C)
+    for k in range(3):                                   # a silk tassel under each tail
+        i = min(int((k + 0.5) / 3 * (nu - 1) + 0.5), nu - 1)
+        e = P[i, -1]
+        lathe(mb, [(0.0, 0.02), (0.022, 0.0), (0.028, -0.03), (0.016, -0.045), (0.034, -0.2), (0.0, -0.21)], n=7, c=tuple(e), mat=mat,
+              col=(*edge, 1.0))
+
+
+def tiandeng(name, P, coll_, seed=5, h=14.0, scale=1.35, low=6.3):
+    """天燈: a tall mast with a palace lantern let down on its line to `low` metres above the court, two small
+    gauze lanterns above it on the same line, and from the other arm a long silk streamer (幡).  The lantern
+    hangs low, so each throws a small deep-amber pool about the foot of its mast, not a floodlight."""
     P = np.asarray(P, float).reshape(-1, 3)
     r = rng(seed)
-    yaw = r.uniform(-0.6, 0.6, len(P)) + np.where(P[:, 0] < 0, 0.0, math.pi)
+    yaw = r.uniform(-0.5, 0.5, len(P)) + np.where(P[:, 0] < 0, 0.0, math.pi)
     instance(name + '_masts', proto_mast(h), P, quat_z(yaw), None, coll_)
-    hooks, bm = [], MB()
-    for p, a in zip(P, yaw):
+    big, small, bm = [], [], MB()
+    for i, (p, a) in enumerate(zip(P, yaw)):
         c, s_ = math.cos(a), math.sin(a)
-        hooks.append(p + np.array([1.15 * c, 1.15 * s_, h - 0.62 - 1.4 * scale]))
+        e = p + np.array([1.15 * c, 1.15 * s_, 0.0])
+        top = low + r.uniform(-0.5, 0.5)
+        big.append(e + np.array([0, 0, top]))
+        z0 = p[2] + h - 0.62
+        cyl(bm, (e[0], e[1], p[2] + top + 1.3 * scale), 0.009, z0 - (p[2] + top + 1.3 * scale), n=5, mat=1)              # the hoisting line
+        for k in range(2):
+            small.append(e + np.array([0, 0, top + 1.3 * scale + 1.0 + 1.25 * k]))
         bx, by = p[0] - 1.15 * c, p[1] - 1.15 * s_
-        zs = np.linspace(h - 0.62, h - 7.4, 14)
-        V, F = [], []
-        ph = r.uniform(0, 6)
-        for k_, zz in enumerate(zs):
-            off = 0.18 * math.sin(k_ * 0.7 + ph) * (k_ / len(zs))
-            nx, ny = -s_ * off, c * off
-            V += [(bx - 0.38 * c + nx, by - 0.38 * s_ + ny, zz), (bx + 0.38 * c + nx, by + 0.38 * s_ + ny, zz)]
-        for k_ in range(len(zs) - 1):
-            F.append((2 * k_, 2 * k_ + 1, 2 * k_ + 3, 2 * k_ + 2))
-        uvv = [(i % 2, 1 - (i // 2) / (len(zs) - 1)) for i in range(len(V))]
-        bm.add(np.array(V, float), F, UV=[uvv[i] for f in F for i in f], mat=0, smooth=True)
-    bm.obj(name + '_banners', [mats.mat('banner_silk')], coll_)
-    return hang(name + '_lan', np.array(hooks), coll_, 'gongdeng', 'red', scale, seed, power=600.0)
+        w = 0.66
+        for sx in (-1, 1):                                                                                          # two cords to the rod
+            q0, q1 = np.array([bx, by, z0]), np.array([bx + sx * w / 2 * c, by + sx * w / 2 * s_, z0 - 0.55])
+            sweep(bm, [(-0.006, -0.006), (0.006, -0.006), (0.006, 0.006), (-0.006, 0.006)], [tuple(q0), tuple(q1)], mat=1)
+        streamer(bm, bx, by, z0 - 0.56, w, 5.4 + r.uniform(-0.4, 0.5), a + r.uniform(-0.4, 0.4), r,
+                 col=(0.4, 0.235, 0.05) if i % 2 == 0 else (0.29, 0.034, 0.022), edge=(0.2, 0.024, 0.016) if i % 2 == 0 else (0.36, 0.22, 0.06))
+    bm.obj(name + '_banners', [mats.mat('streamer_silk'), mats.mat('wood_dark')], coll_)
+    hang(name + '_lan_s', np.array(small), coll_, 'shadeng', 'red', 0.62, seed + 1, power=14.0)
+    return hang(name + '_lan', np.array(big), coll_, 'gongdeng', 'red', scale, seed, power=205.0)
 
 
 def proto_lantern_tree(h=10.5):
@@ -1986,6 +2066,36 @@ def m_banner_silk(name):
     return m
 
 
+def m_streamer_silk(name):
+    """Figured silk of the streamers: colour from the mesh, a cloud damask woven in the same colour that
+    shows only as a change of sheen, a little light let through."""
+    m = mats.new_mat(name)
+    b = mats.NB(m.node_tree)
+    uv = b.sep(b.coord('UV'))
+    col = b.attr('Col')
+    pos = b.geom('Position')
+    # damask: rows of small cloud roundels, half a step over in every other row
+    v = b.math('DIVIDE', uv[1], 0.3)
+    u = b.math('ADD', b.math('DIVIDE', uv[0], 0.22), b.math('MULTIPLY', b.math('MODULO', b.math('FLOOR', v), 2.0), 0.5))
+    du, dv = b.math('SUBTRACT', b.math('FRACT', u), 0.5), b.math('SUBTRACT', b.math('FRACT', v), 0.5)
+    rad = b.math('SQRT', b.math('ADD', b.math('MULTIPLY', du, du), b.math('MULTIPLY', dv, dv)))
+    lobes = b.math('MULTIPLY', b.math('SINE', b.math('MULTIPLY', b.math('ARCTAN2', dv, du), 5.0)), 0.05)
+    fig = b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', b.math('ADD', rad, lobes), 0.27)), 0.06, 0.09, 1.0, 0.0)
+    k = b.math('MULTIPLY', b.maprange(b.noise(pos, 1.3, 3, 0.6), 0.3, 0.7, 0.8, 1.08), b.mixf(fig, 1.0, 1.22))
+    c = b.mixc(1.0, col, b.comb(k, k, k), 'MULTIPLY')
+    p = b.principled(base=c, rough=b.mixf(fig, 0.62, 0.42), normal=b.bump(b.noise(pos, 9.0, 3, 0.55), 0.12, 0.02))
+    for nm, v_ in (('Sheen Weight', 0.35), ('Sheen Roughness', 0.35)):
+        if nm in p.inputs:
+            p.inputs[nm].default_value = v_
+    tr = b.n('ShaderNodeBsdfTranslucent')
+    b.link(c, tr.inputs['Color'])
+    mx = b.n('ShaderNodeMixShader', 0.3)
+    b.link(p.outputs[0], mx.inputs[1])
+    b.link(tr.outputs[0], mx.inputs[2])
+    b.out(mx.outputs[0])
+    return m
+
+
 def m_brazier_coal(name):
     """Charcoal: black crust split by cracks of orange fire, hottest at the top of the heap."""
     m = mats.new_mat(name)
@@ -2108,7 +2218,7 @@ def m_plume(name):
     return m
 
 
-for _f in (m_plume, m_haze_glow, m_turtle, m_banner_silk, m_turtle_lantern, m_aoshan_eye, m_brazier_coal, m_brazier_flame, m_brazier_smoke):
+for _f in (m_plume, m_haze_glow, m_turtle, m_banner_silk, m_streamer_silk, m_turtle_lantern, m_aoshan_eye, m_brazier_coal, m_brazier_flame, m_brazier_smoke):
     setattr(mats, _f.__name__, _f)
 
 

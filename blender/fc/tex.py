@@ -5,6 +5,8 @@ import os
 import math
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
+from . import dragon
+from .dragon import catmull as _catmull
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.path.join(ROOT, 'cache', 'tex')
@@ -92,7 +94,8 @@ def lattice_fields(x, y, d, ang0=90.0):
 
 
 def leaf_texture(kind='door', W=512, H=2048, seed=0):
-    """隔扇 (door leaf) or 槛窗 (window leaf). Returns (color, emit-mask, height)."""
+    """A pair of 隔扇 (door leaves) or 槛窗 (window leaves), W x H pixels each, the right one the mirror image
+    of the left. Returns (color, emit-mask, height)."""
     x, y = grid_xy(H, W)
     col = np.zeros((H, W, 3)) + VERM
     emit = np.zeros((H, W))
@@ -159,8 +162,10 @@ def leaf_texture(kind='door', W=512, H=2048, seed=0):
     # gold edge lines on stiles
     gl = (np.abs(x - fw * 0.5) < 2) | (np.abs(x - (W - fw * 0.5)) < 2)
     col[gl] = mix(VERM, GOLD, 0.8)
-    # weathering
-    n = fbm(H, W, seed, 5, 4)
+    # a pair of leaves, facing each other; the weather has treated them differently
+    col = np.concatenate([col, col[:, ::-1]], 1)
+    emit, hgt = (np.concatenate([a, a[:, ::-1]], 1) for a in (emit, hgt))
+    n = fbm(H, 2 * W, seed, 5, 4)
     col *= (0.88 + 0.24 * n)[..., None]
     return col, emit * 255, hgt * 255
 
@@ -180,18 +185,19 @@ def _door_panel(Wp, Hp, kind, seed=0):
             pt.disc(u + sd * du * R, v + dv * R, rr * R, D, True)
             pt.disc(u + sd * du * R, v + dv * R, rr * R * 0.78, G, True)
     if kind == 'qun':
-        cu, cv, R = U / 2, 0.5, min(U, 1.0) * 0.4
+        cu, cv, R = U / 2, 0.5, min(U, 1.0) * 0.43
         ring = [(cu + R * math.cos(a), cv + R * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 64)]
         pt.line(ring, R * 0.07, D, True)
         pt.line(ring, R * 0.04, G, True)
-        a = np.linspace(math.radians(120), math.radians(120 + 320), 60)
-        rr = R * np.linspace(0.42, 0.66, 60)
-        path = np.stack([cu + rr * np.cos(a), cv + rr * np.sin(a)], 1)
-        _dragon(pt, path, R * 0.12, seed=seed)
-        _pearl(pt, cu - R * 0.05, cv + R * 0.05, R * 0.1)
+        a = np.linspace(math.radians(96), math.radians(96 + 318), 36)
+        rr = R * np.interp(np.linspace(0, 1, 36), [0, 0.35, 0.8, 1], [0.62, 0.68, 0.5, 0.3])
+        h = np.array([math.cos(a[-1]), math.sin(a[-1])])
+        dragon.draw(pt, np.stack([cu + rr * np.cos(a), cv + rr * np.sin(a)], 1), R * 0.125, seed=seed, up=h, head=1.1,
+                    legs=((0.24, 1, 0.2), (0.5, 1, 0.5), (0.62, -1, 0.4)))
+        dragon.pearl(pt, cu - R * 0.18, cv + R * 0.02, R * 0.1)
         for sx in (-1, 1):
             for sy in (-1, 1):
-                cloud(cu + sx * (U / 2 - 0.13), cv + sy * 0.37, 0.07, -sx)
+                cloud(cu + sx * (U / 2 - 0.12), cv + sy * 0.4, 0.055, -sx)
     else:
         cu, cv = U / 2, 0.5
         for k in range(8):
@@ -267,131 +273,62 @@ class _Paint:
         self._draw()
 
 
-def _dragon(pt, path, r0, seed=0):
-    """Gilt dragon (行龙/升龙) drawn along a tail-to-head path: scaled body with a dark
-    outline, dorsal spines, four clawed legs with elbow flames, horned head with an open
-    mouth, mane and whiskers, flame wisps around the body."""
-    P_ = np.asarray(path, float)
-    n = len(P_)
-    t = np.linspace(0, 1, n)
-    tan = np.gradient(P_, axis=0)
-    tan /= np.linalg.norm(tan, axis=1)[:, None] + 1e-9
-    nor = np.stack([tan[:, 1], -tan[:, 0]], 1)
-    if nor[:, 1].mean() > 0:
-        nor = -nor                       # dorsal side faces up
-    r = r0 * (0.16 + 0.84 * np.clip(t / 0.7, 0, 1) ** 0.6)
-    r[t > 0.88] *= 0.86
-    rg = np.random.default_rng(seed)
-    G, D = GOLD, GOLD_D
-    for i in range(3, n - 5, 3):         # dorsal spines, swept back
-        p, a, s = P_[i], tan[i], nor[i]
-        pt.poly([p + s * r[i] * 0.7 + a * r[i] * 0.6, p + s * r[i] * 2.0 - a * r[i] * 0.8,
-                 p + s * r[i] * 0.7 - a * r[i] * 0.6], D, True)
-    for tl, side in ((0.3, -1), (0.4, 1), (0.66, -1), (0.76, 1)):
-        i = int(tl * (n - 1))
-        p, a, s = P_[i], tan[i], nor[i] * side
-        knee = p + s * r0 * 1.75 + a * r0 * 0.7
-        foot = knee + s * r0 * 0.75 - a * r0 * 0.85
-        pt.line([p, knee, foot], r0 * 0.78, D, True)
-        pt.line([p, knee, foot], r0 * 0.5, G, True)
-        d = (foot - knee) / (np.linalg.norm(foot - knee) + 1e-9)
-        for ang in (-0.75, 0.0, 0.75):
-            c, sn = math.cos(ang), math.sin(ang)
-            dd = np.array([d[0] * c - d[1] * sn, d[0] * sn + d[1] * c])
-            pt.line([foot, foot + dd * r0 * 0.6], r0 * 0.17, D, True)
-        pt.line([knee, knee - a * r0 * 0.6 + s * r0 * 0.35, knee - a * r0 * 1.2 + s * r0 * 0.1,
-                 knee - a * r0 * 1.5 + s * r0 * 0.4], r0 * 0.13, G, True)
-    for i in range(n):
-        pt.disc(*P_[i], r[i] * 1.24, D, True)
-    for i in range(n):
-        pt.disc(*P_[i], r[i], G, True)
-    for i in range(2, n - 3, 2):         # scales: chevrons pointing at the tail
-        p, a, s = P_[i], tan[i], nor[i]
-        pt.line([p + s * r[i] * 0.8, p - a * r[i] * 0.4, p - s * r[i] * 0.8], max(r[i] * 0.11, 0.003), D, True)
-    for i in range(1, n - 2):            # pale belly plates
-        p, s = P_[i], nor[i]
-        pt.disc(*(p - s * r[i] * 0.55), r[i] * 0.22, (236, 206, 130), True)
-    p, a, s = P_[-1] + tan[-1] * r[-1] * 0.3, tan[-1], nor[-1]
-    h = r0 * 1.05
-
-    def L(pts):
-        return [p + a * x * h + s * y * h for x, y in pts]
-    for y0 in (-0.7, -0.2, 0.3, 0.8):    # mane flames streaming back
-        pts = L([(0.3, y0), (-0.5, y0 * 1.3 + 0.35), (-1.1, y0 * 1.2 + 0.1), (-1.7, y0 * 1.5 + 0.5)])
-        pt.line(pts, h * 0.28, D, True)
-        pt.line(pts, h * 0.16, G, True)
-    pts = L([(0.8, 1.15), (-0.2, 1.95), (-1.05, 2.0)])   # antler
-    pt.line(pts, h * 0.32, D, True)
-    pt.line(pts, h * 0.19, G, True)
-    pt.line(L([(-0.1, 1.9), (-0.3, 2.5)]), h * 0.16, G, True)
-    head = L([(0, 0.95), (0.5, 1.35), (1.1, 1.25), (1.7, 1.05), (2.5, 0.95), (2.85, 0.7), (2.7, 0.35),
-              (1.6, 0.25), (1.1, 0.0), (1.7, -0.3), (2.45, -0.5), (2.5, -0.75), (1.5, -0.95), (0.6, -1.05), (0, -0.9)])
-    cen = np.mean(head, 0)
-    pt.poly([cen + (q - cen) * 1.13 for q in head], D, True)
-    pt.poly(head, G, True)
-    pt.poly(L([(1.15, 0.02), (2.6, 0.3), (2.35, -0.42)]), (120, 22, 16))
-    pt.disc(*L([(1.3, 0.7)])[0], h * 0.21, WHITE)
-    pt.disc(*L([(1.37, 0.7)])[0], h * 0.11, INK)
-    for pts in ([(2.75, 0.75), (3.3, 1.45), (3.05, 2.05), (2.55, 2.3)], [(2.35, -0.65), (2.95, -1.35), (2.7, -1.95)]):
-        pt.line(L(pts), h * 0.08, G, True)
-    for i in rg.choice(np.arange(4, n - 6), 5, replace=False):
-        sd = nor[i] * rg.choice([-1, 1])
-        b0 = P_[i] + sd * r0 * 2.7
-        pt.line([b0 + tan[i] * r0 * x + sd * r0 * y for x, y in ((0, 0), (-0.4, 0.3), (-0.2, 0.7), (-0.7, 1.0), (-0.5, 1.5))],
-                r0 * 0.14, G, True)
-
-
-def _pearl(pt, u, v, R):
-    """火焰宝珠: the flaming pearl between two dragons."""
-    for k in range(12):
-        a0 = 2 * math.pi * k / 12
-        pts = [(u + math.cos(a0 + 0.35 * j) * R * (1.1 + 0.32 * j), v + math.sin(a0 + 0.35 * j) * R * (1.1 + 0.32 * j))
-               for j in range(5)]
-        pt.line(pts, R * 0.2, GOLD_D, True)
-        pt.line(pts, R * 0.12, GOLD, True)
-    pt.disc(u, v, R * 1.14, GOLD_D, True)
-    pt.disc(u, v, R, (196, 64, 40))
-    pt.disc(u - R * 0.3, v - R * 0.3, R * 0.3, (238, 196, 160))
-
-
-def _rosette(col, gm, k, cu, cv, R, c_in, c_out, N1=6, N2=10, rot=0.0):
-    """旋花 whirl flower: gilt eye (旋眼), whirling inner petals (头路瓣) and a scalloped
-    outer ring (二路瓣), each petal shaded light-to-dark (叠晕) with white and ink outlines."""
+def _rosette(col, gm, k, cu, cv, R, c_in, c_out, rot=0.0):
+    """旋花: the whirl flower of the 旋子 beams - a ring of nine round petals, seven smaller ones laid over
+    their gaps, a gilt heart in a red ring.  Every petal is graded in steps from its pale edge to a dark
+    core pushed round in the sense of the whirl, inside a white line and an ink line."""
     Hh, Ww = gm.shape
     x0, x1 = max(int((cu - R * 1.1) * k), 0), min(int((cu + R * 1.1) * k) + 1, Ww)
     y0, y1 = max(int((cv - R * 1.1) * k), 0), min(int((cv + R * 1.1) * k) + 1, Hh)
     if x1 <= x0 or y1 <= y0:
         return
     yy, xx = np.mgrid[y0:y1, x0:x1].astype(float)
-    du, dv = (xx + 0.5) / k - cu, (yy + 0.5) / k - cv
-    r = np.hypot(du, dv) / R
-    th = np.arctan2(dv, du) - rot
-    rout = 0.84 + 0.16 * np.abs(np.cos(N2 * th / 2))
-    inside = r < rout + 0.035
-    ph1 = (th * N1 / (2 * math.pi) + 1.3 * r) % 1.0
-    ph2 = (th * N2 / (2 * math.pi) - 0.9 * r) % 1.0
-    sub = col[y0:y1, x0:x1]
-    g = gm[y0:y1, x0:x1]
-    lt_in, lt_out = np.clip(c_in + 95, 0, 255), np.clip(c_out + 95, 0, 255)
-    ring1 = (r >= 0.2) & (r < 0.52)
-    ring2 = (r >= 0.52) & (r < rout)
-    c1 = mix(lt_in, c_in, sstep(0.0, 0.85, ph1))
-    c2 = mix(lt_out, c_out, sstep(0.0, 0.9, ph2))
-    sub[ring1] = c1[ring1]
-    sub[ring2] = c2[ring2]
-    white = (ring1 & (ph1 < 0.07)) | (ring2 & (ph2 < 0.06)) | (np.abs(r - 0.52) < 0.022) | (np.abs(r - 0.2) < 0.022)
-    sub[white] = WHITE
-    ink = inside & (r >= rout)
-    sub[ink] = INK
-    eye = r < 0.18
-    sub[eye] = GOLD
-    g[eye] = 255
-    g[inside & ~eye] = 0
+    du, dv = ((xx + 0.5) / k - cu) / R, ((yy + 0.5) / k - cv) / R
+    sub, g = col[y0:y1, x0:x1], gm[y0:y1, x0:x1]
+
+    def steps(d, core, c):
+        """Colour across a petal: d 0 at its middle .. 1 at its rim, core the same about the shifted dark core."""
+        lt, md = np.clip(c + 118, 0, 255), np.clip(c + 52, 0, 255)
+        out = np.where((core < 0.44)[..., None], c, np.where((core < 0.7)[..., None], md, lt))
+        out = np.where((d > 0.8)[..., None], WHITE, out)
+        return np.where((d > 0.92)[..., None], INK, out)
+    for (n, rad, a, c, ph) in ((9, 0.7, 0.3, c_out, 0.0), (7, 0.4, 0.235, c_in, 0.5)):
+        disc = np.hypot(du, dv) < rad
+        sub[disc] = INK
+        g[disc] = 0
+        for j in range(n):                                                # each petal overlaps the last, all the way round
+            t = rot + 2 * math.pi * (j + ph) / n
+            pu, pv = rad * math.cos(t), rad * math.sin(t)
+            d = np.hypot(du - pu, dv - pv) / a
+            cd = np.hypot(du - pu * 0.94 + a * 0.24 * math.sin(t), dv - pv * 0.94 - a * 0.24 * math.cos(t)) / a
+            m = d < 1.0
+            sub[m] = steps(d, cd, np.asarray(c, float))[m]
+            g[m] = 0
+    r = np.hypot(du, dv)
+    for lim, c, au in ((0.25, INK, 0), (0.232, GOLD, 255), (0.19, RED, 0), (0.125, GOLD, 255), (0.05, GOLD_D, 255)):
+        m = r < lim
+        sub[m] = c
+        g[m] = au
     col[y0:y1, x0:x1] = sub
     gm[y0:y1, x0:x1] = g
 
 
-def beam_texture(style='hexi', swap=False, W=2048, H=256, seed=1):
+def _dragon_field(pt, u0, half, seed):
+    """The 枋心: a dragon striding among coloured clouds toward the pearl at mid-beam (u = half)."""
+    rg = np.random.default_rng(seed)
+    L = half - u0
+    n = max(5, int(L * 5.2))
+    for i in range(n):                                                    # clouds above and below the back, a colour each
+        u = u0 + 0.12 + (L - 0.3) * (i + rg.uniform(0.25, 0.75)) / n
+        dragon.cloud(pt, u, (0.245 if i % 2 else 0.765) + rg.uniform(-0.03, 0.03), rg.uniform(0.042, 0.055), int(rg.integers(0, 5)), 1 if rg.random() < 0.5 else -1)
+    q = np.linspace(0, 1, 9)
+    wave = np.sin(q * 2 * math.pi * (1.0 + 0.32 * L) + 0.5)
+    path = np.stack([u0 + 0.2 + (L - 0.78) * q, 0.5 + 0.145 * wave * (1 - 0.35 * q)], 1)
+    dragon.draw(pt, path, 0.074, seed + 3, head=1.05)
+    dragon.pearl(pt, half, 0.53, 0.062)
+
+
+def beam_texture(style='hexi', swap=False, W=4096, H=512, seed=1):
     """One bay of painted beam, u along the beam. 'hexi': 箍头 + 盒子, Σ-shaped 圭线光,
     升龙 in the 找头 and two 行龙 chasing the flaming pearl in the 枋心. 'xuanzi': Ming
     旋子彩画 (金线大点金) with 一整二破 whirl flowers and a dragon (a) or brocade (b) 枋心.
@@ -424,28 +361,25 @@ def beam_texture(style='hexi', swap=False, W=2048, H=256, seed=1):
         pt.line(sig, lw, G, True, True)
         pt.line(cha, lw, G, True, True)
         pt.line(fx, lw, G, True, True)
-        th = np.linspace(0.75 * math.pi, 0.75 * math.pi + 1.7 * math.pi, 46)
-        rad = np.linspace(0.06, 0.26, 46)
-        _dragon(pt, np.stack([0.69 + rad * np.cos(th) * 0.95, 0.5 + rad * np.sin(th)], 1)[::-1], 0.032, seed + 1)
-        t = np.linspace(0, 1, 44)
-        _dragon(pt, np.stack([1.62 + 0.40 * t + 0.07 * np.sin(2 * math.pi * 1.1 * t),
-                              0.80 - 0.52 * t + 0.07 * np.sin(2 * math.pi * 1.4 * t)], 1), 0.046, seed + 2)
-        t = np.linspace(0, 1, 60)
-        _dragon(pt, np.stack([2.86 + 0.76 * t, 0.5 + 0.18 * np.sin(2 * math.pi * 1.15 * t + 0.9) * (1 - 0.3 * t)], 1),
-                0.06, seed + 3)
-        _pearl(pt, HALF, 0.47, 0.072)
+        a = np.linspace(math.radians(118), math.radians(118 + 292), 40)
+        rad = np.linspace(0.2, 0.275, 40)
+        dragon.draw(pt, np.stack([0.69 + rad * np.cos(a) * 0.95, 0.5 + rad * np.sin(a)], 1), 0.042, seed + 1)
+        dragon.pearl(pt, 0.68, 0.52, 0.03)
+        for (u, v, R, q, sd) in ((1.62, 0.25, 0.05, 0, 1), (2.06, 0.76, 0.055, 2, -1), (1.98, 0.2, 0.04, 3, 1)):
+            dragon.cloud(pt, u, v, R, q, sd)
+        dragon.draw(pt, [(1.62, 0.86), (1.86, 0.72), (1.66, 0.55), (1.9, 0.4), (2.06, 0.3)], 0.05, seed + 2)
+        _dragon_field(pt, 2.72, HALF, seed)
     else:
-        cha = [(1.64, 0.04), (1.42, 0.5), (1.64, 0.96)]
-        fx = [(1.78, 0.12), (1.56, 0.5), (1.78, 0.88)]
+        cha = [(1.80, 0.04), (1.58, 0.5), (1.80, 0.96)]
+        fx = [(1.94, 0.12), (1.72, 0.5), (1.94, 0.88)]
         pt.poly(cha + [(HALF + 0.02, 0.96), (HALF + 0.02, 0.04)], c2)
         pt.poly(fx + [(HALF + 0.02, 0.88), (HALF + 0.02, 0.12)], c1)
         col, gm = pt.to_np()
         k = pt.k
-        _rosette(col, gm, k, 0.30, 0.27, 0.25, c2, c1, rot=0.3)
-        _rosette(col, gm, k, 0.30, 0.73, 0.25, c2, c1, rot=-0.3)
-        _rosette(col, gm, k, 0.87, 0.50, 0.335, c2, c1, rot=0.0)
-        _rosette(col, gm, k, 1.30, 0.035, 0.24, c2, c1, rot=0.5)
-        _rosette(col, gm, k, 1.30, 0.965, 0.24, c2, c1, rot=-0.5)
+        # 一整二破: one whole flower against the end band, two halves beyond it, cut by the beam's edges
+        _rosette(col, gm, k, 0.745, 0.50, 0.435, c2, c1, rot=0.17)
+        _rosette(col, gm, k, 1.335, 0.03, 0.40, c2, c1, rot=0.5)
+        _rosette(col, gm, k, 1.335, 0.97, 0.40, c2, c1, rot=-0.5)
         if swap:                       # 锦枋心: gilt lattice brocade
             fm = Image.new('L', pt.size, 0)
             ImageDraw.Draw(fm).polygon([pt.pt(*q) for q in fx + [(HALF + 0.02, 0.88), (HALF + 0.02, 0.12)]], fill=255)
@@ -465,25 +399,25 @@ def beam_texture(style='hexi', swap=False, W=2048, H=256, seed=1):
         for v in (0.035, 0.965):
             pt.line([(0, v), (HALF + 0.02, v)], lw, G, True, True)
         for v in (0.12, 0.88):
-            pt.line([(1.78, v), (HALF + 0.02, v)], lw * 0.8, G, True, True)
+            pt.line([(1.94, v), (HALF + 0.02, v)], lw * 0.8, G, True, True)
         pt.line(cha, lw, G, True, True)
         pt.line(fx, lw, G, True, True)
-        for (u, v) in ((0.58, 0.1), (0.58, 0.9), (1.08, 0.2), (1.08, 0.8)):   # 菱角地 gilt dots
-            pt.disc(u, v, 0.03, G, True)
+        for (u, v, q) in ((0.355, 0.1, 1.0), (0.355, 0.9, 1.0), (1.385, 0.5, 1.6)):   # 菱角地: gilt lozenges in the gaps
+            pt.poly([(u - 0.045 * q, v), (u, v - 0.06 * q), (u + 0.045 * q, v), (u, v + 0.06 * q)], G, True)
+            pt.poly([(u - 0.02 * q, v), (u, v - 0.028 * q), (u + 0.02 * q, v), (u, v + 0.028 * q)], RED)
         if not swap:
-            t = np.linspace(0, 1, 60)
-            # (a bold body filling the panel, as painted: thin gilt lines read as squiggles at a distance)
-            _dragon(pt, np.stack([1.98 + 1.62 * t, 0.5 + 0.13 * np.sin(2 * math.pi * 1.6 * t + 0.9) * (1 - 0.3 * t)], 1),
-                    0.08, seed + 3)
-            _pearl(pt, HALF, 0.47, 0.07)
+            _dragon_field(pt, 1.96, HALF, seed)
     pt.mirror()
     col, gm = pt.to_np()
-    lm = np.asarray(pt.lm.filter(ImageFilter.GaussianBlur(7 * S))).astype(float) / 255.0
+    lm = np.asarray(pt.lm.filter(ImageFilter.GaussianBlur(7 * S * H / 256))).astype(float) / 255.0
     g = gm > 127
     near = np.clip(lm * 2.4, 0, 0.55)[..., None]
     col = np.where(g[..., None], col, col * (1 - near) + np.clip(col + 80, 0, 255) * near)
     sl = np.asarray(pt.lm) > 127
-    dil = np.asarray(Image.fromarray((sl * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(4 * S + 1))) > 127
+    dil = Image.fromarray((sl * 255).astype(np.uint8))
+    for _ in range(max(1, int(round(S * H / 256)))):
+        dil = dil.filter(ImageFilter.MaxFilter(5))
+    dil = np.asarray(dil) > 127
     wl = dil & ~g
     col[wl] = mix(col[wl], WHITE, 0.6)
     img = Image.fromarray(np.clip(col, 0, 255).astype(np.uint8), 'RGB').resize((W, H), Image.LANCZOS)
@@ -822,8 +756,8 @@ def silk_panels_texture(W=1152, H=768, seed=9):
     for (x, y, R) in ((0.14, 0.16, 0.07), (0.86, 0.52, 0.07), (0.2, 0.62, 0.06), (0.62, 0.9, 0.07)):
         cloud(c, x, y, R, (206, 150, 70), (84, 10, 8))
     pth = _catmull([(0.88, 0.86), (0.62, 0.74), (0.36, 0.84), (0.2, 0.62), (0.42, 0.46), (0.68, 0.52), (0.76, 0.32), (0.54, 0.24)], 90)
-    _dragon(pt, [c(*q) for q in pth], 0.052 * S, seed=3)
-    _pearl(pt, *c(0.24, 0.32), 0.05 * S)
+    dragon.draw(pt, [c(*q) for q in pth], 0.041 * S, seed=3)
+    dragon.pearl(pt, *c(0.24, 0.32), 0.05 * S)
     # a gilt line inside every frame
     for (i, j) in grounds:
         c = cell(i, j)
@@ -903,21 +837,70 @@ def lantern_panel_texture(W=256, H=384, char='福'):
     return a
 
 
-def _catmull(ctrl, n=80):
-    """Smooth path through control points (Catmull-Rom), resampled to n points."""
-    C = np.asarray(ctrl, float)
-    C = np.vstack([C[0] * 2 - C[1], C, C[-1] * 2 - C[-2]])
-    out = []
-    for i in range(1, len(C) - 2):
-        p0, p1, p2, p3 = C[i - 1], C[i], C[i + 1], C[i + 2]
-        for t in np.linspace(0, 1, 24, endpoint=False):
-            t2, t3 = t * t, t * t * t
-            out.append(0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3))
-    out.append(C[-2])
-    P_ = np.array(out)
-    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P_, axis=0), axis=1))]
-    si = np.linspace(0, s[-1], n)
-    return np.stack([np.interp(si, s, P_[:, 0]), np.interp(si, s, P_[:, 1])], 1)
+def lantern_silks(W=960, H=560, seed=5):
+    """Three tall paintings for the palace lanterns' silk, ink and thin colour on pale silk: a plum branch,
+    bamboo by a rock, hills in mist.  White = lets all the light through."""
+    S = 2
+    pt = _Paint(W, H, S, (250, 240, 222))
+    rg = np.random.default_rng(seed)
+    U = W / H / 3
+    ink, brown = (52, 38, 32), (92, 58, 40)
+
+    def twig(p, ang, ln, w, depth, u0):
+        pts = [np.array(p, float)]
+        for _ in range(4):
+            ang += rg.normal(0, 0.22)
+            pts.append(pts[-1] + ln / 4 * np.array([math.cos(ang), math.sin(ang)]))
+        pts = [np.array([min(max(q[0], u0 + 0.03), u0 + U - 0.03), q[1]]) for q in pts]
+        dragon.ribbon(pt, pts, w, w * 0.45, brown if depth else ink, ew=0, gold=False)
+        if depth < 2:
+            for k in (1, 2, 3, 4):
+                if rg.random() < 0.8:
+                    twig(pts[k], ang + rg.choice([-1, 1]) * rg.uniform(0.5, 1.0), ln * rg.uniform(0.4, 0.62), w * 0.5, depth + 1, u0)
+        for q in pts[1:]:
+            for _ in range(int(rg.integers(0, 3)) if depth else 1):
+                f = q + rg.normal(0, 0.012, 2)
+                R = rg.uniform(0.011, 0.02)
+                if not (u0 + 0.03 < f[0] < u0 + U - 0.03):
+                    continue
+                t0 = rg.uniform(0, 6)
+                for j in range(5):
+                    a = t0 + 2 * math.pi * j / 5
+                    pt.disc(f[0] + R * 0.62 * math.cos(a), f[1] + R * 0.62 * math.sin(a), R * 0.6, (196, 60, 52) if rg.random() < 0.75 else (232, 142, 122))
+                pt.disc(f[0], f[1], R * 0.24, (250, 214, 120))
+    twig((U * 0.12, 0.98), -1.15, 0.85, 0.017, 0, 0.0)
+    # bamboo: jointed stems, leaves in downward sprays
+    u0 = U
+    for x, lean, tone in ((0.3, 0.1, (74, 108, 78)), (0.58, -0.05, (48, 82, 58)), (0.8, 0.06, (110, 138, 104))):
+        ps = [np.array([u0 + U * (x + lean * t), 1.0 - 1.05 * t]) for t in np.linspace(0, 1, 9)]
+        for q0, q1 in zip(ps[:-1], ps[1:]):
+            d = (q1 - q0) * 0.04
+            dragon.ribbon(pt, [q0 + d, q1 - d], 0.0085, 0.0075, tone, ew=0, gold=False, smooth=False)
+        for q in ps[2:]:
+            for _ in range(int(rg.integers(3, 7))):
+                a, ln = rg.uniform(0.25, 2.9), rg.uniform(0.07, 0.14)
+                e = q + ln * np.array([math.cos(a), abs(math.sin(a)) * 0.9 + 0.1])
+                if u0 + 0.02 < e[0] < u0 + U - 0.02:
+                    dragon.ribbon(pt, [q, (q + e) / 2 + np.array([0, -0.008]), e], 0.004, 0.001, tone, ew=0, belly=0.0085, gold=False, n=9)
+    dragon._blob(pt, [(u0 + U * 0.08, 0.99), (u0 + U * 0.14, 0.86), (u0 + U * 0.3, 0.79), (u0 + U * 0.5, 0.85), (u0 + U * 0.62, 0.99)], (150, 140, 124), ink, 0.004, gold=False)
+    # hills behind hills, each paler than the one before it
+    u0 = 2 * U
+    xs = np.linspace(0, 1, 90)
+    for lv, (base, amp, c) in enumerate(((0.42, 0.2, (196, 202, 196)), (0.58, 0.2, (150, 168, 162)), (0.76, 0.17, (98, 122, 112)), (0.93, 0.08, (58, 72, 62)))):
+        q = rg.uniform(0, 6, 4)
+        h = base - amp * (0.5 * np.maximum(0, np.sin(4.4 * xs + q[0])) + 0.32 * np.maximum(0, np.sin(9.0 * xs + q[1])) + 0.1 * np.sin(21 * xs + q[2]) + 0.05 * np.sin(47 * xs + q[3]))
+        pt.poly([(u0 + U * x, y) for x, y in zip(xs, h)] + [(u0 + U, 1.0), (u0, 1.0)], c)
+        if lv >= 2:
+            for k in rg.integers(0, 90, 16):
+                for j in range(3):
+                    pt.disc(u0 + U * xs[k] + rg.normal(0, 0.006), h[k] - 0.008 - 0.012 * j, 0.012 - 0.003 * j, tuple(int(v * 0.72) for v in c))
+    pt.disc(u0 + U * 0.74, 0.16, 0.04, (236, 176, 120))
+    col = np.asarray(pt.to_np()[0])
+    img = np.asarray(Image.fromarray(np.clip(col, 0, 255).astype(np.uint8), 'RGB').filter(ImageFilter.GaussianBlur(0.8)).resize((W, H), Image.LANCZOS)).astype(float)
+    # washes run into the silk, the weave shows
+    img = 255 - (255 - img) * (0.8 + 0.35 * fbm(H, W, 8, 4, 8))[..., None]
+    yy, xx = np.mgrid[0:H, 0:W]
+    return img * (0.97 + 0.03 * np.sin(xx * 2.3) * np.sin(yy * 2.3))[..., None]
 
 
 def yulu_texture(W=640, H=1024, seed=4):
@@ -957,8 +940,8 @@ def yulu_texture(W=640, H=1024, seed=4):
             pt.line([(cu + k, 0.985), (cu + k * 0.4, 0.99 - hh * 0.8)], 0.006, (150, 150, 150))
     # the dragon (tail in the sea, head reaching up toward the hall) and the pearl
     path = _catmull([(U * 0.78, 0.84), (U * 0.25, 0.70), (U * 0.72, 0.52), (U * 0.28, 0.36), (U * 0.42, 0.22)], 90)
-    _dragon(pt, path, 0.043, seed=seed)
-    _pearl(pt, U * 0.8, 0.1, 0.032)
+    dragon.draw(pt, path, 0.043, seed=seed)
+    dragon.pearl(pt, U * 0.8, 0.1, 0.032)
     # raised border
     b = 0.022
     for (u0, v0, u1, v1) in ((0, 0, U, b), (0, 1 - b, U, 1), (0, 0, b, 1), (U - b, 0, U, 1)):
@@ -972,8 +955,14 @@ def yulu_texture(W=640, H=1024, seed=4):
 
 
 def build_all(force=False):
-    """Generate all textures (cached)."""
-    out = {}
+    """Generate all textures (cached; all of them again once the code that draws them has changed)."""
+    src = zlib.crc32(b''.join(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), f), 'rb').read() for f in ('tex.py', 'dragon.py')))
+    os.makedirs(CACHE, exist_ok=True)
+    if not os.path.exists(p('drawn_by')) or open(p('drawn_by')).read() != str(src):
+        force = True
+        for f in os.listdir(CACHE):
+            if f.startswith('plaque_'):
+                os.remove(p(f))
 
     def need(n):
         return force or not os.path.exists(p(n))
@@ -1000,6 +989,8 @@ def build_all(force=False):
         save(c, 'shanhua.png'); save(g, 'shanhua_gold.png')
     if need('silk_panels.png'):
         save(silk_panels_texture(), 'silk_panels.png')
+    if need('lan_silks.png'):
+        save(lantern_silks(), 'lan_silks.png')
     if need('moon.png'):
         a = moon_texture()
         Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), 'RGBA').save(p('moon.png'))
@@ -1008,6 +999,8 @@ def build_all(force=False):
     for ch, nm in [('福', 'lan_fu'), ('壽', 'lan_shou'), ('喜', 'lan_xi')]:
         if need(nm + '.png'):
             save(lantern_panel_texture(char=ch), nm + '.png')
+    with open(p('drawn_by'), 'w') as fh:
+        fh.write(str(src))
     return CACHE
 
 
