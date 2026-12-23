@@ -1,0 +1,341 @@
+"""What a shot can see.
+
+The whole city is one scene, but a camera in a courtyard sees a small part of it.  Before a shot is rendered, everything that
+can make no difference to it is taken out of the scene in memory (never out of the file), which saves most of the memory and
+much of the time of each frame.  An object stays when
+
+  - some point of it is in the view of a sampled frame of the shot, with no wall, terrace or roof in the way;
+  - or it stands within BOUNCE metres of something that is, so that it may throw light or a reflection there;
+  - or its moon shadow can fall there;
+  - or it is within NEAR metres of the camera, or moves.
+
+Lamps stay within REACH metres of what is seen, and roofs too far off for their tiles to show are given a light mesh.
+
+    from fc import cull
+    cull.for_shot('S06_huangji_plaza')         # or cull.for_camera(az, el): the present camera, the moon in that direction
+"""
+import math
+import time
+import numpy as np
+import bpy
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+
+NEAR, BOUNCE, REACH = 40.0, 14.0, 110.0
+GROUND = -6.0                                   # the lowest thing a shadow falls on (the ice of the moat)
+CELL = 4.0                                      # the map of what is seen: X -1400..1400, Y -3200..2400
+X0, Y0, NX, NY = -1400.0, -3200.0, 700, 1400
+ALWAYS = ('MoonDisc', 'Distant_hills')
+WALLS = True                                    # False: walls hide nothing (to check the sight lines against)
+
+
+def moon(az, el):
+    a, e = math.radians(az), math.radians(el)
+    return np.array([math.sin(a) * math.cos(e), math.cos(a) * math.cos(e), math.sin(e)])
+
+
+def _co(me):
+    v = np.empty(len(me.vertices) * 3, np.float32)
+    me.vertices.foreach_get('co', v)
+    return v.reshape(-1, 3)
+
+
+def _proto(ob):
+    for m in ob.modifiers:
+        if m.type == 'NODES' and m.node_group:
+            for n in m.node_group.nodes:
+                if n.type == 'OBJECT_INFO' and n.inputs['Object'].default_value:
+                    return n.inputs['Object'].default_value
+
+
+def _shown():
+    """The objects a render shows: not the originals that copies are made from, which stand in a hidden collection."""
+    hid = {o.name for c in bpy.data.collections if c.hide_render for o in c.all_objects}
+    return [o for o in bpy.context.scene.objects if o.name not in hid and not o.hide_render]
+
+
+def _moves(ob):
+    while ob:
+        if ob.animation_data and ob.animation_data.action:
+            return True
+        ob = ob.parent
+    return False
+
+
+def _clear(m, known={}):
+    if m is None or not m.node_tree:
+        return False
+    if m.name not in known:
+        known[m.name] = any(n.type == 'BSDF_TRANSPARENT' for n in m.node_tree.nodes)
+    return known[m.name]
+
+
+def _areas(P, vi, ls, lt):
+    """Area of each polygon (Newell, by the diagonals for quads and triangles; many-sided ones by a fan, which is right for the flat)."""
+    a = np.zeros(len(ls), np.float32)
+    k = lt <= 4
+    q = ls[k]
+    v3 = np.where(lt[k] == 4, 3, 2)
+    a[k] = 0.5 * np.linalg.norm(np.cross(P[vi[q + 2]] - P[vi[q]], P[vi[q + v3]] - P[vi[q + 1]]), axis=1)
+    for j in np.nonzero(~k)[0]:
+        R = P[vi[ls[j]:ls[j] + lt[j]]]
+        a[j] = 0.5 * np.linalg.norm(np.cross(R - R[0], np.roll(R, -1, 0) - R[0]).sum(0))
+    return a
+
+
+class Things:
+    """Everything with a surface: name, world box, and points to look for it by."""
+
+    def __init__(self, seed=3):
+        r = np.random.default_rng(seed)
+        self.names, self.pts, lo, hi, self.size, self.moves = [], [], [], [], [], []
+        for ob in _shown():
+            me = ob.data
+            if ob.type != 'MESH' or not len(me.vertices):
+                continue
+            proto = _proto(ob)
+            if proto is None and not len(me.polygons):              # (the points of a lamp rig)
+                continue
+            M = np.array(ob.matrix_world)
+            P = _co(me)
+            grow = 0.0
+            if proto is not None:                                   # a cloud of copies: the foot, middle and top of each
+                B = np.array(proto.bound_box, float)
+                s = np.ones(len(P), np.float32)
+                if 'scl' in me.attributes:
+                    q = np.empty(len(P) * 3, np.float32)
+                    me.attributes['scl'].data.foreach_get('vector', q)
+                    s = np.abs(q.reshape(-1, 3)).max(1)
+                grow = float(s.max()) * float(np.linalg.norm(B, axis=1).max())
+                up = np.array([0, 0, 1.0])
+                P = np.concatenate([P, P + up * (s * B[:, 2].max())[:, None], P + up * (s * B[:, 2].mean())[:, None]])
+            P = P @ M[:3, :3].T + M[:3, 3]
+            a, b = P.min(0) - grow, P.max(0) + grow
+            size = float(np.linalg.norm(b - a))
+            k = 500 if size < 40 else 2500 if size < 160 else 9000
+            if len(P) > k:                                          # its highest points, which show over a wall, and a scatter of others
+                top = np.argpartition(-P[:, 2], 60)[:60]
+                P = np.concatenate([P[top], P[r.choice(len(P), k, replace=False)]])
+            self.names.append(ob.name)
+            self.pts.append(P.astype(np.float32))
+            lo.append(a)
+            hi.append(b)
+            self.size.append(size)
+            self.moves.append(_moves(ob))
+        self.lo, self.hi, self.moves = np.array(lo), np.array(hi), np.array(self.moves)
+
+
+def occluders(min_area=1.2):
+    """A search tree of every large opaque face that stands still."""
+    V, F, base = [], [], 0
+    for ob in _shown():
+        me = ob.data
+        if ob.type != 'MESH' or not len(me.polygons) or _proto(ob) or _moves(ob) or ob.name in ALWAYS or any(_clear(m) for m in me.materials):
+            continue
+        n, B = len(me.polygons), np.array(ob.bound_box, float)
+        e = np.sort(B.max(0) - B.min(0))
+        if n > 3000 and e[2] * e[1] / n < 0.1:                      # tiles, drifts, carving: all small faces
+            continue
+        ls = np.empty(n, np.int32)
+        me.polygons.foreach_get('loop_start', ls)
+        lt = np.diff(np.append(ls, len(me.loops))).astype(np.int32)
+        vi = np.empty(len(me.loops), np.int32)
+        me.loops.foreach_get('vertex_index', vi)
+        P = _co(me)
+        pick = np.nonzero(_areas(P, vi, ls, lt) > min_area)[0]
+        if not len(pick):
+            continue
+        run = np.repeat(ls[pick] - np.concatenate([[0], np.cumsum(lt[pick])[:-1]]), lt[pick]) + np.arange(lt[pick].sum())
+        used, new = np.unique(vi[run], return_inverse=True)
+        M = np.array(ob.matrix_world)
+        V.append(P[used] @ M[:3, :3].T + M[:3, 3])
+        new = (new + base).tolist()
+        c = np.concatenate([[0], np.cumsum(lt[pick])]).tolist()
+        F += [new[i:j] for i, j in zip(c[:-1], c[1:])]
+        base += len(used)
+    return BVHTree.FromPolygons(np.concatenate(V).tolist(), F)
+
+
+def _view(cam, aspect):
+    M, lens = cam
+    M = np.asarray(M, float)
+    tx = 18.0 / lens
+    return M[:3, :3], M[:3, 3], tx, tx / aspect
+
+
+def _inside(P, R, t, tx, ty, slack=1.03):
+    q = (P - t) @ R
+    d = -q[..., 2]
+    return (d > 0.05) & (np.abs(q[..., 0]) < slack * tx * d) & (np.abs(q[..., 1]) < slack * ty * d)
+
+
+def _cells(x, y):
+    return np.clip(((np.asarray(y) - Y0) / CELL).astype(int), 0, NY - 1), np.clip(((np.asarray(x) - X0) / CELL).astype(int), 0, NX - 1)
+
+
+def _ground_seen(tree, cams, aspect, nx=160, ny=90):
+    """The map cells on which some ray of the camera lands."""
+    S = np.zeros((NY, NX), bool)
+    for cam in cams:
+        R, t, tx, ty = _view(cam, aspect)
+        o = Vector(t)
+        for u in np.linspace(-1, 1, nx) * tx:
+            last = None
+            for v in np.linspace(-1, 1, ny) * ty:
+                d = R @ np.array([u, v, -1.0])
+                d /= np.linalg.norm(d)
+                flat = -t[2] / d[2] if d[2] < -1e-4 else 1e9            # (the snow at ground level is too fine a mesh to be in the tree)
+                hit = tree.ray_cast(o, Vector(d), min(flat, 3000.0))
+                r = hit[3] if hit[0] is not None else flat
+                if r > 3000.0:
+                    last = None
+                    continue
+                p = t + d * r
+                if last is not None and hit[0] is None:                 # two rays one above the other both on open ground: all between is seen
+                    n = int(np.hypot(*(p - last)[:2]) / CELL) + 2
+                    S[_cells(np.linspace(last[0], p[0], n), np.linspace(last[1], p[1], n))] = True
+                S[_cells(p[0], p[1])] = True
+                last = p if hit[0] is None else None
+    return S
+
+
+def seen(cams, moon_dir, aspect=16 / 9, things=None, tree=None):
+    """(things, which of them matter, the map of what is seen) for cameras [(matrix_world, lens mm), ...]."""
+    T = things or Things()
+    tree = tree or occluders()
+    n = len(T.names)
+    keep = np.zeros(n, bool)
+    r = np.random.default_rng(1)
+    V = [_view(c, aspect) for c in cams]
+    C = np.array([v[1] for v in V])
+    c, h = 0.5 * (T.lo + T.hi), 0.5 * (T.hi - T.lo)
+    near = np.min([np.linalg.norm(np.maximum(np.abs(c - q) - h, 0), axis=1) for q in C], 0)
+    # 1. in sight
+    for i in range(n):
+        if T.names[i] in ALWAYS or near[i] < NEAR:
+            keep[i] = True
+            continue
+        P = T.pts[i]
+        if T.moves[i]:                                                  # someone walking: anywhere near the view will do
+            keep[i] = any(_inside(P + d, *v).any() for v in V for d in ((0, 0, 0), (20, 0, 0), (-20, 0, 0), (0, 20, 0), (0, -20, 0)))
+            continue
+        for v in V:
+            k = np.nonzero(_inside(P, *v))[0]
+            if not len(k):
+                continue
+            m = 60 if T.size[i] < 40 else 240 if T.size[i] < 160 else 900
+            if not WALLS:
+                keep[i] = True
+                break
+            if len(k) > m:                                              # (the first sixty are the highest)
+                k = np.concatenate([k[:20], r.choice(k[20:], m, replace=False)]) if len(k) > m + 20 else k
+            o = Vector(v[1])
+            for p in P[k]:
+                d = Vector(p) - o
+                L = d.length
+                if tree.ray_cast(o, d, L - 0.4 - 0.002 * L)[0] is None:
+                    keep[i] = True
+                    break
+            if keep[i]:
+                break
+    # 2. what stands round the ground that is seen, or can throw its shadow there
+    S = _ground_seen(tree, cams, aspect)
+    for i in np.nonzero(keep & (np.array(T.size) < 160))[0]:
+        (j0, j1), (i0, i1) = _cells(*zip(T.lo[i][:2], T.hi[i][:2]))
+        S[j0:j1 + 1, i0:i1 + 1] = True
+    A = np.zeros((NY + 1, NX + 1), np.int64)
+    A[1:, 1:] = np.cumsum(np.cumsum(S, 0), 1)
+
+    def near_seen(lo, hi, g):
+        (j0, j1), (i0, i1) = _cells((lo[..., 0] - g, hi[..., 0] + g), (lo[..., 1] - g, hi[..., 1] + g))
+        return A[j1 + 1, i1 + 1] - A[j0, i1 + 1] - A[j1 + 1, i0] + A[j0, i0] > 0
+    sight = keep.copy()
+    keep |= near_seen(T.lo, T.hi, BOUNCE)
+    m = np.asarray(moon_dir, float)
+    run = np.clip(T.hi[:, 2] - GROUND, 0, None) / max(m[2], 0.05)
+    for s in np.linspace(0, 1, 24):
+        d = -m[None, :2] * (run * s)[:, None]
+        keep |= near_seen(T.lo[:, :2] + d, T.hi[:, :2] + d, 2.0)
+    return T, keep, near_seen, sight
+
+
+def camera_path(first, last, step=12):
+    """The film camera at every `step` frames of a shot."""
+    sc = bpy.context.scene
+    f0, P = sc.frame_current, []
+    for f in list(range(first, last, step)) + [last]:
+        sc.frame_set(f)
+        P.append((np.array(sc.camera.matrix_world), sc.camera.data.lens))
+    sc.frame_set(f0)
+    return P
+
+
+def strip(T, keep, near_seen):
+    """Take the rest out of the scene, the lamps too far off to matter, and all the data nothing uses any more."""
+    O = bpy.data.objects
+    gone = [O[nm] for nm, k in zip(T.names, keep) if not k]
+    names = {o.name for o in gone}
+    for ob in _shown():
+        if ob.type == 'LIGHT' and ob.data.type != 'SUN':
+            if ob.parent and ob.parent.name in names:
+                gone.append(ob)
+            elif not (ob.parent and (_moves(ob) or not len(ob.parent.data.polygons))):
+                p = np.array(ob.matrix_world.translation)
+                if not near_seen(p, p, REACH):
+                    gone.append(ob)
+        elif ob.type == 'MESH' and not len(ob.data.polygons) and _proto(ob) is None and len(ob.data.vertices):      # a rig: lamps on points
+            P = _co(ob.data) + np.array(ob.matrix_world.translation)
+            if not near_seen(P, P, REACH).any():
+                gone += [ob] + list(ob.children)
+    n = len({o.name for o in gone})
+    bpy.data.batch_remove(list({o.name: o for o in gone}.values()))
+    for _ in range(3):                                                  # node groups, then the originals they copied, then their meshes
+        bpy.data.batch_remove([g for g in bpy.data.node_groups if g.users == 0])
+        used = {q.inputs['Object'].default_value.name for g in bpy.data.node_groups if g.type == 'GEOMETRY' for q in g.nodes
+                if q.type == 'OBJECT_INFO' and q.inputs['Object'].default_value}
+        shown = {o.name for o in _shown()}
+        bpy.data.batch_remove([o for o in bpy.data.objects if o.name not in used and o.name not in shown])
+        bpy.data.batch_remove([m for m in bpy.data.meshes if m.users == 0])
+    return n
+
+
+def lighten(cams, width, pitch=0.33, limit=2.0):
+    """Put the light mesh on every roof whose rolls of tile stay under `limit` pixels all through the shot."""
+    n = 0
+    C, f = np.array([np.asarray(M)[:3, 3] for M, _ in cams]), width * max(l for _, l in cams) / 36.0
+    for ob in _shown():
+        if 'far' in ob:
+            W = np.array(ob.bound_box, float) @ np.array(ob.matrix_world)[:3, :3].T + np.array(ob.matrix_world)[:3, 3]
+            lo, hi = W.min(0), W.max(0)
+            d = np.linalg.norm(np.maximum(np.maximum(lo - C, C - hi), 0), axis=1).min()
+            if pitch * f < limit * d and d > 180.0:
+                ob.data = ob['far']
+                n += 1
+            del ob['far']                                       # (or let go of it, so that strip() can drop it)
+    return n
+
+
+def _fit(cams, az, el):
+    t = time.time()
+    r = bpy.context.scene.render
+    bpy.context.view_layer.update()
+    n0, v0 = len(bpy.data.objects), sum(len(m.vertices) for m in bpy.data.meshes)
+    T, keep, near_seen, sight = seen(cams, moon(az, el), r.resolution_x / r.resolution_y)
+    far = lighten(cams, r.resolution_x * r.resolution_percentage / 100)
+    strip(T, keep, near_seen)
+    print(f'[cull] {n0} objects -> {len(bpy.data.objects)}, {v0 / 1e6:.1f} M vertices -> {sum(len(m.vertices) for m in bpy.data.meshes) / 1e6:.1f} M '
+          f'({int(sight.sum())} in sight, {int(keep.sum() - sight.sum())} for their shadow or light, {far} roofs by their light mesh) in {time.time() - t:.0f}s', flush=True)
+
+
+def for_shot(name, step=12):
+    """Strip the scene for one shot of the film."""
+    from . import shots
+    first, n = next((f, n) for (s, f, n) in shots.shot_frames() if s == name)
+    _fit(camera_path(first, first + n - 1, step), *shots.sky_of(name)[:2])
+
+
+def for_camera(az, el):
+    """Strip the scene for the present camera and the moon at (az, el): a still."""
+    sc = bpy.context.scene
+    bpy.context.view_layer.update()
+    _fit([(np.array(sc.camera.matrix_world), sc.camera.data.lens)], az, el)

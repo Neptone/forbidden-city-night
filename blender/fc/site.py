@@ -1525,6 +1525,8 @@ def festival(C, H, gates):
         dressing.door_lanterns(f'{nm}_door_lan', [(cx, yf, zc) for (cx, zc) in arches], L, 0.95, drop, seed=len(nm) + 40, power=power)
     for sx, nm in ((1, 'Donghua'), (-1, 'Xihua')):
         dressing.door_lanterns(f'{nm}_door_lan', [(sx * (WALL_X - 4.3 + 8.3), -335.0, 8.5)], L, 0.95, 1.2, seed=47 + sx, power=46.0)
+    # in the garden: a pair of posts where the walk opens before the hall
+    dressing.lamp_posts('Garden_lamp', [(-4.9, Y['qinan'] - 14.2, 0), (4.9, Y['qinan'] - 14.2, 0)], [math.pi / 2, -math.pi / 2], L, seed=48, scale=0.8)
     # the watch's lamp posts before the side and north gates
     dressing.lamp_posts('Xuanwu_door', [(-5.0, WALL_Y + 6.4, 0), (5.2, WALL_Y + 6.2, 0)], 0.0, L, seed=44, scale=0.8)
     dressing.lamp_posts('North_bridge', [(-11.0, 555.5, 0), (11.2, 555.8, 0), (-6.6, 583.0, 0), (6.8, 583.4, 0)], [math.pi, math.pi, 0.0, 0.0], L, seed=46, scale=0.8)

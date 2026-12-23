@@ -124,6 +124,22 @@ class Hall:
         self._door_light()
         return self
 
+    def _far(self, ob, make):
+        """Give a roof, or its snow, the light mesh that fc.cull puts in its place when a shot sees it from far off."""
+        fb = MB()
+        for r in self.info['roofs']:
+            make(r.far(), fb)
+        if not fb.n:
+            return
+        me = fb.mesh(ob.name + '_far')
+        for m in ob.data.materials:
+            me.materials.append(m)
+        if self.s['shear']:
+            S = Matrix.Identity(4)
+            S[2][0] = self.s['shear']
+            me.transform(S)
+        ob['far'] = me
+
     def _roof_snow(self):
         """The snow on the roofs, this hall's own even where the tiles are shared."""
         sb = MB()
@@ -138,6 +154,8 @@ class Hall:
         if o is None:
             return
         o.matrix_world = self.M
+        if self.s['lod'] == 0:
+            self._far(o, lambda r, mb: r.at(self.M).snow(mb))
         if self.s['shear']:
             S = Matrix.Identity(4)
             S[2][0] = self.s['shear']
@@ -403,6 +421,8 @@ class Hall:
             S[2][0] = s['shear']
             body.data.transform(S)
             rob.data.transform(S)
+        if s['lod'] == 0:
+            self._far(rob, lambda r, mb: r.build(mb, M=None, snow=False))
         _BUILT[key] = self
         self._roof_snow()
         self._door_light()

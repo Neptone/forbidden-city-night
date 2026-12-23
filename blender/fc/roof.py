@@ -6,6 +6,7 @@ corner lift).  Material slots in the MeshBuilder:
   0 pan 板瓦 surface   1 rib 筒瓦      2 ridge/ornament   3 eave underside (rafters)
   4 red boards         5 painted vcol  6 gold             7 山花 gable
 """
+import copy
 import math
 import numpy as np
 from .core import MB, sweep, prism, lathe, box, cyl, xform
@@ -55,7 +56,7 @@ class Roof:
         self.beasts = beasts
         self.finial = finial
         self.has_ridge = ridge
-        self.lod = lod                  # 1: coarse rolls, no eave caps (long galleries only ever seen from afar)
+        self.lod = lod                  # 1: coarse rolls, no eave caps (long galleries only ever seen from afar); 2: see far()
         self.sculpt = lod == 0 and scale >= 0.55        # modelled ridge ornaments (else cut-out silhouettes)
         if kind in ('xuanshan', 'yingshan'):
             R = A
@@ -80,6 +81,12 @@ class Roof:
         self.ridge_h = ridge_h if ridge_h is not None else float(np.clip(0.08 * B, 0.32, 1.75))
         self.turn, self.spot = 0.0, None
         self.shelter = 0.0              # how far (m, in plan) an upper eave covers this roof, measured down from its top edge
+
+    def far(self):
+        """The same roof for a shot in which its rolls of tile are less than two pixels wide."""
+        q = copy.copy(self)
+        q.lod, q.sculpt = 2, False
+        return q
 
     def at(self, M):
         """Where the roof stands in the world: which of its faces look into the wind or toward the sun, and a seed of its own
@@ -298,7 +305,7 @@ class Roof:
 
     def _ribs(self, mb, M):
         r = self.rr
-        nprof = 4 if self.lod else 7
+        nprof = 7 - 3 * (self.lod > 0) - (self.lod > 1)
         th = np.linspace(0, math.pi, nprof)
         Vs, Fs, UVs = [], [], []
         base = 0
@@ -306,7 +313,7 @@ class Roof:
         drip = []
         for face, u, t0, t1, idx in self._rib_ranges():
             L = (t1 - t0) * self.B
-            ns = max(3, int(L / 1.6) + 2) if self.lod else max(4, int(L / 0.45) + 3)
+            ns = max(3, int(L / (4.0 if self.lod > 1 else 2.4)) + 2) if self.lod else max(4, int(L / 1.0) + 3)          # (a metre of these slopes strays a millimetre or two from straight)
             ts = np.linspace(t0, t1, ns)
             P0, Pu, Pt, N = self.frame(face, np.full(ns, u), ts)
             side = Pu
@@ -641,7 +648,7 @@ class Roof:
             rnd_P.append(Pe + np.array([0, 0, -fh - 0.155 * sc]) + d3 * 0.52 * sc)
             rnd_D.append(d3)
         # build rafter geometry (painted ends via vertex colour)
-        if fly_P:
+        if fly_P and self.lod < 2:
             FP = np.concatenate(fly_P)
             FD = np.concatenate(fly_D)
             RP = np.concatenate(rnd_P)

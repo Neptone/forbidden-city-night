@@ -13,20 +13,25 @@ import addon_utils
 blend, out = sys.argv[1:3]
 kw = dict(a.split('=', 1) for a in sys.argv[3:])
 addon_utils.enable('cycles', default_set=True)
-bpy.ops.wm.open_mainfile(filepath=blend)
-addon_utils.enable('cycles', default_set=True)
-from fc import shots   # noqa: E402
-sc = bpy.context.scene
+from fc import shots, env, cull   # noqa: E402
 w, h = (int(v) for v in kw.get('res', '640x360').split('x'))
-sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = w, h, 100
-sc.cycles.samples = int(kw.get('spp', 12))
-sc.render.use_persistent_data = True            # (as render_film.py: the moon must still move between shots)
 F = {n: (f, k) for (n, f, k) in shots.shot_frames()}
 at = [a.split('@') for a in kw['at'].split(',')] if 'at' in kw else [(n[:3], t) for n in F for t in (0.33, 1.0)]
 os.makedirs(out, exist_ok=True)
-names = []
+names, loaded = [], None
 for (s, t) in at:
     n = next(k for k in F if k.startswith(s))
+    if n != loaded:                                 # as render_film.py: a fresh copy of the scene for every shot, stripped of what it cannot see
+        bpy.ops.wm.open_mainfile(filepath=blend)
+        addon_utils.enable('cycles', default_set=True)
+        sc = bpy.context.scene
+        sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = w, h, 100
+        sc.cycles.samples = int(kw.get('spp', 12))
+        sc.render.use_persistent_data = True
+        env.light_sampling(sc.world)
+        if 'whole' not in kw:
+            cull.for_shot(n)
+        loaded = n
     f0, k = F[n]
     f = int(round(f0 + float(t) * (k - 1)))
     sc.frame_set(f)

@@ -784,7 +784,7 @@ def night_watch(C, L):
     Each party walks through the shots that see it (frames as in fc.shots)."""
     from .shots import shot_frames
     F = {n[:3]: (f, f + k) for (n, f, k) in shot_frames()}
-    s6, s7, s8, s9, s11 = F['S06'][0], F['S07'][1], F['S08'], F['S09'], F['S11']
+    s6, s7, s8, s9, s10, s11 = F['S06'][0], F['S07'][1], F['S08'], F['S09'], F['S10'], F['S11']
     for (name, start, heading, n, fr, files) in (
             ('Watch_court', (17.5, -208.0, 0.0), 0.0, 2, (s6, s7), (-0.5, 0.5)),
             ('Watch_wenlou', (-62.0, -205.0, 0.0), math.pi / 2, 3, (s6, s7), (0.0,)),
@@ -794,6 +794,8 @@ def night_watch(C, L):
             ('Watch_terrace_w', (-31.0, 6.0, 0.0), math.pi, 2, s8, (0.0,)),
             ('Watch_lane_e', (72.0, 214.0, 0.0), 0.0, 2, (s9[0], s11[1]), (0.0,)),
             ('Watch_lane_w', (-128.0, 262.0, 0.0), math.pi, 2, (s9[0], s11[1]), (0.0,)),
+            ('Watch_garden', (0.6, 307.5, 0.0), 0.0, 1, s10, (-0.55, 0.6)),                       # (two of them going up the walk ahead of us)
+            ('Watch_garden_x', (-9.5, 323.6, 0.0), -math.pi / 2, 1, s10, (0.0,)),
             ('Watch_moat_n1', (-92.0, 486.6, 0.0), -math.pi / 2, 3, s11, (0.0,)),
             ('Watch_moat_n2', (196.0, 486.8, 0.0), math.pi / 2, 2, s11, (0.0,)),
             ('Watch_bridge_n', (-1.6, 511.0, 0.0), 0.0, 4, s11, (-0.6, 0.65)),

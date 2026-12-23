@@ -24,6 +24,16 @@ def moon_dir(az=MOON_AZ, el=MOON_EL):
     return Vector((math.sin(a) * math.cos(e), math.cos(a) * math.cos(e), math.sin(e)))
 
 
+def light_sampling(w):
+    """The sky is a smooth dome: a small map of where its light comes from is enough, and it is made afresh for every frame
+    (at the size Cycles picks by itself it takes three seconds of each)."""
+    try:
+        w.cycles.sampling_method = 'MANUAL'
+        w.cycles.sample_map_resolution = 256
+    except Exception:
+        pass
+
+
 def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(0.006, 0.011, 0.030), glow=(0.0, 0.0, 0.0),
           star_gain=6.0, mist_start=30.0, mist_depth=1400.0, clouds=0.0, cam_gain=1.0, falloff='LINEAR',
           star_cut=0.985, moon_glow=0.035, hor_band=1.0):
@@ -32,6 +42,7 @@ def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(
         w.use_nodes = True
     except Exception:
         pass
+    light_sampling(w)
     b = NB(w.node_tree)
     md = moon_dir(az, el)
     tc = b.N.new('ShaderNodeTexCoord')

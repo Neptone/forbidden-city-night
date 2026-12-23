@@ -1,9 +1,9 @@
 """Cut the rendered frames into the film: per-shot sequences, cross-dissolves through the
-render handles, optional motion interpolation (for 12 fps previews), title and end cards,
-light film grain and the ambient soundtrack, encoded with ffmpeg.
+render handles, optional motion interpolation (for 12 fps previews), title and end cards, a small
+caption with the place and the hour at the start of every shot, light film grain and the ambient soundtrack, encoded with ffmpeg.
 
   python render/assemble.py <frames_dir> <out.mp4> [--size 3840x2160] [--crf 16] [--codec libx265]
-                            [--no-titles] [--audio render/ambience.wav]
+                            [--no-titles] [--no-captions] [--audio render/ambience.wav]
 
 Reads <frames_dir>/shots.json written by render_film.py.  Needs ffmpeg (with libfreetype for
 the titles) and a CJK font (Noto Serif CJK is used when present).
@@ -41,6 +41,13 @@ def cards(lines, t0, t1, H, fade=1.0):
     return out
 
 
+def caption(zh, en, t0, t1, H, fade=0.8):
+    """Place and hour, small, low on the left."""
+    a = f"if(lt(t,{t0:.2f}),0,if(lt(t,{t0 + fade:.2f}),(t-{t0:.2f})/{fade},if(lt(t,{t1 - fade:.2f}),1,if(lt(t,{t1:.2f}),({t1:.2f}-t)/{fade},0))))"
+    return [f"drawtext=fontfile='{FONT}':fontcolor=0xEFE6D2:fontsize={int(H * size)}:text='{esc(text)}':x=h*0.075:y=h*{y}:alpha='0.9*({a})':"
+            f"shadowcolor=black@0.7:shadowx=1:shadowy=1" for text, size, y in ((zh, 0.030, 0.868), (en, 0.0195, 0.915))]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('frames')
@@ -49,6 +56,7 @@ def main():
     ap.add_argument('--crf', type=int, default=16)
     ap.add_argument('--codec', default='libx264')
     ap.add_argument('--no-titles', action='store_true')
+    ap.add_argument('--no-captions', action='store_true')
     ap.add_argument('--audio', default='')
     ap.add_argument('--grain', type=float, default=5.0)
     a = ap.parse_args()
@@ -58,7 +66,7 @@ def main():
     tmp = tempfile.mkdtemp(prefix='fc_cut_')
     inputs, chains = [], []
     total = 0.0
-    offsets = []
+    offsets, captions = [], []
     for i, s in enumerate(meta['shots']):
         d = os.path.join(tmp, f's{i:02d}')
         os.makedirs(d)
@@ -81,6 +89,7 @@ def main():
             f += f'minterpolate=fps={fps}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,'
         f += f'fps={fps},format=yuv444p,setpts=PTS-STARTPTS[v{idx}]'
         chains.append(f)
+        captions.append(s.get('caption'))
         offsets.append(s['nominal'] / fps)
     n = len(chains)
     fc = chains[:]
@@ -102,6 +111,13 @@ def main():
     if not a.no_titles and os.path.exists(FONT):
         post += cards(TITLE, 1.0, 7.0, H)
         post += cards(END, total - 8.5, total - 0.6, H)
+    if not a.no_captions and os.path.exists(FONT):
+        t0 = 0.0
+        for j, (cap, sec) in enumerate(zip(captions, offsets)):
+            if cap:
+                b = t0 + (8.4 if j == 0 and not a.no_titles else 1.5)             # (the first waits for the title to go)
+                post += caption(*cap, b, min(b + 5.5, t0 + sec - 0.4 - (8.5 if j == n - 1 and not a.no_titles else 0.0)), H)
+            t0 += sec
     if a.grain > 0:
         post.append(f'noise=alls={a.grain:.0f}:allf=t')
     post.append(f'fade=t=in:st=0:d=1.2,fade=t=out:st={total - 1.2:.2f}:d=1.2,format=yuv420p')

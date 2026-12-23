@@ -32,32 +32,38 @@ LIKE = {'v1_wumen': 'S05', 'v2_plaza': 'S06', 'v3_porch': 'S07', 'v4_aerial': 'S
 AT = {'v1_wumen': 0.0, 'v2_plaza': 0.45, 'v3_porch': 0.9, 'v4_aerial': 0.35, 'v5_roofs': 0.4, 'v6_wansui': 0.4, 'v7_aoshan': 0.45, 'v8_qianbu': 1.0}
 sel = kw['views'].split(',') if 'views' in kw else list(VIEWS)
 addon_utils.enable('cycles', default_set=True)
-bpy.ops.wm.open_mainfile(filepath=blend)
-addon_utils.enable('cycles', default_set=True)
-sc = bpy.context.scene
-from fc import look, city, shots, env  # noqa: F401  (city registers its material factories)
-if 'remat' in kw:
-    look.rebuild_materials(kw['remat'].split(','))
+from fc import look, city, shots, env, cull  # noqa: F401,E402  (city registers its material factories)
 lk = {k[5:]: v for k, v in kw.items() if k.startswith('look.')}
-shots.free_sky()
-P0 = look.apply(**lk)
-print('LOOK', P0)
 SKY = {v: next(shots.sky_of(n) for n in shots.SKY if n.startswith(k)) for v, k in LIKE.items()}
 if 'like' in kw:                                  # light a one-off view as a given shot
     SKY[sel[0]] = next(shots.sky_of(n) for n in shots.SKY if n.startswith(kw['like']))
 FRAME = {v: next(f + int(round(AT[v] * (n - 1))) for (nm, f, n) in shots.shot_frames() if nm.startswith(k)) for v, k in LIKE.items()}
 if 'like' in kw:
     FRAME[sel[0]] = next(f + int(round(float(kw.get('at', 0.5)) * (n - 1))) for (nm, f, n) in shots.shot_frames() if nm.startswith(kw['like']))
-lit = None
-sc.timeline_markers.clear()                       # (they would hand the view back to the film's camera)
-cam = sc.camera
-cam.animation_data_clear()
-if cam.data.animation_data:
-    cam.data.animation_data_clear()
-sc.render.resolution_x, sc.render.resolution_y = w, h
-sc.cycles.samples = spp
-if 'expo' in kw:
-    sc.view_settings.exposure = float(kw['expo'])
+
+
+def load():
+    """A fresh copy of the scene, its camera freed from the film (each view is stripped of what it cannot see: whole=1 to keep all)."""
+    bpy.ops.wm.open_mainfile(filepath=blend)
+    addon_utils.enable('cycles', default_set=True)
+    sc = bpy.context.scene
+    if 'remat' in kw:
+        look.rebuild_materials(kw['remat'].split(','))
+    shots.free_sky()
+    P0 = look.apply(**lk)
+    env.light_sampling(sc.world)
+    sc.timeline_markers.clear()                   # (they would hand the view back to the film's camera)
+    cam = sc.camera
+    cam.animation_data_clear()
+    if cam.data.animation_data:
+        cam.data.animation_data_clear()
+    sc.render.resolution_x, sc.render.resolution_y = w, h
+    sc.cycles.samples = spp
+    if 'expo' in kw:
+        sc.view_settings.exposure = float(kw['expo'])
+    return sc, cam, P0
+
+
 os.makedirs(outdir, exist_ok=True)
 vary = [('', {})]
 for v in filter(None, kw.get('vary', '').split(';')):
@@ -65,11 +71,15 @@ for v in filter(None, kw.get('vary', '').split(';')):
     vary.append((tag, dict(q.split('=', 1) for q in re.split(r',(?=[a-z_]+=)', ov))))
 if 'novar0' in kw:
     vary = vary[1:]
+at = lit = None
 for name, (tag, ov) in ((n, v) for n in sel for v in vary):
     loc, tgt, lens = VIEWS[name]
-    if name in FRAME and sc.frame_current != FRAME[name]:
-        sc.frame_set(FRAME[name])
-        lit = None
+    fresh = name != at
+    if fresh:
+        sc, cam, P0 = load()
+        at, lit = name, None
+        if name in FRAME:
+            sc.frame_set(FRAME[name])
     sc.camera = cam
     cam.location = loc
     cam.rotation_euler = (Vector(tgt) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
@@ -89,6 +99,9 @@ for name, (tag, ov) in ((n, v) for n in sel for v in vary):
         if 'expo' in kw:
             sc.view_settings.exposure = float(kw['expo'])
         lit = sky
+    if fresh and kw.get('whole') != '1':          # whole=1 keeps everything, whole=view all that is in the field of view, walls or no walls
+        cull.WALLS = 'whole' not in kw
+        cull.for_camera(sky[0], sky[1])
     sc.render.filepath = os.path.join(outdir, name + (f'_{tag}' if tag else '') + '.png')
     t0 = time.time()
     bpy.ops.render.render(write_still=True)

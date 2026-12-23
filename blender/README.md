@@ -134,6 +134,7 @@ The 4K master is therefore a GPU job. This repository includes everything needed
 | `fc/people.py` | Where everyone stands and walks: groups, guards, processions, the watch |
 | `fc/city.py` | Inner-city courtyard houses, the Imperial City wall, palace compounds |
 | `fc/env.py`, `fc/look.py` | Sky, moon, render settings, compositor, look parameters |
-| `fc/shots.py` | The 11-shot camera tour |
+| `fc/shots.py` | The 11-shot camera tour: paths, the moon and light of each shot, captions |
+| `fc/cull.py` | What a shot can see: strips the scene for it before rendering, and gives far roofs a light mesh |
 | `render/` | Film render, edit/encode and soundtrack scripts |
 | `tests/` | `t_piece.py` one object (`aoshan`, `figures row=a`, `mast`, `lantern`, `carving` …), `t_cloth.py` a draped robe in clay, `t_site.py` part of the palace (`what=wumen,moat,people …`), `t_review.py` the eight review angles, each at the moment of the shot it stands for, `t_film.py` stills from the tour |

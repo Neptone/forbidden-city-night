@@ -84,11 +84,18 @@ def _sun(name, az, el, color, energy, C):
 def trample(w, h):
     """Rasterise fc.people.FOOTFALL onto the map grid: soft disks where people stand, capsules along the tracks they walked,
     the overlap churned hardest.  (A track of several lengths, each beginning where the last one ended, is one track: where
-    its lengths join it has not been walked twice.)"""
+    its lengths join it has not been walked twice.)  The ground is pushed about by a few decimetres first, so that no track runs
+    dead straight or keeps its width."""
     from . import people
     acc = np.zeros((h, w), np.float32)
     xs = X0 + (np.arange(w) + 0.5) * RES
     ys = Y0 + (np.arange(h) + 0.5) * RES
+    rg = np.random.default_rng(1644)
+
+    def drift(sigma, amp):
+        q = blur(rg.standard_normal((h, w)).astype(np.float32), sigma / RES)
+        return q * (amp / float(q.std()))
+    wx, wy = (drift(2.4, 0.26) + drift(0.8, 0.09) for _ in range(2))
     runs = []
     for f in people.FOOTFALL:
         q = runs[-1][-1] if runs else None
@@ -110,6 +117,7 @@ def trample(w, h):
             if k1 <= k0 or m1 <= m0:
                 continue
             gx, gy = np.meshgrid(xs[k0:k1], ys[m0:m1])
+            gx, gy = gx + wx[m0:m1, k0:k1], gy + wy[m0:m1, k0:k1]
             v = b - a
             t = np.clip(((gx - a[0]) * v[0] + (gy - a[1]) * v[1]) / max(float(v @ v), 1e-6), 0, 1)
             box = near[m0 - j0:m1 - j0, k0 - i0:k1 - i0]
@@ -295,7 +303,8 @@ def bake(spp=4, sun_el=30.0):
 
 
 _NB9 = [(dj, di) for dj in (-1, 0, 1) for di in (-1, 0, 1)]
-NEAR_X = 90.0                 # drifts within this distance of the axis are subdivided for close shots
+NEAR_X = 90.0                 # drifts within this distance of the axis keep the map's half-metre mesh
+CLOSE = 75.0                  # and those this near to a low camera are made twice as fine
 
 
 def _shift(a, dj, di, fill):
@@ -436,12 +445,41 @@ def _quads(Z, act, xs, ys, keep):
             np.c_[idx[qj, qi], idx[qj, qi + 1], idx[qj + 1, qi + 1], idx[qj + 1, qi]])
 
 
+def _refine(V, F, pick):
+    """One step of Catmull-Clark on the quads F[pick], the rest left as they are.  The border of the patch keeps its shape, so
+    the new points on it lie on the straight edges of the coarse quads beyond."""
+    A, n = F[pick], len(V)
+    if not len(A):
+        return V, F
+    E = np.sort(np.stack([A, np.roll(A, -1, 1)], -1).reshape(-1, 2), 1)
+    key, inv, cnt = np.unique(E[:, 0].astype(np.int64) * n + E[:, 1], return_inverse=True, return_counts=True)
+    ev = np.c_[key // n, key % n]
+    fp = V[A].mean(1)
+    mid = V[ev].mean(1)
+    fc = np.repeat(fp, 4, 0)
+    fs = np.stack([np.bincount(inv, fc[:, k], len(key)) for k in range(3)], -1)
+    ep = np.where((cnt == 2)[:, None], (2 * mid + fs) / 4, mid)
+    val = np.bincount(A.ravel(), minlength=n)
+    inner = (val > 0) & (val == np.bincount(F.ravel(), minlength=n))
+    inner[ev[cnt == 1].ravel()] = False
+    ne = np.maximum(np.bincount(ev.ravel(), minlength=n), 1)[:, None]
+    Q = np.stack([np.bincount(A.ravel(), fc[:, k], n) for k in range(3)], -1) / np.maximum(val, 1)[:, None]
+    R = np.stack([np.bincount(ev.ravel(), np.repeat(mid[:, k], 2), n) for k in range(3)], -1) / ne
+    m = np.maximum(val, 1)[:, None]
+    V1 = np.where(inner[:, None], (Q + 2 * R + (m - 3) * V) / m, V)
+    e = n + inv.reshape(-1, 4)
+    f = n + len(key) + np.arange(len(A))
+    new = np.concatenate([np.stack([A[:, k], e[:, k], f, e[:, k - 1]], 1) for k in range(4)])
+    return np.vstack([V1, ep, fp]).astype(np.float32), np.vstack([F[~pick], new])
+
+
 def _drift_mesh(Z, act, hgt, xs, ys, t_):
     from .core import MB
     from . import mats
     C = bpy.data.collections.get('Ground') or bpy.context.scene.collection
-    # near the axis, where the tour passes close by, the drifts are subdivided once at render time
-    # so the low moon draws smooth shadows on them; elsewhere, seen only from the air, a 1 m mesh
+    # near the axis the half-metre mesh of the map, a quarter of a metre where the tour passes close by so the low moon draws
+    # smooth shadows on it; elsewhere, seen only from the air, a 1 m mesh
+    from .shots import low_path
     Z2, act2 = _coarsen(Z, act)
     obs, nq = [], []
     for name, (V, F) in (('Snow_drifts', _quads(Z2, act2, xs[::2], ys[::2], lambda x: np.abs(x) >= NEAR_X - 1.0)),
@@ -449,16 +487,15 @@ def _drift_mesh(Z, act, hgt, xs, ys, t_):
         nq.append(len(F))
         if len(F) == 0:
             continue
+        if name.endswith('_near'):
+            c, L = V[F].mean(1)[:, :2], low_path()[:, :2]
+            V, F = _refine(V, F, np.min([((c - q) ** 2).sum(1) for q in L], 0) < CLOSE ** 2)
+            nq.append(len(F))
         mb = MB()
         mb.add(V, F, UV=np.zeros((F.size, 2), np.float32), mat=0, smooth=True)
         ob = mb.obj(name, [mats.mat('snow_drift')], C)
         ob.shadow_terminator_geometry_offset = 1.0
-        if name.endswith('_near'):
-            sd = ob.modifiers.new('subd', 'SUBSURF')
-            sd.levels = 0
-            sd.render_levels = 1
-            sd.boundary_smooth = 'PRESERVE_CORNERS'
         obs.append(ob)
-    print(f'[snowmap] drifts: {sum(nq):,} quads ({nq[-1]:,} near the axis), {int(act.sum()):,} cells, '
+    print(f'[snowmap] drifts: {nq[0]:,} quads afar, {nq[1]:,} near the axis ({nq[-1]:,} with the fine ones), {int(act.sum()):,} cells, '
           f'max {float(hgt.max()):.2f} m in {__import__("time").time() - t_:.1f}s')
     return obs

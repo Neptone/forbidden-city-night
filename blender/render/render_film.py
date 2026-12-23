@@ -14,8 +14,9 @@ Options
   --step N         render every Nth frame (preview at 12 fps: --step 2)
   --format PNG|EXR 16-bit PNG (default) or half-float EXR
 
-Frames already on disk are skipped (placeholders are written first), so several machines
-can share one output folder and an interrupted run can simply be restarted.
+Each shot is rendered from its own copy of the scene in memory, stripped of everything it cannot see (fc/cull.py; --whole
+keeps all): a third to a half of the memory and time.  Frames already on disk are skipped (placeholders are written first),
+so several machines can share one output folder and an interrupted run can simply be restarted.
 A shots.json describing the edit is written next to the frames for render/assemble.py.
 """
 import sys
@@ -43,6 +44,7 @@ def args_():
     ap.add_argument('--frames', default='')
     ap.add_argument('--step', type=int, default=1)
     ap.add_argument('--format', default='PNG')
+    ap.add_argument('--whole', action='store_true')
     return ap.parse_args(argv)
 
 
@@ -61,57 +63,62 @@ def gpu(device):
     print(f'[render] {device}: {n} GPU device(s)')
 
 
-def main():
-    a = args_()
+def load(blend, a):
+    """A fresh copy of the scene with this run's settings."""
+    from fc import env
+    bpy.ops.wm.open_mainfile(filepath=blend)
     addon_utils.enable('cycles', default_set=True)
-    if a.blend:
-        bpy.ops.wm.open_mainfile(filepath=a.blend)
-        addon_utils.enable('cycles', default_set=True)
-    from fc import shots
     sc = bpy.context.scene
-    w, h = (int(v) for v in a.res.lower().split('x'))
-    sc.render.resolution_x, sc.render.resolution_y = w, h
+    sc.render.resolution_x, sc.render.resolution_y = (int(v) for v in a.res.lower().split('x'))
     sc.render.resolution_percentage = 100
     sc.cycles.samples = a.spp
     sc.render.use_persistent_data = True
+    env.light_sampling(sc.world)
     gpu(a.device)
-    os.makedirs(a.out, exist_ok=True)
-    sf = shots.shot_frames()
-    edit = [dict(name=n, first=f, n=c, nominal=shots.frames_for(s), dissolve=s[4] > 0)
-            for (n, f, c), s in zip(sf, shots.SHOTS)]
-    with open(os.path.join(a.out, 'shots.json'), 'w') as fh:
-        json.dump(dict(fps=shots.FPS, handle=shots.HANDLE, step=a.step, shots=edit), fh, indent=1)
-    if a.frames:
-        f0, f1 = (int(v) for v in a.frames.split('-'))
-        ranges = [(f0, f1)]
-    else:
-        want = [s.strip() for s in a.shots.split(',') if s.strip()]
-        ranges = []
-        for i, e in enumerate(edit):
-            if not want or e['name'] in want or e['name'].split('_')[0] in want or str(i + 1) in want:
-                ranges.append((e['first'], e['first'] + e['n'] - 1))
     im = sc.render.image_settings
     if a.format.upper() == 'EXR':
         im.file_format = 'OPEN_EXR'
         im.color_depth = '16'
         im.exr_codec = 'DWAA'
-        ext = 'exr'
     else:
         im.file_format = 'PNG'
         im.color_mode = 'RGB'
         im.color_depth = '16'
         im.compression = 15
-        ext = 'png'
     sc.render.use_overwrite = False
     sc.render.use_placeholder = True
     sc.frame_step = a.step
+    return sc
+
+
+def main():
+    a = args_()
+    addon_utils.enable('cycles', default_set=True)
+    blend = os.path.abspath(a.blend or bpy.data.filepath)
+    from fc import shots, cull
+    ext = 'exr' if a.format.upper() == 'EXR' else 'png'
+    os.makedirs(a.out, exist_ok=True)
+    edit = [dict(name=n, first=f, n=c, nominal=shots.frames_for(s), dissolve=s[4] > 0, caption=shots.CAPTIONS.get(n))
+            for (n, f, c), s in zip(shots.shot_frames(), shots.SHOTS)]
+    with open(os.path.join(a.out, 'shots.json'), 'w') as fh:
+        json.dump(dict(fps=shots.FPS, handle=shots.HANDLE, step=a.step, shots=edit), fh, indent=1)
+    want = [s.strip() for s in a.shots.split(',') if s.strip()]
+    lo, hi = (int(v) for v in a.frames.split('-')) if a.frames else (1, 10 ** 9)
     t0 = time.time()
-    for (f0, f1) in ranges:
-        # align to the step grid so --step 2 picks the same frames in every run
-        f0 = f0 + ((1 - f0) % a.step)
+    for i, e in enumerate(edit):
+        if want and not (e['name'] in want or e['name'].split('_')[0] in want or str(i + 1) in want):
+            continue
+        f0, f1 = max(lo, e['first']), min(hi, e['first'] + e['n'] - 1)
+        f0 += (1 - f0) % a.step                         # on the step grid, so --step 2 picks the same frames in every run
+        todo = [f for f in range(f0, f1 + 1, a.step) if not os.path.exists(os.path.join(a.out, f'f_{f:04d}.{ext}'))]
+        if not todo:
+            continue
+        sc = load(blend, a)
+        if not a.whole:
+            cull.for_shot(e['name'])
         sc.frame_start, sc.frame_end = f0, f1
-        sc.render.filepath = os.path.join(a.out, 'f_####')
-        print(f'[render] frames {f0}-{f1} step {a.step} -> {a.out}/f_####.{ext}', flush=True)
+        sc.render.filepath = os.path.join(os.path.abspath(a.out), 'f_####')
+        print(f"[render] {e['name']}: frames {f0}-{f1} step {a.step}, {len(todo)} to do -> {a.out}/f_####.{ext}", flush=True)
         bpy.ops.render.render(animation=True)
     print(f'[render] done in {time.time() - t0:.0f}s')
 

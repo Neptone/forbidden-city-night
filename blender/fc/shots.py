@@ -81,6 +81,22 @@ SKY = {                                               # local mean time
 }
 
 
+# what the picture shows and when, for the captions of the cut (render/assemble.py)
+CAPTIONS = {
+    'S01_zhengyang_aerial': ('正陽門　戌初', 'The Front Gate of Beijing · 7 pm'),
+    'S02_qianbulang': ('千步廊', 'The Thousand-Pace Gallery · 7.20 pm'),
+    'S03_chengtian': ('承天門', 'The Gate of Heavenly Succession, today Tiananmen · 7.45 pm'),
+    'S04_duanmen_aoshan': ('午門前　鰲山燈', 'The lantern mountain before the Meridian Gate · 8.10 pm'),
+    'S05_wumen_over': ('午門', 'The Meridian Gate · 8.40 pm'),
+    'S06_huangji_plaza': ('皇極門　皇極殿', 'The great court and the Hall of Imperial Supremacy · 9.20 pm'),
+    'S07_yulu_porch': ('皇極殿　子初', 'The porch of the great hall · 11 pm, full moon'),
+    'S08_over_three_halls': ('皇極殿　中極殿　建極殿', 'Over the three great halls · 3 am'),
+    'S09_qianqing': ('乾清宮', 'The Palace of Heavenly Purity · 3.45 am'),
+    'S10_garden': ('宮後苑', 'The palace garden · 4.30 am'),
+    'S11_wansui_finale': ('萬歲山南望　卯初', 'From Prospect Hill · 5.20 am'),
+}
+
+
 def sky_of(name):
     """(az, el, moon gain, haze, stops, sky gain) of a shot."""
     s = SKY.get(name, (env.MOON_AZ, env.MOON_EL, 1.0))
@@ -194,6 +210,12 @@ def shot_eval(shot, u):
     cam = catmull([kk[1] for kk in keys], k)
     tgt = catmull([kk[2] for kk in keys], k)
     return cam, tgt, lens
+
+
+def low_path(height=16.0, step=24):
+    """Where the tour's camera passes within `height` metres of the ground: (n, 3) points along it."""
+    P = [shot_eval(s, u)[0] for s in SHOTS for u in np.linspace(0, 1, frames_for(s) // step + 2)]
+    return np.array([p for p in P if p[2] < height])
 
 
 def frames_for(shot):
