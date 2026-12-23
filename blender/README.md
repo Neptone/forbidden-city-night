@@ -58,8 +58,11 @@ were modelled, and the list of assumptions.
     stood then (computed; see RESEARCH.md): in the east on the way up the axis, high in the south at 23:00 on
     the porch of the great hall, low in the west at the end.
   - Lanterns are the key light at ground level; the moon fills.
+  - The halls of the axis are hung with lanterns on both faces, and the watch is on its rounds. The long lanes are
+    dark: their street lamps had been taken away before 1644 (see RESEARCH.md).
   - Stars and cirrus; lantern light that actually lights the buildings.
-  - Hue-preserving tone curve, mist, bloom.
+  - Hue-preserving tone curve, mist, bloom. The grade knows what a surface is (it reads the colour pass): snow goes
+    neutral and then blue as the lamplight thins, lacquer stays red beside a lamp, glaze keeps its amber.
 
 ## Building the scene
 
@@ -67,8 +70,8 @@ were modelled, and the list of assumptions.
 /opt/bpyenv/bin/python build.py --out cache/fc_full.blend
 ```
 
-About four minutes and 10 GB of memory on 4 CPU cores; the saved `.blend` is about 690 MB and is not
-committed. The first build also drapes the 19 cloth figures, about 20 minutes of CPU time in all (five
+A little over four minutes and 11.4 GB of memory on 4 CPU cores; the saved `.blend` is about 970 MB and is
+not committed. The first build also drapes the 19 cloth figures, about 20 minutes of CPU time in all (five
 minutes on four cores); they are kept in `cache/cloth/`. To run that step on its own:
 
 ```bash
@@ -94,6 +97,11 @@ python render/assemble.py frames_prev preview.mp4 --size 1920x1080 --audio rende
 ```
 
 `--shots S04,S05` renders single shots; `--frames 1200-1300` renders a range.
+
+Every shot is rendered from its own copy of the scene, stripped of what it cannot see (`fc/cull.py`): about 7 GB
+of memory instead of more than 14. `--whole` keeps everything. `assemble.py` adds a title and an end card and, at
+the start of each shot, a small caption with the place and the hour; `--no-titles` and `--no-captions` leave
+them out.
 
 ### Render cost (measured on this machine, estimated for GPUs)
 
@@ -137,4 +145,4 @@ The 4K master is therefore a GPU job. This repository includes everything needed
 | `fc/shots.py` | The 11-shot camera tour: paths, the moon and light of each shot, captions |
 | `fc/cull.py` | What a shot can see: strips the scene for it before rendering, and gives far roofs a light mesh |
 | `render/` | Film render, edit/encode and soundtrack scripts |
-| `tests/` | `t_piece.py` one object (`aoshan`, `figures row=a`, `mast`, `lantern`, `carving` …), `t_cloth.py` a draped robe in clay, `t_site.py` part of the palace (`what=wumen,moat,people …`), `t_review.py` the eight review angles, each at the moment of the shot it stands for, `t_film.py` stills from the tour |
+| `tests/` | `t_piece.py` one object (`aoshan`, `figures row=a`, `mast`, `lantern`, `carving` …), `t_cloth.py` a draped robe in clay, `t_site.py` part of the palace (`what=wumen,moat,people …`), `t_review.py` the eight review angles, each at the moment of the shot it stands for (`whole=view` keeps what the stripping would remove, to compare), `t_film.py` stills from the tour |

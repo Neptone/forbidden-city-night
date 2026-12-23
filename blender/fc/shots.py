@@ -241,6 +241,30 @@ def cam_matrix(cam, tgt, roll=0.0):
     return M
 
 
+def camera_at(i, j):
+    """Camera, target and lens at frame j (from 0) of shot i; past its end, through the handle, it keeps the speed it had."""
+    s = SHOTS[i]
+    n = frames_for(s)
+    u = j / max(n - 1, 1)
+    cam, tgt, ln = shot_eval(s, min(u, 1.0))
+    if u > 1.0:
+        c1, t1, _ = shot_eval(s, 1.0 - 1.0 / n)
+        ex = (min(u, 1.0 + HANDLE / max(n, 1)) - 1.0) * n
+        cam, tgt = cam + (cam - c1) * ex, tgt + (tgt - t1) * ex
+    return cam, tgt, ln
+
+
+def camera_path():
+    """{frame: [camera to world, three rows of four; lens in mm]} for the whole tour, for render/inbetween.py."""
+    out = {}
+    for i, (_, f, n) in enumerate(shot_frames()):
+        for j in range(n):
+            cam, tgt, ln = camera_at(i, j)
+            M = cam_matrix(cam, tgt)
+            out[f + j] = [[round(v, 7) for v in M[r]] for r in range(3)] + [ln]
+    return out
+
+
 def setup(bake=True):
     """Create the tour camera; bake all shots to keyframes on one camera, one after another
     (each shot renders HANDLE extra frames past its end for dissolves)."""
@@ -257,15 +281,7 @@ def setup(bake=True):
         n = frames_for(s) + (HANDLE if s[4] > 0 else 0)
         markers.append((s[0], f))
         for j in range(n):
-            u = min(j / max(frames_for(s) - 1, 1), 1.0 + HANDLE / max(frames_for(s), 1))
-            uc = min(u, 1.0)
-            cam, tgt, ln = shot_eval(s, uc)
-            if u > 1.0:  # continue with the end velocity for handles
-                c2, t2, _ = shot_eval(s, 1.0)
-                c1, t1, _ = shot_eval(s, 1.0 - 1.0 / frames_for(s))
-                ex = (u - 1.0) * frames_for(s)
-                cam = c2 + (c2 - c1) * ex
-                tgt = t2 + (t2 - t1) * ex
+            cam, tgt, ln = camera_at(i, j)
             M = cam_matrix(cam, tgt)
             locs.append(tuple(M.translation))
             rots.append(tuple(M.to_euler('XYZ')))

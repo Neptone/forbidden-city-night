@@ -3,7 +3,7 @@
 Run with Blender 5.x (or the bpy module):
 
   blender -b cache/fc_full.blend -P render/render_film.py -- --out frames_4k --res 3840x2160 --spp 128 --device OPTIX
-  python render/render_film.py --blend cache/fc_full.blend --out preview --res 960x540 --spp 8 --step 2
+  python render/render_film.py --blend cache/fc_full.blend --out keys --res 1280x720 --spp 12 --keys 8
 
 Options
   --res WxH        output size (default 3840x2160)
@@ -11,7 +11,9 @@ Options
   --device D       CPU | CUDA | OPTIX | HIP | ONEAPI | METAL (default: CPU)
   --shots LIST     comma-separated shot names or numbers (S04,S05 or 4,5); default all
   --frames A-B     explicit frame range instead of shots
-  --step N         render every Nth frame (preview at 12 fps: --step 2)
+  --step N         render every Nth frame
+  --keys N         render only every Nth frame of each shot, and its last, with their depth: render/inbetween.py makes
+                   the frames between from them, the camera's path being known
   --format PNG|EXR 16-bit PNG (default) or half-float EXR
 
 Each shot is rendered from its own copy of the scene in memory, stripped of everything it cannot see (fc/cull.py; --whole
@@ -43,6 +45,7 @@ def args_():
     ap.add_argument('--shots', default='')
     ap.add_argument('--frames', default='')
     ap.add_argument('--step', type=int, default=1)
+    ap.add_argument('--keys', type=int, default=0)
     ap.add_argument('--format', default='PNG')
     ap.add_argument('--whole', action='store_true')
     return ap.parse_args(argv)
@@ -61,6 +64,28 @@ def gpu(device):
         n += d.use
     bpy.context.scene.cycles.device = 'GPU'
     print(f'[render] {device}: {n} GPU device(s)')
+
+
+def depth_out(sc, folder):
+    """Have the compositor write the depth of each picture too (plain float EXR, one channel); see key_frame()."""
+    ng = sc.compositing_node_group
+    fo = ng.nodes.new('CompositorNodeOutputFile')
+    fo.directory = os.path.abspath(folder)
+    fo.file_output_items.new('FLOAT', 'd')
+    f = fo.format
+    f.media_type, f.file_format, f.color_mode, f.color_depth, f.exr_codec = 'IMAGE', 'OPEN_EXR', 'BW', '32', 'NONE'
+    rl = next(n for n in ng.nodes if n.bl_idname == 'CompositorNodeRLayers')
+    ng.links.new(rl.outputs['Depth'], fo.inputs['d'])
+    return fo
+
+
+def key_frame(sc, fo, f, ext='png'):
+    """Render frame f as f_####.png with its depth beside it as z_####.exr."""
+    sc.render.use_overwrite, sc.render.use_placeholder = True, False
+    sc.render.filepath = os.path.join(fo.directory, f'f_{f:04d}.{ext}')
+    fo.file_name = f'z_{f:04d}_'                        # (a still gets no frame number of its own)
+    bpy.ops.render.render(write_still=True)
+    os.replace(os.path.join(fo.directory, f'z_{f:04d}_d.exr'), os.path.join(fo.directory, f'z_{f:04d}.exr'))
 
 
 def load(blend, a):
@@ -101,7 +126,10 @@ def main():
     edit = [dict(name=n, first=f, n=c, nominal=shots.frames_for(s), dissolve=s[4] > 0, caption=shots.CAPTIONS.get(n))
             for (n, f, c), s in zip(shots.shot_frames(), shots.SHOTS)]
     with open(os.path.join(a.out, 'shots.json'), 'w') as fh:
-        json.dump(dict(fps=shots.FPS, handle=shots.HANDLE, step=a.step, shots=edit), fh, indent=1)
+        json.dump(dict(fps=shots.FPS, handle=shots.HANDLE, step=a.step, keys=a.keys, shots=edit), fh, indent=1)
+    if a.keys:
+        with open(os.path.join(a.out, 'camera.json'), 'w') as fh:
+            json.dump(shots.camera_path(), fh)
     want = [s.strip() for s in a.shots.split(',') if s.strip()]
     lo, hi = (int(v) for v in a.frames.split('-')) if a.frames else (1, 10 ** 9)
     t0 = time.time()
@@ -109,8 +137,13 @@ def main():
         if want and not (e['name'] in want or e['name'].split('_')[0] in want or str(i + 1) in want):
             continue
         f0, f1 = max(lo, e['first']), min(hi, e['first'] + e['n'] - 1)
-        f0 += (1 - f0) % a.step                         # on the step grid, so --step 2 picks the same frames in every run
-        todo = [f for f in range(f0, f1 + 1, a.step) if not os.path.exists(os.path.join(a.out, f'f_{f:04d}.{ext}'))]
+        if a.keys:
+            last = e['first'] + e['n'] - 1
+            todo = [f for f in sorted({*range(e['first'], last, a.keys), last}) if f0 <= f <= f1]
+        else:
+            f0 += (1 - f0) % a.step                     # on the step grid, so --step 2 picks the same frames in every run
+            todo = list(range(f0, f1 + 1, a.step))
+        todo = [f for f in todo if not os.path.exists(os.path.join(a.out, f'f_{f:04d}.{ext}'))]
         if not todo:
             continue
         sc = load(blend, a)
@@ -118,8 +151,20 @@ def main():
             cull.for_shot(e['name'])
         sc.frame_start, sc.frame_end = f0, f1
         sc.render.filepath = os.path.join(os.path.abspath(a.out), 'f_####')
-        print(f"[render] {e['name']}: frames {f0}-{f1} step {a.step}, {len(todo)} to do -> {a.out}/f_####.{ext}", flush=True)
-        bpy.ops.render.render(animation=True)
+        print(f"[render] {e['name']}: frames {f0}-{f1} step {a.keys or a.step}, {len(todo)} to do -> {a.out}/f_####.{ext}", flush=True)
+        if not a.keys:
+            bpy.ops.render.render(animation=True)
+            continue
+        fo = depth_out(sc, a.out)
+        for f in todo:
+            p = os.path.join(os.path.abspath(a.out), f'f_{f:04d}.{ext}')
+            if os.path.exists(p):                       # (another machine has taken it)
+                continue
+            open(p, 'wb').close()
+            sc.frame_set(f)
+            t1 = time.time()
+            key_frame(sc, fo, f, ext)
+            print(f'[render] key {f} {time.time() - t1:.1f}s', flush=True)
     print(f'[render] done in {time.time() - t0:.0f}s')
 
 
