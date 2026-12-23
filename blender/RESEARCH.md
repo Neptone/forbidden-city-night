@@ -17,14 +17,20 @@ was the last Lantern Festival before the palace burned.
 | 25 Apr 1644 | Li Zicheng takes Beijing; the Chongzhen Emperor dies on 萬歲山. | — |
 | 3–4 Jun 1644 | Li Zicheng enthrones himself in 武英殿, then withdraws and sets the palace on fire. | "The 1644 damage" the brief refers to. The model shows the palace before it. |
 
-The film is one night, dusk to before dawn, under the full moon of the fifteenth. The moon is
-keyed for each shot (`SKY` in `fc/shots.py`): in the east (azimuth 93–110°, 15–23° high) while the
-camera travels up the axis from 正陽門 to the great court, in the south-south-east (147°, 25°) at the
-porch of 皇極殿, in the south-west (222–248°, 24–30°) over the three halls, at 乾清宮 and in the garden,
-and low in the west (281°, 18°) for the last view from 萬歲山. A February full moon at Beijing does rise north of east,
-stand in the east two hours later and set in the west before dawn. The exact angles and brightness
-were chosen for the light they give, and the middle of the night is lower than the real moon, which
-passed about 60° up; they are not computed for a clock time.
+The film is one night, dusk to before dawn, under the full moon of the fifteenth. Each shot has a clock
+time, and **the moon stands where it stood at that time**: its path for 22–23 February 1644 at Beijing was
+computed (local mean time), and it was exactly full at about 23:00. The brightness of the moon in each shot
+is still chosen for the picture.
+
+| Shot | Local time | Moon: azimuth / height |
+|---|---|---|
+| 正陽門, the square | 19:00–19:20 | 91–95° (east) / 16–19° |
+| 承天門, 端門 and the lantern mountain | 19:45–20:10 | 99–103° / 24–29° |
+| 午門, the great court | 20:40–21:20 | 109–118° / 34–41° |
+| The porch of 皇極殿 | 23:00, full moon | 148° (south-south-east) / 55° |
+| Over the three halls | 03:00 | 240° (south-west) / 42° |
+| 乾清宮, the garden | 03:45–04:30 | 250–258° / 34–26° |
+| From 萬歲山 | 05:20 | 266° (west) / 17° |
 
 ## Names: Ming forms used in the model (Qing / modern name in brackets)
 
@@ -52,6 +58,8 @@ passed about 60° up; they are not computed for a clock time.
 | 承天門 / 大明門 / 千步廊 | Present, in their Ming forms. The 千步廊 is the long double gallery lining the T-shaped 天街 square. | 天安門 rebuilt in 1651; 大明門 and the 千步廊 are gone. |
 | Palace wall and moat | The wall is grey brick with battlements, not red plaster; stone bridges cross the moat before the north, east and west gates; guard huts stand between wall and water (see below). | Same wall and moat; the 36 huts are gone. |
 | 萬歲山 | Wooded hill, no summit pavilions. The five pavilions are Qianlong additions (1751). | 景山 with five pavilions. |
+| The square before 承天門 | T-shaped, closed by 長安左門 / 長安右門. Its crossbar holds the outer Golden Water River with seven bridges and reaches north to the wall in which 承天門 stands. | Tian'anmen Square; the two gates and the walls were cleared in the 1950s. |
+| North of the moat | A walled yard: 北上門 facing the palace, 北上東門 and 北上西門 in its ends, 萬歲門 behind (see below). | A street, 景山前街. |
 | Painted beams | Gilt dragon paintings with 箍頭, 盒子 and Σ-shaped 圭線光 on the main halls. Ming 旋子彩畫 (金線大點金, 一整二破 whirl flowers, dragon or brocade 枋心) elsewhere. | Mostly Qing 和璽 / 旋子 repaintings. |
 
 ## Buildings that no longer exist, added from an eyewitness
@@ -76,8 +84,14 @@ exact position are a reconstruction, fitted to the surviving terraces and courts
 | 穿堂 between 乾清宮, 交泰殿 and 坤寧宮 | 「再北則穿堂。居中圓殿曰交泰殿」 | Certain for the south passage, likely for the north one. |
 | 文華殿 / 武英殿, front and rear halls in a walled court | 「向南者文華殿也。後殿匾曰…前殿匾曰…殿之側，有九五齋、臨保室、精一堂、恭默室」 | Certain for 文華殿; 武英殿 is mirrored. |
 | 闕左門 / 闕右門 beside the 午門 forecourt | 「東曰闕左門…西曰闕右門」 | Certain. |
+| 北上門, 北上東門 / 北上西門, between the moat and 萬歲門 | 「前有萬歲山門，再南曰北上門，左曰北上東門，右曰北上西門。再南，過北上門，則紫禁城之元武門也」 | Certain that they stood and in that order. Their distance apart (178 m either side) is fitted. |
 | 紅鋪, 36 guard huts between wall and moat | 「牆外周圍紅鋪三十六處…每更官軍提銅鈴巡之，而護城之河繞焉」 | Certain for the number. Their form and spacing are a guess. |
 | 七層牌坊燈, a seven-storey lantern archway before 乾清宮 | 「上元之前，或於乾清宮丹陛上安七層牌坊燈，或壽皇殿安方圓鼇山燈，有高至十三層者」 | Certain that it was a custom, not that it was put up in 1644. Its look is a reconstruction. |
+
+Two small things from the same book: "outside 乾清門, left and right, two golden lions" (「乾清門外左右金獅二」), and the water
+vats, which all winter had an iron basket of charcoal standing in them, fed every day, so that they should not freeze
+(「凡遇冬寒，宮中各銅缸木桶，該內官添水湊安鐵芻其中，每日添炭，以防冰凍、備火災，候春融則止」). Both are in the model; the lions' look
+follows surviving Ming and Qing ones in general and copies none.
 
 ### The quarters on either side of the axis (`fc/yards.py`)
 
@@ -190,5 +204,6 @@ are the model's own.
 3. **The city.** The inner city (hutong courtyard blocks) is procedural. It gives correct density and scale for aerial shots; it is not a lot-by-lot reconstruction. The 皇城 wall, its gates, 太廟, 社稷壇 and 正陽門 are placed at their approximate real positions. The palace's side quarters follow the memoir's order with fitted sizes.
 4. **Lighting.** Lantern counts and colours are a festival dressing, not an inventory. Windows are lit warmly but unevenly, and the outer court is kept dark: it was not inhabited at night.
 5. **People.** Officials in 常服 with winter hats, 大漢將軍 guards and lantern-carrying eunuchs, placed to give scale and life. Their number and grouping are invented. The silk streamers on the lamp masts are a plausible design, not documented.
-6. **Weather.** A clear, still night after a day's snowfall, the moat frozen over. Snow is an artistic choice: late February in Beijing can bring it, but no source was found for the weather of that night.
-7. **Trodden snow.** The paths through the courts follow the gates and halls people would have used, and the watch's round outside the wall. They are invented to fit the plan.
+6. **Weather.** A clear, still night after a day's snowfall, the moat frozen over and partly blown clear. (The memoir describes the winter ice and the sledges on it: 「凡有冰處，拉拖床以糊口」.) Snow is an artistic choice: late February in Beijing can bring it, but no source was found for the weather of that night.
+7. **Trodden snow.** The paths through the courts follow the gates and halls people would have used, and the watch's round outside the wall. They are invented to fit the plan: from every door by the shortest walk to its gate, widest where most people would have gone.
+8. **Wear.** Roofs, lacquer and steps are weathered by eye. The three great halls were seventeen years old, most others much older.

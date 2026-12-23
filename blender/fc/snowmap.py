@@ -23,7 +23,7 @@ from . import tex
 
 X0, X1, Y0, Y1 = -430.0, 430.0, -2000.0, 900.0
 RES = 0.5                     # metres per pixel
-NAME = 'shade_map.png'
+NAME = os.environ.get('FC_MAP', 'shade_map') + '.png'      # (a test run beside another gives itself a map of its own)
 OCCLUDE_ONLY = ('_roof', '_roofsnow', '_pavroof', '_cross', '_dg1', '_dg2')
 TREES = ('pine', 'cypress', 'bare', 'trees')
 SKIP = ('MoonDisc', 'Distant_hills', 'Aoshan_haze')
@@ -82,32 +82,39 @@ def _sun(name, az, el, color, energy, C):
 
 
 def trample(w, h):
-    """Rasterise fc.people.FOOTFALL onto the map grid: soft disks where people stand, capsules
-    along the tracks they walked, the overlap churned hardest."""
+    """Rasterise fc.people.FOOTFALL onto the map grid: soft disks where people stand, capsules along the tracks they walked,
+    the overlap churned hardest.  (A track of several lengths, each beginning where the last one ended, is one track: where
+    its lengths join it has not been walked twice.)"""
     from . import people
     acc = np.zeros((h, w), np.float32)
     xs = X0 + (np.arange(w) + 0.5) * RES
     ys = Y0 + (np.arange(h) + 0.5) * RES
+    runs = []
     for f in people.FOOTFALL:
-        if f[0] == 'spot':
-            _, x, y, rad, wt = f
-            x0, x1, y0, y1 = x - rad * 2, x + rad * 2, y - rad * 2, y + rad * 2
+        q = runs[-1][-1] if runs else None
+        if f[0] == 'line' and q is not None and q[0] == 'line' and q[3:5] == f[1:3] and q[5:] == f[5:]:
+            runs[-1].append(f)
         else:
-            _, xa, ya, xb, yb, rad, wt = f
-            x0, x1, y0, y1 = min(xa, xb) - rad * 2, max(xa, xb) + rad * 2, min(ya, yb) - rad * 2, max(ya, yb) + rad * 2
-        i0, i1 = np.searchsorted(xs, x0), np.searchsorted(xs, x1)
-        j0, j1 = np.searchsorted(ys, y0), np.searchsorted(ys, y1)
+            runs.append([f])
+    for run in runs:
+        rad, wt = run[0][-2:]
+        P = np.array([f[1:3] for f in run] + ([run[-1][3:5]] if run[0][0] == 'line' else []), float)
+        i0, i1 = np.searchsorted(xs, (P[:, 0].min() - rad * 2, P[:, 0].max() + rad * 2))
+        j0, j1 = np.searchsorted(ys, (P[:, 1].min() - rad * 2, P[:, 1].max() + rad * 2))
         if i1 <= i0 or j1 <= j0:
             continue
-        gx, gy = np.meshgrid(xs[i0:i1], ys[j0:j1])
-        if f[0] == 'spot':
-            d = np.hypot(gx - x, gy - y)
-        else:
-            vx, vy = xb - xa, yb - ya
-            t = np.clip(((gx - xa) * vx + (gy - ya) * vy) / max(vx * vx + vy * vy, 1e-6), 0, 1)
-            d = np.hypot(gx - (xa + t * vx), gy - (ya + t * vy))
-        v = wt * np.clip(1.5 - d / rad, 0, 1)
-        acc[j0:j1, i0:i1] = 1 - (1 - acc[j0:j1, i0:i1]) * (1 - np.clip(v, 0, 1))
+        near = np.full((j1 - j0, i1 - i0), 1e9, np.float32)
+        for a, b in zip(P[:-1], P[1:]) if len(P) > 1 else ((P[0], P[0]),):
+            k0, k1 = np.searchsorted(xs, (min(a[0], b[0]) - rad * 2, max(a[0], b[0]) + rad * 2))
+            m0, m1 = np.searchsorted(ys, (min(a[1], b[1]) - rad * 2, max(a[1], b[1]) + rad * 2))
+            if k1 <= k0 or m1 <= m0:
+                continue
+            gx, gy = np.meshgrid(xs[k0:k1], ys[m0:m1])
+            v = b - a
+            t = np.clip(((gx - a[0]) * v[0] + (gy - a[1]) * v[1]) / max(float(v @ v), 1e-6), 0, 1)
+            box = near[m0 - j0:m1 - j0, k0 - i0:k1 - i0]
+            np.minimum(box, np.hypot(gx - (a[0] + t * v[0]), gy - (a[1] + t * v[1])), out=box)
+        acc[j0:j1, i0:i1] = 1 - (1 - acc[j0:j1, i0:i1]) * (1 - np.clip(wt * np.clip(1.5 - near / rad, 0, 1), 0, 1))
     return blur(acc, 0.35 / RES)
 
 
@@ -195,7 +202,7 @@ def bake(spp=4, sun_el=30.0):
         white.cycles.emission_sampling = 'NONE'      # or every triangle becomes a light
     except Exception as e:
         print('[snowmap] height pass unavailable:', e)
-    raw = os.path.join(tex.CACHE, 'shade_raw.exr')
+    raw = os.path.join(tex.CACHE, NAME[:-4] + '_raw.exr')
     try:
         sc.camera = cam
         sc.world = wd

@@ -15,7 +15,9 @@ were modelled, and the list of assumptions.
   - The inner court: 乾清門, 乾清宮 / 交泰殿 / 坤寧宮.
   - 宮後苑 and 玄武門, then 萬歲山.
 - **Around the axis**
-  - Walls and corner towers, the frozen moat.
+  - Walls and corner towers; the frozen moat between its stone banks, blown half clear of snow; the inner and
+    outer Golden Water rivers in their channels, with their bridges.
+  - The walled yard between the moat and 萬歲山, with its three gates.
   - 太廟 and 社稷壇.
   - The quarters east and west of the axis, some 700 halls laid out in the order of the memoir.
   - The western park with its frozen lakes, round fort and bridges, seen from the air.
@@ -34,21 +36,28 @@ were modelled, and the list of assumptions.
     三台 flights cascade onto projecting landings; carved 御路 slabs (cloud dragon over
     海水江崖).
   - 柱礎 column bases, 團龍 door panels, 平板枋 cloud bands.
+  - Guardian lions sculpted in the round (`fc/sculpt.py`): stone before 承天門, bronze before 皇極門, and the two
+    gilded ones the memoir names outside 乾清門. Bronze water vats with their winter fire baskets lit.
 - **Festival**
   - About 2 000 lanterns and lamp stands.
   - The 鰲山 lantern mountain in the 午門 forecourt (`fc/aoshan.py`), after two Ming scrolls: four
-    pine-clad stages over six doorways, more than 400 lanterns in ordered rows, the Eight Immortals and
-    haloed deities on its terraces, silk swags, painted silk pictures and a summit pavilion.
+    pine-clad stages over six doorways, more than 400 lanterns, the Eight Immortals and haloed deities on lit
+    terraces before painted silk screens, silk swags, lamp smoke and a summit pavilion.
   - A seven-storey archway of painted silk lanterns before 乾清宮.
   - Officials in Ming 常服 and winter hats standing in groups, eunuch attendants, 大漢將軍 guards,
     lantern processions, the night watch on its rounds. Their robes are cut from the flat Ming pattern
     and draped by cloth simulation (`fc/cloth.py`).
 - **Snow**
-  - A day's fresh fall: draped roofs, drifts, banks along the swept ways, loaded trees, and
-    trails and boot prints where people have walked.
+  - A day's fresh fall. On every roof it lies in slabs with real thickness, scoured by the wind, slid and broken
+    differently on each one, with amber tile showing between.
+  - Drifts, shovelled banks along the swept ways, snow on every step and ledge, loaded trees.
+  - Boot prints and churned snow where people have walked, and worn ways from every door in the side courts to
+    its gate.
 - **Light**
-  - One night under the full moon of 22 February 1644. The moon is keyed for each shot: in the
-    east on the way up the axis, south-west by the inner court, low in the west at the end.
+  - One night under the full moon of 22 February 1644. Each shot has a clock time and the moon stands where it
+    stood then (computed; see RESEARCH.md): in the east on the way up the axis, high in the south at 23:00 on
+    the porch of the great hall, low in the west at the end.
+  - Lanterns are the key light at ground level; the moon fills.
   - Stars and cirrus; lantern light that actually lights the buildings.
   - Hue-preserving tone curve, mist, bloom.
 
@@ -118,6 +127,7 @@ The 4K master is therefore a GPU job. This repository includes everything needed
 | `fc/banks.py` | Shovelled snow banks and loose lumps along the swept ways |
 | `fc/tracks.py` | Boot prints as real hollows in the snow, appearing as people walk |
 | `fc/ornament.py` | Glazed roof ornaments sculpted in relief: ridge dragons, roof beasts, corner dragon heads |
+| `fc/sculpt.py` | Sculpture from blended solids: the guardian lions and the snow that lies on them |
 | `fc/dragon.py` | The five-clawed dragon, clouds and pearl, drawn for beams, doors and slabs |
 | `fc/cloth.py` | Robes cut from the Ming pattern and draped on posed bodies by cloth simulation |
 | `fc/figures.py` | Heads, hands, hats, belts, armour and boots of the people |

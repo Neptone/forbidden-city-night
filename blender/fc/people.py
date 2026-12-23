@@ -194,7 +194,7 @@ def m_cloak(name):
     n = b.noise(b.vmath('MULTIPLY', o, (1.0, 1.0, 0.4)), 16.0, 4, 0.6)
     k = b.maprange(n, 0.3, 0.7, 0.8, 1.1)
     col = b.mixc(1.0, col, b.comb(k, k, k), 'MULTIPLY')
-    col, rough = _dust(b, col, b.mixf(wool, 0.4, 0.85), thr=0.6, cover=0.45)
+    col, rough = _dust(b, col, b.mixf(wool, 0.52, 0.88), thr=0.6, cover=0.45)
     b.out(b.principled(base=col, rough=rough, sheen=b.mixf(wool, 0.05, 0.4), normal=b.bump(n, 0.3, 0.01)))
     return m
 
@@ -386,6 +386,9 @@ PARTIES = [
     (('behind', 0.0, 0.2, 0.0), ('cold', 0.95, 0.0, 0.2), ('talk', -0.95, 0.15, -0.95), ('gong', -1.75, 0.1, -1.7)),
     (('cold', -0.4, 0.05, -0.35), ('talk', 0.55, 0.0, 0.8), ('cloaked', 0.1, -0.85, 0.0)),
     (('beard', 0.0, 0.0, 0.1), ('point', 0.9, 0.1, 0.25)),
+    # one of them turned round to the others with something to tell: his face is toward whoever comes up behind
+    (('talk', 0.5, 0.95, 2.7), ('behind', -0.42, 0.0, -0.25), ('cold', 0.6, -0.15, 0.3)),
+    (('gong', -0.25, 1.0, -2.65), ('beard', 0.42, 0.1, 0.35), ('cloaked', -0.7, 0.0, -0.3)),
 ]
 
 
@@ -675,8 +678,8 @@ def populate(root, Y):
             if (o[0] - x) ** 2 + (o[1] - y) ** 2 < 90:
                 FOOTFALL.append(('line', o[0], o[1], x, y, 0.5, 0.45))
     # those nearest the way, seen close from the shot that comes up to the mountain
-    for (x, y, kind) in ((-11.4, -688.2, 0), (-19.6, -690.6, 2), (-23.4, -681.0, 1), (-7.6, -678.5, 3), (-14.6, -675.6, 4), (-20.0, -669.0, 5), (-9.6, -665.0, 8), (-28.6, -671.5, 6),
-                         (12.6, -686.5, 1), (8.4, -676.0, 5), (19.5, -682.0, 3), (15.0, -670.5, 9), (24.8, -674.5, 0), (11.0, -663.0, 4), (28.0, -689.5, 6), (6.6, -694.6, 4)):
+    for (x, y, kind) in ((-11.4, -688.2, 0), (-19.6, -690.6, 10), (-23.4, -681.0, 1), (-7.6, -678.5, 3), (-14.6, -675.6, 11), (-20.0, -669.0, 5), (-9.6, -665.0, 8), (-28.6, -671.5, 6),
+                         (12.6, -686.5, 10), (8.4, -676.0, 5), (19.5, -682.0, 3), (15.0, -670.5, 9), (24.8, -674.5, 0), (11.0, -663.0, 4), (28.0, -689.5, 6), (6.6, -694.6, 4)):
         stand(x, y, kind)
     # the rest wherever there is room
     for (x0, x1, y0, y1, n_, gap) in ((-32, -5.5, -662, -642, 11, 3.3), (5.5, 32, -662, -642, 11, 3.3), (20, 45, -652, -602, 26, 2.8), (-45, -20, -652, -602, 26, 2.8),
@@ -686,7 +689,7 @@ def populate(root, Y):
                 # drawn toward the mountain: of two places the nearer to it is taken
                 q = min(((r.uniform(x0, x1), r.uniform(y0, y1)) for _ in range(2)), key=lambda q: math.hypot(q[0], (q[1] + 628) * 1.3))
                 if not near(*q, spots, gap) and not near(*q, keep, 2.2) and math.hypot(q[0] / 20.0, (q[1] + 628) / 11.5) > 1.0:
-                    stand(*q, int(r.choice(len(PARTIES), p=[0.08, 0.17, 0.05, 0.12, 0.13, 0.12, 0.13, 0.06, 0.09, 0.05])))
+                    stand(*q, int(r.choice(len(PARTIES), p=[0.08, 0.16, 0.05, 0.11, 0.12, 0.11, 0.12, 0.06, 0.08, 0.05, 0.03, 0.03])))
                     break
     _place(C, 'Officials', items, r)
     P = [(it[1], it[2], 0.0) for it in items]
@@ -730,7 +733,7 @@ def populate(root, Y):
     G += way
     Gy += [math.pi / 2 if x < 0 else 1.5 * math.pi for (x, _, _) in way]      # facing the imperial way
     # and before the 皇極殿: a pair at the foot of the great stair, a pair by the steps up to the porch
-    for (x, y, z, t) in ((-7.9, -156.4, 0.0, 0.1), (7.7, -156.0, 0.0, -0.15), (-5.3, -120.5, 8.13, 0.05), (5.4, -120.2, 8.13, -0.1)):
+    for (x, y, z, t) in ((-7.9, -156.4, 0.0, 0.1), (7.7, -156.0, 0.0, -0.15), (-5.3, -120.5, 8.13, -0.4), (5.4, -120.2, 8.13, -0.1)):
         G.append((x, y, z))
         Gy.append(t)
     guards(C, 'Guards', G, Gy)
@@ -749,6 +752,10 @@ def populate(root, Y):
     for (nm, start, hd, fr, sd) in (('Walk_down_w', (-13.4, -524.0, 0.0), math.pi, (s4[0], s5[1]), 31), ('Walk_down_e', (14.2, -556.0, 0.0), math.pi + 0.12, (s4[0], s5[1]), 32),
                                     ('Walk_in_w', (-7.4, -742.0, 0.0), 0.1, (s4[0], s5[0]), 33), ('Walk_in_e', (8.0, -756.0, 0.0), -0.08, (s4[0], s5[0]), 34)):
         procession(C, L, nm, start, hd, 1, fr, speed=0.85, spacing=1.6, files=(-0.42, 0.45), seed=sd, who='official')
+    # and as the camera lifts over the lantern mountain, two parties crossing the lamplight before the gate, dark against the lit wall
+    procession(C, L, 'Cross_gate_w', (-13.5, -512.8, 0.0), -math.pi / 2, 2, (s5[0], s5[1]), speed=0.8, spacing=1.9, files=(-0.45, 0.5), seed=36, who='official')
+    procession(C, L, 'Cross_gate_lamp', (-9.2, -513.0, 0.0), -math.pi / 2, 1, (s5[0], s5[1]), speed=0.8, files=(0.0,), power=20.0, seed=39)
+    procession(C, L, 'Cross_gate_e', (12.0, -514.6, 0.0), math.pi / 2, 1, (s5[0], s5[1]), speed=0.7, files=(-0.4, 0.5), seed=35, who='official')
     # 3. lantern processions: north along the 千步廊 street (shot S02), and across the
     #    乾清宮 courtyard (shot S09)
     # beside the 御路 (the axial way itself is the emperor's), on its west side
@@ -757,6 +764,13 @@ def populate(root, Y):
     # and on the east side a few officials on their way in to see the lanterns, a servant lighting them along
     procession(C, L, 'Bearers_qianbu_e', (7.1, Y['daming'] + 123.5, 0.0), 0.0, 1, (1, F['S03'][0]), speed=0.8, files=(0.0,), power=24.0, seed=37)
     procession(C, L, 'Walk_qianbu_e', (7.5, Y['daming'] + 120.5, 0.0), 0.0, 2, (1, F['S03'][0]), speed=0.8, spacing=1.9, files=(-0.5, 0.5), seed=38, who='official')
+    # before the 承天門 (S03), people coming in from the 長安右門 and the 長安左門, a servant with a lantern ahead of each party, making for the side bridges
+    s3 = F['S03']
+    for (nm, x, y, tx, ty, n_, sd) in (('w', -41.0, -1190.5, -21.2, -1159.0, 2, 51), ('w2', -92.0, -1192.0, -34.0, -1171.0, 1, 52), ('e', 52.0, -1181.0, 21.5, -1160.0, 2, 53)):
+        hd = math.atan2(-(tx - x), ty - y)
+        q = (x + 2.6 * math.sin(-hd), y + 2.6 * math.cos(hd), 0.0)
+        procession(C, L, f'Lamp_ct_{nm}', q, hd, 1, s3, speed=0.85, files=(0.0,), power=24.0, seed=sd)
+        procession(C, L, f'Walk_ct_{nm}', (x, y, 0.0), hd, n_, s3, speed=0.85, spacing=1.8, files=(-0.45, 0.5), seed=sd + 10, who='official')
     procession(C, L, 'Bearers_qianqing', (0, Y['qianqing_men'] + 16, 0.0), 0.0, 4, (F['S09'][0] - 23, F['S09'][1] + 40), speed=0.9,
                files=(-1.4, 1.4), z=1.5, power=24.0, seed=4, rank=1)
     night_watch(C, L)
@@ -782,6 +796,10 @@ def night_watch(C, L):
             ('Watch_lane_w', (-128.0, 262.0, 0.0), math.pi, 2, (s9[0], s11[1]), (0.0,)),
             ('Watch_moat_n1', (-92.0, 486.6, 0.0), -math.pi / 2, 3, s11, (0.0,)),
             ('Watch_moat_n2', (196.0, 486.8, 0.0), math.pi / 2, 2, s11, (0.0,)),
+            ('Watch_bridge_n', (-1.6, 511.0, 0.0), 0.0, 4, s11, (-0.6, 0.65)),
+            ('Watch_bridge_s', (4.6, 547.0, 0.0), math.pi, 2, s11, (0.0,)),
+            ('Watch_yard_e', (128.0, 596.6, 0.0), math.pi / 2, 2, s11, (-0.5, 0.5)),
+            ('Watch_yard_w', (-46.0, 596.2, 0.0), math.pi / 2, 3, s11, (0.0,)),
             ('Watch_moat_s', (150.0, -486.8, 0.0), -math.pi / 2, 3, (1, F['S05'][1]), (0.0,)),
             ('Watch_moat_e', (382.8, -240.0, 0.0), 0.0, 3, (1, s8[1]), (0.0,))):
         procession(C, L, name, start, heading, n, fr, speed=0.95, spacing=2.6, files=files, power=28.0, seed=zlib.crc32(name.encode()) % 1000,

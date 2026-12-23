@@ -21,6 +21,7 @@ args = [a.split('=', 1) for a in sys.argv[2:]]
 kw = {k: v for k, v in args if k != 'view'}
 views = [v.split(':') for k, v in args if k == 'view']
 what = kw.get('what', 'court').split(',')
+os.environ['FC_MAP'] = 'shade_' + os.path.basename(os.path.normpath(out))      # so that two of these can run side by side
 addon_utils.enable('cycles', default_set=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 addon_utils.enable('cycles', default_set=True)
@@ -92,7 +93,9 @@ if 'like' in kw:
 else:
     look.apply(**{'moon_az': float(kw.get('az', 125)), 'moon_el': float(kw.get('el', 25)), **lk})
 if 'bake' in what:
-    from fc import snowmap
+    from fc import people, snowmap, yards
+    # the ways worn round the courts, as site.build() lays them
+    people.FOOTFALL.extend(ming.footpaths() + (yards.FOOT if 'fill' in what else []) + (site._world.get('garden_foot', []) if 'garden' in what else []))
     snowmap.bake()
     env.haze_outputs()
 sc = bpy.context.scene
@@ -110,3 +113,7 @@ for name, c, t, lens in views:
     t1 = time.time()
     bpy.ops.render.render(write_still=True)
     print('VIEW', name, round(time.time() - t1, 1), flush=True)
+try:
+    os.remove(os.path.join(tex.CACHE, os.environ['FC_MAP'] + '.png'))
+except OSError:
+    pass

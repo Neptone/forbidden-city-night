@@ -391,11 +391,12 @@ class Roof:
         k, B, p = self.kind, self.B, self.pitch
         t1 = self.tb if (k == 'xieshan' and face in (2, 3)) else {'skirt': self.t_end, 'luding': self.t_end, 'zanjian': 0.985}.get(k, 1.0)
         uh = float(self.u_half(face, 0.0))
-        n = int(uh * 0.996 / (p / 2))
+        half = p * (1.5 if self.lod else 0.5)                       # (seen only from the air: every third half pitch, still roll and channel by turns)
+        n = int(uh * 0.996 / half)
         if n < 2 or t1 * B < 0.2:
             return None
         kk = np.arange(-n, n + 1)
-        U = kk * p / 2
+        U = kk * half
         U[0], U[-1] = -uh * 0.996, uh * 0.996
         sx, sy = self.spot or (0.0, 0.0)
         rg = np.random.default_rng(int(abs(self.A * 1009.0 + self.z0 * 7919.0 + face * 104729.0 + uh * 62.0 + sx * 13.7 + sy * 3.1)) % (2 ** 31))
@@ -468,6 +469,8 @@ class Roof:
         hb = np.where(crown[:, None], np.array([0.0, 0.84, 0.97, 1.0, 1.0]), 1.0)
         ht = np.where(pl['cut'][:, None], 1.0, np.array([1.0, 1.0, 0.94, 0.74, 0.0]) if pl['crisp'] else np.array([1.0, 0.88, 0.62, 0.34, 0.0]))
         ni = max(2, int(pl['run'] / 0.75))
+        if self.lod:                                                # (the edges' profile in three points, the field in long steps)
+            b_off, t_off, hb, ht, ni = b_off[[0, 1, 4]], t_off[[0, 3, 4]], hb[:, [0, 1, 4]], ht[:, [0, 3, 4]], max(1, int(pl['run'] / 1.8))
         w = np.linspace(0, 1, ni + 2)[1:-1]
         a, b_ = lo[:, None] + 0.38 * k, hi[:, None] - 0.42 * k
         D = np.concatenate([lo[:, None] + b_off * k, a + (b_ - a) * w, hi[:, None] - t_off * k], 1)            # metres up the slope
@@ -491,6 +494,8 @@ class Roof:
         top = self.rr * 1.25 + pl['depth'] + 0.012 * sc
         prof = np.array([(-0.8, 0.0), (-0.6, 0.8), (-0.3, 0.99), (-0.05, 1.03), (0.06, 0.93), (0.11, 0.66), (0.125, 0.34), (0.1, 0.03),
                          (0.03, -0.12), (-0.08, -0.05)])
+        if self.lod:
+            prof = prof[[0, 2, 4, 6, 8]]
         po, pn = prof[:, 0] * sc, prof[:, 1] * top
         npf = len(prof)
         on = (pl['lo'] <= 0) & (np.abs(pl['U']) <= uh * 0.995)
@@ -501,7 +506,7 @@ class Roof:
             u0, u1 = pl['U'][i0], pl['U'][i1 - 1]
             if u1 - u0 < 0.25 * min(1.0, sc * 1.5):
                 continue
-            n = max(4, int((u1 - u0) / 0.28))
+            n = max(4, int((u1 - u0) / (0.7 if self.lod else 0.28)))
             U = np.linspace(u0, u1, n)
             P0, Pu, Pt, N = self.frame(face, U, np.zeros(n))
             out = -Pt
@@ -949,9 +954,9 @@ def roof_mats(tile='y'):
     from . import mats
     if tile == 'y':
         return [mats.mat('tile_y_pan'), mats.mat('tile_y'), mats.mat('ridge_y'), mats.mat('rafter'), mats.mat('paint'),
-                mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_drip'), mats.mat('snow'), mats.mat('roof_snow_y'), mats.mat('ice')]
+                mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_drip'), mats.mat('snow'), mats.mat('roof_snow_y'), mats.mat('eave_ice')]
     if tile == 'g':
         return [mats.mat('tile_green_pan'), mats.mat('tile_green'), mats.mat('ridge_green'), mats.mat('rafter'), mats.mat('paint'),
-                mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_green_drip'), mats.mat('snow'), mats.mat('roof_snow_g'), mats.mat('ice')]
+                mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_green_drip'), mats.mat('snow'), mats.mat('roof_snow_g'), mats.mat('eave_ice')]
     return [mats.mat('tile_gray'), mats.mat('tile_gray'), mats.mat('ridge_gray'), mats.mat('rafter'), mats.mat('paint'),
-            mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_gray'), mats.mat('snow'), mats.mat('roof_snow_gray'), mats.mat('ice')]
+            mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_gray'), mats.mat('snow'), mats.mat('roof_snow_gray'), mats.mat('eave_ice')]

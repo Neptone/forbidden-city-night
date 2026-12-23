@@ -373,8 +373,8 @@ def imperial_wall(C, gaps_extra=()):
     runs = [((I['x1'], I['y0']), (I['x1'], I['y1']), [(-330.0, gw)]),          # east: 東安門 at y -330
             ((I['x0'], I['y0']), (I['x0'], I['y1']), [(420.0, gw)]),           # west: 西安門 at y 420, in line with the bridge
             ((I['x0'], I['y1']), (I['x1'], I['y1']), [(0.0, gw)]),             # north: 北安門
-            ((I['x0'], I['y0']), (-232.0 - 12, I['y0']), []),                  # south-west to 長安右門 enclosure
-            ((232.0 + 12, I['y0']), (I['x1'], I['y0']), [])]
+            ((I['x0'], I['y0']), (-232.6, I['y0']), []),                       # south: on from the square before the 承天門
+            ((232.6, I['y0']), (I['x1'], I['y0']), [])]
     for (a, b, gaps) in runs:
         a = np.array(a, float)
         b = np.array(b, float)

@@ -1103,10 +1103,12 @@ def trees(name, P, kind, coll_, seed=0, scale=(0.8, 1.2), variants=3):
 
 # ─────────────────────────────────────────────────────────── courtyard furniture
 def proto_vat():
-    """Bronze water vat (铜缸) on a stone base."""
+    """Bronze water vat (銅缸) on a stone base.  All winter an iron basket of charcoal stood in each and was fed every day:
+    「凡遇冬寒，宮中各銅缸木桶，該內官添水湊安鐵芻其中，每日添炭，以防冰凍、備火災，候春融則止」 (酌中志).  Half the lid is
+    laid back on the other and the coals show over the lip, to the south."""
     def make():
         mb = MB()
-        # carved stone base (in winter a charcoal fire was kept in it to stop the water freezing)
+        # carved stone base
         boxz(mb, -0.95, -0.95, 0, 0.95, 0.95, 0.08, mat=1)
         boxz(mb, -0.85, -0.85, 0.08, 0.85, 0.85, 0.36, mat=1)
         boxz(mb, -0.92, -0.92, 0.36, 0.92, 0.92, 0.44, mat=1)
@@ -1121,36 +1123,52 @@ def proto_vat():
                   M=T(sx * 1.14, 0, 1.2) @ Matrix.Rotation(math.pi / 2, 4, 'Y'))
             loop = np.array([(sx * 1.22, 0.13 * math.cos(t), 1.04 + 0.13 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 17)])
             sweep(mb, [(0.025 * math.cos(t), 0.025 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 7)[:-1]], loop, up=(1, 0, 0), mat=0)
-        # winter lid of boards with the night's snow lying on it, slumped a little over the lip
-        lathe(mb, [(0.0, 1.74), (1.06, 1.74), (1.07, 1.79), (0.0, 1.79)], n=36, mat=2)
-        lathe(mb, [(1.09, 1.76), (1.1, 1.8), (1.02, 1.86), (0.8, 1.92), (0.45, 1.96), (0.0, 1.97)], n=36, mat=3)
-        return mb.obj('proto_vat', [mats.mat('bronze'), mats.mat('marble'), mats.mat('wood_dark'), mats.mat('snow')], proto_coll())
+        # winter lid of boards in two halves, one laid askew on the other, the night's snow lying on both
+        r = rng(31)
+        for z, turn, R in ((1.745, 0.0, 1.06), (1.80, 0.13, 1.03)):
+            a = np.linspace(0.02, math.pi - 0.02, 26)
+            ring = np.c_[R * np.cos(a), R * np.sin(a) + 0.04]
+            c, k = math.cos(turn), math.sin(turn)
+            ring = np.c_[ring[:, 0] * c - ring[:, 1] * k, ring[:, 0] * k + ring[:, 1] * c]
+            n = len(ring)
+            V = np.vstack([np.c_[ring, np.full(n, z)], np.c_[ring, np.full(n, z + 0.05)]])
+            mb.add(V, [tuple(range(n))[::-1], tuple(range(n, 2 * n))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], mat=2)
+        u, v = np.meshgrid(np.linspace(-1, 1, 33), np.linspace(0, 1, 15), indexing='ij')
+        x = 1.0 * np.sin(u * math.pi / 2 * 0.985)
+        y = v * np.sqrt(1.0 - x * x)
+        d = np.minimum(y, 1.0 - np.hypot(x, y)) + 0.012 * np.sin(9 * x + 2.0) * np.sin(7 * y)
+        h = 0.15 * (1 - np.exp(-np.clip(d, 0, None) / 0.075)) * (1 + 0.16 * np.sin(4.1 * x + 1.0) * np.sin(3.3 * y + 0.5))
+        c, k = math.cos(0.13), math.sin(0.13)
+        grid(mb, np.stack([x * c - (y + 0.05) * k, x * k + (y + 0.05) * c, 1.845 + h], -1), mat=3, smooth=True)
+        # the water, skinned with ice against the bronze, the basket and its coals
+        lathe(mb, [(0.0, 1.52), (1.08, 1.52)], n=36, mat=4)
+        q = np.array([0.0, -0.40, 0.0])
+        for z in (1.60, 1.84):
+            ring = np.array([(q[0] + 0.34 * math.cos(t), q[1] + 0.34 * math.sin(t), z) for t in np.linspace(0, 2 * math.pi, 25)])
+            sweep(mb, [(0.012 * math.cos(t), 0.012 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 6)[:-1]], ring, mat=5)
+        for t in np.linspace(0, 2 * math.pi, 19)[:-1]:
+            cyl(mb, (q[0] + 0.34 * math.cos(t), q[1] + 0.34 * math.sin(t), 1.40), 0.010, 0.46, n=5, mat=5)
+        lathe(mb, [(0.0, 1.50), (0.31, 1.52), (0.325, 1.80), (0.24, 1.87), (0.12, 1.91), (0.0, 1.92)], n=20, mat=6, c=tuple(q))
+        for _ in range(46):
+            rr, a, w = 0.29 * math.sqrt(r.random()), r.uniform(0, 2 * math.pi), r.uniform(0.03, 0.065)
+            lathe(mb, [(0.0, -0.5 * w), (w * 0.9, -0.3 * w), (w, 0.15 * w), (w * 0.6, 0.55 * w), (0.0, 0.6 * w)], n=5, mat=6, smooth=False,
+                  M=Matrix.Translation((q[0] + rr * math.cos(a), q[1] + rr * math.sin(a), 1.92 - 0.10 * (rr / 0.29) ** 1.7)) @ Matrix.Rotation(r.uniform(0, 6.3), 4, 'Z') @ Matrix.Rotation(r.uniform(-0.6, 0.6), 4, 'X'))
+        return mb.obj('proto_vat', [mats.mat('bronze'), mats.mat('marble'), mats.mat('wood_dark'), mats.mat('snow'), mats.mat('water'), mats.mat('black'), mats.mat('brazier_coal')], proto_coll())
     return _p('vat', make)
 
 
-def proto_lion(material='bronze'):
-    """Guardian lion on a plinth (simplified seated silhouette); bronze inside, stone at the outer gates."""
-    def make():
-        mb = MB()
-        boxz(mb, -1.0, -0.7, 0, 1.0, 0.7, 1.4, mat=1)
-        boxz(mb, -1.1, -0.8, 1.4, 1.1, 0.8, 1.6, mat=1)
-        # body
-        sil = [(-0.8, 0), (0.7, 0), (0.75, 0.5), (0.55, 1.0), (0.7, 1.5), (0.6, 2.0), (0.3, 2.25), (-0.1, 2.15), (-0.2, 1.7), (-0.75, 1.2), (-0.85, 0.5)]
-        from .core import tess
-        V = []
-        t = 0.75
-        for s in (-t, t):
-            for a, b in sil:
-                V.append((a, s, 1.6 + b))
-        V = np.array(V)
-        n = len(sil)
-        tris = tess(sil)
-        F = [(q[2], q[1], q[0]) for q in tris] + [(n + q[0], n + q[1], n + q[2]) for q in tris]
-        F += [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
-        mb.add(V, F, mat=0, smooth=False)
-        lathe(mb, [(0.45, 3.3), (0.55, 3.55), (0.5, 3.85), (0.3, 4.0), (0.0, 4.05)], c=(0.4, 0, 0), n=12, mat=0)
-        return mb.obj('proto_lion_' + material, [mats.mat(material), mats.mat('marble')], proto_coll())
-    return _p(('lion', material), make)
+def vats(name, P, coll_, power=2.4):
+    """Water vats at P (x, y, z), the glow of the coals on lid, lip and the snow before each."""
+    P = np.asarray(P, float).reshape(-1, 3)
+    instance(name, proto_vat(), P, quat_z(np.zeros(len(P))), None, coll_)
+    L = bpy.data.lights.new(name + '_fire', 'POINT')
+    L.energy = power * LIGHT_SCALE
+    L.color = (1.0, 0.36, 0.10)
+    L.shadow_soft_size = 0.16
+    for i, (x, y, z) in enumerate(P):
+        lo = bpy.data.objects.new(f'{name}_fire_{i}', L)
+        coll_.objects.link(lo)
+        lo.location = (x, y - 0.42, z + 2.12)
 
 
 def proto_huabiao():
@@ -1434,8 +1452,7 @@ def camera_only(ob):
 
 
 def objects(name, kind, P, yaw, coll_, scale=None):
-    fn = {'vat': proto_vat, 'lion': proto_lion, 'lion_stone': lambda: proto_lion('stone_gray'), 'huabiao': proto_huabiao,
-          'incense': proto_incense}[kind]
+    fn = {'huabiao': proto_huabiao, 'incense': proto_incense}[kind]
     P = np.asarray(P, float).reshape(-1, 3)
     yaw = np.broadcast_to(np.asarray(yaw, float), (len(P),))
     return instance(name, fn(), P, quat_z(yaw), scale, coll_)

@@ -61,13 +61,11 @@ SHOTS = [
 ]
 
 
-# where the moon stands in each shot: (azimuth from north, elevation, key strength).  The tour is one
-# night: the full moon of the fifteenth is two hours up in the east as we come up the axis, raking
-# across the courts; it has passed into the south-west by the inner court, and hangs low in the west
-# before dawn over the last view from 萬歲山 - from where, looking south, a moon in the south-east
-# would leave every roof dark.
-# Fourth and fifth figures: how thick the haze lies (1 = LOOK), and exposure in stops over LOOK - from
-# the air a view is exposed for the snow.
+# The light of each shot: (azimuth of the moon from north, its height, its strength × LOOK, haze × LOOK, exposure in stops over LOOK, sky × LOOK).
+# The moon stands where it stood over Beijing at the clock time beside it, on the night of 22-23 February 1644 (computed, in local mean time; it was
+# exactly full at about 23:00): in the east as we come up the axis, high in the south-south-east on the porch of the great hall, south-west over the
+# three halls, and low in the west before dawn for the last view from 萬歲山.  How strong it is, is chosen for the picture: near the ground the lanterns
+# are the key and the moon fills; from the air a view is exposed for the snow.
 SKY = {                                               # local mean time
     'S01_zhengyang_aerial': (91.3, 15.7, 1.7, 1.3, 0.0, 0.6),       # 19:00
     'S02_qianbulang': (94.6, 19.4, 0.9, 1.0, 0.0, 0.85),            # 19:20

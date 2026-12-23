@@ -168,10 +168,12 @@ def churned(r):
             L = math.hypot(xb - xa, yb - ya)
             if w < 0.5 or hw < 0.5 or L < 0.5:
                 continue
-            n = int(r.poisson(L / 0.95 * max(1.0, 1.1 * hw) * float(np.clip((w - 0.38) / 0.27, 0.15, 1.25))))
-            if n < 1:
-                continue
-            t, o = r.random(n), r.uniform(-0.75, 0.75, n) * max(hw - 0.35, 0.12)
+            # a beaten track is unbroken: piece upon piece along it, as many abreast as it is wide
+            gap = float(np.interp(w, (0.5, 0.66), (1.15, 0.78)))
+            m, wide = max(1, int(round(L / gap))), max(1, int(round((hw - 0.1) / 0.62)))
+            n = m * wide
+            t = (np.tile(np.arange(m), wide) + r.uniform(0.12, 0.88, n)) / m
+            o = (np.repeat(np.linspace(-1, 1, wide) if wide > 1 else np.zeros(1), m) * max(hw - 0.55, 0.0)) + r.normal(0, 0.14, n)
             ux, uy = (xb - xa) / L, (yb - ya) / L
             out.append(np.c_[xa + ux * L * t - uy * o, ya + uy * L * t + ux * o])
     return np.concatenate(out) if out else np.zeros((0, 2))

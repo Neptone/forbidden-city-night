@@ -325,6 +325,11 @@ def footpaths():
         for a, b in zip(q[:-1], q[1:]):
             out.append(('line', float(a[0]), float(a[1]), float(b[0]), float(b[1]), hw, w))
     for sx in (-1, 1):
+        # the square before the 承天門: up from the 千步廊 and in from the 長安左門 / 長安右門, over the side bridges to the side openings
+        way([(sx * 8.4, -1252), (sx * 9.0, -1205), (sx * 10.6, -1170), (sx * 11.0, -1159), (sx * 11.1, -1141), (sx * 13.6, -1131)], 1.3, 0.55, 0.35)
+        way([(sx * 222, -1205), (sx * 150, -1199), (sx * 78, -1188), (sx * 34, -1171), (sx * 21.2, -1160), (sx * 21.0, -1141), (sx * 15.2, -1132)], 1.4, 0.55, 0.6)
+        way([(sx * 218, -1198), (sx * 120, -1176), (sx * 74.5, -1160), (sx * 74.0, -1141), (sx * 66, -1132), (sx * 30, -1132.5)], 0.8, 0.42, 0.6)
+        way([(sx * 9.0, -1205), (sx * 40, -1192), (sx * 78, -1188)], 0.7, 0.36, 0.8)
         # 午門 side openings - side bridges - 皇極門 flank gates; and across to 會極門 / 歸極門
         way([(sx * 13, -469), (sx * 16, -430), (sx * 20, -385), (sx * 22, -345), (sx * 20, -322)], 1.0, 0.5)
         way([(sx * 16, -432), (sx * 48, -402), (sx * 79, -392)], 0.8, 0.45)
@@ -332,6 +337,14 @@ def footpaths():
         # 會極門 - 文華門 - 東華門, and the mirror in the west
         way([(sx * 93, -392), (sx * 112, -388), (sx * 128, -368), (sx * 150, -342), (sx * 190, -340), (sx * 222, -339), (sx * 300, -337), (sx * 362, -335)], 1.1, 0.5)
         way([(sx * 222, -339), (sx * 222, -331)], 1.0, 0.45)
+        # inside 文華殿 and 武英殿: from the gate to the steps, off to the rooms at either side, and round to the rear hall
+        cx = sx * 222.0
+        way([(cx, -325.5), (cx + 0.8, -318), (cx + 0.2, -310.5)], 1.2, 0.55, 0.3)
+        for e in (-1, 1):
+            way([(cx + e * 0.6, -322.5), (cx + e * 9.0, -315.5), (cx + e * 17.0, -304.0), (cx + e * 18.6, -292.0)], 0.75, 0.5 if e > 0 else 0.42, 0.35)
+            way([(cx + e * 18.4, -293.5), (cx + e * 18.2, -278.0), (cx + e * 18.8, -262.5)], 0.6, 0.45, 0.3)
+            way([(cx + e * 18.2, -280.0), (cx + e * 11.0, -279.0), (cx + e * 6.4, -278.4)], 0.5, 0.36, 0.3)
+        way([(cx + 18.6, -263), (cx + 17.6, -249.0), (cx + 3.0, -246.5), (cx - 16.8, -248.0)], 0.5, 0.3, 0.3)
         # across the great court: from the flank gates to the side stairs of the terrace, a second
         # party that kept to the lee of the swept way, the watch's crossing between the two towers
         way([(sx * 22, -285), (sx * 15, -246), (sx * 17, -205), (sx * 24, -170), (sx * 21, -146)], 0.9, 0.55, 0.9)
@@ -370,10 +383,17 @@ def footpaths():
              (sx * (WALL_X + 6.4), -312)], 0.8, 0.5, 0.35)
         way([(sx * (WALL_X + 6.4), -358), (sx * (WALL_X + 6.4), -WALL_Y - 6.4), (sx * 200, -WALL_Y - 6.4), (sx * 70, -WALL_Y - 6.4)], 0.8, 0.5, 0.35)
     # out by the 玄武門, over its bridge, through the 北上門 to the 萬歲門 and the hill; along the outer bank
-    way([(-1.7, 492), (-2.3, 507), (-1.5, 540), (-1.2, 566)], 1.2, 0.62, 0.3)
-    way([(1.9, 492), (2.1, 520), (1.1, 566)], 0.9, 0.5, 0.35)
-    way([(-1.0, 578), (-1.6, 598), (0.0, 613)], 1.2, 0.6, 0.3)
-    way([(1.5, 579), (18.0, 596), (52.0, 606)], 0.7, 0.4, 0.5)
+    # (the 玄武門 is the household's own door: a broad beaten road over the bridge, that frays into tracks at either end)
+    way([(-1.2, 491), (-2.0, 507), (-1.1, 530), (-1.6, 552), (-0.4, 564)], 2.3, 0.64, 0.25)
+    way([(2.4, 491), (3.1, 507), (2.2, 530), (2.6, 552), (1.0, 564)], 1.6, 0.6, 0.3)
+    way([(-9.6, 491), (-6.8, 505), (-6.0, 535), (-3.0, 560)], 0.8, 0.42, 0.4)
+    way([(9.8, 491), (7.4, 506), (6.9, 540), (3.4, 561)], 0.8, 0.42, 0.4)
+    way([(-0.8, 580), (-1.4, 598), (0.0, 612)], 1.9, 0.62, 0.3)
+    for sx in (-1, 1):                                      # and across the yard to the two end gates, and the streets beyond them
+        way([(sx * 1.6, 580), (sx * 16.0, 591), (sx * 60.0, 596.5), (sx * 168.0, 596.2)], 1.5, 0.58, 0.45)
+        way([(sx * 2.0, 612), (sx * 24.0, 603), (sx * 90.0, 598.5)], 0.7, 0.4, 0.5)
+        way([(sx * 188.0, 596), (sx * 240.0, 594), (sx * 330.0, 590)], 1.5, 0.55, 0.6)
+        way([(sx * 188.0, 595), (sx * 205.0, 578), (sx * 214.0, 562)], 0.9, 0.45, 0.4)
     for sx in (-1, 1):
         way([(sx * 5, 565), (sx * 34, 562.5), (sx * 130, 561), (sx * 330, 561)], 0.8, 0.45, 0.5)
         way([(sx * 15, 495), (sx * 9, 503), (sx * 3.4, 512)], 0.7, 0.42, 0.3)

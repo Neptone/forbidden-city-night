@@ -9,7 +9,7 @@ import math
 import numpy as np
 import bpy
 from .core import MB, box, boxz, cyl, lathe, sweep, prism, xform, coll, T, rng, instance, quat_z
-from . import parts, hall, roof as roofm, mats, dressing, banks as bankm
+from . import parts, hall, roof as roofm, mats, dressing, banks as bankm, sculpt
 from .hall import Hall
 
 # key y-coordinates
@@ -617,11 +617,26 @@ def corner_tower(C, x, y, rz):
 
 
 # ───────────────────────────────────────────────────────────── inner Golden Water River + bridges
+def _inner_river():
+    """Centreline and width of the 內金水河 before the 皇極門, bowed toward the south."""
+    xs = np.linspace(-92, 92, 60)
+    return xs, -340 - 30 * (1 - (xs / 92) ** 2), 12.0
+
+
+def _culvert(mb, x, y0, y1, bed, face, mat=0, dark=2):
+    """The end of a cut channel at x: a stone wall with a low arched mouth, barred, where the river goes underground."""
+    V = np.array([(x, y0, bed), (x, y1, bed), (x, y1, 0.0), (x, y0, 0.0)], float)
+    parts._quad(mb, V, (face, 0, 0), mat)
+    c, w = (y0 + y1) / 2, 0.3 * (y1 - y0)
+    a = np.linspace(0, math.pi, 13)
+    P = [(x + face * 0.03, c - w * math.cos(t), bed + 0.75 + min(w, -bed - 1.1) * math.sin(t)) for t in a]
+    P = [(x + face * 0.03, c - w, bed)] + P + [(x + face * 0.03, c + w, bed)]
+    mb.add(P, [tuple(range(len(P)))[::(-1 if face > 0 else 1)]], mat=dark)
+
+
 def jinshui_inner(C):
     mb = MB()
-    xs = np.linspace(-92, 92, 60)
-    yc = -340 - 30 * (1 - (xs / 92) ** 2)  # bow toward the south
-    w = 12.0
+    xs, yc, w = _inner_river()
     depth = 3.2
     # channel: walls + ice
     L = np.stack([xs, yc + w / 2], 1)
@@ -647,34 +662,59 @@ def jinshui_inner(C):
     # arched bridges
     for bx, wd in zip(bridges, bw):
         y0 = -340 - 30 * (1 - (bx / 92) ** 2)
-        _bridge(mb, C, bx, y0, wd, w + 4.0, 1.4, f'JSB_{int(bx)}')
-    mb.obj('Jinshui_inner', M_mat(['marble', 'ice']), C)
-
-
-def _bridge(mb, C, x, y, wd, span, rise, name, M=None, rail=True):
-    """Single-arch marble bridge along y."""
-    ys = np.linspace(-span / 2, span / 2, 17)
-    zs = rise * np.cos(ys / (span / 2) * math.pi / 2) ** 0.8
-    top = [(x - wd / 2, y + yy, z) for yy, z in zip(ys, zs)]
+        _bridge(mb, C, bx, y0, wd, w + 4.0, 1.5, f'JSB_{int(bx)}', -depth + 0.6, [(0.0, 7.0, -depth + 0.7)], way=6.4 if bx == 0 else 0.0)
     for sx in (-1, 1):
-        pts = np.array([(x + sx * wd / 2, y + yy, z) for yy, z in zip(ys, zs)])
-        bot = pts.copy()
-        bot[:, 2] = np.minimum(zs - 0.7 - 1.6 * np.cos(ys / (span / 2) * math.pi / 2), -0.5)
-        P = np.stack([pts, bot], 1)
-        from .core import grid
-        grid(mb, P, mat=0, smooth=False, flip=(sx < 0))
-    # deck
-    D = np.array([[(x - wd / 2, y + yy, z), (x + wd / 2, y + yy, z)] for yy, z in zip(ys, zs)])
+        _culvert(mb, sx * 92.0, yc[0] - w / 2, yc[0] + w / 2, -depth + 0.6, -sx)
+    mb.obj('Jinshui_inner', M_mat(['marble', 'ice', 'black', 'imperial_path']), C)
+
+
+def _bridge(mb, C, x, y, wd, span, rise, name, bed, arches, way=0.0):
+    """Marble bridge along y: a humped deck carried over the river on one arch or three, [(offset, width, springing z)], its
+    balustrades rising and falling with it.  way: width of the swept imperial way laid over the deck (material 3)."""
     from .core import grid
-    grid(mb, D, mat=0, smooth=True)
-    if rail:
-        for sx in (-1, 1):
-            pts = [(x + sx * (wd / 2 - 0.15), y + yy) for yy in ys[::4]]
-            # railings follow the arch: place posts with z from the deck
-            for i, yy in enumerate(ys[::4]):
-                pass
-            parts.railing(f'{name}_rail{sx}', [(x + sx * (wd / 2 - 0.15), y - span / 2), (x + sx * (wd / 2 - 0.15), y + span / 2)],
-                          float(rise * 0.55), C, closed=False, chishou=False, scale=0.85, spacing=1.8)
+    half = span / 2
+
+    def deck(q):
+        return rise * np.cos(np.clip(np.abs(q) / half, 0, 1) * math.pi / 2) ** 0.8
+    ys = [np.linspace(-half, half, 19)] + [c - w / 2 * np.cos(np.linspace(0, math.pi, 17)) for (c, w, _) in arches]
+    ys = np.unique(np.round(np.concatenate(ys), 4))
+
+    def low(q, m):
+        """Underside at q, for the strip whose middle is m."""
+        for (c, w, sp) in arches:
+            if abs(m - c) < w / 2:
+                return sp + math.sqrt(max(0.0, (w / 2) ** 2 - (q - c) ** 2))
+        return bed
+    for sx in (-1, 1):
+        X = x + sx * wd / 2
+        for a, b in zip(ys[:-1], ys[1:]):
+            m = (a + b) / 2
+            parts._quad(mb, [(X, y + a, low(a, m)), (X, y + b, low(b, m)), (X, y + b, float(deck(b))), (X, y + a, float(deck(a)))], (sx, 0, 0), 0)
+        for (c, w, sp) in arches:                               # voussoirs standing a little proud
+            t = np.linspace(0, math.pi, 17)
+            R = np.array([[(X + sx * 0.05, y + c - r_ * math.cos(q), sp + r_ * math.sin(q)) for r_ in (w / 2 - 0.02, w / 2 + 0.34)] for q in t])
+            grid(mb, R, mat=0, flip=(sx > 0))
+            for r_, fl in ((1, sx > 0), (0, sx < 0)):
+                E = np.stack([R[:, r_], R[:, r_] - np.array([sx * 0.08, 0, 0])], 1)
+                grid(mb, E, mat=0, flip=fl)
+    for (c, w, sp) in arches:                                   # vault, and the piers it springs from
+        t = np.linspace(0, math.pi, 17)
+        P = np.array([[(x + sx * wd / 2, y + c - w / 2 * math.cos(q), sp + w / 2 * math.sin(q)) for sx in (-1, 1)] for q in t])
+        grid(mb, P, mat=0, smooth=True)
+        for e in (-1, 1):
+            parts._quad(mb, [(x - wd / 2, y + c + e * w / 2, bed), (x + wd / 2, y + c + e * w / 2, bed), (x + wd / 2, y + c + e * w / 2, sp), (x - wd / 2, y + c + e * w / 2, sp)],
+                        (0, -e, 0), 0)
+    yd = np.linspace(-half, half, 19)
+    grid(mb, np.array([[(x - wd / 2, y + q, float(deck(q))), (x + wd / 2, y + q, float(deck(q)))] for q in yd]), mat=0, smooth=True)
+    if way > 0:
+        G = np.array([[(x - way / 2, y + q, float(deck(q)) + 0.03), (x + way / 2, y + q, float(deck(q)) + 0.03)] for q in yd])
+        mb.add(G.reshape(-1, 3), [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(len(yd) - 1)], UV=[(G.reshape(-1, 3)[k][0], G.reshape(-1, 3)[k][1])
+               for i in range(len(yd) - 1) for k in (2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2)], mat=3)
+    rb = MB()
+    for sx in (-1, 1):
+        q = np.linspace(-half, half, 9)
+        parts.stair_rail(rb, x + sx * (wd / 2 - 0.17), [(y + v, float(deck(v))) for v in q], s=0.85, first_post=True, snow_mat=1)
+    rb.obj(f'{name}_rail', M_mat(['marble', 'snow_cap']), C)
 
 
 # ───────────────────────────────────────────────────────────── southern approach
@@ -723,10 +763,11 @@ def south_axis(C):
                                  glow=0.03, paint='xuanzi', s0=0.36, slopes=(0.5, 0.6, 0.7), lod=1).build(C)
     # T-square red walls
     mb = MB()
-    wall_loop(mb, [(-52, Y['daming'] + 9), (-52, Y['tianjie'] - 22), (-232, Y['tianjie'] - 22), (-232, Y['tianjie'] + 22),
-                   (-60, Y['tianjie'] + 22), (-60, Y['chengtian'] - 20)], h=6.0, closed=False)
-    wall_loop(mb, [(52, Y['daming'] + 9), (52, Y['tianjie'] - 22), (232, Y['tianjie'] - 22), (232, Y['tianjie'] + 22),
-                   (60, Y['tianjie'] + 22), (60, Y['chengtian'] - 20)], h=6.0, closed=False)
+    # (the river and its seven bridges lie inside the crossbar, which reaches north to the wall of the imperial city, in which
+    # the 承天門 itself stands; the 長安左門 and 長安右門 close its two ends)
+    for sx in (-1, 1):
+        wall_loop(mb, [(sx * 52, Y['daming'] + 9), (sx * 52, Y['tianjie'] - 22), (sx * 232, Y['tianjie'] - 22), (sx * 232, Y['tianjie'] - 15.8)], h=6.0, closed=False)
+        wall_loop(mb, [(sx * 232, Y['tianjie'] + 15.8), (sx * 232, Y['chengtian']), (sx * 59.5, Y['chengtian'])], h=6.0, closed=False)
     # 端門 courtyard walls and 午門 approach (朝房 galleries along both sides)
     wall_loop(mb, [(-60, Y['chengtian'] + 20), (-60, Y['duan'] - 15)], h=7.0, closed=False)
     wall_loop(mb, [(60, Y['chengtian'] + 20), (60, Y['duan'] - 15)], h=7.0, closed=False)
@@ -747,18 +788,22 @@ def south_axis(C):
         for a, b in zip(xs[:-1], xs[1:]):
             parts.beam(mb, (a, Y['wai_jinshui'] + side * w / 2), (b, Y['wai_jinshui'] + side * w / 2), -3.0, 0.0, 0.6, 0)
     paving(mb, -232, Y['wai_jinshui'] - w / 2 + 0.3, 232, Y['wai_jinshui'] + w / 2 - 0.3, -2.4, 1)
-    bxs = [0, -11, 11, -21, 21, -60, 60]
+    # seven bridges: the emperor's in the middle, two and two for the court either side of it, and one farther out on
+    # either hand for the offices
+    bxs = [0, -11, 11, -21, 21, -74, 74]
     bws = [7.5, 6.0, 6.0, 5.0, 5.0, 5.0, 5.0]
     for bx, bw_ in zip(bxs, bws):
-        _bridge(mb, C, bx, Y['wai_jinshui'], bw_, w + 4, 1.5, f'WJB_{bx}')
+        _bridge(mb, C, bx, Y['wai_jinshui'], bw_, w + 4, 1.7, f'WJB_{bx}', -2.4, [(0.0, 5.0, -1.7), (-4.9, 3.6, -1.6), (4.9, 3.6, -1.6)], way=6.6 if bx == 0 else 0.0)
+    for sx in (-1, 1):
+        _culvert(mb, sx * 232.0, Y['wai_jinshui'] - w / 2, Y['wai_jinshui'] + w / 2, -2.4, -sx)
     gaps = [(bx - wd / 2 - 0.6, bx + wd / 2 + 0.6, -5000, 5000) for bx, wd in zip(bxs, bws)]
     for side in (1, -1):
         parts.railing(f'WJ_rail_{side}', [(-232, Y['wai_jinshui'] + side * (w / 2 + 0.3)), (232, Y['wai_jinshui'] + side * (w / 2 + 0.3))], 0.0, C,
                       closed=False, chishou=False, gaps=gaps, scale=0.85)
-    mb.obj('Jinshui_outer', M_mat(['marble', 'ice']), C)
+    mb.obj('Jinshui_outer', M_mat(['marble', 'ice', 'black', 'imperial_path']), C)
     dressing.objects('Huabiao_S', 'huabiao', [(-34, Y['chengtian'] - 62, 0), (34, Y['chengtian'] - 62, 0)], 0.0, C)
     dressing.objects('Huabiao_N', 'huabiao', [(-34, Y['chengtian'] + 40, 0), (34, Y['chengtian'] + 40, 0)], math.pi, C)
-    dressing.objects('Lions_CT', 'lion_stone', [(-16, Y['chengtian'] - 52, 0), (16, Y['chengtian'] - 52, 0)], [-math.pi / 2, -math.pi / 2], C)
+    sculpt.lions('Lions_CT', 'stone_lion', 16.0, Y['chengtian'] - 52, C)
     return H
 
 
@@ -1025,13 +1070,22 @@ def terrain(C):
     # 玄武門 across the moat, and the groves at the foot of the hill
     mb = MB()
     wall_loop(mb, [(-300, 620), (300, 620), (300, 1160), (-300, 1160)], h=6.0, gaps=[(0, 292, 308)])
-    wall_loop(mb, [(-70, 572), (-12, 572)], h=5.5, closed=False)
-    wall_loop(mb, [(12, 572), (70, 572)], h=5.5, closed=False)
+    # between the two a closed yard: the 北上門 in the middle of its south wall, the 北上東門 and 北上西門 in its ends
+    # (前有萬歲山門，再南曰北上門，左曰北上東門，右曰北上西門 - 酌中志 卷十七; how far apart they stood is fitted, from the
+    # rows of fifty bays that flanked the gate under the Qing)
+    X1 = 178.0
+    for sx in (-1, 1):
+        wall_loop(mb, [(sx * 12, 572), (sx * X1, 572), (sx * X1, 619.4)], h=5.5, closed=False, gaps=[(1, 17.6, 30.4)])
     mb.obj('Wansui_walls', wall_mats(), C)
-    Hall('Beishang_Men', 0, 572, 0.9, bw=[4.2, 4.6, 5.6, 4.6, 4.2], bd=[4.2, 4.2], ch=5.4, roof='xieshan', gallery='frontback',
-         gate=True, doors=3, dg=(2, 0.08), ove=1.7, beasts=5, glow=0.0).build(C)
-    Hall('Wansui_Men', 0, 620, 0.9, bw=[4.2, 5.4, 4.2], bd=[4.0, 4.0], ch=5.0, roof='xieshan', gallery='frontback',
-         gate=True, doors=1, dg=(2, 0.08), ove=1.6, beasts=5, glow=0.0).build(C)
+    NG = _world['north_gates'] = {}
+    NG['beishang'] = Hall('Beishang_Men', 0, 572, 0.0, bw=[4.2, 4.6, 5.6, 4.6, 4.2], bd=[4.2, 4.2], ch=5.4, roof='xieshan', gallery='frontback',
+                          gate=True, doors=3, dg=(2, 0.08), ove=1.7, beasts=5, glow=0.0, tm=(0.9, 1.2), steps='fb').build(C)
+    NG['wansui_men'] = Hall('Wansui_Men', 0, 620, 0.0, bw=[4.2, 5.4, 4.2], bd=[4.0, 4.0], ch=5.0, roof='xieshan', gallery='frontback',
+                            gate=True, doors=1, dg=(2, 0.08), ove=1.6, beasts=5, glow=0.0, tm=(0.9, 1.2), steps='fb').build(C)
+    for sx, nm in ((1, 'Dong'), (-1, 'Xi')):
+        NG['beishang_' + nm.lower()] = Hall(f'Beishang_{nm}_Men', sx * X1, 596, 0.0, rz=sx * math.pi / 2, bw=[3.4, 4.6, 3.4], bd=[3.3, 3.3], ch=4.6,
+                                            roof='xieshan', gallery='frontback', gate=True, doors=1, dg=(2, 0.07), ove=1.4, beasts=3, glow=0.0,
+                                            tm=(0.6, 0.9), steps='fb').build(C)
     G = []
     for i in range(900):
         x = r.uniform(-290, 290)
@@ -1042,7 +1096,7 @@ def terrain(C):
     for i in range(260):
         x = r.uniform(-300, 300)
         y = r.uniform(582, 612)
-        if abs(x) < 80:
+        if abs(x) < X1 + 12:                               # (the yard itself is kept clear: horses were mustered here)
             continue
         G.append((x, y, 0.0))
     G = np.array(G)
@@ -1108,17 +1162,18 @@ def hill_height(x, y):
 
 
 # stone bridges over the moat, before the north, east and west gates: (cx, cy, yaw, width)
+MOAT_Z = -4.4          # the ice: the moat lies well down between its stone banks
 MOAT_BRIDGES = [('N', 0.0, WALL_Y + 46.0, math.pi / 2, 25.0), ('E', WALL_X + 46.0, -335.0, 0.0, 13.0), ('W', -WALL_X - 46.0, -335.0, 0.0, 13.0)]
 
 
 def moat_bridges(C):
     """The way out of each side gate: a level stone bridge of three arches across the 52 m moat, its
     breast walls capped with stone and carrying tonight's snow."""
-    zi, L = -3.2, 52.0
+    zi, L = MOAT_Z, 52.0
     for (k, cx, cy, rz, W) in MOAT_BRIDGES:
         mb = MB()
         M = T(cx, cy, zi, rz)
-        ar = [(-14.6, 5.2, 0.12), (0.0, 5.6, 0.0), (14.6, 5.2, 0.12)]
+        ar = [(-14.6, 5.2, 1.3), (0.0, 5.6, 1.2), (14.6, 5.2, 1.3)]
         h = -zi + 0.02
         for sy in (-1, 1):
             parts.face_with_arches(mb, -L / 2 - 0.3, L / 2 + 0.3, sy * W / 2, 0.0, h, ar, 0, outward=sy, M=M)
@@ -1153,16 +1208,37 @@ def moat_bridges(C):
         mb.obj(f'Moat_bridge_{k}', M_mat(['stone_gray', 'stone_plinth', 'pave', 'snow_cap']), C)
 
 
+def _cut(rects, hole):
+    """Rectangles (x0, y0, x1, y1) with a rectangular hole taken out of them."""
+    hx0, hy0, hx1, hy1 = hole
+    out = []
+    for (x0, y0, x1, y1) in rects:
+        if hx1 <= x0 or hx0 >= x1 or hy1 <= y0 or hy0 >= y1:
+            out.append((x0, y0, x1, y1))
+            continue
+        if y0 < hy0:
+            out.append((x0, y0, x1, hy0))
+        if hy1 < y1:
+            out.append((x0, hy1, x1, y1))
+        a, b = max(y0, hy0), min(y1, hy1)
+        if x0 < hx0:
+            out.append((x0, a, hx0, b))
+        if hx1 < x1:
+            out.append((hx1, a, x1, b))
+    return out
+
+
 def moat_and_ground(C):
     moat_bridges(C)
     mb = MB()
+    river = (-232.0, Y['wai_jinshui'] - 7.3, 232.0, Y['wai_jinshui'] + 7.3)          # the 外金水河, an open cut
     # moat (筒子河): 52 m wide, 20 m outside the wall, frozen
     o0, o1 = 20.0, 72.0
     X, Yw = WALL_X, WALL_Y
     outer = parts.rect(0, 0, X + o1, Yw + o1)
     inner = parts.rect(0, 0, X + o0, Yw + o0)
     # ice: four strips
-    z = -3.2
+    z = MOAT_Z
     # the south moat stops at the outer faces of the 午門 arms (x ±63): the forecourt between
     # the arms is dry, paved ground
     WA = 63.0
@@ -1170,7 +1246,7 @@ def moat_and_ground(C):
                              (-X - o1, -Yw - o0, -X - o0, Yw + o0), (X + o0, -Yw - o0, X + o1, Yw + o0)]:
         paving(mb, x0, y0, x1, y1, z, 1)
     # banks: vertical stone walls (open polylines, broken at the 午門)
-    zb, hb = z - 0.5, 3.7
+    zb, hb = z - 0.5, 0.5 - z
     banks = [[(-WA, -Yw - o0), (-X - o0, -Yw - o0), (-X - o0, Yw + o0), (X + o0, Yw + o0), (X + o0, -Yw - o0), (WA, -Yw - o0)],
              [(WA, -Yw - o1), (X + o1, -Yw - o1), (X + o1, Yw + o1), (-X - o1, Yw + o1), (-X - o1, -Yw - o1), (-WA, -Yw - o1)],
              [(-WA, -Yw - o1), (-WA, -Yw - o0)], [(WA, -Yw - o0), (WA, -Yw - o1)]]
@@ -1229,7 +1305,8 @@ def moat_and_ground(C):
     xw, ys_, yn = xiyuan.RECT                              # (the park west of the moat, with its lakes cut out: fc/xiyuan.py)
     for (x0, y0, x1, y1) in [(-big, -big, -WA, ys_), (-big, ys_, xw, yn), (-X - o1, ys_, -WA, -Yw - o1), (WA, -big, big, -Yw - o1),
                              (-WA, -big, WA, -578.5), (-X - o1, Yw + o1, big, yn), (-big, yn, big, big), (X + o1, -Yw - o1, big, Yw + o1)]:
-        paving(mb, x0, y0, x1, y1, 0.0, 0)
+        for q in _cut([(x0, y0, x1, y1)], river):
+            paving(mb, *q, 0.0, 0)
     # strip between wall and moat
     for (x0, y0, x1, y1) in [(-X - o0, -Yw - o0, -WA, -Yw), (WA, -Yw - o0, X + o0, -Yw), (-X - o0, Yw, X + o0, Yw + o0),
                              (-X - o0, -Yw, -X, Yw), (X, -Yw, X + o0, Yw)]:
@@ -1237,12 +1314,21 @@ def moat_and_ground(C):
     mb.obj('Ground_outer', M_mat(['ground', 'ice', 'stone_gray', 'snow_cap', 'bank_stone']), C)
     # inside the palace: paved courtyards everywhere (one big quad), imperial path on axis
     mb = MB()
-    paving(mb, -X, -Yw, X, Yw, 0.0, 0)
-    # 御路 along the axis, swept from step to step
+    rx, ry, rw = _inner_river()
+    ya, yb = -384.0, -326.0
+    for q in _cut([(-X, -Yw, X, Yw)], (-92.0, ya, 92.0, yb)):
+        paving(mb, *q, 0.0, 0)
+    e = rw / 2 + 0.3 * np.sqrt(1 + np.gradient(ry, rx) ** 2)                 # to the outer edge of its kerbs
+    for lo, hi in ((np.full_like(rx, ya), ry - e), (ry + e, np.full_like(rx, yb))):
+        V = np.stack([np.c_[rx, lo, 0 * rx], np.c_[rx, hi, 0 * rx]], 1).reshape(-1, 3)
+        F = [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(len(rx) - 1)]
+        mb.add(V, F, UV=[(V[k][0], V[k][1]) for f in F for k in f], mat=0)
+    # 御路 along the axis, swept from step to step (over the river it lies on the bridge)
     loose = []
     for k, (y0, y1) in enumerate([(-471, Y['huangji_men'] - 24.4), (Y['huangji_men'] + 24.4, Y['santai_s'] - 13.3),
                                   (Y['santai_n'] + 13.3, Y['qianqing_men'] - 12.8), (290, 335)]):
-        paving(mb, -3.2, y0, 3.2, y1, 0.01, 1)
+        for q in _cut([(-3.2, y0, 3.2, y1)], (-4.0, -378.0, 4.0, -362.0)):
+            paving(mb, *q, 0.01, 1)
         bankm.bank(mb, 3.2, y0, y1, 0.0, 2, seed=k, skip=[(-381, -359)], lumps=loose, close=BANKS_CLOSE)
     mb.obj('Ground_palace', M_mat(['pave', 'imperial_path', 'snow_bank']), C)
     # southern approach paving
@@ -1250,10 +1336,13 @@ def moat_and_ground(C):
     paving(mb, -WA, -578.5, WA, -WALL_Y, 0.02, 0)          # 午門 forecourt between the arms
     paving(mb, -60, -578, 60, Y['duan'] + 15, 0.02, 0)
     paving(mb, -60, Y['duan'] - 15, 60, Y['chengtian'] + 20, 0.02, 0)
-    paving(mb, -232, Y['tianjie'] - 22, 232, Y['chengtian'] - 20, 0.02, 0)
+    for r_ in ((-232, Y['tianjie'] - 22, 232, Y['chengtian'] - 20), (-232, Y['chengtian'] - 20, -60, Y['chengtian']), (60, Y['chengtian'] - 20, 232, Y['chengtian'])):
+        for q in _cut([r_], river):
+            paving(mb, *q, 0.02, 0)
     paving(mb, -52, Y['daming'] + 9, 52, Y['tianjie'] - 22, 0.02, 0)
     for k, (y0, y1) in enumerate([(-WALL_Y, Y['duan'] + 15), (Y['duan'] - 15, Y['chengtian'] + 20), (Y['chengtian'] - 20, Y['daming'] + 9)]):
-        paving(mb, -3.6, y0, 3.6, y1, 0.03, 1)
+        for q in _cut([(-3.6, y0, 3.6, y1)], (-4.0, Y['wai_jinshui'] - 9.0, 4.0, Y['wai_jinshui'] + 9.0)):
+            paving(mb, *q, 0.03, 1)
         bankm.bank(mb, 3.6, y0, y1, 0.02, 2, seed=10 + k, skip=[(Y['wai_jinshui'] - 10, Y['wai_jinshui'] + 10), (-641, -615), (Y['daming'] + 145.5, Y['daming'] + 148.5)], lumps=loose, close=BANKS_CLOSE)
     mb.obj('Ground_south', M_mat(['pave', 'imperial_path', 'snow_bank']), C)
     print('[banks] clods', bankm.clods('Clods', loose, C))
@@ -1321,7 +1410,7 @@ def city(C, seed=17):
     I = citym.IMPERIAL
     lakes = _world.get('lakes', [])
     zones = [(-WALL_X - 95, WALL_X + 95, -WALL_Y - 95, WALL_Y + 95),       # palace + moat
-             (-405, 405, -1115, -555), (-75, 75, -2010, -1100), (-265, 265, -1245, -1145),  # southern imperial zone
+             (-405, 405, -1115, -555), (-75, 75, -2010, -1100), (-265, 265, -1245, -1100),  # southern imperial zone
              (-330, 330, 550, 1175),                                       # 萬歲山
              (-3400, 3400, -2060, -1925),                                  # inner-city south wall + moat
              (-80, 80, -2200, -1900),                                      # 正陽門 / 箭樓
@@ -1377,7 +1466,7 @@ def festival(C, H, gates):
                     groups.setdefault(key, []).append(((a + b) / 2, yy, zb - drop))
         for gi, ((kd, col, s_, burn), pts) in enumerate(sorted(groups.items())):
             P = xf(np.array(pts), h.M)
-            power, gain = {'a': (44.0, 0.45), 'b': (26.0, 0.0), 'c': (8.0, -0.6)}[burn]
+            power, gain = {'a': (44.0, 0.45), 'b': (26.0, 0.0), 'c': (12.0, -0.38)}[burn]
             # the lanterns themselves are the brightest thing under the eaves; what they throw on the doors
             # behind is a pool each, with the dark between them
             dressing.hang(f'{h.name}_lan{"" if gi == 0 else "_" + str(gi)}', P, L, kd, col, s_, seed=(sum(map(ord, h.name)) + gi) % 1000, yaw=h.rz,
@@ -1386,7 +1475,7 @@ def festival(C, H, gates):
               'wenlou', 'wulou', 'huiji_men', 'guiji_men', 'jingyun_men', 'longzong_men', 'wenhua', 'wuying', 'zhongzuo', 'zhongyou',
               'houzuo', 'houyou', 'yuntai', 'rijing', 'yuehua', 'quezuo', 'queyou', 'wenhua_men', 'wuying_men'):
         if k in H:
-            lv = {'huangji': 1.0, 'qianqing': 0.9, 'huangji_men': 0.8, 'qianqing_men': 0.7, 'jianji': 0.6, 'kunning': 0.5, 'zhongji': 0.5, 'jiaotai': 0.5}.get(k, 0.32)
+            lv = {'huangji': 1.5, 'qianqing': 0.9, 'huangji_men': 0.8, 'qianqing_men': 0.7, 'jianji': 0.6, 'kunning': 0.5, 'zhongji': 0.5, 'jiaotai': 0.5}.get(k, 0.32)
             eave_lanterns(H[k], back=k in ('huangji', 'qianqing', 'huangji_men'), level=lv, every=1 if lv > 0.4 else 2)
     for k, g in gates.items():
         lv = {'wumen': 0.45, 'chengtian': 0.5, 'duan': 0.4}.get(k, 0.22)      # 玄武 / 東華 / 西華: a few lamps for the guard
@@ -1395,6 +1484,9 @@ def festival(C, H, gates):
     for k in ('qianbu_1', 'qianbu_-1', 'chaofang_1', 'chaofang_-1'):
         if k in H:
             eave_lanterns(H[k], kind='gongdeng', color='red', scale=0.85, every=4, seed=len(k) * 7 + (1 if '-' in k else 0))
+    # the gates beyond the moat, where the palace's people come and go all night
+    for k, g in _world.get('north_gates', {}).items():
+        eave_lanterns(g, back=True, kind='shadeng', color='red', level=0.4 if k == 'beishang' else 0.3)
     # 2. festival lantern masts (燈杆) and silk-dressed lantern racks (彩架) - sparse, irregular, at the
     #    approaches: plain timber masts on clamp stones, two strings of gauze lanterns from the
     #    crossbar (the tiered lantern trees read from the air as a line of pylons)
@@ -1435,6 +1527,7 @@ def festival(C, H, gates):
         dressing.door_lanterns(f'{nm}_door_lan', [(sx * (WALL_X - 4.3 + 8.3), -335.0, 8.5)], L, 0.95, 1.2, seed=47 + sx, power=46.0)
     # the watch's lamp posts before the side and north gates
     dressing.lamp_posts('Xuanwu_door', [(-5.0, WALL_Y + 6.4, 0), (5.2, WALL_Y + 6.2, 0)], 0.0, L, seed=44, scale=0.8)
+    dressing.lamp_posts('North_bridge', [(-11.0, 555.5, 0), (11.2, 555.8, 0), (-6.6, 583.0, 0), (6.8, 583.4, 0)], [math.pi, math.pi, 0.0, 0.0], L, seed=46, scale=0.8)
     dressing.lamp_posts('Side_door', [(sx * (WALL_X + 6.4), -335.0 + dy, 0) for sx in (-1, 1) for dy in (-5.0, 5.0)],
                         [-sx * math.pi / 2 for sx in (-1, 1) for _ in (0, 1)], L, seed=45, scale=0.8)
     # the 午門's wall is lit by palace lanterns on dragon-armed posts standing on the snow three metres
@@ -1506,8 +1599,8 @@ def build_all(parent=None, lod='full'):
     dressing.braziers('Braziers', [(-8.0, -706.0), (8.5, -703.5), (-30.0, -687.0), (30.5, -684.5), (-7.4, -515.5), (8.1, -514.2)],
                       coll('Festival_fire', root))
     # bronze vats and incense burners in the main courtyards
-    dressing.objects('Vats', 'vat', [(-48, -150, 0), (48, -150, 0), (-30, 130, 0), (30, 130, 0), (-50, -280, 0), (50, -280, 0)], 0.0, C_main)
+    dressing.vats('Vats', [(-48, -150, 0), (48, -150, 0), (-30, 130, 0), (30, 130, 0), (-50, -280, 0), (50, -280, 0), (-23.5, Y['qianqing_men'] - 6.5, 0), (23.5, Y['qianqing_men'] - 6.5, 0)], C_main)
     dressing.objects('Incense', 'incense', [(-20, Y['huangji'] - 24, 8.13), (20, Y['huangji'] - 24, 8.13)], 0.0, C_main)
-    dressing.objects('Lions_HJM', 'lion', [(-12, Y['huangji_men'] - 24, 0), (12, Y['huangji_men'] - 24, 0)], [-math.pi / 2, -math.pi / 2], C_main)
-    dressing.objects('Lions_QQM', 'lion', [(-14, Y['qianqing_men'] - 14, 0), (14, Y['qianqing_men'] - 14, 0)], [-math.pi / 2, -math.pi / 2], C_main)
+    sculpt.lions('Lions_HJM', 'bronze_lion', 12.0, Y['huangji_men'] - 24, C_main, scale=1.12)
+    sculpt.lions('Lions_QQM', 'gilt_lion', 14.0, Y['qianqing_men'] - 14, C_main, scale=0.68)                 # 「乾清門外左右金獅二」
     return root, H

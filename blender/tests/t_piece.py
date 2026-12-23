@@ -53,6 +53,7 @@ if piece == 'figures':                        # a line-up at close range: offici
         for i_, (nm_, rk_) in enumerate((('eunuch', 0), ('reach', 0), ('tray', 1), ('eunuch', 1))):
             show(figures.eunuch(nm_, rk_), -5.0 + i_ * 1.15, -629.0, 0.3 * math.sin(i_ * 2.1) + float(kw.get('turn', 0)), 0.8 if rk_ else 0.2)
         show(figures.guard(), 0.2, -629.0, -0.15 + float(kw.get('turn', 0)), 0.05)
+        show(figures.guard(1), -1.0, -629.3, -0.15 + float(kw.get('turn', 0)), 0.05)
         for i_ in range(3):
             ob_ = bpy.data.objects.new(f'b{i_}', figures.bearer(i_).data); C.objects.link(ob_); ob_['pcol'] = 0.2; ob_.location = (2.0 + 1.5 * i_, -628.8, 0); ob_.rotation_euler = (0, 0, float(kw.get('turn', 0)))
     if row_ == 'w':
@@ -85,6 +86,19 @@ if piece == 'lantern':                        # palace lanterns at arm's length,
     mb2.obj('wall', [mats.mat('wall_red')], C)
     for i_, x_ in enumerate((-1.15, 0.0, 1.15)):
         dressing.hang(f'Pl{i_}', [(x_, -627.2 - 0.2 * i_, 2.9)], C, 'gongdeng', 'red', 1.0, seed=3 + i_, power=float(kw.get('power', 9)))
+if piece == 'lion':                           # the guardian lions: mat=stone_lion|gilt_lion|bronze_lion; the pair 5 m apart, facing the camera
+    from fc import sculpt
+    t0 = time.time()
+    for male, x_ in ((False, -1.9), (True, 1.9)):
+        o = sculpt.lion(f'L{int(male)}', kw.get('mat', 'stone_lion'), male, C, scale=float(kw.get('scale', 1.0)), base=float(kw.get('base', 1.45)))
+        o.location = (x_, -628.0, 0.0)
+        o.rotation_euler[2] = -math.pi / 2 + math.radians(float(kw.get('turn', 0)))
+        print('LION', male, len(o.data.vertices), [round(v, 2) for v in o.dimensions], round(time.time() - t0, 1), 's')
+    for x, y in ((-5.5, -634.5), (4.5, -635.5)):
+        lt = bpy.data.lights.new('l', 'POINT'); lt.energy = float(kw.get('lamp', 260)); lt.color = (1, 0.5, 0.24); lt.shadow_soft_size = 0.12
+        o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (x, y, 3.0)
+if piece == 'vat':
+    dressing.vats('Vats', [(-1.6, -628, 0), (2.2, -626.5, 0)], C)
 if piece == 'brazier':
     dressing.braziers('Bz', [(-1.5, -630), (2.5, -627.5)], C)
     dressing.racks('R', [(-6.5, -621, 0)], [0.0], C, w=7.0, h=6.0, n=4)
