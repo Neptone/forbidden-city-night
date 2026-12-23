@@ -647,14 +647,14 @@ def proto_cypress(seed=0):
         from .core import sweep as sw
         sw(mb, prof, path, up=(1, 0, 0), mat=1, caps=False, smooth=True)
         lean = r.normal(0, 1.2, 2)                       # crowns grow lopsided toward the light
-        for i in range(26):
+        for i in range(30):
             z = r.uniform(h * 0.3, h * 1.0)
             rad = (1.0 - (z / h) ** 1.4) * 4.2 + 0.9
             a = r.uniform(0, 2 * math.pi)
             d = r.uniform(0.3, 1.0) * rad * 0.85
             c = np.array((wob[-1][0] + d * math.cos(a) + lean[0] * z / h, wob[-1][1] + d * math.sin(a) + lean[1] * z / h, z))
-            s = r.uniform(1.2, 2.2) * (1.15 - z / h * 0.45)
-            _clump(mb, c, (s * r.uniform(1.0, 1.35), s, s * 0.6), r, mat=0)
+            s = r.choice([r.uniform(0.6, 1.1), r.uniform(1.2, 2.2)], p=[0.4, 0.6]) * (1.15 - z / h * 0.45)
+            _clump(mb, c, (s * r.uniform(1.0, 1.35), s, s * r.uniform(0.5, 0.85)), r, mat=0)
             # crooked limb from the trunk into the clump
             iz = min(11, int(np.clip(z - 1.2, 0, h * 0.75) / (h * 0.75) * 11))
             p0 = np.r_[wob[iz], zs[iz]]
@@ -662,6 +662,32 @@ def proto_cypress(seed=0):
             sw(mb, [(0.11, 0), (0, 0.11), (-0.11, 0), (0, -0.11)], np.array([p0, mid, c - (0, 0, s * 0.3)]), up=(0, 0, 1), mat=1, smooth=True)
         return mb.obj(f'proto_cypress_{seed}', [mats.mat('foliage'), mats.mat('bark'), mats.mat('snow')], proto_coll())
     return _p(('cypress', seed), make)
+
+
+def proto_juniper(seed=0):
+    """Juniper (檜柏): a tall dark flame of a tree, its sprays pressed close and climbing, the snow only
+    dabbed on their shoulders."""
+    def make():
+        r = rng(150 + seed)
+        mb = MB()
+        h = 13.0
+        from .core import sweep as sw
+        zs = np.linspace(0, h * 0.9, 9)
+        wob = np.cumsum(r.normal(0, 0.07, (9, 2)), 0)
+        sw(mb, [(0.3 * math.cos(a), 0.3 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 8)[:-1]], np.c_[wob, zs], up=(1, 0, 0), mat=1, caps=False, smooth=True)
+        fat, z0 = r.uniform(1.25, 1.9), r.uniform(1.6, 3.2)
+        n = 46
+        for i in range(n):
+            t = (i + r.uniform(0, 1)) / n                                    # foot of the crown to its tip
+            z = z0 + (h - z0) * t
+            R = fat * (1 - t) ** 0.75 * min(1.0, 0.55 + 2.4 * t) + 0.12
+            a = i * 2.4 + r.normal(0, 0.4)
+            iz = min(8, int(z / (h * 0.9) * 8))
+            c = (wob[iz][0] + R * 0.62 * math.cos(a), wob[iz][1] + R * 0.62 * math.sin(a), z)
+            k = R * r.uniform(0.42, 0.7) + 0.16
+            _clump(mb, c, (k, k, k * r.uniform(1.3, 1.9)), r, mat=0, load=0.55)
+        return mb.obj(f'proto_juniper_{seed}', [mats.mat('foliage'), mats.mat('bark'), mats.mat('snow')], proto_coll())
+    return _p(('juniper', seed), make)
 
 
 def proto_pine(seed=0):
@@ -776,16 +802,16 @@ def _pine_layer(mb, c, sx, sy, t, r, mat=0):
     R = r.uniform(0.16, 0.34, n)
     snow = np.clip(1.25 - depth / (0.38 * t), 0, 1) * (r.uniform(0, 1, n) > 0.07) * np.clip(1.45 - rho, 0, 1)
     _tufts(mb, np.c_[x, y, z], R, N, snow, r.uniform(0, 1, n), r, mat=mat)
-    _snow_load(mb, c, sx, sy, t, r, reach=(0.45, 0.95), lift=0.1, flat=True)
+    _snow_load(mb, c, sx, sy, t, r, reach=(0.3, 0.8), lift=0.1, flat=True)
     for _ in range(3):                                               # and pillows out along the boughs
         a = r.uniform(0, 2 * math.pi)
         q = r.uniform(0.45, 0.85)
-        k = r.uniform(0.22, 0.38)
+        k = r.uniform(0.16, 0.3)
         _snow_load(mb, (c[0] + math.cos(a) * q * sx, c[1] + math.sin(a) * q * sy, c[2] + t * 0.5 * (1 - q * q) - 0.02), sx * k, sy * k, 0.1, r,
                    reach=(0.6, 1.0), lift=0.11, flat=True)
 
 
-def _clump(mb, c, s, r, mat=0):
+def _clump(mb, c, s, r, mat=0, load=1.0):
     """A lumpy cypress clump: tufts on (and just inside) an ellipsoid shell made knobbly by a few
     random bulges, facing outward; those on the upper shell hold snow."""
     s = np.asarray(s, float)
@@ -801,15 +827,18 @@ def _clump(mb, c, s, r, mat=0):
     N = d / s
     N = N / np.linalg.norm(N, axis=1, keepdims=True) + r.normal(0, 0.38, (n, 3))
     nz = N[:, 2] / np.linalg.norm(N, axis=1)
-    snow = np.clip((nz - 0.05) / 0.45, 0, 1) * (r.uniform(0, 1, n) > 0.08) * np.clip((shell - 0.55) / 0.3, 0, 1)
+    # (from above as from below a cypress stays a dark tree: snow on the crown of each clump, needles
+    # standing through it and dark all round it)
+    snow = np.clip((nz - 0.3) / 0.5, 0, 1) * (r.uniform(0, 1, n) > 0.35) * np.clip((shell - 0.55) / 0.3, 0, 1) * load
     _tufts(mb, P, r.uniform(0.15, 0.3, n), N, snow, r.uniform(0, 1, n), r, mat=mat, k=15, inner=(0.18, 0.3), droop=0.16)
-    _snow_load(mb, c, s[0] * 0.95, s[1] * 0.95, s[2] * 0.95, r, reach=(0.35, 0.85), lift=0.1)
-    for _ in range(3):                                               # lodged lower down, on the sprays that lean out
+    if r.random() < 0.85 * load + 0.1:
+        _snow_load(mb, c, s[0] * 0.95, s[1] * 0.95, s[2] * 0.95, r, reach=(0.16 * load + 0.04, 0.62 * load + 0.08), lift=0.1)
+    for _ in range(2 if load > 0.8 else 1):                          # lodged lower down, on the sprays that lean out
         a = r.uniform(0, 2 * math.pi)
         e = r.uniform(0.15, 0.6)
         q = c + s * (math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e))
-        k = r.uniform(0.2, 0.36)
-        _snow_load(mb, q, s[0] * k, s[1] * k, 0.1, r, reach=(0.6, 1.0), lift=0.1, flat=True)
+        k = r.uniform(0.15, 0.3)
+        _snow_load(mb, q, s[0] * k, s[1] * k, 0.1, r, reach=(0.6, 1.0), lift=0.08, flat=True)
 
 
 def proto_bare(seed=0):
@@ -888,6 +917,26 @@ def _blob(mb, c, s, r, mat=0, n=10):
     mb.add(V, F, mat=mat, smooth=True)
 
 
+def boulder(mb, c, s, r, mat=0, n=14, cuts=9):
+    """A broken rock: a lump with its sides split off along flat faces, set down at any angle."""
+    u, v = np.linspace(0, math.pi, n // 2 + 1), np.linspace(0, 2 * math.pi, n, endpoint=False)
+    U, W = np.meshgrid(u, v, indexing='ij')
+    P = np.stack([np.sin(U) * np.cos(W), np.sin(U) * np.sin(W), np.cos(U)], -1).reshape(-1, 3)
+    for _ in range(cuts):
+        d = r.normal(0, 1, 3)
+        d /= np.linalg.norm(d)
+        k = r.uniform(0.42, 0.88)
+        over = P @ d - k
+        P = P - np.maximum(over, 0)[:, None] * d
+    P = P * (1 + r.normal(0, 0.025, (len(P), 1)))
+    a = r.uniform(0, 2 * math.pi)
+    P = P * np.asarray(s, float)
+    P = np.c_[P[:, 0] * math.cos(a) - P[:, 1] * math.sin(a), P[:, 0] * math.sin(a) + P[:, 1] * math.cos(a), P[:, 2]] + np.asarray(c, float)
+    nu = n // 2 + 1
+    F = [(i * n + j, (i + 1) * n + j, (i + 1) * n + (j + 1) % n, i * n + (j + 1) % n) for i in range(nu - 1) for j in range(n)]
+    mb.add(P, F, mat=mat, smooth=False)
+
+
 def trees(name, P, kind, coll_, seed=0, scale=(0.8, 1.2), variants=3):
     P = np.asarray(P, float).reshape(-1, 3)
     r = rng(seed)
@@ -897,7 +946,7 @@ def trees(name, P, kind, coll_, seed=0, scale=(0.8, 1.2), variants=3):
         sel = groups == v
         if not sel.any():
             continue
-        proto = {'cypress': proto_cypress, 'pine': proto_pine, 'bare': proto_bare}[kind](v)
+        proto = {'cypress': proto_cypress, 'juniper': proto_juniper, 'pine': proto_pine, 'bare': proto_bare}[kind](v)
         S = r.uniform(*scale, sel.sum())
         out.append(instance(f'{name}_{v}', proto, P[sel], quat_z(r.uniform(0, 2 * math.pi, sel.sum())), S, coll_))
     return out
@@ -1183,6 +1232,48 @@ def braziers(name, XY, coll_, power=120.0):
         lo.location = (x, y, 1.75)
         people.FOOTFALL.append(('spot', float(x), float(y), 2.3, 0.95))
     return C
+
+
+def proto_plume(v=0):
+    """Kitchen and chimney smoke on a still, freezing night: it climbs, cools, bends over at one level and
+    trails away downwind (to the south-east), widening until it is lost.  Unit: about 60 m long, 11 m high."""
+    def make():
+        r = rng(640 + v)
+        n, k = 34, 14
+        t = np.linspace(0, 1, n)
+        rise = 11.0 * (1 - np.exp(-5.2 * t)) + 1.4 * t
+        run = 58.0 * t ** 1.55
+        w = np.cumsum(r.normal(0, 0.22, n)) * t
+        a = math.radians(-42 + r.uniform(-7, 7))                      # downwind
+        P = np.c_[run * math.cos(a) - w * math.sin(a), run * math.sin(a) + w * math.cos(a), rise + 0.35 * np.sin(9 * t + v) * t]
+        R = 0.34 + 0.5 * t ** 0.5 + 4.4 * t ** 1.35
+        d = np.gradient(P, axis=0)
+        d /= np.linalg.norm(d, axis=1)[:, None]
+        A = np.cross(d, (0.3, 0.9, 0.2))
+        A /= np.linalg.norm(A, axis=1)[:, None]
+        B = np.cross(d, A)
+        th = np.linspace(0, 2 * math.pi, k, endpoint=False)
+        squash = np.interp(t, (0, 0.3, 1), (1.0, 0.8, 0.42))          # under the cold air's lid it spreads flat
+        V = P[:, None] + (np.cos(th)[None, :, None] * A[:, None] + np.sin(th)[None, :, None] * B[:, None]) * R[:, None, None]
+        V[..., 2] = P[:, None, 2] + (V[..., 2] - P[:, None, 2]) * squash[:, None]
+        F = [(i * k + j, i * k + (j + 1) % k, (i + 1) * k + (j + 1) % k, (i + 1) * k + j) for i in range(n - 1) for j in range(k)]
+        UV = [(0.0, t[q // k]) for f in F for q in f]
+        mb = MB()
+        mb.add(V.reshape(-1, 3), F, UV=UV, mat=0, smooth=True)
+        return mb.obj(f'proto_plume_{v}', [mats.mat('plume')], proto_coll())
+    return _p(('plume', v), make)
+
+
+def plumes(name, P, coll_, scale=(0.8, 1.25), seed=8):
+    """Smoke trailing from each point P (x, y, z of the louvre or chimney)."""
+    P = np.asarray(P, float).reshape(-1, 3)
+    r = rng(seed)
+    g = r.integers(0, 3, len(P))
+    for v in range(3):
+        if (g == v).any():
+            m = int((g == v).sum())
+            camera_only(instance(f'{name}_{v}', proto_plume(v), P[g == v], quat_z(r.normal(0, 0.12, m)), r.uniform(*scale, m), coll_))
+            camera_only(proto_plume(v))
 
 
 def camera_only(ob):
@@ -1990,7 +2081,34 @@ def m_brazier_smoke(name):
     return m
 
 
-for _f in (m_haze_glow, m_turtle, m_banner_silk, m_turtle_lantern, m_aoshan_eye, m_brazier_coal, m_brazier_flame, m_brazier_smoke):
+def m_plume(name):
+    """Wood smoke in moonlight, thickest over the flue; soft at its edges, torn into rolls and gaps."""
+    m = mats.new_mat(name)
+    b = mats.NB(m.node_tree)
+    t = b.sep(b.coord('UV'))[1]
+    pos = b.coord('Object')
+    n = b.noise(b.vmath('MULTIPLY', pos, (0.3, 0.3, 0.55)), 1.0, 5, 0.62, dist=0.8)
+    lw = b.n('ShaderNodeLayerWeight', Blend=0.5)
+    core = b.math('POWER', b.math('SUBTRACT', 1.0, lw.outputs['Facing']), 1.2)
+    torn = b.maprange(n, b.maprange(t, 0.0, 1.0, 0.18, 0.42), b.maprange(t, 0.0, 1.0, 0.5, 0.68), 0.0, 1.0, 'SMOOTHSTEP')
+    fade = b.math('MULTIPLY', b.math('POWER', b.math('SUBTRACT', 1.0, t), 1.5), b.maprange(t, 0.0, 0.03, 0.4, 1.0))
+    dens = b.math('MULTIPLY', b.math('MULTIPLY', core, torn), b.math('MULTIPLY', fade, 0.85))
+    bs = b.n('ShaderNodeBsdfDiffuse', Color=(0.55, 0.56, 0.58, 1))
+    # smoke lights through: as bright on the side away from the moon
+    tl = b.n('ShaderNodeBsdfTranslucent', Color=(0.55, 0.56, 0.58, 1))
+    mx = b.n('ShaderNodeMixShader', Fac=0.5)
+    b.link(bs.outputs[0], mx.inputs[1])
+    b.link(tl.outputs[0], mx.inputs[2])
+    out = b.n('ShaderNodeMixShader')
+    b.link(dens, out.inputs[0])
+    b.link(b.n('ShaderNodeBsdfTransparent', Color=(1, 1, 1, 1)).outputs[0], out.inputs[1])
+    b.link(mx.outputs[0], out.inputs[2])
+    b.out(out.outputs[0])
+    m.blend_method = 'BLEND'
+    return m
+
+
+for _f in (m_plume, m_haze_glow, m_turtle, m_banner_silk, m_turtle_lantern, m_aoshan_eye, m_brazier_coal, m_brazier_flame, m_brazier_smoke):
     setattr(mats, _f.__name__, _f)
 
 

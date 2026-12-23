@@ -70,6 +70,7 @@ if piece == 'brazier':
 if piece == 'trees':
     dressing.trees('T_cyp', [(-7, -622, 0), (9, -617, 0)], 'cypress', C, seed=3, scale=(0.8, 0.8), variants=2)
     dressing.trees('T_pine', [(1, -608, 0), (-15, -604, 0)], 'pine', C, seed=4, scale=(0.8, 0.8), variants=2)
+    dressing.trees('T_jun', [(-3, -612, 0), (13, -608, 0)], 'juniper', C, seed=5, scale=(0.8, 0.8), variants=2)
     for x, y in ((-3, -628), (5, -626)):
         lt = bpy.data.lights.new('l', 'POINT'); lt.energy = 250; lt.color = (1, 0.45, 0.2); lt.shadow_soft_size = 0.1
         o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (x, y, 2.6)

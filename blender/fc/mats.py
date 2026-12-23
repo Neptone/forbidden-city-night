@@ -1702,12 +1702,18 @@ def m_ground(name):
 
 
 def m_rock(name):
-    """Taihu rock / hill stone."""
+    """Taihu rock / hill stone: pitted grey limestone, streaked dark where the wet runs, the night's snow
+    on every ledge."""
     m = new_mat(name)
     b = NB(m.node_tree)
-    pos = b.coord('Object')
+    pos = b.geom('Position')
     n = b.noise(pos, 3, 6, 0.7, 0.5)
-    b.out(b.principled(base=b.mixc(n, (0.12, 0.12, 0.115), (0.22, 0.22, 0.21)), rough=0.8, normal=b.bump(n, 0.8, 0.05)))
+    v = b.noise(b.vmath('MULTIPLY', pos, (1.6, 1.6, 0.25)), 1.0, 4, 0.6)
+    pit = b.maprange(b.noise(pos, 1.7, 3, 0.55), 0.36, 0.48, 0.3, 1.0)
+    c = b.mixc(b.math('ADD', b.math('MULTIPLY', n, 0.6), b.math('MULTIPLY', v, 0.4)), (0.055, 0.056, 0.055), (0.19, 0.19, 0.18))
+    c = b.mixc(1.0, c, b.comb(pit, pit, pit), 'MULTIPLY')
+    c, rough, _ = _fresh(b, c, 0.8, up=(0.5, 0.78), holes=0.12, scale=0.8, sheltered=False)
+    b.out(b.principled(base=c, rough=rough, normal=b.bump(b.math('MULTIPLY', n, pit), 0.9, 0.08)))
     return m
 
 

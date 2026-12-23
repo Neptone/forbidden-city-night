@@ -177,7 +177,7 @@ class Kit:
         s.C = C
         s.W = {k: MB() for k in s.COP}
         s.P, s.X = MB(), MB()
-        s.T = {'cypress': [], 'pine': [], 'bare': []}
+        s.T = {'cypress': [], 'juniper': [], 'pine': [], 'bare': []}
         s.lamps, s.foot, s.stumps = [], [], []
         s.n = 0
         s.r = rng(1644)
@@ -275,7 +275,7 @@ class Kit:
         for _ in range(n):
             a, q = s.r.uniform(0, 6.28), rad * math.sqrt(s.r.random())
             sz = s.r.uniform(0.35, 1.0)
-            dressing._blob(s.X, (x + q * math.cos(a), y + q * math.sin(a), h * 0.3 * sz), (1.6 * sz, 1.2 * sz, h * sz), s.r, mat=6, n=9)
+            dressing.boulder(s.X, (x + q * math.cos(a), y + q * math.sin(a), h * 0.3 * sz), (1.6 * sz, 1.2 * sz, h * sz), s.r, mat=6)
 
     def finish(s):
         for k, mb in s.W.items():
@@ -1002,7 +1002,7 @@ def shangshan(K, r):
     Y.walk([(10, -3), (10, 16), (-10, 19)], w=0.7, hw=1.2)
     Y.walk([(10, 16), (24, 40), (20, 48)], w=0.6, hw=0.8)
     Y.walk([(24, 40), (24, 76), (0, 78)], w=0.55, hw=0.8)
-    K.smoke = [(*Y.pt(-10, 28), 10.0), (*Y.pt(3, 56), 10.0)]
+    K.smoke += [(*Y.pt(-10, 28), 9.6), (*Y.pt(3, 56), 9.6)]
 
 
 def cining(K, r):
@@ -1042,6 +1042,8 @@ def build(C):
     doors_along_the_wall(K)
     east(K)
     west(K)
+    # late fires: the great kitchen, the dowagers' and the heir's cooks, the guards along the west wall
+    dressing.plumes('Palace_smoke', K.smoke + [(-318, 30, 7.0), (206, -186, 6.5), (-352, 148, 5.6), (-352, -62, 5.6), (176, 344, 6.0)], C, seed=8)
     K.finish()
     FOOT[:] = K.foot
     print(f'[yards] halls {K.n}, trees {sum(len(v) for v in K.T.values())}, lamps {len(K.lamps)}')

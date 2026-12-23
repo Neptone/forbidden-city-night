@@ -995,13 +995,24 @@ def palace_fill(C):
 
 # ───────────────────────────────────────────────────────────── garden (宮後苑)
 def garden(C):
-    mb = MB()
-    # 堆秀山 rockery (Wanli 1583) at the north-east, with a small pavilion
+    """宮後苑, the garden behind the last palace: beds of old cypresses and junipers in a paved court, four
+    pavilions, the 堆秀山 rockery of 1583, and the walks swept through tonight's snow."""
+    from .yards import Kit
     r = rng(21)
-    for i in range(40):
-        c = (r.uniform(20, 55), r.uniform(405, 432), r.uniform(0, 9))
-        dressing._blob(mb, c, (r.uniform(2, 5), r.uniform(2, 4), r.uniform(2, 4)), r, mat=0, n=10)
-    mb.obj('Duixiu_rock', [mats.mat('rock')], C)
+    K = Kit(C)
+    K.r = r
+    # 堆秀山: a crag of piled lake stone, thirteen metres to the terrace of its pavilion
+    mb = MB()
+    for i in range(170):
+        t = r.random() ** 0.8
+        z = 10.6 * t
+        a = r.uniform(0, 2 * math.pi)
+        q = (0.55 + 0.45 * math.sqrt(r.random())) * (1 - 0.6 * t)
+        k = r.uniform(0.8, 2.2) * (1.15 - 0.4 * t)
+        dressing.boulder(mb, (38 + 15.0 * q * math.cos(a), 420 + 9.0 * q * math.sin(a), z), (k, k * r.uniform(0.6, 1.0), k * r.uniform(0.7, 1.5)), r, mat=0)
+    boxz(mb, 38 - 3.4, 420 - 3.4, 9.6, 38 + 3.4, 420 + 3.4, 11.4, mat=1)
+    mb.obj('Duixiu_rock', [mats.mat('rock'), mats.mat('stone_gray')], C)
+    parts.railing('Yujing_rail', parts.rect(38, 420, 3.1, 3.1), 11.4, C, scale=0.75, chishou=False)
     Hall('Yujing_Ting', 38, 420, 11.5, bw=[3.0], bd=[3.0], ch=2.8, roof='zanjian', gallery='none', dg=None, ove=0.9, finial=True, beasts=3,
          glow=0.4, doors=1).build(C)
     # pavilions (浮碧亭 / 澄瑞亭 style) — square pavilions on platforms
@@ -1010,24 +1021,45 @@ def garden(C):
              ove=1.2, beasts=5, glow=0.3, doors=3).build(C)
         Hall(f'Garden_ting2_{sx}', sx * 42, 380, 0.6, bw=[5.0], bd=[5.0], ch=3.4, roof='zanjian', gallery='none', dg=(1, 0.06), ove=1.1,
              finial=True, beasts=3, glow=0.2, doors=1).build(C)
-    # ancient cypress & pines
-    P = []
-    for x in np.arange(-58, 60, 9.0):
-        for y in np.arange(298, 436, 9.0):
-            if abs(x) < 20 and 335 < y < 368:
-                continue
-            if abs(x) < 4:
-                continue
-            if r.random() < 0.55:
-                P.append((x + r.normal(0, 1.5), y + r.normal(0, 1.5), 0))
-    P = np.array(P)
-    sel = r.random(len(P)) < 0.6
-    dressing.trees('Garden_cypress', P[sel], 'cypress', C, seed=3, scale=(0.6, 0.95))
-    dressing.trees('Garden_pine', P[~sel], 'pine', C, seed=4, scale=(0.6, 0.9))
-    # pebble paths: paving
+    # the beds between the walks: (x0, y0, x1, y1), mirrored; trees stand in them and nowhere else
+    beds = [(5, 296, 27, 321), (31, 296, 56, 320), (5, 326, 18, 338), (27, 342, 56, 371), (27, 389, 56, 405), (6, 392, 21, 409), (6, 415, 21, 434)]
+    mb = MB()
+    for sx in (-1, 1):
+        for (x0, y0, x1, y1) in beds:
+            if sx > 0 and x0 == 27 and y0 == 389:
+                y1 = 403
+            a, b = sorted((sx * x0, sx * x1))
+            for (p, q) in (((a, y0), (b, y0 + 0.24)), ((a, y1 - 0.24), (b, y1)), ((a, y0), (a + 0.24, y1)), ((b - 0.24, y0), (b, y1))):   # their stone kerbs
+                boxz(mb, p[0], p[1], 0, q[0], q[1], 0.3, mat=0)
+                boxz(mb, p[0] - 0.02, p[1] - 0.02, 0.3, q[0] + 0.02, q[1] + 0.02, 0.38, mat=1)
+            P = []
+            n = max(2, int((b - a) * (y1 - y0) / 62.0))
+            for _ in range(n * 14):
+                if len(P) >= n:
+                    break
+                x, y = r.uniform(a + 1.6, b - 1.6), r.uniform(y0 + 1.6, y1 - 1.6)
+                if all(math.dist((x, y), p) > 4.6 for p in P) and math.dist((x, y), (sx * 40, 330)) > 8.5 and math.dist((x, y), (sx * 42, 380)) > 7:
+                    P.append((x, y))
+                    kind = str(r.choice(['cypress', 'juniper', 'pine', 'bare'], p=[0.4, 0.27, 0.12, 0.21]))
+                    k = float({'cypress': r.uniform(0.6, 1.12), 'juniper': r.uniform(0.5, 1.05), 'pine': r.uniform(0.5, 0.85), 'bare': r.uniform(0.38, 0.7)}[kind])
+                    K.T[kind].append((x, y, k))
+            if r.random() < 0.5:                                               # a standing stone in a bed
+                K.rocks(r.uniform(a + 4, b - 4), r.uniform(y0 + 3, y1 - 3), 1.6, 5, 1.9)
+    mb.obj('Garden_kerbs', [mats.mat('stone_gray'), mats.mat('snow_cap')], C)
+    # the walks, swept for the evening
+    for sx in (-1, 1):
+        K.way([(sx * 3.4, 323.4), (sx * 57, 323.4)], 1.1)
+        K.way([(sx * 24, 340), (sx * 24, 410)], 1.1)
+        K.way([(sx * 21, 374.5), (sx * 57, 374.5)], 0.8)
+        K.way([(sx * 3.5, 412), (sx * 24, 412), (sx * 24, 436), (sx * 5, 438)], 1.0)
+        K.way([(sx * 29, 298), (sx * 29, 323)], 0.8)
+        K.walk([(sx * 24, 324), (sx * 24, 374), (sx * 25, 411), (sx * 5, 438)], hw=0.4, w=0.36)
+        K.walk([(sx * 40, 337), (sx * 41, 323)], hw=0.35, w=0.3)
     mb = MB()
     paving(mb, -66, 290, 66, 440, 0.02, 0)
     mb.obj('Garden_ground', [mats.mat('ground')], C)
+    K.finish()
+    _world['garden_foot'] = K.foot
 
 
 # ───────────────────────────────────────────────────────────── 萬歲山, moat, ground, lakes
@@ -1531,7 +1563,7 @@ def build_all(parent=None, lod='full'):
     from . import people
     people.populate(root, Y)
     from . import yards
-    people.FOOTFALL.extend(ming.footpaths() + yards.FOOT)
+    people.FOOTFALL.extend(ming.footpaths() + yards.FOOT + _world.get('garden_foot', []))
     # charcoal braziers in the 午門 forecourt, south of the 鳌山 crowd (after populate: their trodden
     # rings go into the footfall list it resets)
     dressing.braziers('Braziers', [(-8.0, -706.0), (8.5, -703.5), (-30.0, -687.0), (30.5, -684.5), (-7.4, -515.5), (8.1, -514.2)],

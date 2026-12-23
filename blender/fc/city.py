@@ -515,6 +515,10 @@ def build(C, zones, lakes, seed=17):
         g = grp == v
         instance(f'City_trees_{v}', proto_tree_lite(v), T_[g], quat_z(r.uniform(0, 2 * math.pi, g.sum())),
                  r.uniform(0.9, 1.6, g.sum()) ** 1.7, C)
+    # a few chimneys still smoking at this hour
+    q = P[(np.abs(P[:, 0]) < 1900) & (P[:, 1] > -2700)]
+    dressing.plumes('City_smoke', q[r.choice(len(q), 90, replace=False)] + (0, 6, 5.2), C, scale=(0.55, 1.1), seed=12)
+    dressing.plumes('Imperial_smoke', np.array(G['smoke']), C, scale=(0.6, 1.1), seed=13)
     # dark evergreens mark the temples
     te = P[K == len(protos) - 1]
     if len(te):
@@ -699,7 +703,7 @@ def imperial_city(C, zones, lakes):
     r = rng(1420)
     I = IMPERIAL
     mb = MB()
-    green, bare, lanes = [], [], []
+    green, bare, lanes, smoke = [], [], [], []
     n = 0
     X0, X1 = I['x0'] + 8, I['x1'] - 8
     # four bands, each with its own streets: south of the moat, beside the palace, beside the hill, and
@@ -737,8 +741,10 @@ def imperial_city(C, zones, lakes):
                     sg = -1.0 if yaw else 1.0
                     green += [(cx + sg * x, cy + sg * y, 0.0) for (x, y) in g_]
                     bare += [(cx + sg * x, cy + sg * y, 0.0) for (x, y) in b_]
+                    if kind in ('houses', 'works', 'office') and r.random() < 0.09:
+                        smoke.append((cx + r.uniform(-0.3, 0.3) * W, cy + r.uniform(0.1, 0.35) * D, 5.6))
                     n += 1
     mb.obj('Imperial_yards', [mats.mat(m) for m in ('house_wall', 'tile_town', 'ridge_gray', 'window_town', 'wood_dark', 'pave', 'lantern_town')], C)
     worn_ways(C, 'Imperial_lanes', lanes, zones, lakes)
     print(f'[imperial city] yards {n}, trees {len(green)} + {len(bare)}')
-    return dict(green=np.array(green).reshape(-1, 3), bare=np.array(bare).reshape(-1, 3))
+    return dict(green=np.array(green).reshape(-1, 3), bare=np.array(bare).reshape(-1, 3), smoke=smoke)
