@@ -55,6 +55,7 @@ is still chosen for the picture.
 |---|---|---|
 | 三大殿 | Ming names, 1627 rebuild. 皇極殿 is nine bays, double-eave 庑殿, on the 8.13 m three-tier 三台 (土-shaped plan). | 太和殿 is the 1695–97 Qing rebuild (11 bays × 5, 64 × 37 m). |
 | 坤寧宮 | Empress's residence with a central door, symmetrical. | Converted by the Qing to a shamanic hall with an off-centre door. |
+| 欽安殿 | Five bays by three, double eaves under a flat top (重檐盝頂) with a finial in its middle, no porch in front. That the finial was gilt is assumed. | Stands since 1420; a porch (抱廈) was added under Qianlong, removed in 1970 and put back in 2005. |
 | 承天門 / 大明門 / 千步廊 | Present, in their Ming forms. The 千步廊 is the long double gallery lining the T-shaped 天街 square. | 天安門 rebuilt in 1651; 大明門 and the 千步廊 are gone. |
 | Palace wall and moat | The wall is grey brick with battlements, not red plaster; stone bridges cross the moat before the north, east and west gates; guard huts stand between wall and water (see below). | Same wall and moat; the 36 huts are gone. |
 | 萬歲山 | Wooded hill, no summit pavilions. The five pavilions are Qianlong additions (1751). | 景山 with five pavilions. |
@@ -188,6 +189,7 @@ are the model's own.
 - On the 斜廊 and the fire of 1679: [The Paper](https://m.thepaper.cn/newsDetail_forward_8106202); on the rebuilding of 1695: [The Paper](https://m.thepaper.cn/baijiahao_16234598).
 - On the size and spacing of the 1627 halls: [Sina](https://finance.sina.com.cn/tech/2020-12-11/doc-iiznezxs6285938.shtml).
 - On the lantern mountain in the two scrolls and later copies: [ifeng / The Paper](https://i.ifeng.com/c/8N9V8YnYrGx); on the 午門 displays and their move to the western park: [Chinawriter](https://www.chinawriter.com.cn/n1/2024/0225/c442005-40182890.html); on their suspension under Wanli: [The Paper](https://www.thepaper.cn/newsDetail_forward_32684610).
+- On the dates and the roof of 欽安殿: [Wikipedia, 御花園](https://zh.wikipedia.org/wiki/御花園_(北京故宮)).
 - On the bases of the lamp masts before 乾清宮: [Chinese Social Sciences Net](https://www.cssn.cn/kgxc/kgxc_kgsb/202207/t20220728_5431502.shtml).
 - On the 紅鋪 as Ming guard lodges between wall and moat (abstract only): [Journal of Architectural History](https://www.jgcm.ac.cn/jah/article/doi/10.12329/20969368.2025.03006).
 - Palace Museum survey figures for dimensions that survive unchanged:

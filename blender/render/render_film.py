@@ -17,6 +17,8 @@ Options
   --unseen X       with --keys: where one key frame shows more than this share of the picture that the one before could not see
                    (default 0.12; the camera passing close over a roof), render another half way, and so on down to every other frame
   --format PNG|EXR 16-bit PNG (default) or half-float EXR
+  --stale M        an empty frame older than M minutes (default 60) was left by a run that was stopped, and is rendered again;
+                   0 when no other machine is at work on the same folder
 
 Each shot is rendered from its own copy of the scene in memory, stripped of everything it cannot see (fc/cull.py; --whole
 keeps all): a third to a half of the memory and time.  Frames already on disk are skipped (placeholders are written first),
@@ -52,6 +54,7 @@ def args_():
     ap.add_argument('--keys', type=int, default=0)
     ap.add_argument('--unseen', type=float, default=0.12)
     ap.add_argument('--format', default='PNG')
+    ap.add_argument('--stale', type=float, default=60.0)
     ap.add_argument('--whole', action='store_true')
     return ap.parse_args(argv)
 
@@ -114,6 +117,19 @@ def key_frame(sc, fo, f, ext='png'):
     bpy.ops.render.render(write_still=True)
     for c in 'iz':
         os.replace(os.path.join(fo.directory, f'k_{f:04d}_{c}.exr'), os.path.join(fo.directory, f'{c}_{f:04d}.exr'))
+
+
+def taken(a, f, ext):
+    """Is frame f there already, or claimed (by an empty file) by someone who is rendering it?  What a run that was cut short
+    has left unfinished is cleared away."""
+    p = os.path.join(a.out, f'f_{f:04d}.{ext}')
+    if not os.path.exists(p):
+        return False
+    whole = os.path.getsize(p) > 0 and (not a.keys or all(os.path.exists(os.path.join(a.out, f'{c}_{f:04d}.exr')) for c in 'iz'))
+    if whole or time.time() - os.path.getmtime(p) < 60 * a.stale:
+        return True
+    os.remove(p)
+    return False
 
 
 def between_keys(a, span):
@@ -185,7 +201,7 @@ def main():
         else:
             f0 += (1 - f0) % a.step                     # on the step grid, so --step 2 picks the same frames in every run
             todo = list(range(f0, f1 + 1, a.step))
-        todo = [f for f in todo if not os.path.exists(os.path.join(a.out, f'f_{f:04d}.{ext}'))]
+        todo = [f for f in todo if not taken(a, f, ext)]
         if a.keys and not todo:
             todo = [f for f in between_keys(a, range(e['first'], e['first'] + e['n'])) if f0 <= f <= f1]
         if not todo:
@@ -205,10 +221,9 @@ def main():
         while todo:
             made = 0
             for f in todo:
-                p = os.path.join(os.path.abspath(a.out), f'f_{f:04d}.{ext}')
-                if os.path.exists(p):                   # (another machine has taken it)
+                if taken(a, f, ext):                    # (by another machine, since)
                     continue
-                open(p, 'wb').close()
+                open(os.path.join(a.out, f'f_{f:04d}.{ext}'), 'wb').close()
                 sc.frame_set(f)
                 t1 = time.time()
                 key_frame(sc, fo, f, ext)

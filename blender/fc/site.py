@@ -177,7 +177,7 @@ def build_halls(C):
                             gate=True, doors=1, dg=(2, 0.08), ove=1.6, plaque='kunning_men', beasts=5, glow=0.0).build(C)
     # ---------------- 欽安殿 (garden): 5 x 3 重檐盝顶 on platform with railings
     H['qinan'] = Hall('Qinan_Dian', 0, Y['qinan'], 1.6, bw=[4.2, 4.8, 5.6, 4.8, 4.2], bd=[4.2, 5.0, 4.2], ch=6.0, roof='luding', double=True,
-                      gallery='around', dg=(2, 0.09), dg2=(2, 0.1), ove=1.8, ove2=2.1, plaque='qinan_dian', beasts=7, glow=0.3, top_t=0.72).build(C)
+                      gallery='around', dg=(2, 0.09), dg2=(2, 0.1), ove=1.8, ove2=2.1, plaque='qinan_dian', beasts=7, glow=0.3, top_t=0.72, finial=True).build(C)
     # ---------------- 文樓 / 武樓 (文昭閣 / 武成閣): two-storey look, 重檐歇山, facing the courtyard
     H['wenlou'] = Hall('Wen_Lou', 112, -205, 1.5, bw=[4.2, 4.6, 4.8, 5.2, 4.8, 4.6, 4.2], bd=[4.2, 4.6, 4.2], ch=7.2, roof='xieshan', rz=-math.pi / 2,
                        double=True, gallery='around', dg=(2, 0.09), dg2=(2, 0.1), ove=1.8, plaque='wenzhao_ge', beasts=7, glow=0.1).build(C)

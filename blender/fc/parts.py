@@ -740,7 +740,11 @@ def stairs(mb, cx, y_top, z0, z1, width, run_per_step=0.32, rise=0.15, direction
         _hexa(mb, xi, xo, y_top, yf, zt0 - tv, zt1 - tv, zt0, zt1, sm, M)                                           # 垂带 slab
     if yulu > 0:
         ym = yulu_mat if yulu_mat is not None else mat
-        V = np.array([(cx - yulu / 2, y_top, z1 + 0.02), (cx + yulu / 2, y_top, z1 + 0.02), (cx + yulu / 2, y_top + direction * L, z0 + 0.1), (cx - yulu / 2, y_top + direction * L, z0 + 0.1)], float)
+        # it lies level with the noses of the steps on either side (lower, and every step throws a tooth of shadow on it):
+        # flat for one tread, then down the line of the noses to a kerb at the foot
+        ya = y_top + direction * run
+        _hexa(mb, cx - yulu / 2, cx + yulu / 2, y_top, ya, z0, z0, z1 + 0.02, z1 + 0.02, mat, M)
+        V = np.array([(cx - yulu / 2, ya, z1 + 0.02), (cx + yulu / 2, ya, z1 + 0.02), (cx + yulu / 2, y_top + direction * L, z0 + rh + 0.02), (cx - yulu / 2, y_top + direction * L, z0 + rh + 0.02)], float)
         if direction > 0:
             V = V[[1, 0, 3, 2]]
         Vb = V.copy()

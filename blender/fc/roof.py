@@ -721,6 +721,8 @@ class Roof:
             for sx in (-1, 1):
                 for sy in (-1, 1):
                     self._hip(mb, M, sx, sy, 0.0, self.t_end, hh, hw)
+            if self.finial:                                                   # it stands in the middle of the flat top
+                self._finial(mb, M, zt + 0.3 * self.sc)
             return
         if k in ('wudian', 'xieshan', 'xuanshan', 'yingshan') and self.has_ridge:
             if k == 'wudian':
