@@ -28,7 +28,25 @@ def grid_from_bays(b):
 DEFAULT = dict(bw=[5.0] * 5, bd=[5.0] * 3, ch=5.5, cr=None, roof='xieshan', double=False, gallery='none', dg=(2, 0.08), dg2=None,
                ove=1.6, ove2=None, paint='xuanzi', doors=3, back_doors=False, plaque=None, beasts=5, tile='y', glow=0.6,
                gate=False, s0=0.32, slopes=(0.5, 0.65, 0.75, 0.9), push=0.0, scale=None, finial=False, wall_all=False,
-               top_t=0.8, open_front=False, side_windows=False, tm=None, lod=0)
+               top_t=0.8, open_front=False, side_windows=False, tm=None, lod=0, steps=None, shear=0.0, ends=True)
+# steps: which sides of the 台明 get a flight, e.g. 'f' (front only), '' (none), 'fb'; None = by gallery type
+# shear: rise per metre along local x - a sloping gallery (斜廊): posts stay plumb, beams and roof climb
+# ends: False leaves out the gable walls, where a gallery runs on into the next building
+
+# halls built from the same numbers (the east and west of every pair, the bays of a long gallery) share
+# one set of meshes: the first is built, the rest are placed copies.  Everything that varies from one
+# to the next - weathering, snow, stains - is drawn in world space, so no two look alike.
+_BUILT = {}
+
+
+def reset():
+    _BUILT.clear()
+
+
+def _key(s):
+    def fz(v):
+        return tuple(fz(x) for x in v) if isinstance(v, (list, tuple, np.ndarray)) else v
+    return tuple((k, fz(v)) for k, v in sorted(s.items()) if k != 'glow')
 
 
 class Hall:
@@ -80,13 +98,59 @@ class Hall:
         mid = len(xs) // 2
         wb = float(xs[mid] - xs[mid - 1]) if len(xs) % 2 == 0 else float(xs[mid + 1] - xs[mid])
         sides = [(-1, y0)] + ([(1, y1)] if (self.s['back_doors'] or self.s['gallery'] == 'around') else [])
+        if self.s['steps'] is not None:
+            sides = [e for e, c in (((-1, y0), 'f'), ((1, y1), 'b')) if c in self.s['steps']]
         for d, ye in sides:
             parts.stairs(mb, 0.0, ye, -th, 0.0, wb * 0.92, direction=d, mat=B_MARBLE, riser_mat=B_STONE, side_mat=B_MARBLE,
                          run_per_step=0.34)
 
     # ─────────────────────────────────────────────────────────── build
+    def _share(self, src, parent):
+        """Place a copy of an identical hall already built (linked meshes, own transform and glow)."""
+        C = self.C = coll(self.name, parent)
+        D = self.M @ src.M.inverted()
+        for o in list(src.C.objects):
+            if o.type != 'MESH':
+                continue
+            c = o.copy()
+            c.name = self.name + o.name[len(src.name):]
+            C.objects.link(c)
+            c.matrix_world = D @ o.matrix_world
+            if o.name.endswith('_body'):
+                c['glow'] = self.s['glow']
+        self.info = dict(src.info)
+        self._door_light()
+        return self
+
+    def _door_light(self):
+        """Warm spill from the lit lattice doors onto the porch (the doors' own emission is not
+        light-sampled)."""
+        s, I = self.s, self.info
+        if s['glow'] <= 0 or s['gate']:
+            return
+        wx, (sill, ztop) = I['wx'], I['door_z']
+        Wd, Hd = float(wx[-1] - wx[0]), float(ztop - sill)
+        L = bpy.data.lights.new(self.name + '_doorglow', 'AREA')
+        L.shape = 'RECTANGLE'
+        L.size, L.size_y = Wd * 0.94, Hd * 0.9
+        L.energy = 0.9 * s['glow'] * Wd * Hd
+        L.color = (1.0, 0.58, 0.28)
+        try:
+            L.spread = math.radians(150)
+        except Exception:
+            pass
+        lo = bpy.data.objects.new(self.name + '_doorglow', L)
+        self.C.objects.link(lo)
+        lo.matrix_world = self.M @ Matrix.Translation((float(wx[0] + wx[-1]) / 2, float(I['door_y']) - 0.4, sill + Hd / 2)) @ \
+            Euler((-math.pi / 2, 0, 0)).to_matrix().to_4x4()
+        lo.visible_camera = False
+        lo.visible_glossy = False
+
     def build(self, parent):
         s = self.s
+        key = _key(s)
+        if key in _BUILT:
+            return self._share(_BUILT[key], parent)
         C = coll(self.name, parent)
         self.C = C
         mb = MB()
@@ -146,8 +210,9 @@ class Hall:
             parts.beam(mb, p0, p1, z0, z0 + hb, tw * 1.05, B_BASE)
             parts.beam(mb, p0, p1, z0 + hb, z1, tw, B_WALL)
         if gal != 'frontback':
-            wall((wx[0], wy[0]), (wx[0], wy[-1]), 0, zw_top)
-            wall((wx[-1], wy[0]), (wx[-1], wy[-1]), 0, zw_top)
+            if s['ends']:
+                wall((wx[0], wy[0]), (wx[0], wy[-1]), 0, zw_top)
+                wall((wx[-1], wy[0]), (wx[-1], wy[-1]), 0, zw_top)
             if not s['back_doors']:
                 wall((wx[0], wy[-1]), (wx[-1], wy[-1]), 0, zw_top)
             if gal in ('around', 'front'):
@@ -155,8 +220,9 @@ class Hall:
                 for (a, b) in parts.ring_edges(wx, wy):
                     parts.beam(mb, a, b, zbb - 0.05, zbb + e2 * 0.8, dep * 0.8, B_HEXB)
         else:
-            wall((xs[0], ys[0]), (xs[0], ys[-1]), 0, zbb)
-            wall((xs[-1], ys[0]), (xs[-1], ys[-1]), 0, zbb)
+            if s['ends']:
+                wall((xs[0], ys[0]), (xs[0], ys[-1]), 0, zbb)
+                wall((xs[-1], ys[0]), (xs[-1], ys[-1]), 0, zbb)
             door_y = ys[len(ys) // 2]
             parts.beam(mb, (xs[0], door_y), (xs[-1], door_y), zbb - 0.05, zbb + e2 * 0.8, dep * 0.8, B_HEXB)
         # door-line bays
@@ -308,26 +374,15 @@ class Hall:
         body['glow'] = s['glow']
         rob = rb.obj(self.name + '_roof', rmats, C)
         rob.matrix_world = self.M
-        self.info.update(xs=xs, ys=ys, ch=ch, zbb=zbb, door_y=door_y, wx=wx, wy=wy, z_dt=z_dt, pdg=pdg, A=A, B=B)
-        if s['glow'] > 0 and not s['gate']:
-            # warm spill from the lit lattice doors onto the porch (the doors' own emission is not light-sampled)
-            Wd = float(wx[-1] - wx[0])
-            Hd = float(zt - transom - sill)
-            L = bpy.data.lights.new(self.name + '_doorglow', 'AREA')
-            L.shape = 'RECTANGLE'
-            L.size, L.size_y = Wd * 0.94, Hd * 0.9
-            L.energy = 0.9 * s['glow'] * Wd * Hd
-            L.color = (1.0, 0.58, 0.28)
-            try:
-                L.spread = math.radians(150)
-            except Exception:
-                pass
-            lo = bpy.data.objects.new(self.name + '_doorglow', L)
-            C.objects.link(lo)
-            lo.matrix_world = self.M @ Matrix.Translation((float(wx[0] + wx[-1]) / 2, float(door_y) - 0.4, sill + Hd / 2)) @ \
-                Euler((-math.pi / 2, 0, 0)).to_matrix().to_4x4()
-            lo.visible_camera = False
-            lo.visible_glossy = False
+        self.info.update(xs=xs, ys=ys, ch=ch, zbb=zbb, door_y=door_y, wx=wx, wy=wy, z_dt=z_dt, pdg=pdg, A=A, B=B,
+                         door_z=(sill, zt - transom))
+        if s['shear']:
+            S = Matrix.Identity(4)
+            S[2][0] = s['shear']
+            body.data.transform(S)
+            rob.data.transform(S)
+        _BUILT[key] = self
+        self._door_light()
         return self
 
     def world(self, p):

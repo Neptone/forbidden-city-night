@@ -50,6 +50,7 @@ def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(
     sky = b.mixc(1.0, sky, b.comb(b.math('MULTIPLY', gl, glow[0]), b.math('MULTIPLY', gl, glow[1]), b.math('MULTIPLY', gl, glow[2])), 'ADD')
     # moon halo
     dm = b.vmath('DOT_PRODUCT', dn, tuple(md), out=1)
+    dm.node['moon_dir'] = True            # (keyed per shot by shots.bake_sky)
     dmc = b.math('MAXIMUM', dm, 0.0)
     halo = b.math('ADD', b.math('MULTIPLY', b.math('POWER', dmc, 60.0), 0.10), b.math('MULTIPLY', b.math('POWER', dmc, 900.0), 0.6))
     # broad moonlit-haze brightening on the moon side of the dome: scattered moonlight, so the same

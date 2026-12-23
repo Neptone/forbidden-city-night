@@ -22,17 +22,22 @@ if 'cam' in kw:                                   # a one-off view: cam=x,y,z tg
     VIEWS[kw.get('name', 'custom')] = (tuple(map(float, kw['cam'].split(','))), tuple(map(float, kw['tgt'].split(','))),
                                        float(kw.get('lens', 30)))
     kw['views'] = kw.get('name', 'custom')
+# (azimuth, elevation, gain) where a view is not lit as the first shots are: the high view from the
+# south-east side-lit from the south-west, the view south from 萬歲山 as in the last shot
+SKY = {'v4_aerial': (236.0, 26.0, 1.0), 'v6_wansui': (281.0, 18.0, 1.35)}
 sel = kw['views'].split(',') if 'views' in kw else list(VIEWS)
 addon_utils.enable('cycles', default_set=True)
 bpy.ops.wm.open_mainfile(filepath=blend)
 addon_utils.enable('cycles', default_set=True)
 sc = bpy.context.scene
-from fc import look, city  # noqa: F401  (city registers its material factories)
+from fc import look, city, shots, env  # noqa: F401  (city registers its material factories)
 if 'remat' in kw:
     look.rebuild_materials(kw['remat'].split(','))
 lk = {k[5:]: v for k, v in kw.items() if k.startswith('look.')}
-if lk:
-    print('LOOK', look.apply(**lk))
+shots.free_sky()
+P0 = look.apply(**lk)
+print('LOOK', P0)
+lit = None
 cam = sc.camera
 cam.animation_data_clear()
 if cam.data.animation_data:
@@ -47,6 +52,14 @@ for name in sel:
     cam.location = loc
     cam.rotation_euler = (Vector(tgt) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
     cam.data.lens = lens
+    sky = SKY.get(name, (P0['moon_az'], P0['moon_el'], 1.0))
+    if 'look.moon_az' in kw:
+        sky = (P0['moon_az'], P0['moon_el'], 1.0)
+    if sky != lit:
+        look.apply(**{**lk, 'moon_az': sky[0], 'moon_el': sky[1], 'moon': P0['moon'] * sky[2]})
+        if 'expo' in kw:
+            sc.view_settings.exposure = float(kw['expo'])
+        lit = sky
     sc.render.filepath = os.path.join(outdir, name + '.png')
     t0 = time.time()
     bpy.ops.render.render(write_still=True)

@@ -391,19 +391,26 @@ def drift_field(H, G, B, rise=1.4, reach=8, depth=0.75, seed=5):
     return dict(Z=Z, act=act, core=core, skirt=skirt, Hg=Hg, hgt=hgt, Hn=Hn, xs=xs, ys=ys)
 
 
-def _drift_mesh(Z, act, hgt, xs, ys, t_):
-    from .core import MB
-    from . import mats
-    # quads over every 2x2 block of active cells that does not span a drop
+def _coarsen(Z, act):
+    """Every second cell of the drift surface, first grown by a cell whose edge dips under the
+    ground (or into the wall), so the 1 m quads still cover everything the 0.5 m ones did."""
+    Zd = np.full(Z.shape, -1e3, np.float32)
+    for dj, di in _NB9:
+        Zd = np.maximum(Zd, np.where(_shift(act, dj, di, False), _shift(Z, dj, di, -1e3), -1e3))
+    grow = ~act & (Zd > -1e2)
+    Z1 = np.where(act, Z, np.where(grow, Zd - 0.12, -1e3)).astype(np.float32)
+    return Z1[::2, ::2], (act | grow)[::2, ::2]
+
+
+def _quads(Z, act, xs, ys, keep):
+    """Vertices and quads over every 2x2 block of active cells that does not span a drop, in the
+    columns where keep(x)."""
     a00, a01, a10, a11 = act[:-1, :-1], act[:-1, 1:], act[1:, :-1], act[1:, 1:]
     z00, z01, z10, z11 = Z[:-1, :-1], Z[:-1, 1:], Z[1:, :-1], Z[1:, 1:]
     zmx = np.maximum(np.maximum(z00, z01), np.maximum(z10, z11))
     zmn = np.minimum(np.minimum(z00, z01), np.minimum(z10, z11))
-    q = a00 & a01 & a10 & a11 & (zmx - zmn < 0.9)
+    q = a00 & a01 & a10 & a11 & (zmx - zmn < 0.9) & keep(xs[:-1])[None, :]
     qj, qi = np.nonzero(q)
-    if len(qj) == 0:
-        print('[snowmap] no drifts')
-        return None
     used = np.zeros(Z.shape, bool)
     for dj in (0, 1):
         for di in (0, 1):
@@ -411,22 +418,25 @@ def _drift_mesh(Z, act, hgt, xs, ys, t_):
     idx = np.full(Z.shape, -1, np.int64)
     vj, vi = np.nonzero(used)
     idx[vj, vi] = np.arange(len(vj))
-    V = np.c_[xs[vi], ys[vj], Z[vj, vi]].astype(np.float32)
-    F = np.c_[idx[qj, qi], idx[qj, qi + 1], idx[qj + 1, qi + 1], idx[qj + 1, qi]]
+    return (np.c_[xs[vi], ys[vj], Z[vj, vi]].astype(np.float32),
+            np.c_[idx[qj, qi], idx[qj, qi + 1], idx[qj + 1, qi + 1], idx[qj + 1, qi]])
+
+
+def _drift_mesh(Z, act, hgt, xs, ys, t_):
+    from .core import MB
+    from . import mats
     C = bpy.data.collections.get('Ground') or bpy.context.scene.collection
     # near the axis, where the tour passes close by, the drifts are subdivided once at render time
-    # so the low moon draws smooth shadows on them; elsewhere the 0.5 m mesh is plenty
-    near = np.abs(xs[qi]) < NEAR_X
-    obs = []
-    for name, sel in (('Snow_drifts', ~near), ('Snow_drifts_near', near)):
-        if not sel.any():
+    # so the low moon draws smooth shadows on them; elsewhere, seen only from the air, a 1 m mesh
+    Z2, act2 = _coarsen(Z, act)
+    obs, nq = [], []
+    for name, (V, F) in (('Snow_drifts', _quads(Z2, act2, xs[::2], ys[::2], lambda x: np.abs(x) >= NEAR_X - 1.0)),
+                         ('Snow_drifts_near', _quads(Z, act, xs, ys, lambda x: np.abs(x) < NEAR_X))):
+        nq.append(len(F))
+        if len(F) == 0:
             continue
-        Fs = F[sel]
-        used_v = np.unique(Fs)
-        remap = np.full(len(V), -1, np.int64)
-        remap[used_v] = np.arange(len(used_v))
         mb = MB()
-        mb.add(V[used_v], remap[Fs], UV=np.zeros((Fs.size, 2), np.float32), mat=0, smooth=True)
+        mb.add(V, F, UV=np.zeros((F.size, 2), np.float32), mat=0, smooth=True)
         ob = mb.obj(name, [mats.mat('snow_drift')], C)
         ob.shadow_terminator_geometry_offset = 1.0
         if name.endswith('_near'):
@@ -435,6 +445,6 @@ def _drift_mesh(Z, act, hgt, xs, ys, t_):
             sd.render_levels = 1
             sd.boundary_smooth = 'PRESERVE_CORNERS'
         obs.append(ob)
-    print(f'[snowmap] drifts: {len(F):,} quads ({int(near.sum()):,} near the axis), {int(act.sum()):,} cells, '
+    print(f'[snowmap] drifts: {sum(nq):,} quads ({nq[-1]:,} near the axis), {int(act.sum()):,} cells, '
           f'max {float(hgt.max()):.2f} m in {__import__("time").time() - t_:.1f}s')
     return obs

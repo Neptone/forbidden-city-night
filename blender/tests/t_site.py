@@ -1,0 +1,70 @@
+"""Part of the palace under moonlight, without the city: quicker than a full build for checking how
+buildings stand and join.
+
+  python t_site.py <outdir> [spp=12] [res=960x540] [what=court,inner,side,huts,arch,que] [az=125] [el=25]
+                   view=name:cx,cy,cz:tx,ty,tz:lens [view=...]
+
+court = the three great halls, their terrace, galleries and gates (always built)."""
+import sys
+import os
+import time
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import bpy
+import addon_utils
+from mathutils import Vector
+
+out = sys.argv[1]
+args = [a.split('=', 1) for a in sys.argv[2:]]
+kw = {k: v for k, v in args if k != 'view'}
+views = [v.split(':') for k, v in args if k == 'view']
+what = kw.get('what', 'court').split(',')
+addon_utils.enable('cycles', default_set=True)
+bpy.ops.wm.read_factory_settings(use_empty=True)
+addon_utils.enable('cycles', default_set=True)
+from fc import tex, mats, site, env, look, hall, ming, dressing   # noqa: E402
+from fc.core import coll, MB   # noqa: E402
+
+t0 = time.time()
+tex.build_all()
+mats.reset()
+hall.reset()
+root = coll('T')
+H = site.build_halls(coll('Axis', root))
+site.corridors(coll('Corridors', root))
+site.santai(coll('Axis', root))
+site.hall_platforms(coll('Axis', root), H)
+H.update(ming.halls_court(root))
+if 'inner' in what or 'arch' in what:
+    H.update(ming.inner_court(root))
+if 'side' in what:
+    H.update(ming.side_palaces(root))
+if 'que' in what:
+    H.update(ming.que_gates(root))
+if 'huts' in what:
+    ming.guard_huts(root)
+    site.palace_wall(coll('Walls', root))
+if 'arch' in what:
+    ming.lantern_arch('Paifang', 0.0, 124.8, 1.5, root)
+if 'lanterns' in what:
+    site.festival(root, H, {})
+mb = MB()
+site.paving(mb, -430, -640, 430, 560, 0.0, 0)
+mb.obj('Ground', site.M_mat(['pave']), root)
+print(f'[t_site] geometry {time.time() - t0:.1f}s')
+env.moon()
+w, h = (int(v) for v in kw.get('res', '960x540').split('x'))
+env.render_settings('CYCLES', (w, h), samples=int(kw.get('spp', 12)))
+look.apply(moon_az=float(kw.get('az', 125)), moon_el=float(kw.get('el', 25)), lantern=3.4)
+sc = bpy.context.scene
+cam = env.camera('TestCam', 30.0)
+sc.camera = cam
+os.makedirs(out, exist_ok=True)
+for name, c, t, lens in views:
+    c, t = Vector([float(v) for v in c.split(',')]), Vector([float(v) for v in t.split(',')])
+    cam.location = c
+    cam.rotation_euler = (t - c).to_track_quat('-Z', 'Y').to_euler()
+    cam.data.lens = float(lens)
+    sc.render.filepath = os.path.join(out, name + '.png')
+    t1 = time.time()
+    bpy.ops.render.render(write_still=True)
+    print('VIEW', name, round(time.time() - t1, 1), flush=True)

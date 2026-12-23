@@ -61,6 +61,65 @@ SHOTS = [
 ]
 
 
+# where the moon stands in each shot: (azimuth from north, elevation, key strength).  The tour is one
+# night: the full moon of the fifteenth climbs in the south-east as we come up the axis, has passed
+# into the south-west by the inner court, and hangs low in the west before dawn over the last view
+# from 萬歲山 - from where, looking south, a moon in the south-east would leave every roof dark.
+SKY = {
+    'S09_qianqing': (232.0, 27.0, 1.0),
+    'S10_garden': (248.0, 24.0, 1.05),
+    'S11_wansui_finale': (281.0, 18.0, 1.35),
+}
+
+
+def sky_of(name):
+    """(az, el, gain) of the moon in a shot."""
+    return SKY.get(name, (env.MOON_AZ, env.MOON_EL, 1.0))
+
+
+def bake_sky():
+    """Key the moonlight, its disc and the sky's glow at the first frame of every shot (held)."""
+    sc = bpy.context.scene
+    moon, disc = bpy.data.objects.get('Moon'), bpy.data.objects.get('MoonDisc')
+    base = moon.data.get('base_moon', moon.data.energy)
+    moon.data['base_moon'] = base
+    nodes = [n for n in sc.world.node_tree.nodes if n.get('moon_dir')]
+    for (name, f, n) in shot_frames():
+        az, el, gain = sky_of(name)
+        md = env.moon_dir(az, el)
+        moon.rotation_euler = md.to_track_quat('Z', 'Y').to_euler()
+        moon.keyframe_insert('rotation_euler', frame=f)
+        moon.data.energy = base * gain
+        moon.data.keyframe_insert('energy', frame=f)
+        if disc:
+            disc.location = md * disc.location.length
+            disc.rotation_euler = (-md).to_track_quat('-Z', 'Y').to_euler()
+            disc.keyframe_insert('location', frame=f)
+            disc.keyframe_insert('rotation_euler', frame=f)
+        for nd in nodes:
+            nd.inputs[1].default_value = tuple(md)
+            nd.inputs[1].keyframe_insert('default_value', frame=f)
+    seen = set()
+    for idb in (moon, moon.data, disc, sc.world.node_tree):
+        act = idb and idb.animation_data and idb.animation_data.action
+        if act and act.name not in seen:
+            seen.add(act.name)
+            for fc in _fcurves(act):
+                for k in fc.keyframe_points:
+                    k.interpolation = 'CONSTANT'
+
+
+def free_sky():
+    """Drop the baked moon keys, so look.apply can place the moon for a one-off view."""
+    moon, disc = bpy.data.objects.get('Moon'), bpy.data.objects.get('MoonDisc')
+    base = moon.data.get('base_moon')
+    for idb in (moon, moon.data, disc, bpy.context.scene.world.node_tree):
+        if idb and idb.animation_data:
+            idb.animation_data_clear()
+    if base:
+        moon.data.energy = base
+
+
 def ease(u):
     return u * u * (3 - 2 * u)
 
@@ -200,6 +259,7 @@ def setup(bake=True):
         fc.update()
     for nm, fr in markers:
         m = sc.timeline_markers.new(nm, frame=fr)
+    bake_sky()
     return ob
 
 

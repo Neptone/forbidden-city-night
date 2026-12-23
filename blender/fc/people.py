@@ -3,7 +3,7 @@ officials in 常服 (round-collar robe, 乌纱帽 with side wings, 补子 rank b
 watching the 鳌山, 大漢將軍 guards with halberds at the gate openings, and eunuchs
 carrying lanterns on poles walking along the imperial way.
 
-Figures are low-poly (~400 verts) prototypes, front = local -y.  Crowds are instanced
+Figures are cloth-draped prototypes of a few thousand faces, front = local -y.  Crowds are instanced
 with a per-figure 'pcol' attribute that picks the robe colour by rank (緋 red for the
 upper ranks, 青 blue for the middle, 綠 green for the lower); the processions are real
 objects with keyframed walks and a point light in each lantern."""
@@ -676,8 +676,7 @@ def mesh_bearer(kind='high', v=0):
               np.array([hand + (0, 0.06, -0.05), (hand + tip) / 2 + (0, 0, 0.04), tip]), mat=S_WOOD, caps=True)
         cyl(mb, (c[0], c[1], c[2] + 0.15), 0.004, tip[2] - c[2] - 0.15, n=4, mat=S_WOOD)
         _lantern(mb, c, rad=0.15, hgt=0.34)
-    ob = mb.obj(f'proto_bearer_{kind}_{v}', [mats.mat('robe_dark'), mats.mat('skin'), mats.mat('hat_black'), mats.mat('gold'),
-                                            mats.mat('wood_dark'), mats.mat('lantern_silk')], proto_coll())
+    ob = mb.obj(f'proto_bearer_{kind}_{v}', _mats(robe='robe_dark'), proto_coll())
     _rest(ob)
     # the walk: two poses of the same body, either leg leading, as shape keys (blended in _gait)
     ob.shape_key_add(name='Basis')

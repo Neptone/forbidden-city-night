@@ -477,8 +477,9 @@ def palace_protos(seed=7):
 
 
 # fill rectangles inside the palace walls (east side, mirrored to the west): (x0, x1, y0, y1)
-PALACE_ZONES = [(240, 366, -462, -352), (256, 366, -316, -280), (240, 366, -276, 462),
-                (128, 222, -462, -344), (128, 222, -296, 58), (72, 222, 418, 462)]
+# (clear of the 文華殿 / 武英殿 courts at x 193..251, y -331..-238, and of the lane before their gates)
+PALACE_ZONES = [(240, 366, -462, -354), (258, 366, -318, -234), (240, 366, -230, 462),
+                (128, 222, -462, -354), (128, 188, -330, -234), (128, 222, -230, 58), (72, 222, 418, 462)]
 PALACE_STRIPS = [(190, 222, 122, 372)]   # narrow: duty rows only
 
 

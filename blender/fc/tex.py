@@ -839,6 +839,9 @@ PLAQUES = {
     'xihua_men': '西華門', 'wenhua_dian': '文華殿', 'wuying_dian': '武英殿', 'taimiao': '太廟',
     'zhengyang_men': '正陽門', 'huiji_men': '會極門', 'guiji_men': '歸極門', 'wenzhao_ge': '文昭閣',
     'wucheng_ge': '武成閣', 'jiaotai_men': '交泰門', 'longzong_men': '隆宗門', 'jingyun_men': '景運門',
+    'zhongzuo_men': '中左門', 'zhongyou_men': '中右門', 'houzuo_men': '後左門', 'houyou_men': '後右門', 'yuntai_men': '雲臺門',
+    'rijing_men': '日精門', 'yuehua_men': '月華門', 'zhaoren_dian': '昭仁殿', 'hongde_dian': '弘德殿', 'wenhua_men': '文華門',
+    'wuying_men': '武英門', 'quezuo_men': '闕左門', 'queyou_men': '闕右門',
     'rack_yumin': '與民同樂',
 }
 PLAQUE_SIZE = {'rack_yumin': (1152, 400)}       # 橫匾 on the festival archways
