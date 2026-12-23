@@ -18,10 +18,13 @@ was the last Lantern Festival before the palace burned.
 | 3–4 Jun 1644 | Li Zicheng enthrones himself in 武英殿, then withdraws and sets the palace on fire. | "The 1644 damage" the brief refers to. The model shows the palace before it. |
 
 The film is one night, dusk to before dawn, under the full moon of the fifteenth. The moon is
-keyed for each shot (`SKY` in `fc/shots.py`): south-east (azimuth 125°, 25° high) while the
-camera comes up the axis, south-west (232–248°) in the inner court and garden, and low in the
-west (281°, 18°) for the last view from 萬歲山. These are plausible positions for a late-February
-full moon at Beijing, chosen for the light they give; they are not computed for a clock time.
+keyed for each shot (`SKY` in `fc/shots.py`): in the east (azimuth 93–110°, 15–24° high) while the
+camera travels up the axis from 正陽門 to 皇極殿, high in the south-south-east (150°, 32°) over the
+three halls, in the south-west (232–248°, 24–27°) at 乾清宮 and in the garden, and low in the west
+(281°, 18°) for the last view from 萬歲山. A February full moon at Beijing does rise north of east,
+stand in the east two hours later and set in the west before dawn. The exact angles and brightness
+were chosen for the light they give, and the middle of the night is lower than the real moon, which
+passed about 60° up; they are not computed for a clock time.
 
 ## Names: Ming forms used in the model (Qing / modern name in brackets)
 

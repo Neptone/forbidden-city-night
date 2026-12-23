@@ -103,6 +103,8 @@ The 4K master is therefore a GPU job. This repository includes everything needed
 | `fc/ming.py` | Ming buildings that no longer stand, the lantern archway, the trodden paths |
 | `fc/dressing.py` | Lanterns, lights, lamp stands, trees, the 鳌山 |
 | `fc/snowmap.py` | Sun, shelter and footfall maps that shape the snow, and its drifts |
+| `fc/tracks.py` | Boot prints as real hollows in the snow, appearing as people walk |
+| `fc/ornament.py` | Glazed roof ornaments sculpted in relief: ridge dragons, roof beasts, corner dragon heads |
 | `fc/people.py` | Officials, guards, lantern processions |
 | `fc/city.py` | Inner-city courtyard houses, the Imperial City wall, palace compounds |
 | `fc/env.py`, `fc/look.py` | Sky, moon, render settings, compositor, look parameters |

@@ -9,7 +9,7 @@ from mathutils import Vector
 args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
 blend, outdir = args[:2]
 pos = [a for a in args[2:] if '=' not in a]
-kw = dict(a.split('=') for a in args[2:] if '=' in a)
+kw = dict(a.split('=', 1) for a in args[2:] if '=' in a)
 w, h, spp = (int(pos[0]), int(pos[1]), int(pos[2])) if len(pos) >= 3 else (960, 540, 16)
 VIEWS = {
     'v1_wumen': ((-4, -589, 5), (0, -489, 22), 26),
@@ -54,7 +54,7 @@ os.makedirs(outdir, exist_ok=True)
 vary = [('', {})]
 for v in filter(None, kw.get('vary', '').split(';')):
     tag, ov = v.split(':')
-    vary.append((tag, dict(q.split('=') for q in re.split(r',(?=[a-z_]+=)', ov))))
+    vary.append((tag, dict(q.split('=', 1) for q in re.split(r',(?=[a-z_]+=)', ov))))
 if 'novar0' in kw:
     vary = vary[1:]
 for name, (tag, ov) in ((n, v) for n in sel for v in vary):

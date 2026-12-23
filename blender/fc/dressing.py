@@ -1672,7 +1672,7 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
         rx.objects.link(bpy.data.objects[on])
     for co in rx.collection_objects:
         co.light_linking.link_state = 'EXCLUDE'
-    for side, loc, rot, sz, power in (('S', (x, y - b_ - 2.5, h * 0.4), (-math.pi / 2 + 0.45, 0, 0), (w * 0.42, h * 0.28), 42000.0),
+    for side, loc, rot, sz, power in (('S', (x, y - b_ - 2.5, h * 0.4), (-math.pi / 2 + 0.45, 0, 0), (w * 0.42, h * 0.28), 30000.0),
                                       ('N', (x, y + d / 2 + 1.5, h * 0.34), (math.pi / 2 - 0.08, 0, 0), (w * 0.85, h * 0.55), 32000.0),
                                       ('E', (x + a_ + 0.5, y, h * 0.28), (0, -math.pi / 2 + 0.35, 0), (h * 0.5, d * 1.1), 6500.0),
                                       ('W', (x - a_ - 0.5, y, h * 0.28), (0, math.pi / 2 - 0.35, 0), (h * 0.5, d * 1.1), 6500.0)):
