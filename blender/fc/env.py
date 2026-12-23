@@ -97,7 +97,10 @@ def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(
     # the sky seen directly is brighter than the fill it casts: moonlight stays the key
     bg = b.n('ShaderNodeBackground')
     lp2 = b.N.new('ShaderNodeLightPath')
-    b.link(b.mixf(lp2.outputs['Is Camera Ray'], strength, strength * cam_gain), bg.inputs['Strength'])
+    sg = b.N.new('ShaderNodeValue')
+    sg['sky_gain'] = True                 # (keyed per shot by shots.bake_sky)
+    sg.outputs[0].default_value = 1.0
+    b.link(b.math('MULTIPLY', b.mixf(lp2.outputs['Is Camera Ray'], strength, strength * cam_gain), sg.outputs[0]), bg.inputs['Strength'])
     b.link(sky, bg.inputs['Color'])
     o = b.N.new('ShaderNodeOutputWorld')
     b.link(bg.outputs[0], o.inputs['Surface'])
@@ -338,6 +341,7 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
     fogp.blend_type = 'MULTIPLY'
     fogp.inputs[0].default_value = 1.0
     fogp.inputs[6].default_value = (*fog_color, 1.0)
+    fogp['fog'] = True                    # (keyed per shot by shots.bake_sky)
     L.new(rl.outputs['Alpha'], fogp.inputs[7])
     mix = N.new('ShaderNodeMix')
     mix.data_type = 'RGBA'

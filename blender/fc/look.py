@@ -16,8 +16,11 @@ LOOK = dict(
     haze_air=0.17, haze_low=0.62, haze_top=15.0,
     # fog None: the haze takes the colour of the horizon sky as the camera sees it, so the far
     # city fades into the sky with no line where the ground ends
-    fog=None, fog_max=1.0, fog_gain=1.02, glare=0.85, vignette=0.36, shadow_desat=0.5,
-    lantern=3.4, door=0.3, wash=1.0, moon_az=env.MOON_AZ, moon_el=env.MOON_EL,
+    fog=None, fog_max=1.0, fog_gain=1.02, glare=0.85, vignette=0.36,
+    # night vision: what is dim loses its colour toward blue, so lamplight dying away on snow turns blue, not brown,
+    # and red walls out of the lamps' reach go nearly black
+    shadow_desat=0.8, desat_lo=0.015, desat_hi=0.15, desat_tint=(0.74, 0.93, 1.26),
+    lantern=7.0, door=0.3, wash=2.0, moon_az=env.MOON_AZ, moon_el=env.MOON_EL,
     # hue-preserving tone map: vermilion and red silk stay deep red under flame light instead of
     # going salmon-pink the way AgX takes bright reds; lantern lights are cut above the horizontal
     # lantern lights are points: the silk walls pass light upward too, so the brackets and painted
@@ -65,7 +68,7 @@ def apply(**over):
     env.haze_outputs()
     env.set_haze(P['haze_air'], P['haze_low'], P['haze_top'])
     env.compositor(fog_color=P['fog'], fog_max=P['fog_max'], glare=P['glare'], vignette=P['vignette'],
-                   shadow_desat=P['shadow_desat'])
+                   shadow_desat=P['shadow_desat'], desat_lo=P['desat_lo'], desat_hi=P['desat_hi'], desat_tint=P['desat_tint'])
     # light groups: lantern point lights, door glow areas, 鳌山 wash
     for L in bpy.data.lights:
         base = L.get('base_energy')

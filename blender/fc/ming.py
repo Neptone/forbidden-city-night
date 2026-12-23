@@ -241,18 +241,18 @@ def lantern_arch(name, x, y, z, C, seed=77):
         n = max(2, int(round(w / 0.98)))
         pw = (w - 0.1) / n
         h = rise - 0.26 - 0.1
+        # gold dragons on madder red low, middle and high; between them the paintings on pale silk
+        band = (0, 3, 1, 0, 2, 3, 0)[k % 7]
+        i0 = 0 if n >= 4 else (0 if cx < 0 else 5 - n)
         for i in range(n):
             px = cx - w / 2 + 0.05 + pw * (i + 0.5)
-            # vermilion and pale silks chequered up the archway, never the same painting side by side
-            red = (i + k) % 2 == 0
-            ci, cj = ((2, (i + k) // 2 % 2) if red else ((0, 0), (1, 1), (1, 0), (0, 1))[(i // 2 + 3 * k) % 4])
-            pr = float(r.random())
-            u0, u1, v0, v1 = (ci + 0.02) / 3, (ci + 0.98) / 3, 1 - (cj + 0.98) / 2, 1 - (cj + 0.02) / 2
+            pr, p2 = float(r.random()), float(r.random())
+            u0, u1, v0, v1 = (i0 + i + 0.02) / 5, (i0 + i + 0.98) / 5, 1 - (band + 0.98) / 4, 1 - (band + 0.02) / 4
             for sy in (-1, 1):
                 q = [(px - pw / 2 + 0.05, sy * 0.2, zb + 0.15), (px + pw / 2 - 0.05, sy * 0.2, zb + 0.15),
                      (px + pw / 2 - 0.05, sy * 0.2, zb + 0.13 + h), (px - pw / 2 + 0.05, sy * 0.2, zb + 0.13 + h)]
                 uq = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)] if sy < 0 else [(u1, v0), (u0, v0), (u0, v1), (u1, v1)]
-                silk.add(q if sy < 0 else q[::-1], [(0, 1, 2, 3)], UV=uq if sy < 0 else uq[::-1], mat=0, col=(pr, k / 7.0, 0.0, 1.0))
+                silk.add(q if sy < 0 else q[::-1], [(0, 1, 2, 3)], UV=uq if sy < 0 else uq[::-1], mat=0, col=(pr, p2, 0.0, 1.0))
                 box(mb, (px - pw / 2, sy * 0.2, zb + 0.13 + h / 2), (0.07, 0.05, h), mat=WOOD)
             box(mb, (px - pw / 2, 0, zb + 0.13 + h / 2), (0.05, 0.4, h), mat=WOOD)
         box(mb, (cx + w / 2, 0, zb + 0.13 + h / 2), (0.07, 0.46, h), mat=WOOD)
@@ -264,7 +264,7 @@ def lantern_arch(name, x, y, z, C, seed=77):
         storey(0.0, w, zb, k)
         if k < 4:
             for sx in (-1, 1):
-                storey(sx * (inner + outer) / 2, outer - inner - 0.36 - (0.35 if k == 3 else 0.0), zb, k + 1)
+                storey(sx * (inner + outer) / 2, outer - inner - 0.36 - (0.35 if k == 3 else 0.0), zb, k)
     # brackets under the first beam, and the lower beams of the openings
     for (a, b) in ((-inner, inner), (-outer, -inner), (inner, outer)):
         dressing_beam(mb, (a + b) / 2, z1 - 0.62, b - a - 0.36, 0.22, 0.26, BEAM)

@@ -606,169 +606,179 @@ def shanhua_texture(W=1024, H=512):
 SILK_GRID = (3, 2)                                    # cells across, down
 
 
-def silk_panels_texture(W=1152, H=768, seed=9):
-    """Six painted silk panels (牡丹 蓮花 梅花 / 雲鶴 遊魚 雲龍) for lanterns built as boxes: ink
-    outlines and thin pigment on silk, a gilt line inside the frame.  Drawn to be lit from behind."""
-    pt = _Paint(W, H, 2, (230, 205, 160))
+def arch_silks_texture(W=2700, H=1800, seed=12):
+    """Silk for the storeys of the festival archway: four long paintings, each running on behind the frames of its five
+    panels - 雲龍 in gold on madder-red silk, 纏枝蓮 scrolling lotus, 雲鶴 cranes among clouds, 喜上眉梢 magpies on a
+    plum bough - in thin colour on unbleached silk.  Drawn to be lit from behind: pigment only tints it."""
+    pt = _Paint(W, H, 2, (222, 192, 142))
     rg = np.random.default_rng(seed)
-    S = 0.5                                           # cell size in canvas units (canvas height = 1)
-    INK_ = np.array([40, 26, 20], float)
+    U, B = W / H, 0.25                                # a band is U long and B high (canvas height = 1)
+    INK_, INK2 = (58, 38, 28), (104, 74, 52)
+    pt.rect(0, 0, U, B, (150, 26, 14))
 
-    def cell(i, j):
-        return lambda x, y: ((i + x) * S, (j + y) * S)
+    def shape(P, col, edge=INK_, ew=0.0013):
+        P = np.asarray(P, float)
+        pt.poly(P, col)
+        pt.line(np.vstack([P, P[:1]]), ew, edge)
 
-    def blob(c, pts, col, edge=INK_, e=1.12):
-        """A closed shape with an ink outline."""
-        q = np.array(pts, float)
-        m_ = q.mean(0)
-        pt.poly([c(*(m_ + (p_ - m_) * e)) for p_ in q], edge)
-        pt.poly([c(*p_) for p_ in q], col)
+    def petal(c, a, ln, w, col, edge=INK_, curl=0.0, base=0.0):
+        """A pointed petal from c toward angle a, its tip leaning by curl."""
+        t = np.linspace(0, 1, 11)
+        e, f = np.array([math.cos(a), math.sin(a)]), np.array([-math.sin(a), math.cos(a)])
+        mid = np.asarray(c)[None] + e[None] * (base + (ln - base) * t)[:, None] + f[None] * (curl * ln * t ** 2)[:, None]
+        off = w * np.sin(np.pi * t ** 0.72) * (1 - 0.15 * t)
+        shape(np.vstack([mid + f * off[:, None], (mid - f * off[:, None])[::-1]]), col, edge)
 
-    def leaf(c, p0, p1, w, col, vein=True):
-        p0, p1 = np.array(p0, float), np.array(p1, float)
-        d = p1 - p0
-        nn = np.array([-d[1], d[0]])
-        t = np.linspace(0, 1, 12)
-        off = np.sin(np.pi * t ** 0.8) * w / max(np.linalg.norm(d), 1e-6)
-        a_ = [p0 + d * tt + nn * oo for tt, oo in zip(t, off)]
-        b_ = [p0 + d * tt - nn * oo for tt, oo in zip(t[::-1], off[::-1])]
-        blob(c, a_ + b_, col, e=1.08)
-        if vein:
-            pt.line([c(*p0), c(*(p0 + d * 0.9))], 0.004, np.asarray(col, float) * 0.55)
+    # 雲龍: two dragons, one after the other, each after its pearl
+    for k, x0 in enumerate((0.06, 0.8)):
+        P = [(x0 + 0.02, 0.16), (x0 + 0.09, 0.075), (x0 + 0.19, 0.1), (x0 + 0.26, 0.185), (x0 + 0.36, 0.17), (x0 + 0.41, 0.085), (x0 + 0.5, 0.082)]
+        dragon.draw(pt, P if k == 0 else [(a, B - b + 0.012) for a, b in P], 0.0165, seed=3 + k)
+        dragon.pearl(pt, x0 + 0.61, 0.1 if k == 0 else 0.155, 0.0135)
+        for (dx, y, R) in ((0.05, 0.04, 0.012), (0.3, 0.055, 0.014), (0.16, 0.2, 0.013), (0.5, 0.2, 0.014), (0.66, 0.04, 0.011)):
+            dragon.cloud(pt, x0 + dx, y, R, sd=-1, gold=(196, 128, 52))
+    # 纏枝蓮: one vine waving along the band, a lotus in every bend, leaves curling off it
+    y0 = B
+    x = np.linspace(-0.02, U + 0.02, 420)
+    lam = 0.3
+    vy = lambda q: y0 + 0.125 + 0.074 * np.sin(2 * np.pi * q / lam)
+    for w, c in ((0.0062, INK_), (0.0042, (84, 104, 66))):
+        pt.line(np.stack([x, vy(x)], 1), w, c)
+    for i in range(int(U / (lam / 2)) + 1):
+        xc = lam / 4 + i * lam / 2
+        up = 1 if i % 2 == 0 else -1                  # the vine passes over (screen-below) on even bends
+        c = np.array([xc, y0 + 0.125 - up * 0.012])
+        for s_ in (-1, 1):                            # tendrils from the vine round the flower, ending in a curl
+            q0 = np.array([xc + s_ * lam * 0.215, float(vy(xc + s_ * lam * 0.215))])
+            e = c + np.array([s_ * 0.024, -up * 0.07])
+            curl = [e + 0.0115 * (1 - 0.22 * j) * np.array([s_ * math.cos(2.4 + 1.15 * j), -up * math.sin(2.4 + 1.15 * j)]) for j in range(4)]
+            ctrl = [q0, q0 + (-s_ * 0.007, -up * 0.026), c + (s_ * 0.059, -up * 0.045), c + (s_ * 0.045, -up * 0.074)] + curl
+            P = dragon.catmull(ctrl, 60)
+            dragon.ribbon(pt, P, 0.0027, 0.0011, (84, 104, 66), INK_, 0.0008, gold=False, smooth=False)
+            for u_, sg, k_ in ((0.2, -1, 1.0), (0.3, 1, 1.15), (0.44, -1, 1.2), (0.55, 1, 1.0), (0.66, -1, 0.7)):
+                j = int(u_ * 59)
+                d = P[min(j + 1, 59)] - P[j - 1]
+                petal(P[j], math.atan2(d[1], d[0]) + sg * 0.8, 0.03 * k_, 0.0068 * k_, (98, 118, 72) if sg > 0 else (70, 96, 70), curl=-sg * 0.55)
+        tone = [((178, 74, 58), (206, 128, 100)), ((92, 114, 122), (146, 158, 150)), ((196, 134, 66), (216, 172, 108))][i % 3]
+        for k in range(10):
+            a = 2 * math.pi * k / 10 + 0.31
+            petal(c, a, 0.047, 0.0092, tone[0], curl=0.22 if math.cos(a) * up > 0 else -0.22, base=0.012)
+        for k in range(8):
+            petal(c, 2 * math.pi * k / 8, 0.032, 0.0085, tone[1], base=0.006)
+        pt.disc(*c, 0.0125, INK_)
+        pt.disc(*c, 0.0112, (206, 170, 92))
+        for k in range(6):
+            pt.disc(c[0] + 0.0066 * math.cos(k * 1.047), c[1] + 0.0066 * math.sin(k * 1.047), 0.0016, INK2)
+    # 雲鶴: cranes crossing drawn-out clouds
+    y0 = 2 * B
 
-    def stroke(c, ctrl, w, col, n=40):
-        pt.line([c(*q) for q in _catmull(ctrl, n)], w * S, col)
+    def cloud(cx, cy, R, sd, col):
+        for (dy, ln, w) in ((0.5, 5.4, 0.2), (0.2, 3.8, 0.17), (0.75, 3.0, 0.14)):
+            dragon.ribbon(pt, [(cx, cy + R * dy), (cx + sd * R * ln * 0.4, cy + R * (dy + 0.25)), (cx + sd * R * ln * 0.75, cy + R * (dy - 0.12)), (cx + sd * R * ln, cy + R * (dy + 0.08))],
+                          w * R, 0.02 * R, col, INK2, 0.0011, gold=False)
+        for q, c in ((1.0, INK2), (0.9, col)):
+            for (du, dv, rr) in ((-0.8, 0.18, 0.52), (0.8, 0.18, 0.52), (0.0, -0.28, 0.72)):
+                pt.disc(cx + du * R, cy + dv * R, rr * R * q, c)
+        for (du, dv, rr) in ((-0.8, 0.18, 0.52), (0.8, 0.18, 0.52), (0.0, -0.28, 0.72)):
+            a = np.linspace(0.4, 5.6, 16)
+            rad = rr * R * np.linspace(0.62, 0.12, 16)
+            pt.line(np.stack([cx + du * R + rad * np.cos(a), cy + dv * R + rad * np.sin(a)], 1), 0.0013, INK2)
 
-    def cloud(c, x, y, R, col, edge):
-        for (dx, dy, rr) in ((-1.0, 0.1, 0.6), (0.0, -0.35, 0.8), (1.0, 0.1, 0.6), (0.0, 0.2, 0.7)):
-            pt.disc(*c(x + dx * R, y + dy * R), rr * R * S * 1.12, edge)
-        for (dx, dy, rr) in ((-1.0, 0.1, 0.6), (0.0, -0.35, 0.8), (1.0, 0.1, 0.6), (0.0, 0.2, 0.7)):
-            pt.disc(*c(x + dx * R, y + dy * R), rr * R * S, col)
-        for dx in (-0.5, 0.5):
-            ring = [c(x + (dx + 0.32 * math.cos(a)) * R, y + 0.32 * math.sin(a) * R) for a in np.linspace(0.4, 5.6, 12)]
-            pt.line(ring, 0.05 * R * S, edge)
-    grounds = {(0, 0): (236, 214, 168), (1, 0): (206, 216, 178), (2, 0): (176, 30, 18), (0, 1): (92, 138, 158), (1, 1): (238, 218, 172), (2, 1): (164, 26, 16)}
-    for (i, j), g in grounds.items():
-        pt.rect(i * S, j * S, (i + 1) * S, (j + 1) * S, g)
-    # 牡丹: two full peonies on leafy stems
-    c = cell(0, 0)
-    LEAF, LEAF2 = (44, 104, 58), (84, 132, 62)
-    stroke(c, [(0.5, 0.98), (0.46, 0.8), (0.4, 0.62), (0.38, 0.45)], 0.02, (88, 74, 36))
-    stroke(c, [(0.48, 0.86), (0.6, 0.78), (0.7, 0.7)], 0.017, (88, 74, 36))
-    for p0, p1, ww, cc in (((0.44, 0.78), (0.16, 0.86), 0.055, LEAF), ((0.42, 0.7), (0.12, 0.66), 0.05, LEAF2), ((0.5, 0.84), (0.72, 0.95), 0.05, LEAF),
-                           ((0.62, 0.76), (0.92, 0.88), 0.05, LEAF2), ((0.42, 0.62), (0.68, 0.5), 0.045, LEAF), ((0.36, 0.5), (0.1, 0.38), 0.05, LEAF),
-                           ((0.72, 0.66), (0.94, 0.56), 0.045, LEAF)):
-        leaf(c, p0, p1, ww, cc)
+    def crane(cx, cy, k, yaw, fl):
+        """Seen from the side in flight: neck out, legs trailing, wings up."""
+        M_ = np.array([[math.cos(yaw), -math.sin(yaw)], [math.sin(yaw), math.cos(yaw)]])
+        def q(P):
+            return np.array([cx, cy]) + (np.asarray(P, float) * (fl, 1.0) @ M_.T) * k
+        W_, D_ = (240, 228, 200), (44, 40, 42)
+        for (root, tip, near) in (((-0.02, -0.04), (-0.42, -1.02), False), ((0.1, -0.05), (0.3, -1.12), True)):
+            # a wing: the arm along the front edge, flight feathers fanned back from it, dark along their ends
+            root, tip = np.array(root), np.array(tip)
+            t = np.linspace(0, 1, 11)
+            arm = root[None] + (tip - root)[None] * t[:, None] + np.stack([0.12 * np.sin(np.pi * t), 0 * t], 1)
+            back = np.stack([-0.52 * (1 - 0.45 * t) - 0.05, 0.3 - 0.42 * t], 1) * (0.95 if near else 0.8)
+            for f_, c in ((1.0, D_), (0.72, W_)):
+                edge = arm + back * f_ * (1 + 0.05 * np.cos(np.pi * np.arange(11)))[:, None]
+                pt.poly(q(np.vstack([arm, edge[::-1]])), c)
+            for a_, b_ in zip(arm[1:], back[1:]):
+                pt.line(q([a_ + b_ * 0.12, a_ + b_ * 0.97]), 0.0009, INK2)
+            pt.line(q(arm), 0.0022, INK_)
+            for a_, b_ in zip(arm[1::2], back[1::2]):                 # the small feathers near the arm
+                pt.line(q([a_ + b_ * 0.05, a_ + b_ * 0.3]), 0.0016, (206, 186, 150))
+        body = q([(-0.42, 0.05), (-0.2, -0.05), (0.05, -0.08), (0.28, -0.05), (0.5, -0.1), (0.7, -0.19), (0.78, -0.22), (0.76, -0.17), (0.55, -0.055), (0.3, 0.05), (0.05, 0.1), (-0.2, 0.08)])
+        shape(body, W_)
+        pt.line(q([(0.52, -0.09), (0.7, -0.175)]), 0.03 * k, D_)
+        pt.disc(*q([(0.78, -0.205)])[0], 0.034 * k, D_)
+        pt.disc(*q([(0.785, -0.222)])[0], 0.02 * k, (176, 40, 28))
+        pt.line(q([(0.8, -0.2), (0.96, -0.2)]), 0.016 * k, (120, 96, 60))
+        pt.poly(q([(-0.36, 0.0), (-0.52, 0.02), (-0.5, 0.09), (-0.32, 0.08)]), D_)
+        for dy in (0.0, 0.035):
+            pt.line(q([(-0.3, 0.05 + dy), (-0.86, 0.12 + dy)]), 0.012 * k, INK_)
+    for (cx, dy, R, sd, c) in ((0.1, 0.06, 0.019, 1, (176, 178, 152)), (0.34, 0.18, 0.022, -1, (206, 160, 118)), (0.6, 0.055, 0.017, 1, (150, 164, 150)),
+                               (0.78, 0.19, 0.02, 1, (176, 178, 152)), (1.02, 0.07, 0.022, -1, (206, 160, 118)), (1.2, 0.19, 0.018, 1, (150, 164, 150)), (1.4, 0.07, 0.019, -1, (176, 178, 152))):
+        cloud(cx, y0 + dy, R, sd, c)
+    for (cx, dy, k, yaw, fl) in ((0.2, 0.15, 0.092, 0.12, 1), (0.48, 0.13, 0.1, -0.08, 1), (0.74, 0.115, 0.086, 0.1, 1), (1.07, 0.16, 0.098, -0.1, -1), (1.33, 0.16, 0.09, 0.06, -1)):
+        crane(cx, y0 + dy, k, yaw, fl)
+    # 喜上眉梢: a plum bough the length of the band, in flower and bud, three magpies on it
+    y0 = 3 * B
 
-    def peony(x, y, R):
-        for ring, (k, rr, pr, col) in enumerate(((9, 0.74, 0.4, (196, 56, 60)), (8, 0.5, 0.36, (216, 92, 88)), (6, 0.27, 0.3, (232, 140, 124)), (3, 0.08, 0.2, (240, 186, 150)))):
-            for q in range(k):
-                a = 2 * math.pi * (q + 0.5 * (ring % 2)) / k + ring * 0.4
-                px, py = x + math.cos(a) * rr * R, y + math.sin(a) * rr * R * 0.88
-                pt.disc(*c(px, py), pr * R * S * 1.13, (120, 26, 34))
-                pt.disc(*c(px, py), pr * R * S, col)
-        for q in range(9):
-            a = q * 2.4
-            pt.disc(*c(x + math.cos(a) * 0.12 * R, y + math.sin(a) * 0.1 * R), 0.04 * R * S, GOLD)
-    peony(0.38, 0.34, 0.23)
-    peony(0.74, 0.62, 0.15)
-    # 蓮花: a lotus over its leaves, water lines below
-    c = cell(1, 0)
-    for k_, yy in enumerate((0.82, 0.88, 0.94)):
-        stroke(c, [(0.06, yy), (0.28, yy - 0.02), (0.5, yy + 0.015), (0.74, yy - 0.02), (0.94, yy)], 0.009, (70, 120, 130))
-    for (x, y, rx, ry, cc) in ((0.24, 0.68, 0.2, 0.09, (40, 100, 66)), (0.78, 0.74, 0.17, 0.07, (66, 122, 72))):
-        stroke(c, [(x, y), (x + 0.04, y + 0.2)], 0.014, (74, 96, 44))
-        blob(c, [(x + rx * math.cos(a), y + ry * math.sin(a) * (1.0 + 0.12 * math.sin(5 * a))) for a in np.linspace(0, 2 * math.pi, 28)[:-1]], cc, e=1.07)
-        for a in np.linspace(0, 2 * math.pi, 11)[:-1]:
-            pt.line([c(x, y), c(x + rx * 0.88 * math.cos(a), y + ry * 0.88 * math.sin(a))], 0.0032, (22, 60, 40))
-    stroke(c, [(0.52, 0.5), (0.53, 0.72), (0.5, 0.9)], 0.018, (74, 96, 44))
-    for dx, h_, ww, cc in ((-0.27, 0.16, 0.07, (226, 120, 124)), (0.27, 0.16, 0.07, (226, 120, 124)), (-0.17, 0.27, 0.075, (236, 150, 146)), (0.17, 0.27, 0.075, (236, 150, 146)),
-                           (0.0, 0.34, 0.085, (246, 192, 178))):
-        leaf(c, (0.52 + dx * 0.12, 0.54), (0.52 + dx, 0.54 - h_), ww, cc, vein=False)
-        pt.line([c(0.52 + dx * 0.2, 0.52), c(0.52 + dx * 0.8, 0.54 - h_ * 0.75)], 0.0036, (180, 70, 86))
-    blob(c, [(0.4, 0.52), (0.64, 0.52), (0.6, 0.6), (0.52, 0.62), (0.44, 0.6)], (226, 120, 124), e=1.06)
-    # 梅花: gilt plum on vermilion silk
-    c = cell(2, 0)
-    B1 = (210, 160, 72)
-    for ctrl, ww in (([(0.04, 0.94), (0.24, 0.76), (0.34, 0.54), (0.56, 0.4), (0.7, 0.18), (0.88, 0.1)], 0.03), ([(0.34, 0.56), (0.24, 0.38), (0.28, 0.2), (0.2, 0.1)], 0.018),
-                     ([(0.54, 0.42), (0.74, 0.46), (0.9, 0.38)], 0.016), ([(0.24, 0.76), (0.46, 0.8), (0.64, 0.72), (0.82, 0.78)], 0.018)):
-        stroke(c, ctrl, ww * 1.5, (92, 12, 8))
-        stroke(c, ctrl, ww, B1)
-    for (x, y, R) in ((0.28, 0.24, 0.07), (0.2, 0.42, 0.055), (0.44, 0.48, 0.075), (0.68, 0.24, 0.07), (0.8, 0.44, 0.06), (0.62, 0.74, 0.07), (0.86, 0.14, 0.05), (0.42, 0.78, 0.055), (0.8, 0.78, 0.045), (0.14, 0.84, 0.05)):
+    def clip(q):
+        return np.array([q[0], min(max(q[1], y0 + 0.012), y0 + B - 0.012)])
+
+    def blossom(f, R, col):
         a0 = rg.uniform(0, 6)
-        for q in range(5):
-            a = a0 + q * 2 * math.pi / 5
-            pt.disc(*c(x + math.cos(a) * R * 0.62, y + math.sin(a) * R * 0.62), R * 0.5 * S, (92, 12, 8))
-        for q in range(5):
-            a = a0 + q * 2 * math.pi / 5
-            pt.disc(*c(x + math.cos(a) * R * 0.62, y + math.sin(a) * R * 0.62), R * 0.42 * S, (244, 214, 150))
-        pt.disc(*c(x, y), R * 0.2 * S, (200, 110, 40))
-    # 雲鶴: a crane among clouds on blue silk
-    c = cell(0, 1)
-    for (x, y, R) in ((0.2, 0.2, 0.1), (0.82, 0.26, 0.085), (0.16, 0.82, 0.09), (0.76, 0.84, 0.11), (0.5, 0.1, 0.06)):
-        cloud(c, x, y, R, (222, 224, 208), (44, 74, 100))
-    body = _catmull([(0.68, 0.62), (0.56, 0.6), (0.46, 0.54), (0.36, 0.44), (0.3, 0.34), (0.22, 0.3)], 40)
-    for w_, cc in ((0.075, (44, 50, 60)), (0.06, (240, 236, 222))):
-        for q, t_ in zip(body, np.linspace(0, 1, 40)):
-            pt.disc(*c(*q), w_ * S * (1.0 - 0.72 * t_), cc)
-    for sg in (-1, 1):                                # wings spread, black at the tips
-        for k_ in range(7):
-            a = math.radians(-100 + sg * (18 + k_ * 9) + (0 if sg < 0 else 8))
-            L_ = 0.36 - k_ * 0.018
-            tip = (0.55 + math.cos(a) * L_, 0.57 + math.sin(a) * L_ * 0.95)
-            leaf(c, (0.55, 0.57), tip, 0.022, (240, 236, 222), vein=False)
-            leaf(c, (0.55 + (tip[0] - 0.55) * 0.72, 0.57 + (tip[1] - 0.57) * 0.72), tip, 0.014, (30, 32, 40), vein=False)
-    pt.line([c(0.22, 0.3), c(0.12, 0.27)], 0.006, (180, 140, 70))
-    pt.disc(*c(0.235, 0.29), 0.02 * S, (190, 34, 26))
-    for dy in (0.0, 0.03):
-        pt.line([c(0.68, 0.62 + dy), c(0.9, 0.68 + dy)], 0.004, (44, 44, 50))
-    # 遊魚: two carp
-    c = cell(1, 1)
-    for k_ in range(5):
-        yy = 0.12 + k_ * 0.19
-        stroke(c, [(0.05, yy), (0.2, yy + 0.03), (0.36, yy - 0.02), (0.52, yy + 0.03)][: 4], 0.007, (96, 140, 140))
-        stroke(c, [(0.56, yy + 0.08), (0.7, yy + 0.05), (0.84, yy + 0.1), (0.96, yy + 0.06)], 0.007, (96, 140, 140))
+        for q, c in ((1.16, INK2), (1.0, col)):
+            for j in range(5):
+                a = a0 + 2 * math.pi * j / 5
+                pt.disc(f[0] + R * 0.6 * math.cos(a), f[1] + R * 0.6 * math.sin(a), R * 0.5 * q, c)
+        for j in range(8):
+            a = a0 + 2 * math.pi * j / 8
+            pt.line([f, (f[0] + R * 0.62 * math.cos(a), f[1] + R * 0.62 * math.sin(a))], 0.0007, INK2)
+        pt.disc(f[0], f[1], R * 0.16, (206, 160, 70))
 
-    def carp(ctrl, R, col):
-        q = _catmull(ctrl, 46)
-        t_ = np.linspace(0, 1, 46)
-        rr = R * np.sin(np.pi * np.clip(t_ * 0.82 + 0.12, 0, 1)) ** 0.75
-        tn = np.gradient(q, axis=0)
-        tn /= np.linalg.norm(tn, axis=1)[:, None]
-        nn = np.stack([-tn[:, 1], tn[:, 0]], 1)
-        for sg in (-1, 1):                            # tail lobes and fins
-            leaf(c, q[-1] - tn[-1] * 0.03, q[-1] + tn[-1] * R * 1.7 + nn[-1] * sg * R * 1.1, R * 0.36, np.array(col) * 0.86)
-            leaf(c, q[14], q[14] + tn[14] * R * 1.1 + nn[14] * sg * R * 1.7, R * 0.3, np.array(col) * 0.86)
-        for p_, r_ in zip(q, rr):
-            pt.disc(*c(*p_), (r_ + 0.012) * S, INK_)
-        for p_, r_ in zip(q, rr):
-            pt.disc(*c(*p_), r_ * S, col)
-        for k_ in range(9, 42, 3):
-            for off in (-0.5, 0.0, 0.5):
-                p_ = q[k_] + nn[k_] * rr[k_] * off
-                arc = [c(*(p_ + tn[k_] * math.cos(a) * rr[k_] * 0.3 + nn[k_] * math.sin(a) * rr[k_] * 0.3)) for a in np.linspace(-1.3, 1.3, 6)]
-                pt.line(arc, 0.0034, np.array(col) * 0.5)
-        pt.disc(*c(*(q[4] + nn[4] * rr[4] * 0.4)), 0.016 * S, INK_)
-    carp([(0.14, 0.4), (0.3, 0.28), (0.5, 0.3), (0.68, 0.42)], 0.1, (206, 62, 34))
-    carp([(0.86, 0.66), (0.7, 0.78), (0.5, 0.78), (0.34, 0.68)], 0.085, (222, 142, 52))
-    # 雲龍: a gilt dragon and its pearl
-    c = cell(2, 1)
-    for (x, y, R) in ((0.14, 0.16, 0.07), (0.86, 0.52, 0.07), (0.2, 0.62, 0.06), (0.62, 0.9, 0.07)):
-        cloud(c, x, y, R, (206, 150, 70), (84, 10, 8))
-    pth = _catmull([(0.88, 0.86), (0.62, 0.74), (0.36, 0.84), (0.2, 0.62), (0.42, 0.46), (0.68, 0.52), (0.76, 0.32), (0.54, 0.24)], 90)
-    dragon.draw(pt, [c(*q) for q in pth], 0.041 * S, seed=3)
-    dragon.pearl(pt, *c(0.24, 0.32), 0.05 * S)
-    # a gilt line inside every frame
-    for (i, j) in grounds:
-        c = cell(i, j)
-        for e0, w_ in ((0.035, 0.009), (0.06, 0.004)):
-            pt.line([c(e0, e0), c(1 - e0, e0), c(1 - e0, 1 - e0), c(e0, 1 - e0), c(e0, e0)], w_, (222, 170, 78), True)
+    def twig(p, ang, ln, w, depth):
+        pts = [np.array(p, float)]
+        for _ in range(4):
+            ang += rg.normal(0, 0.3)
+            pts.append(clip(pts[-1] + ln / 4 * np.array([math.cos(ang), math.sin(ang)])))
+        dragon.ribbon(pt, pts, w, w * 0.4, (92, 66, 46), INK_, 0.0008, gold=False)
+        for q in pts[1:]:
+            if depth and rg.random() < 0.72:
+                blossom(q + rg.normal(0, 0.004, 2), rg.uniform(0.0075, 0.0118), (206, 104, 86) if rg.random() < 0.7 else (232, 196, 158))
+            if rg.random() < 0.6:
+                d = q + rg.normal(0, 0.012, 2)
+                pt.disc(d[0], d[1], 0.0034, (178, 66, 54))
+        if depth < 2:
+            for k in (1, 2, 3):
+                if rg.random() < 0.85:
+                    twig(pts[k], ang + rg.choice([-1, 1]) * rg.uniform(0.5, 1.1), ln * rg.uniform(0.45, 0.65), w * 0.5, depth + 1)
+    bough = dragon.catmull([(-0.02, y0 + 0.235), (0.18, y0 + 0.17), (0.36, y0 + 0.185), (0.58, y0 + 0.12), (0.8, y0 + 0.15), (1.02, y0 + 0.1), (1.26, y0 + 0.14), (1.52, y0 + 0.06)], 90)
+    dragon.ribbon(pt, bough, 0.0105, 0.0042, (84, 58, 42), INK_, 0.0012, gold=False, smooth=False)
+    for j in range(4, 88, 6):
+        up = -1 if (j // 6) % 2 else 1
+        twig(bough[j], up * rg.uniform(0.7, 1.3), rg.uniform(0.07, 0.12), 0.0038, 0)
+        blossom(bough[j] + rg.normal(0, 0.008, 2), 0.0115, (206, 104, 86))
+
+    def magpie(p, k, fl):
+        q = lambda P: np.array(p) + np.asarray(P, float) * (fl * k, k)
+        D_ = (40, 38, 44)
+        pt.poly(q([(-0.25, 0.02), (-1.15, 0.42), (-1.2, 0.34), (-0.3, -0.12)]), D_)      # long tail
+        shape(q([(-0.35, 0.0), (-0.15, -0.26), (0.15, -0.38), (0.36, -0.34), (0.42, -0.2), (0.3, 0.02), (0.05, 0.14), (-0.2, 0.12)]), D_)
+        pt.poly(q([(-0.05, 0.12), (0.26, 0.02), (0.34, -0.14), (0.16, -0.08), (-0.04, 0.02)]), (236, 220, 190))
+        pt.poly(q([(-0.2, -0.17), (0.1, -0.24), (0.02, -0.08), (-0.22, -0.02)]), (120, 134, 150))
+        pt.disc(*q([(0.36, -0.36)])[0], 0.13 * k, D_)
+        pt.poly(q([(0.46, -0.4), (0.66, -0.35), (0.46, -0.31)]), INK_)
+        pt.disc(*q([(0.4, -0.39)])[0], 0.022 * k, (236, 220, 190))
+        for dx in (0.0, 0.1):
+            pt.line(q([(dx, 0.1), (dx + 0.02, 0.26)]), 0.0014, INK_)
+    for j, k, fl in ((22, 0.082, 1), (47, 0.088, -1), (71, 0.08, 1)):
+        magpie(bough[j] + (0, -0.026), k, fl)
     col, _ = pt.to_np()
     col = np.asarray(Image.fromarray(col.astype(np.uint8), 'RGB').resize((W, H), Image.LANCZOS)).astype(float)
-    # the weave and uneven wash of the silk
-    col *= (0.86 + 0.22 * fbm(H, W, 5, 5, 6))[..., None]
+    # uneven dye, water stains and the weave of the silk
+    col *= (0.84 + 0.3 * fbm(H, W, 5, 5, 6))[..., None]
+    n = fbm(H, W, 6, 5, 40)
+    col *= (1 - 0.09 * np.clip((n - 0.55) * 6, 0, 1))[..., None]
     yy, xx = np.mgrid[0:H, 0:W]
-    col *= (1.0 + 0.025 * np.sin(xx * 2.1) * np.sin(yy * 2.1))[..., None]
+    col *= (1.0 + 0.03 * np.sin(xx * 2.1) * np.sin(yy * 2.1) + 0.02 * np.sin(yy * 0.9 + 3 * n))[..., None]
     return col
 
 
@@ -1055,8 +1065,8 @@ def build_all(force=False):
     if need('shanhua_gold.png'):
         c, g = shanhua_texture()
         save(c, 'shanhua.png'); save(g, 'shanhua_gold.png')
-    if need('silk_panels.png'):
-        save(silk_panels_texture(), 'silk_panels.png')
+    if need('arch_silks.png'):
+        save(arch_silks_texture(), 'arch_silks.png')
     if need('badges.png'):
         save(badge_texture(), 'badges.png')
     if need('lan_silks.png'):

@@ -25,7 +25,7 @@ if 'cam' in kw:                                   # a one-off view: cam=x,y,z tg
     VIEWS[kw.get('name', 'custom')] = (tuple(map(float, kw['cam'].split(','))), tuple(map(float, kw['tgt'].split(','))),
                                        float(kw.get('lens', 30)))
     kw['views'] = kw.get('name', 'custom')
-# each view is lit as the shot of the film it stands for: (azimuth, elevation, gain[, haze[, stops]])
+# each view is lit as the shot of the film it stands for: (azimuth, elevation, gain[, haze[, stops[, sky]]])
 LIKE = {'v1_wumen': 'S05', 'v2_plaza': 'S06', 'v3_porch': 'S07', 'v4_aerial': 'S08', 'v5_roofs': 'S08', 'v6_wansui': 'S11', 'v7_aoshan': 'S04',
         'v8_qianbu': 'S02'}
 # and at that shot's moment, as a fraction of it: people on the move stand where they are just then
@@ -74,16 +74,17 @@ for name, (tag, ov) in ((n, v) for n in sel for v in vary):
     cam.location = loc
     cam.rotation_euler = (Vector(tgt) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
     cam.data.lens = lens
-    sky = SKY.get(name, (P0['moon_az'], P0['moon_el'], 1.0, 1.0, 0.0))
+    sky = SKY.get(name, (P0['moon_az'], P0['moon_el'], 1.0, 1.0, 0.0, 1.0))
     if 'look.moon_az' in kw:
-        sky = (P0['moon_az'], P0['moon_el'], 1.0, 1.0, 0.0)
+        sky = (P0['moon_az'], P0['moon_el'], 1.0, 1.0, 0.0, 1.0)
     ov = dict(ov)
     g, hz = float(ov.pop('gain', 1.0)), float(ov.pop('haze', 1.0))
-    sky = (sky[0], sky[1], sky[2] * g, sky[3] * hz, sky[4], tuple(sorted(ov.items())))
+    sky = (sky[0], sky[1], sky[2] * g, sky[3] * hz, sky[4], sky[5], tuple(sorted(ov.items())))
     if sky != lit:
         q = {**lk, 'moon_az': sky[0], 'moon_el': sky[1], 'moon': P0['moon'] * sky[2], 'haze_air': P0['haze_air'] * sky[3],
              'haze_low': P0['haze_low'] * sky[3], **ov}
         q['exposure'] = float(q.get('exposure', P0['exposure'])) + sky[4]
+        q['sky'] = float(q.get('sky', P0['sky'])) * sky[5]
         look.apply(**q)
         if 'expo' in kw:
             sc.view_settings.exposure = float(kw['expo'])

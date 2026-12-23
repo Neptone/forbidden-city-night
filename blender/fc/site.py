@@ -1237,7 +1237,7 @@ def moat_and_ground(C):
     for k, (y0, y1) in enumerate([(-471, Y['huangji_men'] - 24.4), (Y['huangji_men'] + 24.4, Y['santai_s'] - 13.3),
                                   (Y['santai_n'] + 13.3, Y['qianqing_men'] - 12.8), (290, 335)]):
         paving(mb, -3.2, y0, 3.2, y1, 0.01, 1)
-        bankm.bank(mb, 3.2, y0, y1, 0.0, 2, seed=k, skip=[(-381, -359)], lumps=loose)
+        bankm.bank(mb, 3.2, y0, y1, 0.0, 2, seed=k, skip=[(-381, -359)], lumps=loose, close=BANKS_CLOSE)
     mb.obj('Ground_palace', M_mat(['pave', 'imperial_path', 'snow_bank']), C)
     # southern approach paving
     mb = MB()
@@ -1248,13 +1248,17 @@ def moat_and_ground(C):
     paving(mb, -52, Y['daming'] + 9, 52, Y['tianjie'] - 22, 0.02, 0)
     for k, (y0, y1) in enumerate([(-WALL_Y, Y['duan'] + 15), (Y['duan'] - 15, Y['chengtian'] + 20), (Y['chengtian'] - 20, Y['daming'] + 9)]):
         paving(mb, -3.6, y0, 3.6, y1, 0.03, 1)
-        bankm.bank(mb, 3.6, y0, y1, 0.02, 2, seed=10 + k, skip=[(Y['wai_jinshui'] - 10, Y['wai_jinshui'] + 10), (-641, -615)], lumps=loose)
+        bankm.bank(mb, 3.6, y0, y1, 0.02, 2, seed=10 + k, skip=[(Y['wai_jinshui'] - 10, Y['wai_jinshui'] + 10), (-641, -615), (Y['daming'] + 145.5, Y['daming'] + 148.5)], lumps=loose, close=BANKS_CLOSE)
     mb.obj('Ground_south', M_mat(['pave', 'imperial_path', 'snow_bank']), C)
     print('[banks] clods', bankm.clods('Clods', loose, C))
     # 西苑: the three lakes, their islands, bridges and shores
     lakes = xiyuan.ground(None, C, -X - o1)
     _world['lakes'] = lakes
     xiyuan.build(C, lakes)
+
+
+# stretches of the axis (y) along which a camera comes down near the ground: their snow banks are seen close
+BANKS_CLOSE = [(Y['daming'] + 70, Y['daming'] + 200), (-842, -640), (-600, -492), (-286, -150)]
 
 
 def _wobbly(poly, seg=20.0, amp=0.13, seed=0):
@@ -1397,9 +1401,12 @@ def festival(C, H, gates):
     court = [(-31.0, -268.0, 0.0), (30.0, -271.0, 0.0), (-30.0, -177.0, 0.0), (31.5, -174.0, 0.0)]
     dressing.tiandeng('Tiandeng', court, L, seed=76)
     rack_pts, rack_yaw = [], []
-    # one archway stands astride the walking lane west of the 御路, square to it: the lantern bearers of the
-    # 千步廊 go in under it (people.populate); the others stand in pairs beside the way
-    dressing.racks('Racks_lane', [(-7.2, Y['daming'] + 147.0, 0.0)], [0.0], L, seed=75, w=7.4, h=6.6, n=4, strings=False)
+    # a festival archway of three bays spans the avenue, square to it: the tall middle bay over the 御路, a lower one
+    # over the walking lane on either side - the lantern bearers of the 千步廊 go in under the west one
+    # (people.populate); the others stand in pairs beside the way
+    ya = Y['daming'] + 147.0
+    dressing.racks('Racks_mid', [(0.0, ya + 0.05, 0.0)], [0.0], L, seed=78, w=8.0, h=8.6, n=3, scale=0.95, strings=False)
+    dressing.racks('Racks_lane', [(-7.75, ya, 0.0), (7.75, ya, 0.0)], [0.0, 0.0], L, seed=75, w=7.4, h=6.6, n=4, strings=False)
     for (y, x) in ((Y['daming'] + 404, 11.5), (Y['chengtian'] + 52, 13.0), (Y['duan'] - 40, 12.5), (-454, 14.0)):
         for sx in (-1, 1):
             rack_pts.append((sx * x, y + r.uniform(-3, 3), 0.0))

@@ -68,41 +68,44 @@ SHOTS = [
 # would leave every roof dark.
 # Fourth and fifth figures: how thick the haze lies (1 = LOOK), and exposure in stops over LOOK - from
 # the air a view is exposed for the snow.
-SKY = {
-    'S01_zhengyang_aerial': (93.0, 15.0, 1.5, 1.5, 0.15),
-    'S02_qianbulang': (96.0, 17.0, 1.5),
-    'S03_chengtian': (99.0, 19.0, 1.4),
-    'S04_duanmen_aoshan': (102.0, 21.0, 1.2),
-    'S05_wumen_over': (105.0, 22.0, 1.35, 1.2, 0.05),
-    'S06_huangji_plaza': (110.0, 23.0, 1.35),
-    'S07_yulu_porch': (147.0, 25.0, 1.25),            # (round to the south-south-east: through the porch columns)
-    'S08_over_three_halls': (222.0, 30.0, 1.3, 1.5, 0.1),
-    'S09_qianqing': (232.0, 27.0, 1.15),
-    'S10_garden': (248.0, 24.0, 1.3),
-    'S11_wansui_finale': (281.0, 18.0, 1.9, 1.6, 0.15),
+SKY = {                                               # local mean time
+    'S01_zhengyang_aerial': (91.3, 15.7, 1.7, 1.3, 0.0, 0.6),       # 19:00
+    'S02_qianbulang': (94.6, 19.4, 0.9, 1.0, 0.0, 0.85),            # 19:20
+    'S03_chengtian': (98.7, 24.0, 0.95, 1.0, 0.0, 0.8),             # 19:45
+    'S04_duanmen_aoshan': (103.1, 28.6, 0.5, 1.0, 0.0, 0.8),        # 20:10
+    'S05_wumen_over': (108.7, 34.0, 0.8, 1.1, 0.0, 0.7),            # 20:40
+    'S06_huangji_plaza': (117.5, 40.9, 0.7, 1.2, 0.0, 0.75),        # 21:20
+    'S07_yulu_porch': (147.5, 54.7, 0.44, 1.0, 0.0, 0.9),           # 23:00, the moment of full moon
+    'S08_over_three_halls': (239.7, 41.8, 0.88, 1.5, -0.25, 0.48),  # 03:00
+    'S09_qianqing': (249.5, 34.0, 0.7, 1.1, 0.0, 0.7),              # 03:45
+    'S10_garden': (257.9, 25.9, 0.95, 1.0, 0.0, 0.8),               # 04:30
+    'S11_wansui_finale': (266.1, 16.5, 2.0, 1.0, -0.1, 0.5),        # 05:20, an hour and a half before sunrise
 }
 
 
 def sky_of(name):
-    """(az, el, gain, haze, stops) of a shot."""
+    """(az, el, moon gain, haze, stops, sky gain) of a shot."""
     s = SKY.get(name, (env.MOON_AZ, env.MOON_EL, 1.0))
-    return tuple(s) + (1.0, 0.0)[len(s) - 3:]
+    return tuple(s) + (1.0, 0.0, 1.0)[len(s) - 3:]
 
 
 def bake_sky():
-    """Key the moonlight, its disc, the sky's glow, the haze and the exposure at the first frame of
+    """Key the moonlight, its disc, the sky's glow and level, the haze and the exposure at the first frame of
     every shot (held)."""
     sc = bpy.context.scene
     moon, disc = bpy.data.objects.get('Moon'), bpy.data.objects.get('MoonDisc')
     base = moon.data.get('base_moon', moon.data.energy)
     moon.data['base_moon'] = base
     nodes = [n for n in sc.world.node_tree.nodes if n.get('moon_dir')]
+    domes = [n for n in sc.world.node_tree.nodes if n.get('sky_gain')]
+    comp = sc.compositing_node_group
+    fogs = [(n, tuple(n.inputs[6].default_value)) for n in comp.nodes if n.get('fog')] if comp else []
     hz = env.haze_group()
     hn = {k: hz.nodes[k].outputs[0] for k in ('air', 'low')}
     h0 = {k: s.default_value for k, s in hn.items()}
     e0 = sc.view_settings.exposure
     for (name, f, n) in shot_frames():
-        az, el, gain, haze, stops = sky_of(name)
+        az, el, gain, haze, stops, dome = sky_of(name)
         md = env.moon_dir(az, el)
         moon.rotation_euler = md.to_track_quat('Z', 'Y').to_euler()
         moon.keyframe_insert('rotation_euler', frame=f)
@@ -119,13 +122,24 @@ def bake_sky():
         for k, s in hn.items():
             s.default_value = h0[k] * haze
             s.keyframe_insert('default_value', frame=f)
+        # the sky dome - its light and what the camera sees of it - and the haze, which has its colour
+        for nd in domes:
+            nd.outputs[0].default_value = dome
+            nd.outputs[0].keyframe_insert('default_value', frame=f)
+        for nd, c in fogs:
+            nd.inputs[6].default_value = (*(v * dome for v in c[:3]), 1.0)
+            nd.inputs[6].keyframe_insert('default_value', frame=f)
         sc.view_settings.exposure = e0 + stops
         sc.keyframe_insert('view_settings.exposure', frame=f)
     for k, s in hn.items():
         s.default_value = h0[k]
+    for nd in domes:
+        nd.outputs[0].default_value = 1.0
+    for nd, c in fogs:
+        nd.inputs[6].default_value = c
     sc.view_settings.exposure = e0
     seen = set()
-    for idb in (moon, moon.data, disc, sc.world.node_tree, hz, sc):
+    for idb in (moon, moon.data, disc, sc.world.node_tree, hz, sc, comp):
         act = idb and idb.animation_data and idb.animation_data.action
         if act and act.name not in seen:
             seen.add(act.name)
@@ -135,11 +149,11 @@ def bake_sky():
 
 
 def free_sky():
-    """Drop the baked moon, haze and exposure keys, so look.apply can light a one-off view."""
+    """Drop the baked moon, sky, haze and exposure keys, so look.apply can light a one-off view."""
     moon, disc = bpy.data.objects.get('Moon'), bpy.data.objects.get('MoonDisc')
     base = moon.data.get('base_moon')
     sc = bpy.context.scene
-    for idb in (moon, moon.data, disc, sc.world.node_tree, bpy.data.node_groups.get('FC_Haze'), sc):
+    for idb in (moon, moon.data, disc, sc.world.node_tree, bpy.data.node_groups.get('FC_Haze'), bpy.data.node_groups.get('FC_Comp'), sc):
         if idb and idb.animation_data:
             idb.animation_data_clear()
     if base:

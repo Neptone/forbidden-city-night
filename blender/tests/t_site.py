@@ -86,9 +86,9 @@ env.render_settings('CYCLES', (w, h), samples=int(kw.get('spp', 12)))
 lk = {k[5:]: v for k, v in kw.items() if k.startswith('look.')}
 if 'like' in kw:
     from fc import shots
-    az, el, gain, haze, stops = next(shots.sky_of(n) for n in shots.SKY if n.startswith(kw['like']))
+    az, el, gain, haze, stops, dome = next(shots.sky_of(n) for n in shots.SKY if n.startswith(kw['like']))
     look.apply(**{'moon_az': az, 'moon_el': el, 'moon': look.LOOK['moon'] * gain, 'haze_air': look.LOOK['haze_air'] * haze,
-                  'haze_low': look.LOOK['haze_low'] * haze, 'exposure': look.LOOK['exposure'] + stops, **lk})
+                  'haze_low': look.LOOK['haze_low'] * haze, 'exposure': look.LOOK['exposure'] + stops, 'sky': look.LOOK['sky'] * dome, **lk})
 else:
     look.apply(**{'moon_az': float(kw.get('az', 125)), 'moon_el': float(kw.get('el', 25)), **lk})
 if 'bake' in what:

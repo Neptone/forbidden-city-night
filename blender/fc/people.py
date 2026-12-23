@@ -89,7 +89,7 @@ def m_robe_dark(name):
     b = NB(m.node_tree)
     pc = b.attr('pcol', 'INSTANCER', 'Fac')
     rnd = b.n('ShaderNodeObjectInfo').outputs['Random']
-    blue = b.ramp(rnd, [(0.0, (0.018, 0.032, 0.085)), (0.4, (0.026, 0.045, 0.11)), (0.7, (0.022, 0.05, 0.09)), (1.0, (0.035, 0.06, 0.125))])
+    blue = b.ramp(rnd, [(0.0, (0.028, 0.045, 0.11)), (0.4, (0.04, 0.062, 0.14)), (0.7, (0.034, 0.066, 0.115)), (1.0, (0.052, 0.08, 0.155))])
     _gown(b, b.mixc(b.math('GREATER_THAN', pc, 0.5), blue, (0.33, 0.03, 0.022)), 1)
     return m
 
@@ -240,6 +240,21 @@ def m_hat_black(name):
     return m
 
 
+def m_hat_gauze(name):
+    """真青羅: the breadth of dark blue-black gauze behind an ordinary eunuch's cap - matt, thin enough for a
+    lamp beyond it to show a little through."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    p = b.principled(base=(0.010, 0.012, 0.022), rough=0.85, sheen=0.25, spec=0.12)
+    t = b.n('ShaderNodeBsdfTranslucent', Color=(0.02, 0.022, 0.035))
+    mx = b.n('ShaderNodeMixShader')
+    mx.inputs[0].default_value = 0.3
+    b.link(p.outputs[0], mx.inputs[1])
+    b.link(t.outputs[0], mx.inputs[2])
+    b.out(mx)
+    return m
+
+
 def m_armor(name):
     """Lamellar armour of the 大漢將軍: overlapping rows of small gilt-lacquered iron plates laced
     in red, the gilding rubbed dull on the crown of each plate and dark in the laps."""
@@ -274,7 +289,7 @@ def m_linen(name):
     return m
 
 
-for _f in (m_puppet, m_robe, m_robe_dark, m_skin, m_hat_black, m_armor, m_buzi, m_cloak, m_linen, m_sash, m_fur):
+for _f in (m_puppet, m_robe, m_robe_dark, m_skin, m_hat_black, m_hat_gauze, m_armor, m_buzi, m_cloak, m_linen, m_sash, m_fur):
     setattr(mats, _f.__name__, _f)
 
 

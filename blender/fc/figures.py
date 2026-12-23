@@ -15,7 +15,7 @@ from mathutils import Matrix
 from .core import MB, lathe, sweep, box, cyl, grid, proto_coll, rng
 from . import mats, cloth
 
-S_ROBE, S_SKIN, S_HAT, S_GOLD, S_WOOD, S_LAN, S_BUZI, S_CLOAK, S_LIN, S_SASH, S_FUR = range(11)
+S_ROBE, S_SKIN, S_HAT, S_GOLD, S_WOOD, S_LAN, S_BUZI, S_CLOAK, S_LIN, S_SASH, S_FUR, S_GAUZE = range(12)
 FRONT_UV, BACK_UV = 50.0, 60.0                          # robes carry their pattern coordinates as UVs, x shifted by these
 EYE = 1.612                                             # height at which the face is painted (m_skin)
 
@@ -24,7 +24,7 @@ def slots(robe='robe', gold='gold'):
     from . import people                                    # (registers the cloth and skin materials)
     assert people
     return [mats.mat(robe), mats.mat('skin'), mats.mat('hat_black'), mats.mat(gold), mats.mat('wood_dark'), mats.mat('lantern_silk'),
-            mats.mat('buzi'), mats.mat('cloak'), mats.mat('linen'), mats.mat('sash'), mats.mat('fur')]
+            mats.mat('buzi'), mats.mat('cloak'), mats.mat('linen'), mats.mat('sash'), mats.mat('fur'), mats.mat('hat_gauze')]
 
 
 def _M(R, t, s=1.0):
@@ -320,15 +320,17 @@ def pingjin(f, M, sway=0.0):
     _shell(f.mb, [(0.034, 0.08, -0.101, 0.105), (0.055, 0.084, -0.106, 0.109), (0.08, 0.084, -0.105, 0.109), (0.1, 0.08, -0.096, 0.107), (0.118, 0.07, -0.074, 0.1),
                   (0.128, 0.052, -0.045, 0.082), (0.132, 0.024, -0.01, 0.05)], S_HAT, M, square=2.6)
     _shell(f.mb, [(0.03, 0.0825, -0.104, 0.108), (0.032, 0.0865, -0.109, 0.112), (0.056, 0.0865, -0.11, 0.112), (0.058, 0.083, -0.106, 0.109)], S_HAT, M, cap=(False, False))
-    t = np.linspace(0, 1, 14)
-    x = np.linspace(-1, 1, 7)
-    w = np.interp(t, [0, 0.2, 1], [0.05, 0.056, 0.066])
-    G = np.zeros((14, 7, 3))
-    G[..., 0] = w[:, None] * x[None, :] + sway * t[:, None] ** 2 * 0.06
-    G[..., 1] = (np.interp(t, [0, 0.12, 0.3, 0.55, 1], [0.098, 0.117, 0.124, 0.125, 0.15]))[:, None] + 0.007 * np.cos(x * 7.0)[None, :] * t[:, None] - 0.012 * x[None, :] ** 2
-    G[..., 2] = (0.1 - 0.4 * t)[:, None]
+    # gathered under the band, falling in soft folds over the nape and the collar and lying on the back
+    t = np.linspace(0, 1, 20)[:, None]
+    x = np.linspace(-1, 1, 25)[None, :]
+    w = np.interp(t, [0, 0.1, 0.35, 1], [0.05, 0.056, 0.066, 0.083])
+    fold = np.cos(9.5 * x + 1.3 * np.sin(2.2 * t + sway)) * np.interp(t, [0, 0.12, 1], [0.0025, 0.0055, 0.0115])
+    G = np.zeros((20, 25, 3))
+    G[..., 0] = w * x * (1 - 0.05 * np.cos(9.5 * x)) + (0.014 + 0.05 * sway) * t ** 2 + 0.006 * np.sin(5.0 * t)
+    G[..., 1] = np.interp(t, [0, 0.1, 0.28, 0.5, 0.75, 1], [0.108, 0.116, 0.119, 0.126, 0.143, 0.152]) + fold - np.interp(t, [0, 0.3, 1], [0.034, 0.018, 0.008]) * x ** 2
+    G[..., 2] = 0.05 - 0.36 * t + 0.012 * t * x + 0.007 * np.cos(9.5 * x) * t ** 3
     A = np.array(M)
-    grid(f.mb, G @ A[:3, :3].T + A[:3, 3], mat=S_HAT, smooth=True)
+    grid(f.mb, G @ A[:3, :3].T + A[:3, 3], mat=S_GAUZE, smooth=True)
     f.mark((0.0, 0.0, 2.0))
 
 
@@ -650,37 +652,38 @@ def lantern_pos(v=0):
     return POLES[v][0]
 
 
-def lantern(mb, c, rad=0.2, hgt=0.46):
-    """Ribbed gauze lantern with lacquered rims and a tassel, centred at c."""
+def lantern(mb, c, rad=0.2, hgt=0.44):
+    """西瓜燈, the melon lantern: gauze pasted over sixteen split-bamboo ribs that bow from one small wooden ring to the
+    other, a tassel below."""
     c = np.asarray(c, float)
     h2 = hgt / 2
-    # a melon (西瓜) lantern: gauze stretched over twelve bowed ribs, so it reads as a lantern
-    # and not a glowing ball even when small - lobed silhouette, dark ribs, broad lacquered caps
-    nr, nl = 12, 48
-    prof = [(0.0, -h2), (rad * 0.62, -h2 * 0.93), (rad * 0.92, -h2 * 0.55), (rad, 0.0), (rad * 0.92, h2 * 0.55), (rad * 0.62, h2 * 0.93), (0.0, h2)]
+    nr, nl = 16, 64
+    s_ = np.sin(np.linspace(-0.5, 0.5, 17) * math.pi * 0.93)
+    s_ = s_ / s_[-1] * 0.94
+    prof = np.stack([rad * (1 - np.abs(s_) ** 2.35) ** 0.52, h2 * s_], 1)
     a = np.linspace(0, 2 * math.pi, nl, endpoint=False)
-    lobe = 1.0 - 0.07 * np.abs(np.sin(a * nr / 2)) ** 0.6           # the gauze sags inward between ribs
-    V, F, UV = [], [], []
-    for (r_, z_) in prof:
-        for i in range(nl):
-            rr_ = r_ * lobe[i]
-            V.append((c[0] + rr_ * math.cos(a[i]), c[1] + rr_ * math.sin(a[i]), c[2] + z_))
-    for j in range(len(prof) - 1):
+    lobe = 1.0 - 0.032 * np.abs(np.sin(a * nr / 2)) ** 0.7          # the gauze is drawn in a little between ribs
+    nj = len(prof)
+    V = np.stack([c[0] + prof[:, :1] * lobe * np.cos(a), c[1] + prof[:, :1] * lobe * np.sin(a), c[2] + np.repeat(prof[:, 1:], nl, 1)], -1).reshape(-1, 3)
+    F, UV = [], []
+    for j in range(nj - 1):
         for i in range(nl):
             i1 = (i + 1) % nl
             F.append((j * nl + i, j * nl + i1, (j + 1) * nl + i1, (j + 1) * nl + i))
-            # u phased so the silk material's dark rib lines (period pi/37.7) fall on the twelve ribs
-            u0, u1 = 0.04167 + i / nl, 0.04167 + (i + 1) / nl
-            UV += [(u0, j), (u1, j), (u1, j + 1), (u0, j + 1)]
-    mb.add(np.array(V, np.float32), F, UV=UV, mat=S_LAN, smooth=True)
-    for i in range(nr):                                               # the bamboo ribs, proud of the gauze
-        t = a[0] + 2 * math.pi * i / nr
-        P = np.array([(c[0] + r_ * 1.01 * math.cos(t), c[1] + r_ * 1.01 * math.sin(t), c[2] + z_) for r_, z_ in prof[1:-1]])
-        sweep(mb, [(0.006 * math.cos(q), 0.006 * math.sin(q)) for q in np.linspace(0, 2 * math.pi, 4)[:-1]], P, mat=S_WOOD)
-    for dz, rr_ in ((-h2 * 0.97, rad * 0.66), (h2 * 0.9, rad * 0.66)):
-        cyl(mb, (c[0], c[1], c[2] + dz), rr_, 0.055, n=12, mat=S_GOLD)
-    cyl(mb, (c[0], c[1], c[2] + h2 * 0.9 + 0.055), rad * 0.3, 0.04, n=8, mat=S_WOOD)
-    cyl(mb, (c[0], c[1], c[2] - h2 - 0.3), 0.032, 0.3, n=6, mat=S_SASH, r2=0.012)
+            # (u: no rib lines from the silk material itself, the ribs here are real)
+            UV += [(0.0, j / nj)] * 2 + [(0.0, (j + 1) / nj)] * 2
+    mb.add(V.astype(np.float32), F, UV=UV, mat=S_LAN, smooth=True)
+    for i in range(nr):
+        t = 2 * math.pi * i / nr
+        P = np.array([(c[0] + r_ * 1.004 * math.cos(t), c[1] + r_ * 1.004 * math.sin(t), c[2] + z_) for r_, z_ in prof[::2]])
+        sweep(mb, [(0.0032 * math.cos(q), 0.0032 * math.sin(q)) for q in np.linspace(0, 2 * math.pi, 5)[:-1]], P, mat=S_WOOD, smooth=True)
+    r1 = float(prof[-1][0])
+    for z0, z1 in ((-h2 * 1.0, -h2 * 0.9), (h2 * 0.9, h2 * 1.03)):
+        cyl(mb, (c[0], c[1], c[2] + z0), r1 * 1.05, z1 - z0, n=24, mat=S_WOOD)
+        cyl(mb, (c[0], c[1], c[2] + (z0 if z0 < 0 else z1) - 0.004), r1 * 1.1, 0.008, n=24, mat=S_GOLD)
+    cyl(mb, (c[0], c[1], c[2] + h2 * 1.03), 0.006, 0.05, n=6, mat=S_WOOD)
+    cyl(mb, (c[0], c[1], c[2] - h2 - 0.06), 0.018, 0.05, n=8, mat=S_GOLD)
+    cyl(mb, (c[0], c[1], c[2] - h2 - 0.3), 0.024, 0.24, n=8, mat=S_SASH, r2=0.013)
 
 
 def _bearer(v, rank, name, phase):
