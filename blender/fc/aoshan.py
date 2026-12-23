@@ -8,7 +8,8 @@ pavilion on the summit.  《酌中志》 卷十六 knows them in the last reigns
 thirteen tiers, the close attendants sent up to light the lamps".
 
 So: a base with three arched passages through it (six doorways), four stages stepping back above it - the lower ones
-square, the upper round - with three rows of lanterns each, and the summit pavilion: thirteen tiers of light.
+square, the upper round - each with its great lanterns under the eave, painted silk lit from behind, and a row of lamps
+along the railing that light the images from below; and the summit pavilion: thirteen tiers of light.
 The size (30 m by 12, 23 m high), the swags, the silk pictures and the guy ropes are this model's own."""
 import math
 import numpy as np
@@ -59,8 +60,10 @@ def m_red_cloth(name):
     m = mats.new_mat(name)
     b = mats.NB(m.node_tree)
     s = b.sep(b.geom('Position'))
-    f = b.math('SINE', b.math('MULTIPLY', b.math('ADD', s[1], b.math('MULTIPLY', b.noise(b.geom('Position'), 0.8, 3, 0.6), 0.5)), 16.0))
-    k = b.maprange(f, -1, 1, 0.5, 1.1)
+    # folds of every width, that wander and run together, not a corrugated sheet
+    f = b.noise(b.comb(b.math('MULTIPLY', b.math('ADD', s[1], b.math('MULTIPLY', b.math('SUBTRACT', b.noise(b.geom('Position'), 0.5, 2, 0.5), 0.5), 0.9)), 4.4), b.math('MULTIPLY', s[2], 0.22), b.math('MULTIPLY', s[0], 0.22)), 1.0, 3, 0.55)
+    f = b.maprange(f, 0.3, 0.7, -1.0, 1.0)
+    k = b.maprange(f, -1, 1, 0.45, 1.1)
     b.out(b.principled(base=b.mixc(1.0, (0.2, 0.012, 0.009), b.comb(k, k, k), 'MULTIPLY'), rough=0.9, sheen=0.2, normal=b.bump(f, 0.6, 0.05)))
     return m
 
@@ -99,7 +102,30 @@ def m_scroll_silk(name):
     return m
 
 
-for _f in (m_bough, m_matting, m_fir_pole, m_rope, m_scroll_silk, m_red_cloth):
+def m_lamp_smoke(name):
+    """The smoke of some hundreds of oil lamps going up from the mountain, seen by their light: brightest where it leaves
+    them, torn into wisps, a grey breath of it lost against the sky a few metres over the summit."""
+    m = mats.new_mat(name)
+    b = mats.NB(m.node_tree)
+    t = b.sep(b.coord('UV'))[1]
+    n = b.noise(b.vmath('MULTIPLY', b.coord('Object'), (0.55, 0.55, 0.3)), 1.0, 5, 0.64, dist=1.1)
+    lw = b.n('ShaderNodeLayerWeight', Blend=0.5)
+    core = b.math('POWER', b.math('SUBTRACT', 1.0, lw.outputs['Facing']), 1.7)
+    torn = b.maprange(n, b.maprange(t, 0.0, 1.0, 0.3, 0.45), b.maprange(t, 0.0, 1.0, 0.62, 0.74), 0.0, 1.0, 'SMOOTHSTEP')
+    fade = b.math('MULTIPLY', b.math('POWER', b.math('SUBTRACT', 1.0, t), 1.6), b.maprange(t, 0.0, 0.12, 0.0, 1.0, 'SMOOTHSTEP'))
+    e = b.n('ShaderNodeEmission')
+    e.inputs['Color'].default_value = (1.0, 0.6, 0.33, 1.0)
+    b.link(b.math('ADD', 0.02, b.math('MULTIPLY', b.math('POWER', b.math('SUBTRACT', 1.0, t), 1.5), 0.3)), e.inputs['Strength'])
+    mx = b.n('ShaderNodeMixShader')
+    b.link(b.math('MULTIPLY', b.math('MULTIPLY', core, torn), b.math('MULTIPLY', fade, 0.6)), mx.inputs[0])
+    b.link(b.n('ShaderNodeBsdfTransparent', Color=(1, 1, 1, 1)).outputs[0], mx.inputs[1])
+    b.link(e.outputs[0], mx.inputs[2])
+    b.out(mx.outputs[0])
+    m.cycles.emission_sampling = 'NONE'
+    return m
+
+
+for _f in (m_bough, m_matting, m_fir_pole, m_rope, m_scroll_silk, m_red_cloth, m_lamp_smoke):
     setattr(mats, _f.__name__, _f)
 
 
@@ -203,6 +229,27 @@ def walk(poly, ds, phase=0.5):
     return Q[i] + d[i] * f[:, None], np.stack([d[i, 1], -d[i, 0]], 1) / ln[i][:, None]
 
 
+def front(k, x, off=0.0):
+    """|y| of the face of stage k at x (its long sides), set off by `off`."""
+    a, b = STAGES[k][0], STAGES[k][1]
+    e = SQUARE[k]
+    return (b if e is None else b * (1 - np.minimum(np.abs(np.asarray(x, float)) / a, 0.98) ** e) ** (1 / e)) + off
+
+
+# on the long faces of each stage: the painted screens (x, width, height), the great lanterns between them, the images before them
+SCREENS = {1: ((0.0, 3.45, 6.9, 10.2), 2.15, 1.75), 2: ((1.35, 4.05, 6.75), 1.85, 2.0), 3: ((0.0, 2.5, 4.75), 1.6, 1.85), 4: ((0.0, 1.95), 1.55, 1.6)}
+GREAT = {1: ('gongdeng', 1.2, (1.72, 5.18, 8.55, 11.75)), 2: ('huagai', 1.2, (0.0, 2.7, 5.4, 8.0)), 3: ('gongdeng', 0.95, (1.25, 3.65, 5.75)), 4: ('lotus', 1.15, (0.97, 2.9))}
+
+
+def screens():
+    """(stage, x, z, w, h) of every painted screen on one long face."""
+    out = []
+    for k, (X, w, h) in SCREENS.items():
+        z = STAGES[k][2] + 0.62 + h / 2 + (0.25 if k == 1 else 0.0)
+        out += [(k, sx * px, z, w, h) for px in X for sx in ((-1, 1) if px else (1,))]
+    return out
+
+
 def in_door(x, z, m=0.0):
     x, z = np.asarray(x, float), np.asarray(z, float)
     o = np.zeros(np.broadcast(x, z).shape, bool)
@@ -293,6 +340,19 @@ def _panel(mb, x, z, w, h, y, sg, i, rnd):
         box(mb, (x + dx, y + sg * 0.075, z + dz), (max(wx - 0.05, 0.035), 0.02, max(wz - 0.05, 0.035)), mat=3)
 
 
+def _screen(mb, x, z, w, h, y, sg, band, i, r, yaw=0.0):
+    """A painted silk (tex.arch_silks: 0 dragons, 1 lotus scroll, 2 cranes, 3 magpies) stretched over a lamp box on a stage's face,
+    turned by `yaw` to follow the round ones."""
+    a, c = w / 2, h / 2
+    M = Matrix.Translation((x, y, z)) @ Matrix.Rotation(yaw, 4, 'Z')
+    V = [(a * sg, 0, -c), (-a * sg, 0, -c), (-a * sg, 0, c), (a * sg, 0, c)]
+    u0, u1, v0, v1 = (i + 0.02) / 5, (i + 0.98) / 5, 1 - (band + 0.98) / 4, 1 - (band + 0.02) / 4
+    mb.add(V, [(0, 1, 2, 3)], UV=[(u0, v0), (u1, v0), (u1, v1), (u0, v1)], mat=12, col=(float(r.uniform(0.35, 0.93)), float(r.random()), 0.55, 1), M=M)
+    for (dx, dz, wx, wz) in ((0, c + 0.05, w + 0.2, 0.1), (0, -c - 0.05, w + 0.2, 0.1), (a + 0.05, 0, 0.1, h), (-a - 0.05, 0, 0.1, h)):
+        box(mb, (dx, -sg * 0.02, dz), (wx, 0.2, wz), mat=2, M=M)
+        box(mb, (dx, sg * 0.085, dz), (max(wx - 0.05, 0.035), 0.02, max(wz - 0.05, 0.035)), mat=3, M=M)
+
+
 def _archivolt(mb, cx, w, hs, y, sg):
     """The painted board round an opening, gilt beads along its edges."""
     a = np.linspace(math.pi, 0, 25)
@@ -356,7 +416,7 @@ def build(name, x, y, coll_, seed=11, wash=1.0):
     B = Boughs(r)
     # frame materials: 0 matting, 1 fir poles, 2 vermilion, 3 gilt, 4 snow, 5 rope, 6 dyed silk, 7 painted silk, then the boards
     ms = [mats.mat('matting'), mats.mat('fir_pole'), mats.mat('verm'), mats.mat('gold'), mats.mat('snow'), mats.mat('rope'), mats.mat('streamer_silk'), mats.mat('scroll_silk'),
-          mats.plaque_mat('aoshan'), mats.plaque_mat('aoshan_r'), mats.plaque_mat('aoshan_l'), mats.mat('red_cloth')]
+          mats.plaque_mat('aoshan'), mats.plaque_mat('aoshan_r'), mats.plaque_mat('aoshan_l'), mats.mat('red_cloth'), mats.mat('gate_silk')]
     a0, b0, _, h0 = STAGES[0]
     # ── the base: matting on poles, three passages through it
     for sg in (-1, 1):
@@ -393,6 +453,11 @@ def build(name, x, y, coll_, seed=11, wash=1.0):
                 for (px, pz, w_, h_) in _panels():              # leave the pictures clear
                     keep &= ~(f & (np.abs(np.abs(P[:, 0]) - px) < w_ / 2 + 0.16) & (np.abs(Z - 0.25 - pz) < h_ / 2 + 0.2))
                 keep &= ~(f & (np.abs(np.abs(P[:, 0]) - 3.44) < 0.45) & (np.abs(Z - 2.9) < 2.2))
+            else:
+                f = np.abs(np.abs(P[:, 1]) - front(k, P[:, 0])) < 0.35
+                for (k_, px, pz, w_, h_) in screens():
+                    if k_ == k:
+                        keep &= ~(f & (np.abs(P[:, 0] - px) < w_ / 2 + 0.2) & (np.abs(Z - 0.22 - pz) < h_ / 2 + 0.24))
             B.lay(np.c_[P, Z][keep], N[keep], down=0.8, out=(0.45, 1.05), scale=(0.95, 1.45), snow=0.015)
         # a thick garland along the terrace's edge, holding the snow
         P, N = walk(outline(k, EAVE + 0.02), 0.27, r.random())
@@ -440,6 +505,12 @@ def build(name, x, y, coll_, seed=11, wash=1.0):
             X = sx * 3.44 * -sg
             _board(mb, X, sg * (b0 + 0.2), 2.95, 0.62, 3.7, sg, m)
         _board(mb, 0.0, sg * (b0 + EAVE + 0.12), h0 + 0.72, 3.5, 1.3, sg, 8, tilt=0.16)
+        for j, (k, px, pz, w, h) in enumerate(screens()):
+            yi, yo = float(front(k, max(abs(px) - w / 2, 0.0))), float(front(k, abs(px) + w / 2))
+            if px == 0.0:
+                yi = yo = float(front(k, w / 2, 0.02))
+            _screen(mb, px, pz, w, h, sg * ((yi + yo) / 2 + 0.17), sg, {1: (0, 2)[int(round(abs(px) / 3.45)) % 2], 2: 2, 3: 1, 4: 2}[k], int(r.integers(0, 5)), r,
+                    yaw=-sg * (1 if px >= 0 else -1) * math.atan2(yi - yo, w) * -1.0)
     # ── silk: swags under every terrace, knotted at the posts, in the five colours
     cols = [RED, GOLD_, RED, GREEN, RED, GOLD_, RED, BLUE]
     for k in range(5):
@@ -482,8 +553,9 @@ def build(name, x, y, coll_, seed=11, wash=1.0):
             cyl(mb, (p1[0], p1[1], 0.0), 0.07, 0.6, n=7, mat=1)
     ob = mb.obj(name + '_frame', ms, C)
     ob.location = (x, y, 0)
-    # ── lanterns: three rows to a stage, one kind to a row
+    # ── lanterns
     n_l = _lanterns(name, x, y, C, r)
+    smoke(name, x, y, C)
     # ── immortals on the terraces: the Eight on the fourth stage, six haloed deities on the third, on the second
     #    boys, attendants and officials of heaven; some of the close attendants still up there lighting lamps
     _company(name, x, y, C, r)
@@ -529,74 +601,136 @@ def _ladder(mb, p0, p1, w=0.5):
         sweep(mb, [(0.02 * math.cos(a), 0.02 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 6)[:-1]], np.array([q - (0, w / 2 + 0.05, 0), q + (0, w / 2 + 0.05, 0)]), mat=1, smooth=True)
 
 
+def _burn(r):
+    """How a lamp burns: a few guttering or out, some low, most well, the odd one freshly trimmed."""
+    return float(r.choice([-0.88, -0.45, 0.25, 0.8, 1.5], p=[0.07, 0.17, 0.36, 0.28, 0.12]))
+
+
 def _lanterns(name, x, y, C, r):
-    # (stage, height of the hook under the head of the stage, spacing, kind, colours in turn, scale)
-    rows = [(1, 0.8, 1.75, 'gongdeng', ('red',), 0.8), (1, 1.75, 1.32, 'ball', ('red', 'yellow', 'red', 'white'), 0.88), (1, 2.72, 1.32, 'shadeng', ('red', 'red', 'yellow'), 0.72),
-            (2, 0.72, 1.7, 'huagai', ('red', 'yellow'), 0.92), (2, 1.65, 1.3, 'gourd', ('yellow', 'red', 'red'), 0.86), (2, 2.55, 1.3, 'shadeng', ('red', 'red', 'white'), 0.68),
-            (3, 0.68, 1.6, 'gongdeng', ('red',), 0.7), (3, 1.5, 1.25, 'lotus', ('red', 'white', 'yellow'), 0.95), (3, 2.3, 1.25, 'ball', ('red', 'yellow'), 0.76),
-            (4, 0.62, 1.5, 'huagai', ('red', 'yellow'), 0.78), (4, 1.3, 1.2, 'shadeng', ('red', 'yellow', 'red'), 0.6), (4, 1.98, 1.2, 'ball', ('red', 'red', 'green'), 0.62)]
-    by, LP, n = {}, [], 0
-    poles = MB()
-    for i, (k, dz, ds, kind, cc, s) in enumerate(rows):
-        z = STAGES[k][3] - dz
-        off = EAVE + 0.02 if i % 3 == 0 else 0.6                # the top row hangs from the terrace above, the others from poles
-        P, N = walk(outline(k, off), ds, 0.5 * (i % 2))
-        for j, (p, nn) in enumerate(zip(P, N)):
-            if r.random() < 0.03:
-                continue                                       # one has burnt out and been taken down
-            c = cc[j % len(cc)]
-            q = (x + p[0] + r.normal(0, 0.03), y + p[1] + r.normal(0, 0.03), z + r.normal(0, 0.035))
-            by.setdefault((kind, c, s), []).append(q)
-            n += 1
-            if (j + i) % 2 == 0:
-                LP.append((q[0] + nn[0] * 0.22, q[1] + nn[1] * 0.22, q[2] - 0.62 * s - 0.1))
-        if i % 3:
-            pl = outline(k, off)
-            ring = np.vstack([pl, pl[:1]])
-            for a, b in zip(ring[:-1], ring[1:]):
-                L = float(np.linalg.norm(b - a))
-                cyl(poles, (0, 0, 0), 0.035, L, n=6, mat=0, M=Matrix.Translation((a[0], a[1], z + 0.42)) @ Matrix.Rotation(math.atan2(b[1] - a[1], b[0] - a[0]), 4, 'Z') @ Matrix.Rotation(math.pi / 2, 4, 'Y'))
-            for (p, nn) in zip(*walk(pl, 2.4, 0.5)):
-                cyl(poles, (0, 0, 0), 0.04, off + 0.1, n=6, mat=0,
-                    M=Matrix.Translation((p[0], p[1], z + 0.42)) @ Matrix.Rotation(math.atan2(-nn[1], -nn[0]), 4, 'Z') @ Matrix.Rotation(math.pi / 2, 4, 'Y'))
+    """Few and large, not a scatter of sparks: under the eave of every terrace the great lanterns, one between each two
+    screens; at the ends two rows of ball, gourd and gauze ones; small lamps standing along the railings."""
+    by, LP, LM, LF, n = {}, [], [], [], 0
+    hue = {'gongdeng': ('red',), 'huagai': ('red', 'white', 'red', 'yellow'), 'lotus': ('white', 'red', 'white')}
+    for k, (kind, s, X) in GREAT.items():
+        z = STAGES[k][3] - 0.2 - 0.22 * s
+        for sg in (-1, 1):
+            for j, px in enumerate(X):
+                for sx in ((-1, 1) if px else (1,)):
+                    q = (x + sx * px + r.normal(0, 0.04), y + sg * front(k, px, 0.42), z + r.normal(0, 0.03))
+                    s_ = round(s * (1.2 if (k == 2 and px == 0.0) else 1.0), 2)
+                    by.setdefault((kind, hue[kind][(j + (sx > 0)) % len(hue[kind])], s_), []).append((*q, _burn(r)))
+                    LP.append((q[0], q[1] + sg * 0.32, q[2] - 0.8 * s))
+        # the ends
+        a, b = STAGES[k][0], STAGES[k][1]
+        for sx in (-1, 1):
+            for row, (dz, kd, cc, s2) in enumerate(((0.45, 'ball', ('red', 'yellow', 'white'), 1.0), (1.75, ('shadeng', 'gourd')[k % 2], ('red', 'red', 'green', 'yellow'), 0.8))):
+                Yk = np.arange(-(b - 1.1), b - 1.0, 1.75) + (0.5 if row else 0.0)
+                for j, py in enumerate(Yk):
+                    px = a * (1 - min(abs(py) / b, 0.97) ** (SQUARE[k] or 40)) ** (1 / (SQUARE[k] or 40)) + 0.42
+                    q = (x + sx * px, y + py, STAGES[k][3] - dz)
+                    by.setdefault((kd, cc[(j + row + k) % len(cc)], s2), []).append((*q, _burn(r)))
+                    (LP if row == 0 else LM).append((q[0] + sx * 0.3, q[1], q[2] - 0.7 * s2))
+        # lamps along the railing of the terrace at the stage's foot
+        zr = STAGES[k - 1][3] + 0.93
+        P, N = walk(outline(k - 1, EAVE - 0.1), 2.6, 0.0)
+        for (px, py), (nx, ny) in zip(P, N):
+            by.setdefault(('lotus', 'yellow', 0.5), []).append((x + px, y + py, zr + 0.62 * 0.5, _burn(r)))
+            LF.append((x + px - nx * 0.18, y + py - ny * 0.18, zr + 0.3))
     # the base: a great lantern in every doorway, palace lanterns between the posts, small ones on the piers
     b0, h0 = STAGES[0][1], STAGES[0][3]
     for sg in (-1, 1):
         for (cx, w, hs) in DOORS:
-            by.setdefault(('gongdeng', 'red', 1.45 if cx == 0 else 0.95), []).append((x + cx, y + sg * (b0 - 0.5), hs + w / 2 - (1.3 if cx == 0 else 0.85)))
+            by.setdefault(('gongdeng', 'red', 1.45 if cx == 0 else 0.95), []).append((x + cx, y + sg * (b0 - 0.5), hs + w / 2 - (1.3 if cx == 0 else 0.85), 0.9))
         for px in (6.3, 10.55, 14.55):
             for sx in (-1, 1):
-                by.setdefault(('shadeng', 'yellow' if px == 10.55 else 'red', 0.95), []).append((x + sx * px, y + sg * (b0 + 0.95), h0 - 1.35))
+                by.setdefault(('shadeng', 'yellow' if px == 10.55 else 'red', 0.95), []).append((x + sx * px, y + sg * (b0 + 0.95), h0 - 1.35, _burn(r)))
                 LP.append((x + sx * px, y + sg * (b0 + 1.1), h0 - 1.9))
         for px in (4.1, 7.35, 9.45, 11.75, 13.6):
             for sx in (-1, 1):
-                by.setdefault(('tong' if px in (7.35, 9.45) else 'fish', 'red' if px != 11.75 else 'yellow', 0.62), []).append((x + sx * px, y + sg * (b0 + 0.7), h0 - 0.75))
+                by.setdefault(('tong' if px in (7.35, 9.45) else 'fish', 'red' if px != 11.75 else 'yellow', 0.62), []).append((x + sx * px, y + sg * (b0 + 0.7), h0 - 0.75, _burn(r)))
                 n += 1
+    n = 0
     for (kind, c, s), P in sorted(by.items()):
-        dressing.hang(f'{name}_lan_{kind}_{c}_{int(s * 100)}', np.array(P), C, kind, c, s, seed=int(s * 1000) + len(kind), power=0.0, gain=0.9,
-                      yaw=None if kind != 'fish' else 0.0)
-    ob = poles.obj(name + '_lampoles', [mats.mat('fir_pole')], C)
-    ob.location = (x, y, 0)
-    dressing.light_rig(name + '_lights', np.array(LP), C, (1.0, 0.52, 0.2), 24.0)
+        P = np.array(P)
+        n += len(P)
+        up = P[:, 2] > h0 + 0.3                                 # (above the base they hang close under the eave, on a short line)
+        for q, cord, tag in ((P[up], 0.02 if (kind, s) == ('lotus', 0.5) else 0.22, 'u'), (P[~up], None, 'b')):
+            if len(q):
+                dressing.hang(f'{name}_lan_{kind}_{c}_{int(s * 100)}{tag}', q[:, :3], C, kind, c, s, seed=int(s * 1000) + len(kind), power=0.0, gain=q[:, 3], cord=cord,
+                              yaw=None if kind != 'fish' else 0.0)
+    warm = (1.0, 0.52, 0.2)
+    dressing.light_rig(name + '_lights', np.array(LP), C, warm, 34.0)
+    dressing.light_rig(name + '_lights_m', np.array(LM), C, warm, 18.0)
+    dressing.light_rig(name + '_lights_f', np.array(LF), C, warm, 6.0)
     dressing.light_rig(name + '_doors', np.array([(x + cx, y + sg * 2.6, hs * 0.95) for (cx, w, hs) in DOORS for sg in (-1, 1)]), C, (1.0, 0.5, 0.2), 34.0)
+    # the row of lamps along each railing, as the light they throw up on the images and the painted silk
+    for k in range(1, 5):
+        a = min(STAGES[k][0] - 0.6, STAGES[k - 1][0] - 1.2)
+        for sg in (-1, 1):
+            _strip(f'{name}_wash_foot_{k}{"sn"[sg > 0]}', C, (x, y + sg * (front(k - 1, 0.0) + EAVE - 0.22), STAGES[k - 1][3] + 0.2), sg, 2 * a, 5.5 * a, warm)
     return n
 
 
+def _strip(name, C, loc, sg, ln, power, col):
+    """Footlights: a long low light just inside a railing, thrown up and in at the stage's face (sg: the side it is on)."""
+    L = bpy.data.lights.new(name, 'AREA')
+    L.shape = 'RECTANGLE'
+    L.size, L.size_y = ln, 0.25
+    L.energy = power
+    L.color = col
+    o = bpy.data.objects.new(name, L)
+    o.location = loc
+    o.rotation_euler = (-sg * math.radians(150), 0.0, 0.0)
+    C.objects.link(o)
+    o.visible_camera = False
+    o.visible_glossy = False
+    return o
+
+
+def smoke(name, x, y, C, seed=5):
+    """The lamps' smoke over the summit and the upper terraces, leaning south-east as the chimney smoke does."""
+    r = rng(seed)
+    for i, (px, py, z, H, R) in enumerate(((-0.6, -0.8, 21.5, 15.0, 2.3), (1.3, 0.6, 21.0, 12.0, 1.9), (-4.6, -1.6, 17.6, 12.0, 1.9), (4.9, -1.2, 17.2, 13.0, 2.0), (-8.2, -1.8, 14.2, 11.0, 1.8), (8.6, -2.0, 13.8, 11.0, 1.8))):
+        n, m = 26, 16
+        t = np.linspace(0, 1, n)
+        ax = px + 0.42 * H * t ** 1.5 + np.cumsum(r.normal(0, 0.09, n)) * t
+        ay = py - 0.38 * H * t ** 1.5 + np.cumsum(r.normal(0, 0.09, n)) * t
+        az = z + H * (0.9 * t + 0.1 * t ** 0.5)
+        rad = R * (0.35 + 0.25 * t ** 0.5 + 0.9 * t)
+        th = np.linspace(0, 2 * math.pi, m + 1)
+        wob = 1 + 0.14 * np.sin(2 * th[None, :] + 5 * t[:, None] + i) + 0.09 * np.sin(3 * th[None, :] - 8 * t[:, None])
+        G = np.stack([ax[:, None] + rad[:, None] * wob * np.cos(th), ay[:, None] + rad[:, None] * wob * np.sin(th), np.repeat(az[:, None], m + 1, 1)], -1)
+        mb = MB()
+        grid(mb, G, mat=0, UV=np.stack([np.zeros((n, m + 1)), np.repeat(t[:, None], m + 1, 1)], -1), smooth=True, flip=True)
+        o = mb.obj(f'{name}_smoke_{i}', [mats.mat('lamp_smoke')], C)
+        o.location = (x, y, 0.0)
+        dressing.camera_only(o)
+
+
 def _company(name, x, y, C, r):
-    items = []
+    items, tb = [], MB()
+
+    def seat(px, py, z, h, R):                                    # a gilt lotus throne, high enough to lift the image over the railing
+        lathe(tb, [(R * 0.95, 0.0), (R, 0.05), (R * 0.8, 0.1), (R * 0.72, h * 0.45), (R * 0.86, h * 0.55), (R * 1.06, h * 0.86), (R, h * 0.93), (R * 0.9, h), (0.0, h)], n=16, c=(px, py, z), mat=0)
+        for i in range(8):
+            q = 2 * math.pi * i / 8
+            lathe(tb, [(0.0, -0.13), (0.075, -0.06), (0.085, 0.02), (0.0, 0.13)], n=6, c=(px + R * 0.92 * math.cos(q), py + R * 0.92 * math.sin(q), z + h * 0.72), mat=1)
+        return z + h
     for sg in (-1, 1):
         yaw = 0.0 if sg < 0 else math.pi
-        for i in range(8):                                    # 八仙慶壽, on the terrace under the fourth stage
-            px = (i - 3.5) * 1.3
-            items.append((figures.immortal(i), px, sg * (STAGES[4][1] + 0.5 + 0.12 * (i % 2)), STAGES[3][3] + 0.05, yaw - 0.05 * (i - 3.5) * -sg, 1.12, i / 8 + 0.03))
-        for i in range(6):                                    # six deities with round haloes
-            px = (i - 2.5) * 2.35
-            items.append((figures.immortal((i * 3 + 1) % 8, halo=True), px, sg * (STAGES[3][1] + 0.6), STAGES[2][3] + 0.05, yaw, 1.3, ((i * 5) % 8) / 8 + 0.03))
-        for i in range(9):
-            px = (i - 4) * 2.25 + r.normal(0, 0.15)
-            if r.random() < 0.15:
-                continue
-            items.append((figures.immortal(int(r.integers(0, 8))), px, sg * (STAGES[2][1] + 0.65), STAGES[1][3] + 0.05, yaw + r.normal(0, 0.2), 1.08, float(r.random())))
+        for i in range(8):                                    # 八仙慶壽, on the terrace under the fourth stage, in a shallow arc
+            px = (i - 3.5) * 1.12
+            py = sg * float(front(4, px * 0.9, 0.62))
+            items.append((figures.immortal(i), px, py, seat(px, py, STAGES[3][3] + 0.05, 0.42, 0.36), yaw - 0.05 * (i - 3.5) * -sg, 1.1, i / 8 + 0.03))
+        for i, px in enumerate((-4.75, -2.5, 0.0, 2.5, 4.75)):           # five deities with round haloes
+            py = sg * float(front(3, px, 0.68))
+            items.append((figures.immortal((i * 3 + 1) % 8, halo=True), px, py, seat(px, py, STAGES[2][3] + 0.05, 0.46, 0.46), yaw, 1.32 if px else 1.42, ((i * 5) % 8) / 8 + 0.03))
+        for px in (-6.75, -4.05, -1.35, 1.35, 4.05, 6.75):          # and a company of immortals, some turned to their neighbour
+            px += r.normal(0, 0.1)
+            py = sg * float(front(2, px, 0.74))
+            items.append((figures.immortal(int(r.integers(0, 8))), px, py, seat(px, py, STAGES[1][3] + 0.05, 0.55, 0.42), yaw + r.normal(0, 0.3), 1.25, float(r.random())))
+    o = tb.obj(name + '_thrones', [mats.mat('gold'), mats.mat('verm')], C)
+    o.location = (x, y, 0.0)
     by = {}
     for it in items:
         by.setdefault(it[0], []).append(it[1:])

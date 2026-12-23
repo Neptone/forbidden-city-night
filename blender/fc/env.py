@@ -272,7 +272,7 @@ def set_haze(air, low, top):
 
 
 def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignette=0.35, grade=True, shadow_desat=0.0,
-               desat_lo=0.02, desat_hi=0.2, desat_tint=(0.93, 0.98, 1.08)):
+               desat_lo=0.02, desat_hi=0.2, desat_tint=(0.93, 0.98, 1.08), pale=0.0):
     sc = bpy.context.scene
     ng = bpy.data.node_groups.get('FC_Comp')
     if ng:
@@ -319,6 +319,24 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
         L.new(img, dm.inputs[6])
         L.new(grey.outputs[2], dm.inputs[7])
         img = dm.outputs[2]
+    # and as a thing grows bright its colour pales, as film and the eye have it: lamplit snow goes to pale gold, the heart
+    # of a lantern almost to white, while red walls and robes in the same light keep their red
+    if pale > 0:
+        bw = N.new('CompositorNodeRGBToBW')
+        L.new(img, bw.inputs['Image'])
+        mr = N.new('ShaderNodeMapRange')
+        mr.interpolation_type = 'SMOOTHSTEP'
+        L.new(bw.outputs['Val'], mr.inputs[0])
+        mr.inputs[1].default_value = 0.12
+        mr.inputs[2].default_value = 0.8
+        mr.inputs[3].default_value = 0.0
+        mr.inputs[4].default_value = pale
+        pm = N.new('ShaderNodeMix')
+        pm.data_type = 'RGBA'
+        L.new(mr.outputs[0], pm.inputs[0])
+        L.new(img, pm.inputs[6])
+        L.new(bw.outputs['Val'], pm.inputs[7])
+        img = pm.outputs[2]
     # fog: mix toward fog colour by mist, on geometry only.  The film is premultiplied, so the
     # fog colour is weighted by alpha and the alpha kept as rendered: an edge pixel half ground,
     # half sky then fogs to exactly the fog colour (no dark seam along the horizon)

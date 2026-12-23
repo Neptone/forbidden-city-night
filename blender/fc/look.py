@@ -19,8 +19,8 @@ LOOK = dict(
     fog=None, fog_max=1.0, fog_gain=1.02, glare=0.85, vignette=0.36,
     # night vision: what is dim loses its colour toward blue, so lamplight dying away on snow turns blue, not brown,
     # and red walls out of the lamps' reach go nearly black
-    shadow_desat=0.8, desat_lo=0.015, desat_hi=0.15, desat_tint=(0.74, 0.93, 1.26),
-    lantern=7.0, door=0.3, wash=2.0, moon_az=env.MOON_AZ, moon_el=env.MOON_EL,
+    shadow_desat=0.8, pale=0.4, desat_lo=0.015, desat_hi=0.15, desat_tint=(0.74, 0.93, 1.26),
+    lantern=7.0, door=0.3, wash=2.0, lamp_pale=0.6, moon_az=env.MOON_AZ, moon_el=env.MOON_EL,
     # hue-preserving tone map: vermilion and red silk stay deep red under flame light instead of
     # going salmon-pink the way AgX takes bright reds; lantern lights are cut above the horizontal
     # lantern lights are points: the silk walls pass light upward too, so the brackets and painted
@@ -68,12 +68,20 @@ def apply(**over):
     env.haze_outputs()
     env.set_haze(P['haze_air'], P['haze_low'], P['haze_top'])
     env.compositor(fog_color=P['fog'], fog_max=P['fog_max'], glare=P['glare'], vignette=P['vignette'],
-                   shadow_desat=P['shadow_desat'], desat_lo=P['desat_lo'], desat_hi=P['desat_hi'], desat_tint=P['desat_tint'])
+                   shadow_desat=P['shadow_desat'], desat_lo=P['desat_lo'], desat_hi=P['desat_hi'], desat_tint=P['desat_tint'], pale=P['pale'])
     # light groups: lantern point lights, door glow areas, 鳌山 wash
+    # (snow under a candle is pale gold to the eye beside it, not the orange of the flame's own colour temperature:
+    # every warm light is drawn part of the way toward that)
     for L in bpy.data.lights:
         base = L.get('base_energy')
         if base is None:
             L['base_energy'] = base = L.energy
+        if L.type != 'SUN':
+            c0 = L.get('base_col')
+            if c0 is None:
+                L['base_col'] = c0 = list(L.color)
+            if c0[0] > 0.95 and c0[2] < 0.6:
+                L.color = [a + (b - a) * P['lamp_pale'] for a, b in zip(c0, (1.0, 0.72, 0.46))]
         if L.type in ('POINT', 'SPOT') and L.get('lantern', _is_lantern(L.name)):
             # a lantern's lid and base plate stop most of the light going up: the eaves above
             # stay in moonlit shadow and the light falls in pools on the walls and the ground

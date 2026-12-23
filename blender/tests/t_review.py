@@ -19,7 +19,7 @@ VIEWS = {
     'v5_roofs': ((52, -76, 23), (4, -24, 15.5), 32),
     'v6_wansui': ((0, 762, 92), (0, 150, -30), 34),
     'v7_aoshan': ((-16, -702, 3.4), (-1, -622, 10.5), 28),
-    'v8_qianbu': ((-3.9, -1710, 2.6), (-3.3, -1600, 5.0), 30),
+    'v8_qianbu': ((-2.6, -1714, 2.5), (-0.4, -1600, 5.2), 30),
 }
 if 'cam' in kw:                                   # a one-off view: cam=x,y,z tgt=x,y,z lens=.. name=..
     VIEWS[kw.get('name', 'custom')] = (tuple(map(float, kw['cam'].split(','))), tuple(map(float, kw['tgt'].split(','))),

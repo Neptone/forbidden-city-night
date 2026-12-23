@@ -748,8 +748,11 @@ def populate(root, Y):
     # 3. lantern processions: north along the 千步廊 street (shot S02), and across the
     #    乾清宮 courtyard (shot S09)
     # beside the 御路 (the axial way itself is the emperor's), on its west side
-    procession(C, L, 'Bearers_qianbu', (-7.2, Y['daming'] + 118, 0.0), 0.0, 9, (1, F['S03'][0]), speed=1.0, spacing=3.4, files=(-1.3, 1.3),
+    procession(C, L, 'Bearers_qianbu', (-7.3, Y['daming'] + 127, 0.0), 0.0, 9, (1, F['S03'][0]), speed=1.0, spacing=3.4, files=(-1.2, 1.2),
                power=24.0, seed=3)
+    # and on the east side a few officials on their way in to see the lanterns, a servant lighting them along
+    procession(C, L, 'Bearers_qianbu_e', (7.1, Y['daming'] + 123.5, 0.0), 0.0, 1, (1, F['S03'][0]), speed=0.8, files=(0.0,), power=24.0, seed=37)
+    procession(C, L, 'Walk_qianbu_e', (7.5, Y['daming'] + 120.5, 0.0), 0.0, 2, (1, F['S03'][0]), speed=0.8, spacing=1.9, files=(-0.5, 0.5), seed=38, who='official')
     procession(C, L, 'Bearers_qianqing', (0, Y['qianqing_men'] + 16, 0.0), 0.0, 4, (F['S09'][0] - 23, F['S09'][1] + 40), speed=0.9,
                files=(-1.4, 1.4), z=1.5, power=24.0, seed=4, rank=1)
     night_watch(C, L)

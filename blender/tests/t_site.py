@@ -7,7 +7,7 @@ buildings stand and join.
 what: court = the three great halls, their terrace, galleries and gates; inner, side, que, arch, huts
 (fc/ming.py); walls = the palace wall, its towers and side gates; moat = moat and ground; terrain; garden;
 wumen; south; fill = the side courts; lanterns; people; bake = the snow maps, drifts and prints.
-like=S11 lights it as that shot of the film."""
+like=S11 lights it as that shot of the film; frame=N puts the people where they are on that frame."""
 import sys
 import os
 import time
@@ -105,6 +105,8 @@ for name, c, t, lens in views:
     cam.rotation_euler = (t - c).to_track_quat('-Z', 'Y').to_euler()
     cam.data.lens = float(lens)
     sc.render.filepath = os.path.join(out, name + '.png')
+    if 'frame' in kw:
+        sc.frame_set(int(kw['frame']))
     t1 = time.time()
     bpy.ops.render.render(write_still=True)
     print('VIEW', name, round(time.time() - t1, 1), flush=True)

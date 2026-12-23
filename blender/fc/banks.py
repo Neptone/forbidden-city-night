@@ -11,7 +11,7 @@ import numpy as np
 from .core import MB, grid, rng, instance, smoothstep, proto_coll
 from . import mats
 
-STEP = 0.17
+STEP, STEP_NEAR = 0.17, 0.08
 D = np.array([-0.05, 0.03, 0.09, 0.15, 0.21, 0.28, 0.36, 0.46, 0.58, 0.72, 0.88, 1.05, 1.23, 1.42, 1.62, 1.83, 2.05, 2.28, 2.52, 2.78, 3.06, 3.4])
 
 
@@ -59,7 +59,12 @@ def bank(mb, hw, y0, y1, z, mat, seed=0, skip=(), lumps=None, height=1.0, close=
         for (a, b) in stretches(min(y0, y1), max(y0, y1), skip):
             if b - a < 4.0:
                 continue
-            ys = np.linspace(a, b, int((b - a) / STEP) + 1)
+            ys, q = [], a                                                    # finer where it is seen from near by
+            while q < b:
+                ys.append(q)
+                q += STEP_NEAR if any(c0 < q < c1 for (c0, c1) in close) else STEP
+            ys = np.array(ys + [b])
+            at = lambda y_: np.clip(np.searchsorted(ys, y_) - 1, 0, len(ys) - 1)      # noqa: E731
             # both ends run out to nothing over a couple of metres
             end = smoothstep(0.0, 2.6, ys - a) * smoothstep(0.0, 2.6, b - ys)
             crest = (0.1 + 0.11 * noise1(r, ys, 5.0) + 0.07 * noise1(r, ys, 1.3)) * height
@@ -71,10 +76,11 @@ def bank(mb, hw, y0, y1, z, mat, seed=0, skip=(), lumps=None, height=1.0, close=
             edges = a - 0.4 + np.cumsum(r.uniform(0.26, 0.4, int((b - a) / 0.26) + 4))
             k = np.searchsorted(edges, ys)
             mid = np.r_[a - 0.2, 0.5 * (edges[1:] + edges[:-1]), b + 0.2][np.clip(k, 0, len(edges))]
-            facet = r.uniform(-0.055, 0.055, len(edges) + 1)[np.clip(k, 0, len(edges))] + \
-                r.uniform(-0.2, 0.2, len(edges) + 1)[np.clip(k, 0, len(edges))] * (ys - mid)
+            facet = r.uniform(-0.075, 0.075, len(edges) + 1)[np.clip(k, 0, len(edges))] + \
+                r.uniform(-0.3, 0.3, len(edges) + 1)[np.clip(k, 0, len(edges))] * (ys - mid)
             cut = -0.02 + 0.2 * noise1(r, ys, 9.0) ** 2 + 0.12 * noise1(r, ys, 1.9) + facet
-            face = 0.16 + 0.26 * noise1(r, ys, 1.7)
+            # cut nearly upright by most strokes, slumped where the next one broke it down
+            face = 0.07 + 0.3 * smoothstep(0.45, 0.8, noise1(r, ys, 1.1))
             top = 0.08 + 0.4 * noise1(r, ys, 2.6)
             out = 0.4 + 2.4 * crest
             d = D[None, :] - cut[:, None]
@@ -88,6 +94,9 @@ def bank(mb, hw, y0, y1, z, mat, seed=0, skip=(), lumps=None, height=1.0, close=
             piles = []
             yh = a + r.uniform(9, 20) + (13.0 if sx > 0 else 0.0)
             while yh < b - 4.0:
+                if any(c0 - 4 < yh < c1 + 4 for (c0, c1) in close):         # (not where the camera comes down among them)
+                    yh = max(c1 for (c0, c1) in close if c0 - 4 < yh < c1 + 4) + r.uniform(4.5, 12.0)
+                    continue
                 H, R = r.uniform(0.3, 0.52) * height, r.uniform(0.75, 1.05)
                 dc, ry = r.uniform(1.1, 1.5), R * r.uniform(1.0, 1.4)
                 rho = np.sqrt(((ys[:, None] - yh) / ry) ** 2 + ((D[None, :] - dc) / R) ** 2)
@@ -106,26 +115,26 @@ def bank(mb, hw, y0, y1, z, mat, seed=0, skip=(), lumps=None, height=1.0, close=
             if lumps is None:
                 continue
             # the clods the ridge is made of, thick on the crest and rolling off behind; crumbs on the stone
-            n = int((b - a) * 11.0)
+            n = int((b - a) * 19.0)
             yy = r.uniform(a + 1.0, b - 1.0, n)
-            i = np.clip(((yy - a) / (b - a) * (len(ys) - 1)).astype(int), 0, len(ys) - 1)
+            i = at(yy)
             kind = r.random(n)
-            dd = np.where(kind < 0.24, cut[i] + r.normal(-0.05, 0.12, n), cut[i] + face[i] * r.uniform(0.3, 1.0, n) + r.random(n) ** 1.7 * (top[i] + out[i] * 1.25))
-            rr = np.where(kind < 0.24, r.uniform(0.012, 0.042, n), np.clip(0.062 * np.exp(r.normal(0, 0.5, n)), 0.02, 0.19) * (0.6 + 2.6 * crest[i]))
+            dd = np.where(kind < 0.3, cut[i] + r.normal(-0.05, 0.12, n), cut[i] + face[i] * r.uniform(0.3, 1.0, n) + r.random(n) ** 1.7 * (top[i] + out[i] * 1.25))
+            rr = np.where(kind < 0.3, r.uniform(0.01, 0.036, n), np.clip(0.045 * np.exp(r.normal(0, 0.62, n)), 0.014, 0.17) * (0.6 + 2.6 * crest[i]))
             for (yh, dc, R, ry) in piles:                                    # and heaped on the heaps
                 m = int(r.integers(26, 44))
                 t, q = r.uniform(0, 2 * math.pi, m), r.random(m) ** 0.7 * 1.3
                 yy = np.r_[yy, yh + ry * q * np.cos(t)]
                 dd = np.r_[dd, dc + R * q * np.sin(t)]
                 rr = np.r_[rr, np.clip(0.085 * np.exp(r.normal(0, 0.45, m)), 0.03, 0.2)]
-            i = np.clip(((yy - a) / (b - a) * (len(ys) - 1)).astype(int), 0, len(ys) - 1)
+            i = at(yy)
             dd = np.clip(dd, -0.32, 3.3)
             j = np.clip(np.searchsorted(D, dd), 0, len(D) - 1)
             hz = np.maximum(h[i, j], 0.0)
             near = np.zeros(len(yy), bool)
             for (c0, c1) in close:
                 near |= (yy > c0) & (yy < c1)
-            keep = near | (r.random(len(yy)) < 0.33)
+            keep = near | (r.random(len(yy)) < 0.2)
             lumps += [(sx * (hw + q), y_, z + float(g) + 0.12 * float(rad), float(rad)) for q, y_, g, rad in zip(dd[keep], yy[keep], hz[keep], rr[keep])]
 
 
@@ -149,9 +158,19 @@ def _proto_clod(v):
             bm.verts.new(q)
         bmesh.ops.convex_hull(bm, input=bm.verts)
         bmesh.ops.delete(bm, geom=[w for w in bm.verts if not w.link_faces], context='VERTS')
+        # it is snow and not stone: the arrises crumble, the faces are grainy
+        bmesh.ops.dissolve_limit(bm, angle_limit=0.3, verts=bm.verts, edges=bm.edges)
+        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=0.1, segments=2, profile=0.6, affect='EDGES', clamp_overlap=True)
+        bmesh.ops.triangulate(bm, faces=bm.faces)
+        bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if e.calc_length() > 0.22], cuts=1)
+        bmesh.ops.triangulate(bm, faces=bm.faces)
+        V = np.array([w.co[:] for w in bm.verts])
+        K, ph = r.normal(size=(9, 3)) * np.r_[[2.5] * 3, [6.0] * 3, [12.0] * 3][:, None], r.uniform(0, 6.3, 9)
+        g = np.sin(V @ K.T + ph) @ np.r_[[0.05] * 3, [0.032] * 3, [0.018] * 3]
+        V = V * (1.0 + g + r.normal(0, 0.012, len(V)))[:, None]
         bm.verts.index_update()
         mb = MB()
-        mb.add(np.array([w.co[:] for w in bm.verts]), [tuple(w.index for w in f.verts) for f in bm.faces], mat=0, smooth=False)
+        mb.add(V, [tuple(w.index for w in f.verts) for f in bm.faces], mat=0, smooth=True)
         bm.free()
         return mb.obj(f'proto_clod_{v}', [mats.mat('snow_bank')], proto_coll())
     return dressing._p(('clod', v), make)

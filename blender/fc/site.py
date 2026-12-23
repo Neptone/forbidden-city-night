@@ -273,6 +273,7 @@ def santai(C):
     from . import ming
     gaps += ming.rail_gaps()
     rails = []
+    sb = MB()
     for k in range(3):
         poly = parts.offset_poly(poly0, -4.2 * k)
         z0 = th * k
@@ -280,6 +281,7 @@ def santai(C):
         parts.poly_cap(mb, poly, z0 + th, 1)
         rp = parts.offset_poly(poly, -0.35)
         rails += parts.railing(f'Santai_rail_{k}', rp, z0 + th, C, spacing=1.55, gaps=gaps)
+        parts.snow_lip(sb, poly, z0 + th, gaps=gaps, seed=k)
     rb = MB()
     for (cx, wd, yl, dirn) in groups:
         ys = Y['santai_s'] if dirn < 0 else Y['santai_n']
@@ -291,6 +293,9 @@ def santai(C):
             zt, zb = th * (k + 1), th * k
             parts.stairs(mb, cx, ystart, zb, zt, wd, direction=dirn, yulu=yl, mat=0, yulu_mat=3, riser_mat=2, run_per_step=run, rise=rise)
             yfoot = ystart + dirn * L
+            # the way up to the great hall is swept, a lane on either side of the 御路; on the side flights the snow lies
+            parts.tread_snow(sb, cx, ystart, zb, zt, wd, run=run, rise=rise, direction=dirn, yulu=yl, lane=1.75 if yl else None,
+                             seed=int(cx) + 10 * k + (5 if dirn > 0 else 0) + 40)
             pts += [(ystart, zt), (yfoot, zb)] if k < 2 else [(yfoot, zb)]
             if k > 0:
                 yland = yfoot + dirn * 1.6
@@ -302,7 +307,8 @@ def santai(C):
                 ystart = yland
         for sx in (-1, 1):
             parts.stair_rail(rb, cx + sx * (wd / 2 + 0.175), pts, snow_mat=1)
-    rb.obj('Santai_stair_rails', [mats.mat('marble'), mats.mat('snow')], C)
+    rb.obj('Santai_stair_rails', [mats.mat('marble_rail'), mats.mat('snow')], C)
+    sb.obj('Santai_snow', [mats.mat('snow')], C)
     ob = mb.obj('Santai', M_mat(['marble', 'pave', 'marble_riser', 'yulu']), C)
     return ob
 
@@ -367,7 +373,7 @@ def hall_platforms(C, H):
     flight_rails(0, 6, Y['qinan'] - 11, 1.6, -1)
     for sx in (-1, 1):            # 丹陛 ramp up to the 后三宫 platform
         parts.stair_rail(rb, sx * 5.8, [(127.0, 1.5), (140.3, 2.9)], drum=False, snow_mat=1)
-    rb.obj('Platform_stair_rails', [mats.mat('marble'), mats.mat('snow')], C)
+    rb.obj('Platform_stair_rails', [mats.mat('marble_rail'), mats.mat('snow')], C)
     mb.obj('Platforms', M_mat(['marble', 'pave', 'marble_riser', 'yulu']), C)
 
 

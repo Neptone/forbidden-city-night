@@ -475,7 +475,7 @@ def railing_protos(scale=1.0, snow=True):
     if key in _protos:
         return _protos[key]
     s = scale
-    ms = [mats.mat('marble'), mats.mat('snow')]
+    ms = [mats.mat('marble_rail'), mats.mat('snow')]
     post = _carved_post(s, snow).obj('proto_rail_post' + ('' if snow else '_dry'), ms, proto_coll())
     panel = _carved_panel(s, snow).obj('proto_rail_panel' + ('' if snow else '_dry'), ms, proto_coll())
     # 螭首, the terrace's rain spouts: a dragon's head at the end of a squared stone neck built into the
@@ -486,7 +486,7 @@ def railing_protos(scale=1.0, snow=True):
     if snow:
         # snow along the neck and between the horns, icicles from the lip (meltwater from the deck runs
         # out through the spout by day and freezes at dusk)
-        _loft(mb, [(0.02, 0.1, 0.13, 0.03), (0.42, 0.1, 0.125, 0.04), (0.62, 0.12, 0.08, 0.045), (0.78, 0.14, 0.05, 0.02)], 1, Matrix.Diagonal((s, -s, s, 1.0)), n=8)
+        _loft(mb, [(0.02, 0.095, 0.11, 0.014), (0.42, 0.095, 0.1, 0.018), (0.62, 0.115, 0.06, 0.02), (0.78, 0.13, 0.03, 0.01)], 1, Matrix.Diagonal((s, -s, s, 1.0)), n=8)
         for (ix, iy, L_) in ((-0.03, -1.1, 0.26), (0.035, -1.08, 0.17), (0.0, -1.12, 0.11), (0.055, -0.95, 0.09)):
             lathe(mb, [(0.0, -L_ * s), (0.005 * s, -0.75 * L_ * s), (0.012 * s, -0.3 * L_ * s), (0.018 * s, 0.0), (0.0, 0.0)], n=6, mat=2, M=T(ix * s, iy * s, -0.11 * s))
     chi = mb.obj('proto_chishou' + ('' if snow else '_dry'), [mats.mat('marble'), mats.mat('snow'), mats.mat('icicle')], proto_coll())
@@ -578,6 +578,101 @@ def railing(name, poly, z, coll, M=None, spacing=1.6, closed=True, scale=1.0, ch
     if chis:
         out.append(instance(name + '_chi', chi, f(chis), quat_z(np.array(chq) + rz), np.array(chs), coll))
     return out
+
+
+def _noise1(r, s, step):
+    """Smooth random numbers 0..1 along s (metres), a new value every `step` metres."""
+    u = (s - s.min()) / step + r.random()
+    c = r.random(int(u.max()) + 3)
+    i = u.astype(int)
+    f = u - i
+    f = f * f * (3 - 2 * f)
+    return c[i] * (1 - f) + c[i + 1] * f
+
+
+def snow_lip(mb, poly, z, gaps=(), inner=0.25, h=(0.11, 0.21), over=0.09, mat=0, seed=0, step=0.13):
+    """The night's snow on the ledge outside a balustrade: a soft roll banked against its foot and hanging a hand's
+    breadth over the edge of the terrace, here and there a length of it fallen away.  poly: the terrace's edge (CCW);
+    gaps: the stair openings, as for railing()."""
+    from .core import rng, smoothstep
+    r = rng(7300 + seed)
+    P = np.asarray(poly, float)
+    n = len(P)
+    D = [(P[(i + 1) % n] - P[i]) / np.linalg.norm(P[(i + 1) % n] - P[i]) for i in range(n)]
+    turn = [float(np.sign(D[i - 1][0] * D[i][1] - D[i - 1][1] * D[i][0])) for i in range(n)]        # at the start of edge i: 1 convex
+    for i in range(n):
+        a, d = P[i], D[i]
+        L = float(np.linalg.norm(P[(i + 1) % n] - a))
+        nrm = np.array([d[1], -d[0]])
+        cuts = {0.0, L}
+        for (x0, x1, y0, y1) in gaps:
+            for ax, vals in ((0, (x0, x1)), (1, (y0, y1))):
+                if abs(d[ax]) > 1e-9:
+                    cuts |= {t for t in ((v - a[ax]) / d[ax] for v in vals) if 1e-3 < t < L - 1e-3}
+        cuts = sorted(cuts)
+        for ta, tb in zip(cuts[:-1], cuts[1:]):
+            q = a + d * (ta + tb) / 2
+            if tb - ta < 0.5 or any(x0 <= q[0] <= x1 and y0 <= q[1] <= y1 for (x0, x1, y0, y1) in gaps):
+                continue
+            s = np.linspace(ta, tb, max(4, int((tb - ta) / step) + 1))
+            H = h[0] + (h[1] - h[0]) * (0.6 * _noise1(r, s, 3.1) + 0.4 * _noise1(r, s, 0.55)) + 0.03 * (_noise1(r, s, 0.24) - 0.5)
+            O = over * (0.35 + 0.85 * _noise1(r, s, 0.9)) + 0.03 * (_noise1(r, s, 0.27) - 0.5)
+            fell = smoothstep(0.17, 0.2, _noise1(r, s, 1.7) + 0.12 * (_noise1(r, s, 0.3) - 0.5))          # where a length has dropped off
+            H = H * (0.22 + 0.78 * fell)
+            O = O * fell - 0.07 * (1 - fell)
+            end = np.ones_like(s)
+            if ta > 0.0:
+                end = end * smoothstep(-0.05, 0.4, s - ta)
+            if tb < L:
+                end = end * smoothstep(-0.05, 0.4, tb - s)
+            H = H * end
+            o = np.stack([np.full_like(s, -inner), np.full_like(s, -inner * 0.7), np.full_like(s, -inner * 0.3), O * 0.35, O * 0.85, O, O * 0.9, np.full_like(s, -0.02)], 1)
+            zz = np.stack([H * 1.12, H * 1.05, H, H * 0.93, H * 0.66, H * 0.32, H * 0.04 - 0.01, np.full_like(s, -0.03)], 1)
+            zz += 0.012 * (r.random(zz.shape) - 0.5) * end[:, None]
+            S = np.repeat(s[:, None], o.shape[1], 1)                    # mitred at the corners, blended in over a metre
+            if ta == 0.0:
+                S = S - o * turn[i] * np.clip(1.0 - s, 0, 1)[:, None]
+            if tb == L:
+                S = S + o * turn[(i + 1) % n] * np.clip(1.0 - (L - s), 0, 1)[:, None]
+            G = np.zeros((*o.shape, 3))
+            G[..., :2] = a + S[..., None] * d + o[..., None] * nrm
+            G[..., 2] = z + zz
+            grid(mb, G, mat=mat, smooth=True, flip=True)
+
+
+def tread_snow(mb, cx, y_top, z0, z1, width, run=0.32, rise=0.15, direction=-1, yulu=0.0, lane=None, t=0.085, mat=0, seed=0):
+    """Snow lying on the steps of a flight made by stairs() with the same measures: on each tread a soft slab as thick as a
+    hand, banked against the riser behind it.  lane: half-width swept clear in the middle of each side of the flight (None:
+    nobody has swept it, only a line of feet has gone up)."""
+    from .core import rng, smoothstep
+    r = rng(8200 + seed)
+    n = max(1, int(round((z1 - z0) / rise)))
+    rh = (z1 - z0) / n
+    spans = [(cx - width / 2, cx - yulu / 2), (cx + yulu / 2, cx + width / 2)] if yulu > 0 else [(cx - width / 2, cx + width / 2)]
+    for (xa, xb) in spans:
+        x = np.linspace(xa + 0.01, xb - 0.01, int((xb - xa) / 0.12) + 2)
+        mid, wob = (xa + xb) / 2, r.uniform(0, 6, 2)
+        for i in range(n):
+            zt, y0 = z1 - i * rh, y_top + direction * i * run
+            k = t * (0.7 + 0.45 * _noise1(r, x, 0.9) + 0.25 * _noise1(r, x, 0.23))
+            if lane is None:                                             # the feet that went up it
+                c = mid + 0.17 * (xb - xa) * math.sin(wob[0]) + 0.12 * math.sin(0.9 * i + wob[1]) + (0.11 if i % 2 else -0.11)
+                k = k * (0.2 + 0.8 * smoothstep(0.1, 0.2, np.abs(x - c) + 0.05 * (_noise1(r, x, 0.2) - 0.5)))
+            else:                                                        # swept to a ragged margin
+                m = np.abs(x - mid) - lane + 0.3 * (_noise1(r, x, 0.5) - 0.5) + r.normal(0, 0.05)
+                k = k * smoothstep(-0.04, 0.22, m)
+            e = np.minimum(x - xa, xb - x)
+            k = k * (1.0 + 0.5 * np.exp(-(e / 0.18) ** 2))                          # drifted into the corners
+            up = np.minimum(k * 1.3, rh - 0.03)
+            o = np.ones_like(x)
+            u = np.stack([0.004 * o, 0.09 * o, run * 0.7 * o, (run + 0.012) * o, run + 0.03 + 0.16 * k, run + 0.034 + 0.02 * k], 1)
+            zz = np.stack([up, k * 1.06, k, k * 0.86, k * 0.42, -0.012 * o], 1)
+            zz = np.where((k < 0.006)[:, None], -0.02, zz)
+            G = np.zeros((*u.shape, 3))
+            G[..., 0] = x[:, None]
+            G[..., 1] = y0 + direction * u
+            G[..., 2] = zt + zz
+            grid(mb, G, mat=mat, smooth=True, flip=(direction < 0))
 
 
 # ───────────────────────────────────────────────────────── stairs

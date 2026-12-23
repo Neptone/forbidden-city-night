@@ -9,6 +9,11 @@ from .core import MB, box, boxz, cyl, lathe, sweep, prism, grid, xform, instance
 from . import mats, parts
 
 _protos = {}
+CORD = [1.4]                    # the line above a lantern's hook, in metres at scale 1 (hang() can ask for a shorter one)
+
+
+def _cs():
+    return '' if CORD[0] == 1.4 else f'_c{int(round(CORD[0] * 100))}'
 
 
 def _p(key, fn):
@@ -78,10 +83,10 @@ def proto_gongdeng(color='red'):
         lathe(mb, [(0.0, -0.03), (0.03, 0.0), (0.0, 0.03)], n=10, c=(0, 0, zb - 0.2), mat=1)
         box(mb, (0, 0, 0), (0.06, 0.012, 0.06), mat=2, M=T(0, 0, zb - 0.265) @ Matrix.Rotation(math.pi / 4, 4, 'Y'))
         lathe(mb, [(0.0, 0.02), (0.022, 0.008), (0.024, -0.03), (0.016, -0.045), (0.03, -0.1), (0.037, -0.4), (0.0, -0.403)], n=10, c=(0, 0, zb - 0.32), mat=2)
-        cyl(mb, (0, 0, 0.0), 0.008, 1.4, n=5, mat=2)                                   # the line it hangs by
+        cyl(mb, (0, 0, 0.0), 0.008, CORD[0], n=5, mat=2)                                   # the line it hangs by
         skin = 'lantern_panel' if color == 'panel' else 'palace_silk'
-        return mb.obj('proto_gongdeng_' + color, [mats.mat(skin), mats.mat('lantern_cap'), mats.mat('lantern_tassel'), mats.mat('lantern_wood')], proto_coll())
-    return _p(('gongdeng', color), make)
+        return mb.obj('proto_gongdeng_' + color + _cs(), [mats.mat(skin), mats.mat('lantern_cap'), mats.mat('lantern_tassel'), mats.mat('lantern_wood')], proto_coll())
+    return _p(('gongdeng', color, CORD[0]), make)
 
 
 def proto_shadeng(color='red'):
@@ -93,11 +98,11 @@ def proto_shadeng(color='red'):
         # fix UVs: lathe gives (arc-length, profile length); normalise v so the shader's vertical falloff works
         cyl(mb, (0, 0, -0.2), 0.14, 0.06, n=12, mat=1)
         cyl(mb, (0, 0, -0.86), 0.14, 0.06, n=12, mat=1)
-        cyl(mb, (0, 0, -0.16), 0.012, 1.4, n=5, mat=2)
+        cyl(mb, (0, 0, -0.16), 0.012, CORD[0], n=5, mat=2)
         cyl(mb, (0, 0, -1.3), 0.045, 0.44, n=8, mat=2, r2=0.015)
         mname = {'red': 'lantern_silk', 'yellow': 'lantern_yellow', 'white': 'lantern_white', 'green': 'lantern_green'}[color]
-        return mb.obj('proto_shadeng_' + color, [mats.mat(mname), mats.mat('lantern_cap'), mats.mat('lantern_tassel')], proto_coll())
-    return _p(('shadeng', color), make)
+        return mb.obj('proto_shadeng_' + color + _cs(), [mats.mat(mname), mats.mat('lantern_cap'), mats.mat('lantern_tassel')], proto_coll())
+    return _p(('shadeng', color, CORD[0]), make)
 
 
 def proto_lotus(color='white'):
@@ -116,10 +121,10 @@ def proto_lotus(color='white'):
                      (r1 * ca, r1 * sa, z1),
                      ((r1 - 0.05) * ca - hw * tx, (r1 - 0.05) * sa - hw * ty, (z0 + z1) / 2)]
                 mb.add(V, [(0, 1, 2, 3, 4), (4, 3, 2, 1, 0)], UV=[(0.3, 0), (0.7, 0), (1, 0.5), (0.5, 1), (0, 0.5)] * 2, mat=0)
-        cyl(mb, (0, 0, -0.32), 0.012, 1.56, n=5, mat=2)
+        cyl(mb, (0, 0, -0.32), 0.012, CORD[0] + 0.16, n=5, mat=2)
         mname = {'red': 'lantern_silk', 'yellow': 'lantern_yellow', 'white': 'lantern_white', 'green': 'lantern_green'}[color]
-        return mb.obj('proto_lotus_' + color, [mats.mat(mname), mats.mat('lantern_cap'), mats.mat('lantern_tassel')], proto_coll())
-    return _p(('lotus', color), make)
+        return mb.obj('proto_lotus_' + color + _cs(), [mats.mat(mname), mats.mat('lantern_cap'), mats.mat('lantern_tassel')], proto_coll())
+    return _p(('lotus', color, CORD[0]), make)
 
 
 def proto_tong(color='red'):
@@ -129,11 +134,11 @@ def proto_tong(color='red'):
         lathe(mb, [(0.0, -0.18), (0.2, -0.2), (0.22, -0.3), (0.22, -1.0), (0.2, -1.1), (0.0, -1.12)], n=14, mat=0)
         for z in (-0.22, -1.08):
             cyl(mb, (0, 0, z - 0.03), 0.235, 0.06, n=14, mat=1)
-        cyl(mb, (0, 0, -0.16), 0.012, 1.4, n=5, mat=2)
+        cyl(mb, (0, 0, -0.16), 0.012, CORD[0], n=5, mat=2)
         cyl(mb, (0, 0, -1.62), 0.045, 0.5, n=8, mat=2, r2=0.015)
         mname = {'red': 'lantern_silk', 'yellow': 'lantern_yellow', 'white': 'lantern_white', 'green': 'lantern_green'}[color]
-        return mb.obj('proto_tong_' + color, [mats.mat(mname), mats.mat('lantern_cap'), mats.mat('lantern_tassel')], proto_coll())
-    return _p(('tong', color), make)
+        return mb.obj('proto_tong_' + color + _cs(), [mats.mat(mname), mats.mat('lantern_cap'), mats.mat('lantern_tassel')], proto_coll())
+    return _p(('tong', color, CORD[0]), make)
 
 
 def _skin(color):
@@ -154,10 +159,10 @@ def proto_ball(color='red'):
             sweep(mb, ring, arc, mat=1)
         cyl(mb, (0, 0, -0.24), 0.09, 0.05, n=12, mat=1)
         cyl(mb, (0, 0, -0.81), 0.09, 0.05, n=12, mat=1)
-        cyl(mb, (0, 0, -0.2), 0.012, 1.4, n=5, mat=2)
+        cyl(mb, (0, 0, -0.2), 0.012, CORD[0], n=5, mat=2)
         cyl(mb, (0, 0, -1.3), 0.045, 0.46, n=8, mat=2, r2=0.015)
-        return mb.obj('proto_ball_' + color, [_skin(color), mats.mat('lantern_cap'), mats.mat('lantern_tassel')], proto_coll())
-    return _p(('ball', color), make)
+        return mb.obj('proto_ball_' + color + _cs(), [_skin(color), mats.mat('lantern_cap'), mats.mat('lantern_tassel')], proto_coll())
+    return _p(('ball', color, CORD[0]), make)
 
 
 def proto_gourd(color='red'):
@@ -169,10 +174,10 @@ def proto_gourd(color='red'):
         lathe(mb, prof, n=16, mat=0)
         cyl(mb, (0, 0, -0.23), 0.06, 0.07, n=10, mat=1)
         cyl(mb, (0, 0, -0.495), 0.11, 0.035, n=12, mat=1)
-        cyl(mb, (0, 0, -0.2), 0.012, 1.4, n=5, mat=2)
+        cyl(mb, (0, 0, -0.2), 0.012, CORD[0], n=5, mat=2)
         cyl(mb, (0, 0, -1.45), 0.04, 0.46, n=8, mat=2, r2=0.014)
-        return mb.obj('proto_gourd_' + color, [_skin(color), mats.mat('lantern_cap'), mats.mat('lantern_tassel')], proto_coll())
-    return _p(('gourd', color), make)
+        return mb.obj('proto_gourd_' + color + _cs(), [_skin(color), mats.mat('lantern_cap'), mats.mat('lantern_tassel')], proto_coll())
+    return _p(('gourd', color, CORD[0]), make)
 
 
 def proto_fish(color='red'):
@@ -193,10 +198,10 @@ def proto_fish(color='red'):
             mb.add(V, [tuple(range(k)), tuple(reversed(range(k)))], UV=UV + UV[::-1], mat=0)
         for sy in (-1, 1):
             cyl(mb, (0.24, sy * 0.115, -0.4), 0.035, 0.02, n=8, mat=1, M=None)                # gilt eyes
-        cyl(mb, (0, 0, -0.27), 0.012, 1.4, n=5, mat=2)
+        cyl(mb, (0, 0, -0.27), 0.012, CORD[0], n=5, mat=2)
         cyl(mb, (0, 0, -1.08), 0.035, 0.36, n=8, mat=2, r2=0.012)
-        return mb.obj('proto_fish_' + color, [_skin(color), mats.mat('lantern_cap'), mats.mat('lantern_tassel')], proto_coll())
-    return _p(('fish', color), make)
+        return mb.obj('proto_fish_' + color + _cs(), [_skin(color), mats.mat('lantern_cap'), mats.mat('lantern_tassel')], proto_coll())
+    return _p(('fish', color, CORD[0]), make)
 
 
 def proto_huagai(color='red'):
@@ -217,10 +222,10 @@ def proto_huagai(color='red'):
             c, s_ = math.cos(q), math.sin(q)
             V = [(0.435 * c - s_ * w, 0.435 * s_ + c * w, z) for z in (-0.36, -0.55, -0.74) for w in (-0.022, 0.022)]
             mb.add(V, [(0, 1, 3, 2), (2, 3, 5, 4)], mat=2)
-        cyl(mb, (0, 0, -0.12), 0.012, 1.4, n=5, mat=2)
+        cyl(mb, (0, 0, -0.12), 0.012, CORD[0], n=5, mat=2)
         cyl(mb, (0, 0, -1.42), 0.045, 0.46, n=8, mat=2, r2=0.015)
-        return mb.obj('proto_huagai_' + color, [_skin(color), mats.mat('lantern_cap'), mats.mat('lantern_tassel')], proto_coll())
-    return _p(('huagai', color), make)
+        return mb.obj('proto_huagai_' + color + _cs(), [_skin(color), mats.mat('lantern_cap'), mats.mat('lantern_tassel')], proto_coll())
+    return _p(('huagai', color, CORD[0]), make)
 
 
 LANTERN_KINDS = {'huagai': proto_huagai, 'gongdeng': proto_gongdeng, 'shadeng': proto_shadeng, 'lotus': proto_lotus, 'tong': proto_tong,
@@ -272,17 +277,20 @@ def only_lights(rig, names):
             c.light_linking.receiver_collection = rx
 
 
-def hang(name, P, coll_, kind='gongdeng', color='red', scale=1.0, seed=0, yaw=None, power=None, gain=0.0):
+def hang(name, P, coll_, kind='gongdeng', color='red', scale=1.0, seed=0, yaw=None, power=None, gain=0.0, cord=None):
     """Instance hanging lanterns at hook points P (n,3) and light them (gain: extra brightness of
-    the silk, for the lantern mountain's crowded, hotter lamps)."""
+    the silk, for the lantern mountain's crowded, hotter lamps: one number, or one for each)."""
     P = np.asarray(P, float).reshape(-1, 3)
     if len(P) == 0:
         return None
     r = rng(seed)
+    was = CORD[0]
+    CORD[0] = was if cord is None else cord
     proto = LANTERN_KINDS[kind](color)
+    CORD[0] = was
     ang = r.uniform(0, math.pi, len(P)) if yaw is None else np.full(len(P), yaw)
     S = np.full(len(P), scale) * r.uniform(0.95, 1.05, len(P))
-    ob = instance(name, proto, P, quat_z(ang), S, coll_, attrs={'lan_rnd': r.random(len(P)), 'lan_gain': np.full(len(P), gain)})
+    ob = instance(name, proto, P, quat_z(ang), S, coll_, attrs={'lan_rnd': r.random(len(P)), 'lan_gain': np.broadcast_to(np.asarray(gain, float), (len(P),)).copy()})
     if power is None:
         power = 90.0 * scale ** 2
     centre = P + np.array([0, 0, -0.68 if kind == 'gongdeng' else -0.5]) * scale
