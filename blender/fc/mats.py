@@ -211,7 +211,7 @@ def mat(name):
 
 
 NO_EMISSION_SAMPLING = {'lantern_silk', 'lantern_yellow', 'lantern_white', 'lantern_green', 'lantern_panel', 'candle',
-                        'window_warm', 'moon', 'window_city', 'lantern_city', 'leaf_door', 'leaf_win', 'aoshan_silk', 'lantern_cap'}
+                        'window_warm', 'moon', 'window_city', 'lantern_city', 'leaf_door', 'leaf_win', 'aoshan_silk', 'gate_silk', 'lantern_cap'}
 
 
 def reset():
@@ -1164,7 +1164,7 @@ def m_ceiling(name):
 
 
 def m_shanhua(name):
-    return _image_paint(name, 'shanhua.png', rough=0.6)
+    return _image_paint(name, 'shanhua.png', 'shanhua_gold.png', rough=0.6)
 
 
 def _leaf(name, kind):
@@ -1338,6 +1338,37 @@ def m_lantern_white(name):
 
 def m_lantern_green(name):
     return m_lantern_silk(name, (0.35, 1.0, 0.45), 2.1)
+
+
+def m_gate_silk(name):
+    """Painted silk stretched over the lantern boxes of the festival archway, lit from behind by two
+    candles standing on the floor of each box: brightest low down over the flames, the painting's
+    own colours deepening toward the frame.  Mesh: UV = tex.silk_panels_texture atlas, corner
+    colour r = panel random."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    uvv = b.coord('UV')
+    uv = b.sep(uvv)
+    c = b.img(T('silk_panels.png'), uvv)
+    rnd = b.sep(b.attr('Col'))[0]
+    px = b.math('FRACT', b.math('MULTIPLY', uv[0], 3.0))
+    py = b.math('FRACT', b.math('MULTIPLY', uv[1], 2.0))
+    dy = b.math('DIVIDE', b.math('SUBTRACT', py, 0.3), b.mixf(b.math('GREATER_THAN', py, 0.3), 0.3, 0.52))   # flames reach upward
+    hot = None
+    for x0 in (0.3, 0.7):
+        dx = b.math('DIVIDE', b.math('SUBTRACT', px, x0), 0.24)
+        g = b.math('EXPONENT', b.math('MULTIPLY', b.math('ADD', b.math('MULTIPLY', dx, dx), b.math('MULTIPLY', dy, dy)), -1.0))
+        hot = g if hot is None else b.math('ADD', hot, g)
+    lamp = b.math('MULTIPLY', b.maprange(rnd, 0.0, 1.0, 0.65, 1.3), b.mixf(b.math('GREATER_THAN', rnd, 0.95), 1.0, 0.12))   # the odd box burnt out
+    ed = b.math('MINIMUM', b.math('MINIMUM', px, b.math('SUBTRACT', 1.0, px)), b.math('MINIMUM', py, b.math('SUBTRACT', 1.0, py)))
+    glow = b.math('MULTIPLY', b.math('ADD', 0.16, hot), b.maprange(ed, 0.0, 0.1, 0.35, 1.0))
+    glow = b.math('MULTIPLY', b.math('MULTIPLY', glow, lamp), flicker(b, 0.08, 0.15))
+    warm = b.mixc(1.0, c, b.mixc(b.math('MINIMUM', hot, 1.0), (1.0, 0.56, 0.24), (1.0, 0.76, 0.44)), 'MULTIPLY')
+    b.out(b.principled(base=b.vmath('MULTIPLY', c, (0.7, 0.7, 0.7)), rough=0.7, sheen=0.2, emit=warm, emit_s=b.math('MULTIPLY', glow, GATE_GLOW[0])))
+    return m
+
+
+GATE_GLOW = [1.15]
 
 
 def m_lantern_panel(name):

@@ -45,11 +45,11 @@ SHOTS = [
         (0.00, (30, Y['huangji'] - 40, 46.0), (0, Y['zhongji'], 20)),
         (0.50, (12, Y['zhongji'], 48.0), (0, Y['qianqing_men'], 10)),
         (1.00, (0, Y['jianji'] + 40, 30.0), (0, Y['qianqing'], 16))], 1.0),
-    ('S09_qianqing', 16.0, 28, [               # rise over 乾清門 (ridge 17 m) onto the lantern procession
+    ('S09_qianqing', 16.0, 28, [               # rise over 乾清門 (ridge 17 m) onto the procession and the lantern archway
         (0.00, (0, Y['qianqing_men'] - 26, 3.5), (0, Y['qianqing_men'], 8)),
         (0.40, (0, Y['qianqing_men'] - 12, 21.0), (0, Y['qianqing'], 12)),
-        (0.70, (-4, Y['qianqing_men'] + 4, 19.0), (0, Y['qianqing'], 12)),
-        (1.00, (-7, Y['qianqing_men'] + 17, 9.5), (0, Y['qianqing'], 11))], 1.0),
+        (0.70, (-5, Y['qianqing_men'] + 4, 18.5), (0.5, Y['qianqing'] - 3, 11.5)),
+        (1.00, (-12, Y['qianqing_men'] + 11, 9.8), (1.5, Y['qianqing'] - 13, 9.2))], 1.0),
     ('S10_garden', 14.0, 30, [                 # down the garden allée between the old trees
         (0.00, (0, 292, 3.5), (0, Y['qinan'], 7)),
         (0.50, (0, 316, 5.5), (0, Y['qinan'], 9)),

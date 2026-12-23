@@ -14,6 +14,7 @@ says how sure it is.
   footpaths      where the snow is trodden between all these
 """
 import math
+import bpy
 import numpy as np
 from .core import MB, box, boxz, cyl, lathe, coll, T, rng
 from . import parts, mats, dressing, roof as roofm
@@ -218,7 +219,7 @@ def lantern_arch(name, x, y, z, C, seed=77):
     r = rng(seed)
     WOOD, BEAM, GOLD, STONE, SNOW = range(5)
     mb = MB()
-    sil = {k: MB() for k in ('lantern_silk', 'lantern_yellow', 'lantern_white')}
+    silk = MB()
     inner, outer = 2.55, 5.45                                # (the raised walkway is 12 m wide)
     z1, rise = 4.9, 1.14                                    # first storey (clear of the lanterns carried through)
     tops = {inner: z1 + 7 * rise + 0.5, outer: z1 + 4 * rise + 0.5}
@@ -233,7 +234,6 @@ def lantern_arch(name, x, y, z, C, seed=77):
             cyl(mb, tuple(a), 0.08, float(np.linalg.norm(d)), n=8, mat=WOOD, M=dressing._seg_M(a, d))
         cyl(mb, (px, 0, 0), 0.19, h, n=14, mat=WOOD, r2=0.15)
         lathe(mb, [(0.0, 0.0), (0.2, 0.02), (0.24, 0.12), (0.16, 0.24), (0.1, 0.34), (0.05, 0.5), (0.0, 0.62)], n=12, mat=GOLD, M=T(px, 0, h))
-    pts = []
 
     def storey(cx, w, zb, k):
         """One storey: painted beam, a row of silk panels in thin frames, gilt rail."""
@@ -243,18 +243,21 @@ def lantern_arch(name, x, y, z, C, seed=77):
         h = rise - 0.26 - 0.1
         for i in range(n):
             px = cx - w / 2 + 0.05 + pw * (i + 0.5)
-            col = ('lantern_silk', 'lantern_yellow', 'lantern_silk', 'lantern_white')[(k + (i if k % 2 else 0)) % 4]
+            # vermilion and pale silks chequered up the archway, never the same painting side by side
+            red = (i + k) % 2 == 0
+            ci, cj = ((2, (i + k) // 2 % 2) if red else ((0, 0), (1, 1), (1, 0), (0, 1))[(i // 2 + 3 * k) % 4])
+            pr = float(r.random())
+            u0, u1, v0, v1 = (ci + 0.02) / 3, (ci + 0.98) / 3, 1 - (cj + 0.98) / 2, 1 - (cj + 0.02) / 2
             for sy in (-1, 1):
                 q = [(px - pw / 2 + 0.05, sy * 0.2, zb + 0.15), (px + pw / 2 - 0.05, sy * 0.2, zb + 0.15),
                      (px + pw / 2 - 0.05, sy * 0.2, zb + 0.13 + h), (px - pw / 2 + 0.05, sy * 0.2, zb + 0.13 + h)]
-                parts._quad(sil[col], q, (0, sy, 0), 0, UV=[(0, 0), (1, 0), (1, 1), (0, 1)])
+                uq = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)] if sy < 0 else [(u1, v0), (u0, v0), (u0, v1), (u1, v1)]
+                silk.add(q if sy < 0 else q[::-1], [(0, 1, 2, 3)], UV=uq if sy < 0 else uq[::-1], mat=0, col=(pr, k / 7.0, 0.0, 1.0))
                 box(mb, (px - pw / 2, sy * 0.2, zb + 0.13 + h / 2), (0.07, 0.05, h), mat=WOOD)
-                box(mb, (px, sy * 0.215, zb + 0.13 + h * 0.5), (pw - 0.1, 0.02, 0.025), mat=WOOD)
             box(mb, (px - pw / 2, 0, zb + 0.13 + h / 2), (0.05, 0.4, h), mat=WOOD)
         box(mb, (cx + w / 2, 0, zb + 0.13 + h / 2), (0.07, 0.46, h), mat=WOOD)
         box(mb, (cx, 0, zb + 0.13 + h + 0.03), (w + 0.12, 0.52, 0.06), mat=GOLD)
         boxz(mb, cx - w / 2, -0.24, zb + 0.13 + h + 0.06, cx + w / 2, 0.24, zb + 0.13 + h + 0.1, mat=SNOW)
-        pts.append((cx, 0.0, zb + 0.13 + h / 2))
     for k in range(7):
         zb = z1 + k * rise
         w = 2 * inner - 0.36 + (0.0 if k < 5 else -0.45 * (k - 4))
@@ -266,9 +269,7 @@ def lantern_arch(name, x, y, z, C, seed=77):
     for (a, b) in ((-inner, inner), (-outer, -inner), (inner, outer)):
         dressing_beam(mb, (a + b) / 2, z1 - 0.62, b - a - 0.36, 0.22, 0.26, BEAM)
     mb.obj(name + '_frame', M_mat(['verm', 'vcol', 'gold', 'stone_gray', 'snow']), C).matrix_world = T(x, y, z)
-    for col, m_ in sil.items():
-        o = m_.obj(f'{name}_{col}', [mats.mat(col)], C)
-        o.matrix_world = T(x, y, z)
+    silk.obj(name + '_silk', [mats.mat('gate_silk')], C).matrix_world = T(x, y, z)
     # little glazed roofs on the heads of the three bays
     rb = MB()
     for cx, hw, zt in ((0.0, inner - 0.7, z1 + 7 * rise + 0.14), (-(inner + outer) / 2, (outer - inner) / 2 - 0.35, z1 + 4 * rise + 0.14),
@@ -278,9 +279,20 @@ def lantern_arch(name, x, y, z, C, seed=77):
     # palace lanterns under the openings, silk streamers beside the masts
     dressing.hang(name + '_big', [(x, y, z + z1 - 0.7)], C, 'gongdeng', 'red', 1.15, seed, yaw=0.0, power=60.0)
     dressing.hang(name + '_small', [(x + s * (inner + outer) / 2, y, z + z1 - 0.72) for s in (-1, 1)], C, 'gongdeng', 'red', 0.8, seed + 1, yaw=0.0, power=34.0)
-    # the light it throws before and behind it (the silk's own glow is not light-sampled)
-    P = [(x + px, y + sy * 0.9, z + pz) for (px, _, pz) in pts for sy in (-1, 1)]
-    dressing.light_rig(name + '_glow', P, C, (1.0, 0.46, 0.17), 30.0)
+    # the light it throws before and behind it (the silk's own glow is not light-sampled): one broad
+    # soft source per face, turned away from the frame so posts and beams stand dark on the silk
+    for sy, side in ((-1, 'S'), (1, 'N')):
+        L = bpy.data.lights.new(f'{name}_wash_{side}', 'AREA')
+        L.shape = 'RECTANGLE'
+        L.size, L.size_y = 2 * inner + 1.5, 7 * rise * 0.9
+        L.energy = 2000.0
+        L.color = (1.0, 0.56, 0.28)
+        lo = bpy.data.objects.new(f'{name}_wash_{side}', L)
+        C.objects.link(lo)
+        lo.location = (x, y + sy * 0.45, z + z1 + 3.4 * rise)
+        lo.rotation_euler = (sy * (math.pi / 2 - 0.12), 0, 0)
+        lo.visible_camera = False
+        lo.visible_glossy = False
     return C
 
 

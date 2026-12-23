@@ -618,46 +618,223 @@ def gate_door_texture(W=1024, H=2048, rows=9, cols=9):
 
 
 def shanhua_texture(W=1024, H=512):
-    """山花 gable board: vermilion with a gilt carved 金钱绶带 (coin and flowing ribbons)."""
-    S = 2
-    img = Image.new('RGB', (W * S, H * S), tuple(int(c) for c in VERM))
-    d = ImageDraw.Draw(img)
-    gold = tuple(int(c) for c in GOLD)
-    dark = tuple(int(c * 0.55) for c in GOLD)
+    """山花 gable board: vermilion, with 金錢綬帶 carved in relief and gilt - coins strung on broad
+    silk ribbons that tie in a bow over the topmost coin and loop outward to the gable's feet.
+    Returns (colour, gold mask).  u 0..W/H across, v 0 at the ridge, 1 at the foot."""
+    pt = _Paint(W, H, 2, VERM)
+    U = W / H / 2                                     # centre line
 
-    def P(pts):
-        return [(x * W * S, y * H * S) for x, y in pts]
+    def ribbon(ctrl, w, n=70):
+        """A flat ribbon: shaded edge, gilt face, a groove down the middle, both halves of the board."""
+        q = _catmull(ctrl, n)
+        for sg in (-1, 1):
+            pts = [(U + sg * x, y) for x, y in q]
+            pt.line([(x + 0.006, y + 0.008) for x, y in pts], w * 1.5, VERM_D * 0.55)
+            pt.line(pts, w * 1.3, GOLD_D * 0.7, True)
+            pt.line(pts, w, GOLD, True)
+            pt.line(pts, w * 0.16, GOLD_D * 0.8, True)
 
-    def ribbon(pts, w):
-        pp = P(pts)
-        d.line(pp, fill=dark, width=int(w * S * 1.5), joint='curve')
-        d.line(pp, fill=gold, width=int(w * S), joint='curve')
-    cx, cy, R = 0.5, 0.64, 0.085
-    for sgn in (-1, 1):
-        # bow loops above the coin
-        loop = [(cx + sgn * t, cy - 0.02 - 0.16 * math.sin(math.pi * t / 0.14)) for t in np.linspace(0.01, 0.14, 12)]
-        ribbon(loop, 9)
-        # streamers flowing outward and down along the gable foot, ends fluttering
-        st = [(cx + sgn * (0.05 + t), cy + 0.06 + 0.17 * t + 0.05 * math.sin(t * 22)) for t in np.linspace(0.0, 0.36, 30)]
-        ribbon(st, 10)
-        st2 = [(cx + sgn * (0.07 + t), cy + 0.12 + 0.12 * t + 0.04 * math.sin(t * 26 + 1.2)) for t in np.linspace(0.0, 0.26, 22)]
-        ribbon(st2, 7)
-    # coin: ring with a square hole
-    d.ellipse(P([(cx - R * H / W, cy - R), (cx + R * H / W, cy + R)]), fill=dark)
-    r2 = R * 0.86
-    d.ellipse(P([(cx - r2 * H / W, cy - r2), (cx + r2 * H / W, cy + r2)]), fill=gold)
-    q = R * 0.32
-    d.rectangle(P([(cx - q * H / W, cy - q), (cx + q * H / W, cy + q)]), fill=tuple(int(c) for c in VERM))
-    # 梅花钉: gilt nail heads along the two bargeboard edges
-    for t in np.linspace(0.06, 0.94, 15):
-        for sgn in (-1, 1):
-            x = 0.5 + sgn * t * 0.47
-            y = 0.06 + t * 0.86
-            rr = 0.012
-            d.ellipse(P([(x - rr * H / W, y - rr), (x + rr * H / W, y + rr)]), fill=gold)
-    img = img.resize((W, H), Image.LANCZOS)
-    col = np.asarray(img).astype(float)
+    def coin(u, v, R):
+        pt.disc(u + 0.006, v + 0.01, R * 1.16, VERM_D * 0.55)
+        pt.disc(u, v, R * 1.12, GOLD_D * 0.7, True)
+        pt.disc(u, v, R, GOLD, True)
+        pt.disc(u, v, R * 0.82, GOLD_D, True)
+        pt.disc(u, v, R * 0.74, GOLD, True)
+        q = R * 0.27
+        pt.rect(u - q, v - q, u + q, v + q, VERM_D)
+        for a in range(4):                            # four raised characters round the hole
+            an = a * math.pi / 2
+            pt.disc(u + math.cos(an) * R * 0.52, v + math.sin(an) * R * 0.52, R * 0.1, GOLD_D, True)
+    w = 0.03
+    # the outer tails: from the lower coins out along the foot of the gable, curling at the ends
+    ribbon([(0.3, 0.72), (0.4, 0.62), (0.5, 0.72), (0.47, 0.86), (0.6, 0.93), (0.72, 0.84), (0.82, 0.92), (0.92, 0.955)], w)
+    ribbon([(0.3, 0.76), (0.38, 0.9), (0.5, 0.955), (0.62, 0.86), (0.7, 0.945), (0.8, 0.965)], w * 0.8)
+    # the great loops between the top coin and the lower pair
+    ribbon([(0.05, 0.47), (0.16, 0.4), (0.27, 0.46), (0.3, 0.58), (0.22, 0.66), (0.13, 0.6), (0.15, 0.5), (0.25, 0.53), (0.3, 0.7)], w)
+    # inner tails crossing below the top coin
+    ribbon([(0.02, 0.5), (0.09, 0.62), (0.03, 0.74), (0.1, 0.86), (0.2, 0.8), (0.3, 0.74)], w * 0.9)
+    ribbon([(0.0, 0.8), (0.07, 0.93), (0.17, 0.95), (0.24, 0.88)], w * 0.8)
+    # the bow over the top coin
+    ribbon([(0.01, 0.42), (0.07, 0.3), (0.05, 0.2), (0.012, 0.26), (0.0, 0.36)], w * 0.85)
+    ribbon([(0.02, 0.4), (0.12, 0.33), (0.13, 0.25), (0.08, 0.26)], w * 0.7)
+    coin(U, 0.45, 0.075)
+    for sg in (-1, 1):
+        coin(U + sg * 0.3, 0.74, 0.066)
+    coin(U, 0.84, 0.058)
+    col, gm = pt.to_np()
+    col = np.asarray(Image.fromarray(col.astype(np.uint8), 'RGB').resize((W, H), Image.LANCZOS)).astype(float)
+    gm = np.asarray(Image.fromarray(gm.astype(np.uint8), 'L').resize((W, H), Image.LANCZOS)).astype(float)
     col *= (0.85 + 0.25 * fbm(H, W, 13, 4, 4))[..., None]
+    return col, gm
+
+
+# ───────────────────────────────────────────── painted silk for the festival lantern archway
+SILK_GRID = (3, 2)                                    # cells across, down
+
+
+def silk_panels_texture(W=1152, H=768, seed=9):
+    """Six painted silk panels (牡丹 蓮花 梅花 / 雲鶴 遊魚 雲龍) for lanterns built as boxes: ink
+    outlines and thin pigment on silk, a gilt line inside the frame.  Drawn to be lit from behind."""
+    pt = _Paint(W, H, 2, (230, 205, 160))
+    rg = np.random.default_rng(seed)
+    S = 0.5                                           # cell size in canvas units (canvas height = 1)
+    INK_ = np.array([40, 26, 20], float)
+
+    def cell(i, j):
+        return lambda x, y: ((i + x) * S, (j + y) * S)
+
+    def blob(c, pts, col, edge=INK_, e=1.12):
+        """A closed shape with an ink outline."""
+        q = np.array(pts, float)
+        m_ = q.mean(0)
+        pt.poly([c(*(m_ + (p_ - m_) * e)) for p_ in q], edge)
+        pt.poly([c(*p_) for p_ in q], col)
+
+    def leaf(c, p0, p1, w, col, vein=True):
+        p0, p1 = np.array(p0, float), np.array(p1, float)
+        d = p1 - p0
+        nn = np.array([-d[1], d[0]])
+        t = np.linspace(0, 1, 12)
+        off = np.sin(np.pi * t ** 0.8) * w / max(np.linalg.norm(d), 1e-6)
+        a_ = [p0 + d * tt + nn * oo for tt, oo in zip(t, off)]
+        b_ = [p0 + d * tt - nn * oo for tt, oo in zip(t[::-1], off[::-1])]
+        blob(c, a_ + b_, col, e=1.08)
+        if vein:
+            pt.line([c(*p0), c(*(p0 + d * 0.9))], 0.004, np.asarray(col, float) * 0.55)
+
+    def stroke(c, ctrl, w, col, n=40):
+        pt.line([c(*q) for q in _catmull(ctrl, n)], w * S, col)
+
+    def cloud(c, x, y, R, col, edge):
+        for (dx, dy, rr) in ((-1.0, 0.1, 0.6), (0.0, -0.35, 0.8), (1.0, 0.1, 0.6), (0.0, 0.2, 0.7)):
+            pt.disc(*c(x + dx * R, y + dy * R), rr * R * S * 1.12, edge)
+        for (dx, dy, rr) in ((-1.0, 0.1, 0.6), (0.0, -0.35, 0.8), (1.0, 0.1, 0.6), (0.0, 0.2, 0.7)):
+            pt.disc(*c(x + dx * R, y + dy * R), rr * R * S, col)
+        for dx in (-0.5, 0.5):
+            ring = [c(x + (dx + 0.32 * math.cos(a)) * R, y + 0.32 * math.sin(a) * R) for a in np.linspace(0.4, 5.6, 12)]
+            pt.line(ring, 0.05 * R * S, edge)
+    grounds = {(0, 0): (236, 214, 168), (1, 0): (206, 216, 178), (2, 0): (176, 30, 18), (0, 1): (92, 138, 158), (1, 1): (238, 218, 172), (2, 1): (164, 26, 16)}
+    for (i, j), g in grounds.items():
+        pt.rect(i * S, j * S, (i + 1) * S, (j + 1) * S, g)
+    # 牡丹: two full peonies on leafy stems
+    c = cell(0, 0)
+    LEAF, LEAF2 = (44, 104, 58), (84, 132, 62)
+    stroke(c, [(0.5, 0.98), (0.46, 0.8), (0.4, 0.62), (0.38, 0.45)], 0.02, (88, 74, 36))
+    stroke(c, [(0.48, 0.86), (0.6, 0.78), (0.7, 0.7)], 0.017, (88, 74, 36))
+    for p0, p1, ww, cc in (((0.44, 0.78), (0.16, 0.86), 0.055, LEAF), ((0.42, 0.7), (0.12, 0.66), 0.05, LEAF2), ((0.5, 0.84), (0.72, 0.95), 0.05, LEAF),
+                           ((0.62, 0.76), (0.92, 0.88), 0.05, LEAF2), ((0.42, 0.62), (0.68, 0.5), 0.045, LEAF), ((0.36, 0.5), (0.1, 0.38), 0.05, LEAF),
+                           ((0.72, 0.66), (0.94, 0.56), 0.045, LEAF)):
+        leaf(c, p0, p1, ww, cc)
+
+    def peony(x, y, R):
+        for ring, (k, rr, pr, col) in enumerate(((9, 0.74, 0.4, (196, 56, 60)), (8, 0.5, 0.36, (216, 92, 88)), (6, 0.27, 0.3, (232, 140, 124)), (3, 0.08, 0.2, (240, 186, 150)))):
+            for q in range(k):
+                a = 2 * math.pi * (q + 0.5 * (ring % 2)) / k + ring * 0.4
+                px, py = x + math.cos(a) * rr * R, y + math.sin(a) * rr * R * 0.88
+                pt.disc(*c(px, py), pr * R * S * 1.13, (120, 26, 34))
+                pt.disc(*c(px, py), pr * R * S, col)
+        for q in range(9):
+            a = q * 2.4
+            pt.disc(*c(x + math.cos(a) * 0.12 * R, y + math.sin(a) * 0.1 * R), 0.04 * R * S, GOLD)
+    peony(0.38, 0.34, 0.23)
+    peony(0.74, 0.62, 0.15)
+    # 蓮花: a lotus over its leaves, water lines below
+    c = cell(1, 0)
+    for k_, yy in enumerate((0.82, 0.88, 0.94)):
+        stroke(c, [(0.06, yy), (0.28, yy - 0.02), (0.5, yy + 0.015), (0.74, yy - 0.02), (0.94, yy)], 0.009, (70, 120, 130))
+    for (x, y, rx, ry, cc) in ((0.24, 0.68, 0.2, 0.09, (40, 100, 66)), (0.78, 0.74, 0.17, 0.07, (66, 122, 72))):
+        stroke(c, [(x, y), (x + 0.04, y + 0.2)], 0.014, (74, 96, 44))
+        blob(c, [(x + rx * math.cos(a), y + ry * math.sin(a) * (1.0 + 0.12 * math.sin(5 * a))) for a in np.linspace(0, 2 * math.pi, 28)[:-1]], cc, e=1.07)
+        for a in np.linspace(0, 2 * math.pi, 11)[:-1]:
+            pt.line([c(x, y), c(x + rx * 0.88 * math.cos(a), y + ry * 0.88 * math.sin(a))], 0.0032, (22, 60, 40))
+    stroke(c, [(0.52, 0.5), (0.53, 0.72), (0.5, 0.9)], 0.018, (74, 96, 44))
+    for dx, h_, ww, cc in ((-0.27, 0.16, 0.07, (226, 120, 124)), (0.27, 0.16, 0.07, (226, 120, 124)), (-0.17, 0.27, 0.075, (236, 150, 146)), (0.17, 0.27, 0.075, (236, 150, 146)),
+                           (0.0, 0.34, 0.085, (246, 192, 178))):
+        leaf(c, (0.52 + dx * 0.12, 0.54), (0.52 + dx, 0.54 - h_), ww, cc, vein=False)
+        pt.line([c(0.52 + dx * 0.2, 0.52), c(0.52 + dx * 0.8, 0.54 - h_ * 0.75)], 0.0036, (180, 70, 86))
+    blob(c, [(0.4, 0.52), (0.64, 0.52), (0.6, 0.6), (0.52, 0.62), (0.44, 0.6)], (226, 120, 124), e=1.06)
+    # 梅花: gilt plum on vermilion silk
+    c = cell(2, 0)
+    B1 = (210, 160, 72)
+    for ctrl, ww in (([(0.04, 0.94), (0.24, 0.76), (0.34, 0.54), (0.56, 0.4), (0.7, 0.18), (0.88, 0.1)], 0.03), ([(0.34, 0.56), (0.24, 0.38), (0.28, 0.2), (0.2, 0.1)], 0.018),
+                     ([(0.54, 0.42), (0.74, 0.46), (0.9, 0.38)], 0.016), ([(0.24, 0.76), (0.46, 0.8), (0.64, 0.72), (0.82, 0.78)], 0.018)):
+        stroke(c, ctrl, ww * 1.5, (92, 12, 8))
+        stroke(c, ctrl, ww, B1)
+    for (x, y, R) in ((0.28, 0.24, 0.07), (0.2, 0.42, 0.055), (0.44, 0.48, 0.075), (0.68, 0.24, 0.07), (0.8, 0.44, 0.06), (0.62, 0.74, 0.07), (0.86, 0.14, 0.05), (0.42, 0.78, 0.055), (0.8, 0.78, 0.045), (0.14, 0.84, 0.05)):
+        a0 = rg.uniform(0, 6)
+        for q in range(5):
+            a = a0 + q * 2 * math.pi / 5
+            pt.disc(*c(x + math.cos(a) * R * 0.62, y + math.sin(a) * R * 0.62), R * 0.5 * S, (92, 12, 8))
+        for q in range(5):
+            a = a0 + q * 2 * math.pi / 5
+            pt.disc(*c(x + math.cos(a) * R * 0.62, y + math.sin(a) * R * 0.62), R * 0.42 * S, (244, 214, 150))
+        pt.disc(*c(x, y), R * 0.2 * S, (200, 110, 40))
+    # 雲鶴: a crane among clouds on blue silk
+    c = cell(0, 1)
+    for (x, y, R) in ((0.2, 0.2, 0.1), (0.82, 0.26, 0.085), (0.16, 0.82, 0.09), (0.76, 0.84, 0.11), (0.5, 0.1, 0.06)):
+        cloud(c, x, y, R, (222, 224, 208), (44, 74, 100))
+    body = _catmull([(0.68, 0.62), (0.56, 0.6), (0.46, 0.54), (0.36, 0.44), (0.3, 0.34), (0.22, 0.3)], 40)
+    for w_, cc in ((0.075, (44, 50, 60)), (0.06, (240, 236, 222))):
+        for q, t_ in zip(body, np.linspace(0, 1, 40)):
+            pt.disc(*c(*q), w_ * S * (1.0 - 0.72 * t_), cc)
+    for sg in (-1, 1):                                # wings spread, black at the tips
+        for k_ in range(7):
+            a = math.radians(-100 + sg * (18 + k_ * 9) + (0 if sg < 0 else 8))
+            L_ = 0.36 - k_ * 0.018
+            tip = (0.55 + math.cos(a) * L_, 0.57 + math.sin(a) * L_ * 0.95)
+            leaf(c, (0.55, 0.57), tip, 0.022, (240, 236, 222), vein=False)
+            leaf(c, (0.55 + (tip[0] - 0.55) * 0.72, 0.57 + (tip[1] - 0.57) * 0.72), tip, 0.014, (30, 32, 40), vein=False)
+    pt.line([c(0.22, 0.3), c(0.12, 0.27)], 0.006, (180, 140, 70))
+    pt.disc(*c(0.235, 0.29), 0.02 * S, (190, 34, 26))
+    for dy in (0.0, 0.03):
+        pt.line([c(0.68, 0.62 + dy), c(0.9, 0.68 + dy)], 0.004, (44, 44, 50))
+    # 遊魚: two carp
+    c = cell(1, 1)
+    for k_ in range(5):
+        yy = 0.12 + k_ * 0.19
+        stroke(c, [(0.05, yy), (0.2, yy + 0.03), (0.36, yy - 0.02), (0.52, yy + 0.03)][: 4], 0.007, (96, 140, 140))
+        stroke(c, [(0.56, yy + 0.08), (0.7, yy + 0.05), (0.84, yy + 0.1), (0.96, yy + 0.06)], 0.007, (96, 140, 140))
+
+    def carp(ctrl, R, col):
+        q = _catmull(ctrl, 46)
+        t_ = np.linspace(0, 1, 46)
+        rr = R * np.sin(np.pi * np.clip(t_ * 0.82 + 0.12, 0, 1)) ** 0.75
+        tn = np.gradient(q, axis=0)
+        tn /= np.linalg.norm(tn, axis=1)[:, None]
+        nn = np.stack([-tn[:, 1], tn[:, 0]], 1)
+        for sg in (-1, 1):                            # tail lobes and fins
+            leaf(c, q[-1] - tn[-1] * 0.03, q[-1] + tn[-1] * R * 1.7 + nn[-1] * sg * R * 1.1, R * 0.36, np.array(col) * 0.86)
+            leaf(c, q[14], q[14] + tn[14] * R * 1.1 + nn[14] * sg * R * 1.7, R * 0.3, np.array(col) * 0.86)
+        for p_, r_ in zip(q, rr):
+            pt.disc(*c(*p_), (r_ + 0.012) * S, INK_)
+        for p_, r_ in zip(q, rr):
+            pt.disc(*c(*p_), r_ * S, col)
+        for k_ in range(9, 42, 3):
+            for off in (-0.5, 0.0, 0.5):
+                p_ = q[k_] + nn[k_] * rr[k_] * off
+                arc = [c(*(p_ + tn[k_] * math.cos(a) * rr[k_] * 0.3 + nn[k_] * math.sin(a) * rr[k_] * 0.3)) for a in np.linspace(-1.3, 1.3, 6)]
+                pt.line(arc, 0.0034, np.array(col) * 0.5)
+        pt.disc(*c(*(q[4] + nn[4] * rr[4] * 0.4)), 0.016 * S, INK_)
+    carp([(0.14, 0.4), (0.3, 0.28), (0.5, 0.3), (0.68, 0.42)], 0.1, (206, 62, 34))
+    carp([(0.86, 0.66), (0.7, 0.78), (0.5, 0.78), (0.34, 0.68)], 0.085, (222, 142, 52))
+    # 雲龍: a gilt dragon and its pearl
+    c = cell(2, 1)
+    for (x, y, R) in ((0.14, 0.16, 0.07), (0.86, 0.52, 0.07), (0.2, 0.62, 0.06), (0.62, 0.9, 0.07)):
+        cloud(c, x, y, R, (206, 150, 70), (84, 10, 8))
+    pth = _catmull([(0.88, 0.86), (0.62, 0.74), (0.36, 0.84), (0.2, 0.62), (0.42, 0.46), (0.68, 0.52), (0.76, 0.32), (0.54, 0.24)], 90)
+    _dragon(pt, [c(*q) for q in pth], 0.052 * S, seed=3)
+    _pearl(pt, *c(0.24, 0.32), 0.05 * S)
+    # a gilt line inside every frame
+    for (i, j) in grounds:
+        c = cell(i, j)
+        for e0, w_ in ((0.035, 0.009), (0.06, 0.004)):
+            pt.line([c(e0, e0), c(1 - e0, e0), c(1 - e0, 1 - e0), c(e0, 1 - e0), c(e0, e0)], w_, (222, 170, 78), True)
+    col, _ = pt.to_np()
+    col = np.asarray(Image.fromarray(col.astype(np.uint8), 'RGB').resize((W, H), Image.LANCZOS)).astype(float)
+    # the weave and uneven wash of the silk
+    col *= (0.86 + 0.22 * fbm(H, W, 5, 5, 6))[..., None]
+    yy, xx = np.mgrid[0:H, 0:W]
+    col *= (1.0 + 0.025 * np.sin(xx * 2.1) * np.sin(yy * 2.1))[..., None]
     return col
 
 
@@ -818,8 +995,11 @@ def build_all(force=False):
     if need('gate_door_col.png'):
         c, h = gate_door_texture()
         save(c, 'gate_door_col.png'); save(h, 'gate_door_hgt.png')
-    if need('shanhua.png'):
-        save(shanhua_texture(), 'shanhua.png')
+    if need('shanhua_gold.png'):
+        c, g = shanhua_texture()
+        save(c, 'shanhua.png'); save(g, 'shanhua_gold.png')
+    if need('silk_panels.png'):
+        save(silk_panels_texture(), 'silk_panels.png')
     if need('moon.png'):
         a = moon_texture()
         Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), 'RGBA').save(p('moon.png'))
