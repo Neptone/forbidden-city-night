@@ -796,6 +796,11 @@ def night_watch(C, L):
             ('Watch_lane_w', (-128.0, 262.0, 0.0), math.pi, 2, (s9[0], s11[1]), (0.0,)),
             ('Watch_garden', (0.6, 307.5, 0.0), 0.0, 1, s10, (-0.55, 0.6)),                       # (two of them going up the walk ahead of us)
             ('Watch_garden_x', (-9.5, 323.6, 0.0), -math.pi / 2, 1, s10, (0.0,)),
+            # (and those that are seen over the wall from the hill, before dawn)
+            ('Watch_garden_e', (40.6, 351.0, 0.0), 0.0, 2, s11, (0.0,)),
+            ('Watch_garden_w', (-40.4, 371.0, 0.0), math.pi, 2, s11, (0.0,)),
+            ('Watch_rear_e2', (92.0, 14.0, 0.0), math.pi, 2, s11, (-0.5, 0.5)),
+            ('Watch_rear_w2', (-88.0, -34.0, 0.0), 0.0, 3, s11, (0.0,)),
             ('Watch_moat_n1', (-92.0, 486.6, 0.0), -math.pi / 2, 3, s11, (0.0,)),
             ('Watch_moat_n2', (196.0, 486.8, 0.0), math.pi / 2, 2, s11, (0.0,)),
             ('Watch_bridge_n', (-1.6, 511.0, 0.0), 0.0, 4, s11, (-0.6, 0.65)),

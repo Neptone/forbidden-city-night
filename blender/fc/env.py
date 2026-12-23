@@ -194,6 +194,7 @@ def render_settings(engine='CYCLES', res=(1920, 1080), samples=64, pct=100, fps=
         c.caustics_reflective = False
         c.caustics_refractive = False
         c.sample_clamp_indirect = 4.0
+        c.sample_clamp_direct = 12.0           # (a lone sample that finds a lamp in the gilding leaves a bright dot, and flickers)
         c.blur_glossy = 1.0
         try:
             c.use_light_tree = True
@@ -313,96 +314,80 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
         for i, x in enumerate((a, b_, c_, d)):
             q.inputs[i + 1].default_value = x
         return q.outputs[0]
+    def split(c):
+        q = N.new('CompositorNodeSeparateColor')
+        L.new(c, q.inputs[0])
+        return q.outputs
+
+    def blend(f, a, b_):
+        q = N.new('ShaderNodeMix')
+        q.data_type = 'RGBA'
+        L.new(f, q.inputs[0])
+        L.new(a, q.inputs[6])
+        L.new(b_, q.inputs[7])
+        return q.outputs[2]
+    # What a surface is, apart from how it is lit, the render says in its colour pass: white (snow, marble; bare paving a
+    # little), yellow (glaze, gilding) or red (lacquer, plaster, scarlet cloth).  Each keeps or loses its colour in its own way.
+    bpy.context.view_layer.use_pass_diffuse_color = True
+    ar, ag, ab = split(rl.outputs['Diffuse Color'])[:3]
+    top = mth('MAXIMUM', mth('MAXIMUM', mth('MAXIMUM', ar, ag), ab), 1e-3)
+    low = mth('MINIMUM', mth('MINIMUM', ar, ag), ab)
+    white = mth('MULTIPLY', ramp(low, 0.12, 0.38), ramp(mth('DIVIDE', low, top), 0.66, 0.82))
+    yellow = mth('MULTIPLY', ramp(mth('DIVIDE', mth('SUBTRACT', ag, ab), top), 0.24, 0.42), ramp(top, 0.01, 0.04))
+    red = mth('MULTIPLY', ramp(mth('DIVIDE', mth('SUBTRACT', ar, mth('MAXIMUM', ag, ab)), top), 0.55, 0.74), ramp(top, 0.02, 0.06))
+    for s_, nm in ((white, 'white'), (yellow, 'yellow'), (red, 'red')):
+        s_.node.label = nm
     # night vision: surfaces lit only by the moon lose most of their colour (and lean cool);
     # flame-lit surfaces keep their warmth. Geometry only, before the fog, so sky and haze stay navy.
     if shadow_desat > 0:
         bw = N.new('CompositorNodeRGBToBW')
         L.new(img, bw.inputs['Image'])
+        lum = bw.outputs['Val']
         mr = N.new('ShaderNodeMapRange')
-        L.new(bw.outputs['Val'], mr.inputs[0])
-        mr.inputs[1].default_value = desat_lo
-        mr.inputs[2].default_value = desat_hi
-        mr.inputs[3].default_value = shadow_desat
-        mr.inputs[4].default_value = 0.0
+        L.new(lum, mr.inputs[0])
+        for i, x in enumerate((desat_lo, desat_hi, shadow_desat, 0.0)):
+            mr.inputs[i + 1].default_value = x
+        fac = mr.outputs[0]
+        if amber > 0:
+            # yellow glaze and gilding are let keep most of their colour: without it the palace's roofs went to slate
+            # wherever no lamp reached them
+            fac = mth('MULTIPLY', fac, mth('SUBTRACT', 1.0, mth('MULTIPLY', yellow, amber)))
+        if snow_cool > 0:
+            # snow and marble take their colour from how brightly they are lit: pale gold close under a lamp, neutral a little
+            # farther off, blue again beyond.  Left alone, the thin edge of a lamp's pool goes through brown, and reads as earth.
+            fac = mth('MAXIMUM', fac, mth('MULTIPLY', white, ramp(lum, 0.04, 0.25, snow_cool, 0.0)))
         # the grey is the brightness the rods see - hardly any red in it - so vermilion walls and columns
         # sink to a deep blackish red under the moon instead of turning mauve
-        sp = N.new('CompositorNodeSeparateColor')
-        L.new(img, sp.inputs[0])
-        rod = None
-        for i, w in enumerate((0.05, 0.6, 0.35)):
-            q = N.new('ShaderNodeMath')
-            q.operation = 'MULTIPLY_ADD' if rod is not None else 'MULTIPLY'
-            L.new(sp.outputs[i], q.inputs[0])
-            q.inputs[1].default_value = w
-            if rod is not None:
-                L.new(rod, q.inputs[2])
-            rod = q.outputs[0]
+        r_, g_, b_ = split(img)[:3]
+        rod = mth('MULTIPLY_ADD', b_, 0.35, mth('MULTIPLY_ADD', g_, 0.6, mth('MULTIPLY', r_, 0.05)))
         grey = N.new('ShaderNodeMix')
         grey.data_type = 'RGBA'
         grey.blend_type = 'MULTIPLY'
         grey.inputs[0].default_value = 1.0
         L.new(rod, grey.inputs[6])
         grey.inputs[7].default_value = (*desat_tint, 1.0)
-        dm = N.new('ShaderNodeMix')
-        dm.data_type = 'RGBA'
-        fac = mr.outputs[0]
-        if amber > 0:
-            # yellow glaze and gilding - told by a green well over the blue - are let keep most of their colour: without
-            # it the palace's roofs went to slate wherever no lamp reached them
-            yel = mth('DIVIDE', mth('SUBTRACT', sp.outputs[1], sp.outputs[2]), mth('MAXIMUM', sp.outputs[0], 1e-4))
-            fac = mth('MULTIPLY', fac, ramp(yel, 0.28, 0.55, 1.0, 1.0 - amber))
-        if snow_cool > 0:
-            # snow and marble take their colour from how brightly they are lit: pale gold close under a lamp, neutral a little
-            # farther off, blue again beyond.  Left alone, the thin edge of a lamp's pool goes through brown, and reads as earth.
-            # (which surfaces are white, the render says: its colour pass)
-            bpy.context.view_layer.use_pass_diffuse_color = True
-            sw = N.new('CompositorNodeSeparateColor')
-            L.new(rl.outputs['Diffuse Color'], sw.inputs[0])
-            lo = mth('MINIMUM', mth('MINIMUM', sw.outputs[0], sw.outputs[1]), sw.outputs[2])
-            hi = mth('MAXIMUM', mth('MAXIMUM', mth('MAXIMUM', sw.outputs[0], sw.outputs[1]), sw.outputs[2]), 1e-4)
-            white = mth('MULTIPLY', ramp(lo, 0.3, 0.5), ramp(mth('DIVIDE', lo, hi), 0.62, 0.82))
-            fac = mth('MAXIMUM', fac, mth('MULTIPLY', white, ramp(bw.outputs['Val'], 0.03, 0.21, snow_cool, 0.0)))
-        L.new(fac, dm.inputs[0])
-        L.new(img, dm.inputs[6])
-        L.new(grey.outputs[2], dm.inputs[7])
-        img = dm.outputs[2]
+        img = blend(fac, img, grey.outputs[2])
     # and as a thing grows bright its colour pales, as film and the eye have it: lamplit snow goes to pale gold, the heart
-    # of a lantern almost to white, while red walls and robes in the same light keep their red
+    # of a lantern almost to white; red things do not (vermilion bleached is pink, and no lacquer ever looked it)
     if pale > 0:
         bw = N.new('CompositorNodeRGBToBW')
         L.new(img, bw.inputs['Image'])
-        fac = ramp(bw.outputs['Val'], 0.12, 0.8, 0.0, pale)
-        sp = N.new('CompositorNodeSeparateColor')
-        L.new(img, sp.inputs[0])
-        r_ = sp.outputs[0]
-        red = ramp(mth('DIVIDE', mth('SUBTRACT', r_, mth('MAXIMUM', sp.outputs[1], sp.outputs[2])), mth('MAXIMUM', r_, 1e-4)), 0.78, 0.9, 0.0, lacquer)
-        fac = mth('MULTIPLY', fac, mth('SUBTRACT', 1.0, red))
-        pm = N.new('ShaderNodeMix')
-        pm.data_type = 'RGBA'
-        L.new(fac, pm.inputs[0])
-        L.new(img, pm.inputs[6])
-        L.new(bw.outputs['Val'], pm.inputs[7])
-        img = pm.outputs[2]
-        if lacquer > 0:
-            # vermilion beside a lamp goes to orange, not to pink: its red is held under a shoulder before the view transform
-            # can bleach it, and what is held back warms the green a little
-            sp = N.new('CompositorNodeSeparateColor')
-            L.new(img, sp.inputs[0])
-            r_ = sp.outputs[0]
-            over = mth('MAXIMUM', mth('SUBTRACT', r_, 0.32), 0.0)
-            held = mth('ADD', mth('MINIMUM', r_, 0.32), mth('DIVIDE', over, mth('ADD', 1.0, mth('DIVIDE', over, 0.34))))
-            k = mth('DIVIDE', held, mth('MAXIMUM', r_, 1e-4))
-            cc = N.new('CompositorNodeCombineColor')
-            L.new(held, cc.inputs[0])
-            L.new(mth('ADD', mth('MULTIPLY', sp.outputs[1], k), mth('MULTIPLY', mth('MULTIPLY', held, mth('SUBTRACT', 1.0, k)), 0.09)), cc.inputs[1])
-            L.new(mth('MULTIPLY', sp.outputs[2], k), cc.inputs[2])
-            L.new(sp.outputs[3], cc.inputs[3])
-            hm = N.new('ShaderNodeMix')
-            hm.data_type = 'RGBA'
-            L.new(red, hm.inputs[0])
-            L.new(img, hm.inputs[6])
-            L.new(cc.outputs[0], hm.inputs[7])
-            img = hm.outputs[2]
+        fac = mth('MULTIPLY', ramp(bw.outputs['Val'], 0.12, 0.8, 0.0, pale), mth('SUBTRACT', 1.0, red))
+        fac = mth('MAXIMUM', fac, mth('MULTIPLY', white, ramp(bw.outputs['Val'], 0.05, 0.3, 0.0, pale)))      # (snow sooner)
+        img = blend(fac, img, bw.outputs['Val'])
+    if lacquer > 0:
+        # vermilion close to a lamp goes toward orange: its red is held under a shoulder before the view transform can bleach
+        # it, and with it, by more, the blue and green that its sheen has put there
+        r_, g_, b_, a_ = split(img)[:4]
+        over = mth('MAXIMUM', mth('SUBTRACT', r_, 0.2), 0.0)
+        held = mth('ADD', mth('MINIMUM', r_, 0.2), mth('DIVIDE', over, mth('ADD', 1.0, mth('DIVIDE', over, 0.27))))
+        k = mth('DIVIDE', held, mth('MAXIMUM', r_, 1e-4))
+        cc = N.new('CompositorNodeCombineColor')
+        L.new(held, cc.inputs[0])
+        L.new(mth('MULTIPLY', mth('MULTIPLY', g_, k), mth('MULTIPLY_ADD', k, 0.22, 0.78)), cc.inputs[1])
+        L.new(mth('MULTIPLY', mth('MULTIPLY', b_, k), mth('MULTIPLY_ADD', k, 0.5, 0.5)), cc.inputs[2])
+        L.new(a_, cc.inputs[3])
+        img = blend(mth('MULTIPLY', red, lacquer), img, cc.outputs[0])
     # fog: mix toward fog colour by mist, on geometry only.  The film is premultiplied, so the
     # fog colour is weighted by alpha and the alpha kept as rendered: an edge pixel half ground,
     # half sky then fogs to exactly the fog colour (no dark seam along the horizon)

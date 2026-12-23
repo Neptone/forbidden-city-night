@@ -966,7 +966,7 @@ def m_wall_red(name):
     c = b.mixc(b.math('MULTIPLY', frost, b.maprange(b.noise(pos, 14.0, 3, 0.6), 0.35, 0.55, 0.35, 1.0)), c, SNOW['col'])
     grain = b.noise(pos, 40.0, 3, 0.7)
     nrm = b.bump(b.math('ADD', b.math('MULTIPLY', patch, 1.6), b.math('MULTIPLY', grain, 0.35)), 0.3, 0.02)
-    b.out(b.principled(base=c, rough=0.9, normal=nrm))
+    b.out(b.principled(base=c, rough=0.9, spec=0.2, normal=nrm))        # (lime plaster is dead matt: any sheen on it reads as pink)
     return m
 
 
@@ -1110,8 +1110,11 @@ def m_yulu(name):
     n2 = b.noise(pos, 7.0, 4, 0.6)
     c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.78, 0.78, 0.76), (0.68, 0.68, 0.66))
     # grime settles in the carved ground; raised relief stays polished by hands and feet
-    c = b.mixc(b.maprange(h, 0.25, 0.6, 0.75, 0.0), c, (0.30, 0.30, 0.28))
+    c = b.mixc(b.maprange(h, 0.25, 0.6, 0.6, 0.0), c, (0.42, 0.42, 0.4))
     c = b.mixc(b.maprange(n2, 0.55, 0.8, 0, 0.25), c, (0.5, 0.5, 0.48))
+    # and tonight powder snow lies in it, blown off what stands proud
+    lie = b.math('MULTIPLY', b.maprange(h, 0.22, 0.46, 1.0, 0.0), b.maprange(b.math('ADD', n, b.math('MULTIPLY', n2, 0.35)), 0.55, 0.72, 0.15, 0.95))
+    c = b.mixc(lie, c, (0.8, 0.83, 0.88))
     nm = b.bump(h, 1.0, 0.05, normal=b.bump(n2, 0.1, 0.01))
     b.out(b.principled(base=c, rough=b.maprange(h, 0.3, 0.9, 0.62, 0.42), normal=nm))
     return m

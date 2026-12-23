@@ -1478,7 +1478,9 @@ def festival(C, H, gates):
               'houzuo', 'houyou', 'yuntai', 'rijing', 'yuehua', 'quezuo', 'queyou', 'wenhua_men', 'wuying_men'):
         if k in H:
             lv = {'huangji': 1.5, 'qianqing': 0.9, 'huangji_men': 0.8, 'qianqing_men': 0.7, 'jianji': 0.6, 'kunning': 0.5, 'zhongji': 0.5, 'jiaotai': 0.5}.get(k, 0.32)
-            eave_lanterns(H[k], back=k in ('huangji', 'qianqing', 'huangji_men'), level=lv, every=1 if lv > 0.4 else 2)
+            # (the halls of the axis are hung on both faces: from the hill in the north they are seen one over another)
+            eave_lanterns(H[k], back=k in ('huangji', 'zhongji', 'jianji', 'huangji_men', 'qianqing', 'jiaotai', 'kunning', 'kunning_men', 'qinan'),
+                          level=lv, every=1 if lv > 0.4 else 2)
     for k, g in gates.items():
         lv = {'wumen': 0.45, 'chengtian': 0.5, 'duan': 0.4}.get(k, 0.22)      # 玄武 / 東華 / 西華: a few lamps for the guard
         eave_lanterns(g, back=lv > 0.3, kind='shadeng', color='red', level=lv, every=1 if lv > 0.3 else 3)

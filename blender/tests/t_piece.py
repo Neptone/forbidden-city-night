@@ -69,7 +69,8 @@ if piece == 'prints':                         # a walking party and the boot pri
     for q in (people.FOOTFALL, people.WALKED, people.PRINTS):
         q.clear()
     people.procession(C, C, 'Walk', (50.0, -432, 0), 0.0, 4, (1, 400), files=(-1.2, 1.2), seed=3, spacing=3.0, power=14.0)
-    people.FOOTFALL += [('line', 40.0, -470.0, 60.0, -410.0, 0.5, 0.4), ('spot', 54.5, -440.0, 1.6, 0.9)]
+    people.FOOTFALL += [('line', 40.0, -470.0, 60.0, -410.0, 0.5, 0.4), ('spot', 54.5, -440.0, 1.6, 0.9),
+                        ('line', 57.0, -470.0, 63.0, -410.0, 0.6, 0.52), ('line', 45.0, -470.0, 38.0, -410.0, 1.3, 0.68)]      # and two beaten tracks
     sh = (int((sm.Y1 - sm.Y0) / sm.RES), int((sm.X1 - sm.X0) / sm.RES))
     tracks.place(np.zeros(sh, np.float32), np.ones(sh, np.float32))
     if 'frame' in kw:

@@ -74,10 +74,10 @@ SKY = {                                               # local mean time
     'S05_wumen_over': (108.7, 34.0, 0.8, 1.1, 0.0, 0.7),            # 20:40
     'S06_huangji_plaza': (117.5, 40.9, 0.7, 1.2, 0.0, 0.75),        # 21:20
     'S07_yulu_porch': (147.5, 54.7, 0.44, 1.0, 0.0, 0.9),           # 23:00, the moment of full moon
-    'S08_over_three_halls': (239.7, 41.8, 0.88, 1.5, -0.25, 0.48),  # 03:00
+    'S08_over_three_halls': (239.7, 41.8, 0.88, 2.5, -0.25, 0.5),  # 03:00
     'S09_qianqing': (249.5, 34.0, 0.7, 1.1, 0.0, 0.7),              # 03:45
     'S10_garden': (257.9, 25.9, 0.95, 1.0, 0.0, 0.8),               # 04:30
-    'S11_wansui_finale': (266.1, 16.5, 2.0, 1.0, -0.1, 0.5),        # 05:20, an hour and a half before sunrise
+    'S11_wansui_finale': (266.1, 16.5, 2.0, 2.4, -0.05, 0.56),        # 05:20, an hour and a half before sunrise
 }
 
 
