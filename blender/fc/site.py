@@ -1421,7 +1421,7 @@ def festival(C, H, gates):
     dressing.racks('Racks', rack_pts, rack_yaw, L, seed=73, w=7.0, h=6.0, n=4)
     # 3. 三台: at the head of the central stairs and by the porch, palace lanterns on dragon-armed posts,
     #    two and two, each with a small pool of its own on the swept deck
-    dressing.lamp_posts('Santai', [(-10.4, Y['santai_s'] + 9.9, 8.13), (10.4, Y['santai_s'] + 9.9, 8.13)], [math.pi / 2, -math.pi / 2], L, seed=74, scale=0.85)
+    dressing.lamp_posts('Santai', [(-7.4, Y['huangji'] - 20.9, 8.13), (7.4, Y['huangji'] - 20.9, 8.13)], [math.pi / 2, -math.pi / 2], L, seed=74, scale=0.8)
     # 4. a lantern hung in the mouth of every gate passage, before the shut doors: it is seen, and
     #    it lights the vermilion leaves, their gilt studs and the jambs
     dressing.door_lanterns('Wumen_door_lan', [(0, -503.6, 10.0), (-13, -503.6, 8.5), (13, -503.6, 8.5)], L, 1.1, 2.3, seed=43, power=80.0)

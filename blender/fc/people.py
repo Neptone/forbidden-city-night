@@ -434,7 +434,8 @@ def guards(C, name, P, yaw, seed=21):
     r = rng(seed)
     P = np.asarray(P, float)
     _spots(P, 0.6, 0.8)
-    _place(C, name, [(figures.guard(), *q, float(a) + r.normal(0, 0.1), int(r.random() < 0.35)) for q, a in zip(P, yaw)], r)
+    # (six in ten have been given a cloak: it is the small hours, and freezing hard)
+    _place(C, name, [(figures.guard(int(r.random() < 0.62)), *q, float(a) + r.normal(0, 0.16), int(r.random() < 0.35)) for q, a in zip(P, yaw)], r)
 
 
 def block(x0, x1, y0, y1, dx, dy, r, jitter=0.45, keep=1.0):
@@ -512,6 +513,9 @@ def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, fi
                 hw = (max(files) - min(files)) / 2 + 0.9
                 FOOTFALL.append(('line', float(a_[0]), float(a_[1]), float(b_[0]), float(b_[1]), hw, 0.45))
                 WALKED.append(FOOTFALL[-1])
+                if n * len(files) > 2:                          # and behind the last of them the snow is broken up
+                    b_ = c0 - d * ((n - 1) * spacing + 0.6)
+                    FOOTFALL.append(('line', float(a_[0]), float(a_[1]), float(b_[0]), float(b_[1]), max(0.55, hw - 0.55), min(0.8, 0.44 + 0.03 * n * len(files))))
             for f in sorted({1, f0, f1}):       # stand still until f0, then walk
                 ob.location = tuple(p0 + d * sp * max(f - f0, 0) / 24.0)
                 ob.keyframe_insert('location', frame=f)

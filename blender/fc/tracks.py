@@ -88,6 +88,8 @@ def _proto(k):
     # a few crumbs dragged out ahead of the toe
     kick = np.exp(-((x - 0.01) / 0.045) ** 2 - ((y - 0.2) / 0.05) ** 2) * np.clip(0.2 + n2, 0, 1)
     z = z + 0.009 * kick
+    if k % 4 == 1:                                            # a tired foot: the toe trails a groove toward the next step
+        z = z + 0.0075 * np.exp(-((np.abs(x - 0.006 * np.sin(y * 14 + k)) - 0.034) / 0.014) ** 2) * np.clip((y - 0.15) / 0.05, 0, 1) * np.clip((0.42 - y) / 0.12, 0, 1) * (0.7 + 0.6 * n1)
     z = np.where(d < 0, z, z - 0.0035 * np.clip(out / 0.08, 0, 1))            # (its edge slips under the crust at a grazing angle)
     deep = np.clip(-d / 0.02, 0, 1)
     P = np.stack([x, y, z], -1)
@@ -166,7 +168,9 @@ def churned(r):
             L = math.hypot(xb - xa, yb - ya)
             if w < 0.5 or hw < 0.5 or L < 0.5:
                 continue
-            n = max(1, int(round(L / 0.95 * max(1.0, 1.1 * hw))))
+            n = int(r.poisson(L / 0.95 * max(1.0, 1.1 * hw) * float(np.clip((w - 0.38) / 0.27, 0.15, 1.25))))
+            if n < 1:
+                continue
             t, o = r.random(n), r.uniform(-0.75, 0.75, n) * max(hw - 0.35, 0.12)
             ux, uy = (xb - xa) / L, (yb - ya) / L
             out.append(np.c_[xa + ux * L * t - uy * o, ya + uy * L * t + ux * o])
@@ -198,20 +202,27 @@ def _timed_group(proto):
 
 
 def walker(xa, ya, xb, yb, off, r, step=STEP, amp=0.1):
-    """Prints of one walker from a to b, `off` metres to the side: (x, y, yaw) rows."""
+    """Prints of one walker from a to b, `off` metres to the side: (x, y, yaw, depth) rows.  His stride lengthens and
+    shortens, now and then he stops and shifts his feet; and the older his line, the more the last flurry has filled it."""
     L = math.hypot(xb - xa, yb - ya)
     if L < 0.3:
-        return np.zeros((0, 3))
+        return np.zeros((0, 4))
     ux, uy = (xb - xa) / L, (yb - ya) / L
-    s = np.arange(r.uniform(0, step), L, step)
-    s = s + r.normal(0, 0.03, len(s))
+    n = int(L / step * 1.4) + 3
+    s = r.uniform(0, step) + np.cumsum(step * (1 + 0.14 * np.sin(np.arange(n) * r.uniform(0.12, 0.3) + r.uniform(0, 6.28)) + r.normal(0, 0.07, n)))
+    s = s[s < L]
     foot = np.where((np.arange(len(s)) + r.integers(0, 2)) % 2 == 0, 1.0, -1.0)
-    lat = off + amp * np.sin(s * r.uniform(0.35, 0.7) + r.uniform(0, 6.28)) + foot * 0.085 + r.normal(0, 0.018, len(s))
+    lat = off + amp * np.sin(s * r.uniform(0.35, 0.7) + r.uniform(0, 6.28)) + foot * r.uniform(0.07, 0.11) + r.normal(0, 0.02, len(s))
     x, y = xa + ux * s - uy * lat, ya + uy * s + ux * lat
     # +y of the print looks along the walk; the toes turn out a little
-    yaw = math.atan2(-ux, uy) + foot * r.uniform(0.05, 0.2) + r.normal(0, 0.05, len(s))
-    keep = r.random(len(s)) > 0.03
-    return np.c_[x, y, yaw][keep]
+    yaw = math.atan2(-ux, uy) + foot * r.uniform(0.05, 0.2) + r.normal(0, 0.07, len(s))
+    age = float(r.choice([1.0, 0.78, 0.52, 0.36], p=[0.35, 0.25, 0.22, 0.18]))
+    P = np.c_[x, y, yaw, age * r.uniform(0.85, 1.12, len(s))][r.random(len(s)) > 0.03]
+    if len(P) > 8 and r.random() < 0.3:
+        i = int(r.integers(2, len(P) - 2))
+        m = int(r.integers(3, 7))
+        P = np.vstack([P, np.c_[P[i, 0] + r.normal(0, 0.24, m), P[i, 1] + r.normal(0, 0.24, m), P[i, 2] + r.normal(0, 0.9, m), np.full(m, age)]])
+    return P
 
 
 def footfall_prints(r):
@@ -233,8 +244,8 @@ def footfall_prints(r):
             _, x, y, rad, w = f
             n = int(min(math.pi * rad * rad * w * (0.9 if w >= 0.5 else 1.5), 260))
             a, q = r.uniform(0, 2 * math.pi, n), rad * np.sqrt(r.random(n) * (0.75 if w >= 0.5 else 1.0) + (0.25 if w >= 0.5 else 0.0)) * (1.25 if w >= 0.5 else 1.05)
-            out.append(np.c_[x + q * np.cos(a), y + q * np.sin(a), r.uniform(0, 2 * math.pi, n)])
-    return np.concatenate(out) if out else np.zeros((0, 3))
+            out.append(np.c_[x + q * np.cos(a), y + q * np.sin(a), r.uniform(0, 2 * math.pi, n), r.uniform(0.6, 1.1, n)])
+    return np.concatenate(out) if out else np.zeros((0, 4))
 
 
 def place(H, G):
@@ -244,7 +255,8 @@ def place(H, G):
     A = footfall_prints(r)
     A = np.c_[A, np.full(len(A), -1e6)]
     if people.PRINTS:
-        A = np.concatenate([A, np.concatenate(people.PRINTS)])
+        B = np.concatenate(people.PRINTS)
+        A = np.concatenate([A, np.c_[B[:, :3], np.ones(len(B)), B[:, 3]]])
     h_, w_ = H.shape
     i = np.floor((A[:, 0] - sm.X0) / sm.RES).astype(int)
     j = np.floor((A[:, 1] - sm.Y0) / sm.RES).astype(int)
@@ -256,8 +268,8 @@ def place(H, G):
     z = H[j, i] - 0.001
     C = coll('Prints')
     var = r.integers(0, NVAR, len(A))
-    S = np.c_[r.choice([-1.0, 1.0], len(A)) * r.uniform(0.92, 1.1, len(A)), r.uniform(0.92, 1.08, len(A)), r.uniform(0.75, 1.25, len(A))]
-    timed = A[:, 3] > 1.0
+    S = np.c_[r.choice([-1.0, 1.0], len(A)) * r.uniform(0.92, 1.1, len(A)), r.uniform(0.92, 1.08, len(A)), A[:, 3] * r.uniform(0.85, 1.2, len(A))]
+    timed = A[:, 4] > 1.0
     from .core import instance
     n = 0
     for k in range(NVAR):
@@ -267,7 +279,7 @@ def place(H, G):
                 continue
             pr = _proto(k)
             ob = instance(f'Prints_{k}{"_t" if tm else ""}', pr, np.c_[A[q, :2], z[q]], quat_z(A[q, 2]), S[q], C,
-                          attrs={'t_on': A[q, 3]} if tm else None)
+                          attrs={'t_on': A[q, 4]} if tm else None)
             if tm:
                 ob.modifiers['inst'].node_group = _timed_group(pr)
             n += int(q.sum())

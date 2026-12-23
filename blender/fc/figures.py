@@ -570,13 +570,14 @@ def eunuch(name='eunuch', rank=0):
     return ob
 
 
-def guard():
+def guard(v=0):
     """大漢將軍 at a gate: gilt helmet and lamellar coat over a red robe with narrow sleeves, the right hand on a
-    tall halberd, the left on the hip."""
-    key = ('guard',)
+    tall halberd, the left on the hip.  v=1: the same man in a heavy cloak with a fur collar, the armour showing only where it
+    falls open, leaning a little on his pole."""
+    key = ('guard', v)
     if key in _PROTOS:
         return _PROTOS[key]
-    fig, d, p, V, F, pat = _dressed('guard', 1)
+    fig, d, p, V, F, pat = _dressed('guard_cloak' if v else 'guard', 1)
     f = Fig()
     gown(f, V, F, pat)
     J = cloth.joints(p)
@@ -606,7 +607,7 @@ def guard():
     b = MB()
     lathe(b, [(0.0, 0.985), (0.252, 0.985), (0.262, 1.01), (0.252, 1.04), (0.0, 1.04)], n=30, mat=S_SASH, M=Matrix.Diagonal((1.0, 0.82, 1.0, 1.0)))
     rest_of(b, None)
-    for s in 'LR':                                             # 披膊: plates down the upper arm
+    for s in '' if v else 'LR':                                # 披膊: plates down the upper arm
         u = J['el' + s] - J['sh' + s]
         R = _frame(-u, (1.0 if s == 'L' else -1.0, 0.0, 0.3))
         b = MB()
@@ -637,7 +638,11 @@ def guard():
     box(mb, (hx, hy + 0.06, 2.71), (0.008, 0.1, 0.03), mat=S_GOLD)
     lathe(mb, [(0.0, 0.0), (0.03, 0.02), (0.046, 0.07), (0.042, 0.12), (0.022, 0.16), (0.0, 0.17)], n=12, c=(hx, hy, 2.44), mat=S_SASH)
     f.mark()
-    ob = f.obj('proto_guard', slots('robe', 'armor'))
+    if v:
+        collar(f, J, 'fur')
+        mb.add(d['Vc'], np.asarray(d['Fc']), mat=S_CLOAK, smooth=True)
+        f.mark((0.0, 0.0, 0.5))
+    ob = f.obj(f'proto_guard_{v}', slots('robe', 'armor'))
     _PROTOS[key] = ob
     return ob
 

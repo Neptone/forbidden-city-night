@@ -489,7 +489,7 @@ def _fresh(b, col, rough, up=(0.7, 0.9), holes=0.0, scale=0.3, joint=None, joint
 
 # lanes swept clear of tonight's snow (x0, x1, y0, y1, broom 0 = along y / 1 = across): the flights either
 # side of the carved slab, up the three-tier terrace, over its deck to the porch, and down behind
-SWEPT = [(1.9, 7.2, -152.6, -129.0, 0), (-7.2, -1.9, -152.6, -129.0, 0), (-8.6, 8.6, -131.0, -115.0, 1),
+SWEPT = [(1.9, 7.2, -152.6, -129.0, 0), (-7.2, -1.9, -152.6, -129.0, 0), (-6.2, 6.2, -131.0, -119.4, 1),
          (2.4, 7.2, 23.5, 46.6, 0), (-7.2, -2.4, 23.5, 46.6, 0)]
 
 
@@ -900,10 +900,24 @@ def m_verm(name):
     run = b.noise(b.vmath('MULTIPLY', obj, (3.0, 3.0, 0.06)), 5.0, 2, 0.5)
     dk = b.maprange(run, 0.55, 0.8, 1.0, 0.7)
     c = b.mixc(1.0, c, b.comb(dk, dk, dk), 'MULTIPLY')
-    nrm = b.bump(b.math('ADD', b.math('MULTIPLY', n2, 0.6), b.math('MULTIPLY', crack, -0.4)), 0.12, 0.01)
-    # (matte, chalky lacquer: no clear coat, so it never reads as plastic)
+    # it has opened along the grain of the timber in long upright cracks, with the grey hemp-and-lime ground showing
+    # where the edges have flaked
+    grain = b.noise(b.vmath('MULTIPLY', obj, (9.0, 9.0, 0.22)), 1.0, 3, 0.55)
+    split = b.math('MULTIPLY', b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', grain, 0.5)), 0.004, 0.012, 1.0, 0.0), b.maprange(b.noise(obj, 0.8, 2, 0.5), 0.46, 0.6, 0.0, 1.0))
+    c = b.mixc(b.math('MULTIPLY', split, 0.85), c, (0.05, 0.012, 0.008))
+    chip = b.math('MULTIPLY', b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', grain, 0.5)), 0.02, 0.05, 1.0, 0.0), b.maprange(b.noise(obj, 11.0, 4, 0.7), 0.6, 0.64, 0.0, 1.0))
+    # scuffed and knocked at the foot, where brooms, boots and snow have been at it
+    foot = b.maprange(b.math('ADD', b.sep(obj)[2], b.math('MULTIPLY', b.math('SUBTRACT', b.noise(obj, 3.0, 4, 0.65), 0.5), 0.5)), 0.04, 0.5, 1.0, 0.0)
+    foot = b.math('MULTIPLY', foot, b.math('GREATER_THAN', b.sep(obj)[2], -0.3))
+    c = b.mixc(b.math('MULTIPLY', foot, 0.6), c, (0.105, 0.03, 0.02))
+    chip = b.math('MAXIMUM', b.math('MULTIPLY', chip, 0.6), b.math('MULTIPLY', foot, b.maprange(b.noise(obj, 14.0, 4, 0.7), 0.6, 0.66, 0.0, 0.8)))
+    c = b.mixc(chip, c, (0.2, 0.165, 0.13))
+    nrm = b.bump(b.math('ADD', b.math('ADD', b.math('MULTIPLY', n2, 0.6), b.math('MULTIPLY', crack, -0.4)), b.math('MULTIPLY', b.math('ADD', split, chip), -0.9)), 0.16, 0.01)
     rough = b.math('ADD', b.maprange(n, 0, 1, 0.5, 0.68), b.maprange(fade, 0.5, 0.72, 0.0, 0.14))
-    b.out(b.principled(base=c, rough=rough, sheen=0.05, normal=nrm))
+    # what is left of the polish: a sheen in upright streaks, that breaks a lamp's reflection into a long ragged line
+    streak = b.noise(b.vmath('MULTIPLY', obj, (13.0, 13.0, 0.35)), 1.0, 3, 0.6)
+    polish = b.math('MULTIPLY', b.maprange(streak, 0.42, 0.62, 0.0, 0.42), b.math('SUBTRACT', 1.0, b.math('MAXIMUM', b.maprange(fade, 0.45, 0.68, 0.0, 1.0), b.math('MAXIMUM', chip, foot))))
+    b.out(b.principled(base=c, rough=rough, sheen=0.05, normal=nrm, coat=polish, coat_rough=b.maprange(streak, 0.4, 0.7, 0.34, 0.2)))
     return m
 
 
@@ -1202,6 +1216,14 @@ def m_pave(name):
     # a few centimetres of fresh snow hide the joints completely; they show again only where the
     # crowd has trodden the layer through (trample)
     c, rough, sm = _fresh(b, c, rough, up=(0.7, 0.9), scale=0.06, trample=True, swept=_swept(b), dust=0.92)
+    if sm is not None:
+        sw = _swept(b)
+        jn = b.math('MULTIPLY', b.maprange(jt, 0.25, 0.7, 0.0, 1.0), b.maprange(b.noise(pos, 1.4, 4, 0.62), 0.36, 0.56, 0.0, 0.9))
+        film = b.math('MULTIPLY', b.maprange(b.math('ADD', b.noise(pos, 0.55, 5, 0.68), b.math('MULTIPLY', b.math('SUBTRACT', lum, 0.13), -1.6)), 0.5, 0.64, 0.0, 0.5),
+                      b.maprange(b.noise(b.vmath('MULTIPLY', pos, (3.0, 26.0, 1.0)), 1.0, 3, 0.6), 0.38, 0.6, 0.25, 1.0))
+        dust_ = b.math('MULTIPLY', sw, b.math('MAXIMUM', jn, film))
+        c = b.mixc(dust_, c, b.mixc(1.0, SNOW['col'], (0.86, 0.86, 0.87), 'MULTIPLY'))
+        rough = b.mixf(dust_, rough, 0.7)
     cw, cn = _sparkle(b, sm)
     kw = {} if cn is None else {'Coat Normal': cn}
     b.out(b.principled(base=c, rough=rough, normal=_snow_normal(b, sm, b.bump(h, 0.35, 0.012), trample=True), coat=cw, coat_rough=0.03, **kw))
@@ -1393,10 +1415,12 @@ def _gilt_wear(b, scale=1.0):
     return b.maprange(b.math('ADD', b.math('MULTIPLY', a, 0.62), b.math('MULTIPLY', f, 0.55)), 0.58, 0.72, 0.0, 1.0)
 
 
-def _image_paint(name, img, gold_mask=None, rough=0.5, tile=False):
+def _image_paint(name, img, gold_mask=None, rough=0.5, tile=False, tone=1.0):
     m = new_mat(name)
     b = NB(m.node_tree)
     c = b.img(T(img))
+    if tone < 1.0:
+        c = b.mixc(1.0, c, (tone, tone, tone), 'MULTIPLY')
     # mineral pigments under seventeen winters of lamp and charcoal smoke: a little duller and
     # darker than the fresh pattern, sootier in patches, flaking to the grey ground coat here and there
     hs = b.n('ShaderNodeHueSaturation')
@@ -1412,7 +1436,7 @@ def _image_paint(name, img, gold_mask=None, rough=0.5, tile=False):
         wear = _gilt_wear(b)
         c = b.mixc(b.math('MULTIPLY', flake, b.math('SUBTRACT', 1.0, g)), c, (0.2, 0.185, 0.16))
         c = b.mixc(b.math('MULTIPLY', g, b.math('MULTIPLY', wear, 0.8)), c, (0.13, 0.068, 0.026))
-        gm = b.math('MULTIPLY', g, b.math('SUBTRACT', 1.0, b.math('MULTIPLY', wear, 0.85)))
+        gm = b.math('MULTIPLY', g, b.math('MULTIPLY', tone, b.math('SUBTRACT', 1.0, b.math('MULTIPLY', wear, 0.85))))
         # 瀝粉貼金: the gilt lines stand proud of the colour, laid over ridges of piped putty
         bs = b.principled(base=c, metal=b.math('MULTIPLY', gm, 0.9), rough=b.mixf(gm, rough + 0.1, b.maprange(b.noise(pos, 5.0, 3, 0.6), 0.3, 0.7, 0.22, 0.42)),
                           normal=b.bump(b.math('SUBTRACT', g, b.math('MULTIPLY', flake, 0.4)), 0.85, 0.006))
@@ -1436,7 +1460,7 @@ def m_xuanzi_a(name):
 
 
 def m_xuanzi_b(name):
-    return _image_paint(name, 'xuanzi_b.png', 'xuanzi_b_gold.png')
+    return _image_paint(name, 'xuanzi_b.png', 'xuanzi_b_gold.png', tone=0.5)
 
 
 def m_pingban(name):

@@ -179,17 +179,22 @@ class Kit:
         s.P, s.X = MB(), MB()
         s.T = {'cypress': [], 'juniper': [], 'pine': [], 'bare': []}
         s.lamps, s.foot, s.stumps = [], [], []
+        s.H, s.S, s.Y = [], [], []          # every hall, wall and yard, for live()
         s.n = 0
         s.r = rng(1644)
 
     def hall(s, kind, n, x, y, rz=0.0, tile='y', glow=0.0, z=0.0, name=None):
         s.n += 1
-        return Hall(name or f'Yard_{s.n:03d}_{kind}{n}', x, y, z, rz=rz, **dict(spec(kind, n, tile), glow=glow)).build(s.C)
+        sp = spec(kind, n, tile)
+        h = Hall(name or f'Yard_{s.n:03d}_{kind}{n}', x, y, z, rz=rz, **dict(sp, glow=glow)).build(s.C)
+        s.H.append(dict(kind=kind, x=x, y=y, rz=rz, w=float(sum(sp['bw'])), d=float(sum(sp['bd'])), ext=sp['tm'][1] + 0.34 * round(sp['tm'][0] / 0.16), glow=glow, hall=h))
+        return h
 
     def wall(s, p0, p1, tile='y', h=5.0, t=1.1):
         from .site import red_wall
         if math.dist(p0, p1) > 0.6:
             red_wall(s.W[tile], p0, p1, h=h, t=t)
+            s.S.append((*p0[:2], *p1[:2]))
 
     def way(s, P, hw=0.9, z=0.035):
         """A swept way along the polyline P."""
@@ -313,7 +318,8 @@ class Yard:
         s.rz = s.ROT[face]
         s.W, s.D = (x1 - x0, y1 - y0) if face in 'SN' else (y1 - y0, x1 - x0)
         s.o = {'S': ((x0 + x1) / 2, y0), 'N': ((x0 + x1) / 2, y1), 'W': (x0, (y0 + y1) / 2), 'E': (x1, (y0 + y1) / 2)}[face]
-        s.gu = gu
+        s.gu, s.gate = gu, gate
+        K.Y.append(s)
         gw = {'gate': 9.4, 'gate5': 20.4, 'gate1': 3.2, None: 0.0}[gate]
         hw = s.W / 2 - t / 2
         s.line((-hw, t / 2), (gu - gw / 2, t / 2)) if gate else s.line((-hw, t / 2), (hw, t / 2))
@@ -1029,6 +1035,150 @@ def cining(K, r):
         Y.grove('cypress' if n % 2 else 'pine', *box_, n, (0.65, 1.1), 6.5)
 
 
+# ───────────────────────────────────────────────────────────── a day's coming and going
+# how much each kind of building is gone in and out of, on an ordinary winter evening
+USE = dict(kitchen=2.4, row=1.1, room=0.9, hall=0.9, rear=0.7, side=0.6, main=1.2, grand=1.0, hip=0.0, double=0.4, double_hip=0.1, store=0.3, well=0.8,
+           tower=0.5, ear=0.25, mainhip=0.7, ting=0.1, zan=0.15)
+
+
+def _blocked(A, B, E):
+    """For every segment A[i]-B[i], whether it crosses any of the segments E (m, 4)."""
+    if len(E) == 0:
+        return np.zeros(len(A), bool)
+    p, r = A[:, None, :], (B - A)[:, None, :]
+    q, s_ = E[None, :, :2], (E[:, 2:] - E[:, :2])[None]
+    x = r[..., 0] * s_[..., 1] - r[..., 1] * s_[..., 0]
+    d = q - p
+    with np.errstate(divide='ignore', invalid='ignore'):
+        t = (d[..., 0] * s_[..., 1] - d[..., 1] * s_[..., 0]) / x
+        u = (d[..., 0] * r[..., 1] - d[..., 1] * r[..., 0]) / x
+    return ((np.abs(x) > 1e-9) & (t > 1e-4) & (t < 1 - 1e-4) & (u >= 0) & (u <= 1)).any(1)
+
+
+def _box(h, grow):
+    """Corners of a hall's plan, grown all round."""
+    c, k = math.cos(h['rz']), math.sin(h['rz'])
+    a, b = h['w'] / 2 + grow, h['d'] / 2 + grow
+    return np.array([(h['x'] + u * c - v * k, h['y'] + u * k + v * c) for u, v in ((-a, -b), (a, -b), (a, b), (-a, b))])
+
+
+def live(K):
+    """The snow of every yard trodden by the people who live and work there: from each door the shortest way round the
+    buildings to the gate, and from each gate to the lane.  Where the ways of several join, the path is broader and
+    beaten down; before a hall nobody uses the snow lies clean.  Some windows that were dark have a lamp in them."""
+    from . import ming
+    r = rng(211)
+    ends = []                                                     # (outside the gate, how much used)
+    for Y in K.Y:
+        x0, y0, x1, y1 = Y.x0, Y.y0, Y.x1, Y.y1
+        H = [h for h in K.H if x0 < h['x'] < x1 and y0 < h['y'] < y1]
+        solid = [h for h in H if not h['kind'].startswith('gate')]
+        E = [s_ for s_ in K.S if x0 - 1 < min(s_[0], s_[2]) and max(s_[0], s_[2]) < x1 + 1 and y0 - 1 < min(s_[1], s_[3]) and max(s_[1], s_[3]) < y1 + 1]
+        for h in solid:
+            q = _box(h, 0.4)
+            E += [(*q[i], *q[(i + 1) % 4]) for i in range(4)]
+        E = np.array(E, float).reshape(-1, 4)
+        N, use = [Y.pt(Y.gu, 2.6)], [0.0]
+        for h in solid:
+            v = h['d'] / 2 + h['ext'] + 0.5
+            N.append((h['x'] + v * math.sin(h['rz']), h['y'] - v * math.cos(h['rz'])))
+            t = USE.get(h['kind'], 0.5) * r.uniform(0.5, 1.5) * (1.5 if h['glow'] > 0 else 0.0 if r.random() < 0.3 else 0.75)
+            use.append(t)
+            if h['glow'] <= 0 and h['kind'] in ('room', 'row', 'hall', 'rear', 'side') and r.random() < 0.13:
+                for o in h['hall'].C.objects:
+                    if o.name.endswith('_body'):
+                        o['glow'] = float(r.uniform(0.22, 0.45))
+                use[-1] += 0.5
+        nd = len(N)
+        for h in solid:
+            N += [tuple(q) for q in _box(h, h['ext'] * 0.6 + 1.3)]
+        # everyone comes in along the same few metres before they part: way-points in from the gate, cheaper to walk between
+        hub = [0] + list(range(len(N), len(N) + 4))
+        N += [Y.pt(Y.gu * (1 - 0.18 * i) + r.normal(0, 0.5), v) for i, v in enumerate((5.4, 8.6, 12.6, 18.0))]
+        N = np.array(N)
+        ok = (N[:, 0] > x0 + 0.9) & (N[:, 0] < x1 - 0.9) & (N[:, 1] > y0 + 0.9) & (N[:, 1] < y1 - 0.9)
+        n = len(N)
+        i, j = np.triu_indices(n, 1)
+        g = ok[i] & ok[j]
+        i, j = i[g], j[g]
+        g = ~_blocked(N[i], N[j], E)
+        W = np.full((n, n), np.inf)
+        W[i[g], j[g]] = W[j[g], i[g]] = np.linalg.norm(N[i[g]] - N[j[g]], axis=1) + 0.6
+        for a, b in zip(hub[:-1], hub[1:]):
+            W[a, b] = W[b, a] = 0.42 * W[a, b]
+        far, prev, done = np.full(n, np.inf), np.full(n, -1), np.zeros(n, bool)
+        far[0] = 0.0
+        for _ in range(n):
+            a = int(np.argmin(np.where(done, np.inf, far)))
+            if done[a] or not np.isfinite(far[a]):
+                break
+            done[a] = True
+            better = far[a] + W[a] < far
+            far[better], prev[better] = (far[a] + W[a])[better], a
+        T_ = {}
+        tot = 0.0
+        for k in range(1, nd):
+            if use[k] <= 0.12 or not np.isfinite(far[k]):
+                continue
+            tot += use[k]
+            a = k
+            while prev[a] >= 0:
+                e = (min(a, int(prev[a])), max(a, int(prev[a])))
+                T_[e] = T_.get(e, 0.0) + use[k]
+                a = int(prev[a])
+        # (people cut in behind one another: a walked line draws the next man onto it)
+        for (a, b), t in T_.items():
+            K.walk([N[a], N[b]], hw=min(1.05, 0.32 + 0.3 * t ** 0.6), w=min(0.9, 0.3 + 0.32 * t ** 0.6), wander=0.3, step=4.0)
+        if Y.gate and tot > 0:
+            K.walk([Y.pt(Y.gu, 2.8), Y.pt(Y.gu, -3.2)], hw=min(1.2, 0.4 + 0.3 * tot ** 0.5), w=min(0.92, 0.38 + 0.3 * tot ** 0.5), wander=0.1, step=3.0)
+            ends.append((*Y.pt(Y.gu, -3.2), tot))
+        # odds and ends: snow shovelled into a heap or two by the gate, a pair of water vats before a chief hall
+        u_ = Y.gu + float(r.choice([-1, 1])) * r.uniform(3.2, 5.0)
+        if tot > 1.2 and abs(u_) < Y.W / 2 - 2.5:
+            for _ in range(int(r.integers(1, 4))):
+                q = Y.pt(u_ + r.normal(0, 0.8), 2.6 + r.uniform(0, 1.6))
+                sz = r.uniform(0.7, 1.25)
+                dressing.boulder(K.X, (*q, 0.16 * sz), (1.5 * sz, 1.1 * sz, 0.62 * sz), r, mat=2)
+        for h in solid:
+            if h['kind'] in ('main', 'mainhip', 'grand', 'double', 'double_hip', 'hall') and h['w'] > 17:
+                c, k = math.cos(h['rz']), math.sin(h['rz'])
+                for sg in (-1, 1):
+                    u, v = sg * h['w'] * 0.3, -(h['d'] / 2 + h['ext'] + 1.4)
+                    lathe(K.X, [(0.0, 0.0), (0.42, 0.0), (0.5, 0.12), (0.7, 0.55), (0.72, 0.82), (0.66, 0.86), (0.6, 0.8), (0.0, 0.84)], n=14,
+                          c=(h['x'] + u * c - v * k, h['y'] + u * k + v * c, 0), mat=1)
+        if not any(x0 < t[0] < x1 and y0 < t[1] < y1 for P in K.T.values() for t in P) and Y.W > 20 and r.random() < 0.4:
+            for _ in range(20):
+                q = np.array([(r.uniform(x0 + 3, x1 - 3), r.uniform(y0 + 3, y1 - 3))])
+                c = np.array([(h['x'], h['y']) for h in H])
+                if len(H) == 0 or (np.abs(c - q) > np.array([(h['w'] / 2 + 2.6, h['d'] / 2 + 3.4) if abs(math.cos(h['rz'])) > 0.5 else (h['d'] / 2 + 3.4, h['w'] / 2 + 2.6)
+                                                            for h in H])).any(1).all():
+                    K.T['bare'].append((*q[0], float(r.uniform(0.5, 1.0))))
+                    break
+    # the gates: each to the nearest lane or to a neighbour's gate already joined to one
+    L = np.array([((f[1] + f[3]) / 2, (f[2] + f[4]) / 2) for f in ming.footpaths() + K.foot0 if f[0] == 'line'])
+    Q = np.array([e[:2] for e in ends])
+    R = []
+    for Y in K.Y:
+        q = [(Y.x0, Y.y0), (Y.x1, Y.y0), (Y.x1, Y.y1), (Y.x0, Y.y1)]
+        R += [(*q[i], *q[(i + 1) % 4]) for i in range(4)]
+    R = np.array(R + [s_ for s_ in K.S], float)
+    order = np.argsort([np.linalg.norm(L - q, axis=1).min() for q in Q])
+    joined = 0
+    for k in order:
+        d = np.linalg.norm(L - Q[k], axis=1)
+        c = np.argsort(d)[:60]
+        c = c[(d[c] < 75.0) & (d[c] > 0.5)]
+        if len(c) == 0:
+            continue
+        free = c[~_blocked(np.repeat(Q[k][None], len(c), 0), L[c], R)]
+        if len(free):
+            t = ends[k][2]
+            K.walk([Q[k], L[free[0]]], hw=min(1.1, 0.4 + 0.25 * t ** 0.5), w=min(0.85, 0.36 + 0.24 * t ** 0.5), wander=0.4, step=5.0)
+            L = np.vstack([L, Q[k]])
+            joined += 1
+    print(f'[yards] {len(K.Y)} yards lived in, {joined} of {len(ends)} gates joined to the lanes, {len(K.foot)} lengths of path')
+
+
 # ───────────────────────────────────────────────────────────── all of it
 FOOT = []
 
@@ -1044,6 +1194,8 @@ def build(C):
     west(K)
     # late fires: the great kitchen, the dowagers' and the heir's cooks, the guards along the west wall
     dressing.plumes('Palace_smoke', K.smoke + [(-318, 30, 7.0), (206, -186, 6.5), (-352, 148, 5.6), (-352, -62, 5.6), (176, 344, 6.0)], C, seed=8)
+    K.foot0 = [f for f in K.foot if min(max(Y.x0 - f[1], f[1] - Y.x1, Y.y0 - f[2], f[2] - Y.y1) for Y in K.Y) > 0]       # (paths laid outside the yards)
+    live(K)
     K.finish()
     FOOT[:] = K.foot
     print(f'[yards] halls {K.n}, trees {sum(len(v) for v in K.T.values())}, lamps {len(K.lamps)}')

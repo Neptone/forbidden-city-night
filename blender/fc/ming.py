@@ -312,7 +312,7 @@ def footpaths():
     out = []
 
     def way(P, hw=0.8, w=0.42, wander=0.6, step=5.0):
-        hw, wander = 0.62 * hw, 0.75 * wander
+        hw, w, wander = 0.86 * hw, min(0.9, 1.4 * w), 0.75 * wander          # (some hundreds pass along these between dusk and the last bell)
         P = np.asarray(P, float)
         q = [P[0]]
         for a, b in zip(P[:-1], P[1:]):
@@ -338,6 +338,11 @@ def footpaths():
         way([(sx * 6.5, -272), (sx * 8.5, -226), (sx * 11, -190), (sx * 9, -152)], 0.6, 0.4, 0.5)
         way([(sx * 6.5, -204), (sx * 38, -207), (sx * 74, -204), (sx * 98, -206)], 0.7, 0.45, 0.8)
         way([(sx * 24, -170), (sx * 52, -152), (sx * 80, -132), (sx * 90, -106)], 0.7, 0.42, 0.9)
+        # round the great halls on the terrace: from the porch down the side of each and off by the north stairs
+        way([(sx * 24, -114), (sx * 38, -108), (sx * 37.5, -72), (sx * 28, -54), (sx * 27.5, -8), (sx * 31, 16), (sx * 9, 21.5)], 0.7, 0.42, 0.5)
+        # along the front of the porch, from the head of the side stairs to the swept apron, and the guards' beat
+        way([(sx * 21, -129), (sx * 16.5, -125.5), (sx * 10.5, -122.8), (sx * 6.0, -121.9)], 0.62, 0.42, 0.35)
+        way([(sx * 24, -121.6), (sx * 15, -122.3), (sx * 8.6, -121.4)], 0.4, 0.3, 0.2)
         # the great court: flank gate - 文樓 - 中左門, along the gallery, and on to the rear gates
         way([(sx * 72, -289), (sx * 78, -262), (sx * 98, -226), (sx * 100, -190), (sx * 93, -120), (sx * 92, -104)], 0.8, 0.42)
         way([(sx * 107.5, -282), (sx * 107.0, -228)], 0.6, 0.34)

@@ -410,6 +410,10 @@ FIGURES = {
 FIGURES['guard'] = dict(kind='robe', cut=dict(hem=0.4, z0=0.34, chest=0.255, cuff=0.76, bag=0.3, wrist=0.13, nz=40), belt=(0.03, 0.025, 1.0, 0.0),
                         pose=_p(cuffL=-0.12, cuffR=-0.12, handR=(-0.35, -0.24, 1.2), handL=(0.29, -0.1, 0.99), elbR=(-1.0, 0.5, -0.3), elbL=(1.0, 0.7, 0.1), lean=-0.03,
                                 footL=(0.15, -0.08, 0, 0), footR=(-0.14, 0.04, 0, 0), turnL=0.35, turnR=-0.35))
+# the same man deep in a winter night's watch: a heavy cloak over the armour, the pole held before him, his weight on one leg
+FIGURES['guard_cloak'] = dict(kind='robe', cut=dict(hem=0.4, z0=0.34, chest=0.255, cuff=0.76, bag=0.3, wrist=0.13, nz=40), belt=(0.03, 0.025, 1.0, 0.0), cloak=dict(z0=0.3, flare=0.66),
+                              pose=_p(cuffL=-0.12, cuffR=-0.12, handR=(-0.13, -0.41, 1.24), handL=(0.06, -0.25, 1.06), elbR=(-0.7, 0.2, -0.8), elbL=(0.8, 0.4, -0.5), lean=0.06, side=0.05, shrug=0.02,
+                                      hip=(0.04, 0.0, -0.012), head=(0.22, 0.08, 0.05), footL=(0.09, 0.0, 0, 0), footR=(-0.19, -0.12, 0, 0), turnR=-0.55))
 for _f in FIGURES.values():
     if _f['belt']:
         _f['belt'] = _girdle(_f['pose'], *_f['belt'])

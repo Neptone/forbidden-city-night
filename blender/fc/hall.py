@@ -100,6 +100,7 @@ class Hall:
         sides = [(-1, y0)] + ([(1, y1)] if (self.s['back_doors'] or self.s['gallery'] == 'around') else [])
         if self.s['steps'] is not None:
             sides = [e for e, c in (((-1, y0), 'f'), ((1, y1), 'b')) if c in self.s['steps']]
+        self.info['steps'] = [(d, float(ye), float(th), wb * 0.92) for d, ye in sides]
         for d, ye in sides:
             parts.stairs(mb, 0.0, ye, -th, 0.0, wb * 0.92, direction=d, mat=B_MARBLE, riser_mat=B_STONE, side_mat=B_MARBLE,
                          run_per_step=0.34)
@@ -128,6 +129,11 @@ class Hall:
         sb = MB()
         for r in self.info['roofs']:
             r.at(self.M).snow(sb)
+        # and on its steps: brushed off the middle of a hall in use, a line of feet up the others
+        rs = np.random.default_rng(int(abs(self.x * 13.7 + self.y * 3.1)) % 100003)
+        for (d, ye, th, w) in self.info.get('steps', ()):
+            lane = None if self.s['glow'] <= 0 and rs.random() < 0.7 else w * rs.uniform(0.2, 0.3)
+            parts.tread_snow(sb, 0.0, ye, -th, 0.0, w, run=0.34, rise=0.15, direction=d, lane=lane, t=rs.uniform(0.045, 0.08), mat=roofm.S_SNOW, seed=int(rs.integers(0, 9999)))
         o = sb.obj(self.name + '_roofsnow', roofm.roof_mats(self.s['tile']), self.C)
         if o is None:
             return
