@@ -364,6 +364,15 @@ def footpaths():
         way([(sx * 26, WALL_Y + 6.2), (sx * 200, WALL_Y + 6.4), (sx * (WALL_X + 6.4), WALL_Y + 6.4), (sx * (WALL_X + 6.4), 0),
              (sx * (WALL_X + 6.4), -312)], 0.8, 0.5, 0.35)
         way([(sx * (WALL_X + 6.4), -358), (sx * (WALL_X + 6.4), -WALL_Y - 6.4), (sx * 200, -WALL_Y - 6.4), (sx * 70, -WALL_Y - 6.4)], 0.8, 0.5, 0.35)
+    # out by the 玄武門, over its bridge, through the 北上門 to the 萬歲門 and the hill; along the outer bank
+    way([(-1.7, 492), (-2.3, 507), (-1.5, 540), (-1.2, 566)], 1.2, 0.62, 0.3)
+    way([(1.9, 492), (2.1, 520), (1.1, 566)], 0.9, 0.5, 0.35)
+    way([(-1.0, 578), (-1.6, 598), (0.0, 613)], 1.2, 0.6, 0.3)
+    way([(1.5, 579), (18.0, 596), (52.0, 606)], 0.7, 0.4, 0.5)
+    for sx in (-1, 1):
+        way([(sx * 5, 565), (sx * 34, 562.5), (sx * 130, 561), (sx * 330, 561)], 0.8, 0.45, 0.5)
+        way([(sx * 15, 495), (sx * 9, 503), (sx * 3.4, 512)], 0.7, 0.42, 0.3)
+    way([(0.0, 628), (2.5, 676), (-3.0, 735), (5.0, 772)], 1.0, 0.5, 0.8)
     for (x, y, rz) in hut_places():                         # from every hut to the beat behind it
         s, c = math.sin(rz), math.cos(rz)
         ax, ay = x + 3.6 * s, y - 3.6 * c                   # before the door

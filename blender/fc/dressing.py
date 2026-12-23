@@ -377,15 +377,34 @@ def proto_mast(h=11.0):
     the crossbar ends at (±1.15, 0, h - 0.55)."""
     def make():
         mb = MB()
-        boxz(mb, -0.75, -0.62, 0, 0.75, 0.62, 0.14, mat=1)
+        for (hx, hy, z0, z1) in ((0.86, 0.72, 0.0, 0.1), (0.8, 0.66, 0.1, 0.13), (0.7, 0.56, 0.13, 0.2), (0.76, 0.62, 0.2, 0.28)):
+            boxz(mb, -hx, -hy, z0, hx, hy, z1, mat=1)          # the base slab, moulded
+        boxz(mb, -0.74, -0.6, 0.281, 0.74, 0.6, 0.31, mat=4)
+        up = Matrix(((0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1)))      # drawn in (y, z), its thickness along x
+        a = np.linspace(0, math.pi, 13)
+
+        def stone(hw, zf, zs, rise):                         # a slab with sloping shoulders and a round head
+            top = [(hw * math.copysign(abs(math.cos(t)) ** 0.8, math.cos(t)), zs + rise * math.sin(t) ** 0.9) for t in a]
+            return [(-hw, zf), (hw, zf)] + top
         for sx in (-1, 1):                                   # the two clamp stones either side of the foot
-            x0, x1 = sorted((sx * 0.15, sx * 0.42))
-            boxz(mb, x0, -0.36, 0.14, x1, 0.36, 1.35, mat=1)
-            boxz(mb, x0 + 0.03, -0.3, 1.35, x1 - 0.03, 0.3, 1.45, mat=1)
-            lathe(mb, [(0.0, 0.0), (1.0, 0.0), (1.05, 0.35), (0.8, 0.8), (0.0, 1.0)], n=8, mat=4,
-                  M=T((x0 + x1) / 2, 0, 1.45) @ Matrix.Rotation(math.pi / 8, 4, 'Z') @ Matrix.Diagonal((0.15, 0.33, 0.07, 1.0)))
-        cyl(mb, (0, 0, 0.14), 0.16, h - 0.1, n=10, mat=0, r2=0.095)
-        for zb in (0.5, 1.05, h * 0.55, h - 0.9):             # iron hoops
+            x0, x1 = sorted((sx * 0.155, sx * 0.44))
+            prism(mb, stone(0.37, 0.28, 1.28, 0.3), x0, x1, mat=1, M=up)
+            xo = sx * 0.44
+            q0, q1 = sorted((xo, xo + sx * 0.018))
+            prism(mb, stone(0.29, 0.68, 1.22, 0.24), q0, q1, mat=1, M=up)                                  # raised panel on the outer face
+            q0, q1 = sorted((xo, xo + sx * 0.034))
+            prism(mb, stone(0.16, 0.8, 1.14, 0.16), q0, q1, mat=1, M=up)
+            for i in range(5):                               # a row of upturned lotus petals round its foot
+                yy = (i - 2) * 0.148
+                lathe(mb, [(0.0, 0.0), (0.5, 0.1), (0.62, 0.45), (0.45, 0.8), (0.0, 1.0)], n=6, mat=1, M=T(xo, yy, 0.31) @ Matrix.Diagonal((0.055, 0.12, 0.2, 1.0)))
+            boxz(mb, x0 - 0.02, -0.4, 0.53, x1 + 0.02, 0.4, 0.58, mat=1)
+            cap = [(0.31 * math.copysign(abs(math.cos(t)) ** 0.8, math.cos(t)), 1.4 + 0.24 * math.sin(t) ** 0.9) for t in a]
+            prism(mb, [(-0.31, 1.36), (0.31, 1.36)] + cap, x0 + 0.02, x1 - 0.02, mat=4, M=up)
+        for zb in (0.72, 1.12):                              # iron bands round the pair
+            for (cx, cy, wx, wy) in ((0, -0.385, 0.94, 0.03), (0, 0.385, 0.94, 0.03), (-0.485, 0, 0.03, 0.8), (0.485, 0, 0.03, 0.8)):
+                box(mb, (cx, cy, zb), (wx, wy, 0.055), mat=2)
+        cyl(mb, (0, 0, 0.28), 0.155, h - 0.24, n=12, mat=0, r2=0.095)
+        for zb in (1.75, h * 0.55, h - 0.9):             # iron hoops
             cyl(mb, (0, 0, zb), 0.175 - 0.07 * zb / h, 0.06, n=10, mat=2)
         box(mb, (0, 0, h - 0.55), (2.6, 0.11, 0.13), mat=0)                     # crossbar
         for sx in (-1, 1):

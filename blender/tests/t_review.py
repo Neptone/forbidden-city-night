@@ -12,14 +12,14 @@ pos = [a for a in args[2:] if '=' not in a]
 kw = dict(a.split('=', 1) for a in args[2:] if '=' in a)
 w, h, spp = (int(pos[0]), int(pos[1]), int(pos[2])) if len(pos) >= 3 else (960, 540, 16)
 VIEWS = {
-    'v1_wumen': ((-4, -589, 5), (0, -489, 22), 26),
+    'v1_wumen': ((0, -589, 5), (0, -489, 22), 26),
     'v2_plaza': ((0, -250, 7), (0, -110, 16), 24),
     'v3_porch': ((-17, -131, 10.4), (2, -114, 14.5), 28),
-    'v4_aerial': ((430, -720, 230), (0, -120, 0), 35),
-    'v5_roofs': ((46, -66, 21), (0, -22, 15), 30),
+    'v4_aerial': ((260, -560, 170), (0, -130, 5), 40),
+    'v5_roofs': ((52, -76, 23), (4, -24, 15.5), 32),
     'v6_wansui': ((0, 762, 92), (0, 150, -30), 34),
     'v7_aoshan': ((-16, -702, 3.4), (-1, -622, 10.5), 28),
-    'v8_qianbu': ((-6, -1760, 3.2), (0, -1400, 6), 60),
+    'v8_qianbu': ((-3.9, -1710, 2.6), (-3.3, -1600, 5.0), 30),
 }
 if 'cam' in kw:                                   # a one-off view: cam=x,y,z tgt=x,y,z lens=.. name=..
     VIEWS[kw.get('name', 'custom')] = (tuple(map(float, kw['cam'].split(','))), tuple(map(float, kw['tgt'].split(','))),
@@ -28,6 +28,8 @@ if 'cam' in kw:                                   # a one-off view: cam=x,y,z tg
 # each view is lit as the shot of the film it stands for: (azimuth, elevation, gain[, haze[, stops]])
 LIKE = {'v1_wumen': 'S05', 'v2_plaza': 'S06', 'v3_porch': 'S07', 'v4_aerial': 'S08', 'v5_roofs': 'S08', 'v6_wansui': 'S11', 'v7_aoshan': 'S04',
         'v8_qianbu': 'S02'}
+# and at that shot's moment, as a fraction of it: people on the move stand where they are just then
+AT = {'v1_wumen': 0.0, 'v2_plaza': 0.45, 'v3_porch': 0.9, 'v4_aerial': 0.35, 'v5_roofs': 0.4, 'v6_wansui': 0.4, 'v7_aoshan': 0.45, 'v8_qianbu': 1.0}
 sel = kw['views'].split(',') if 'views' in kw else list(VIEWS)
 addon_utils.enable('cycles', default_set=True)
 bpy.ops.wm.open_mainfile(filepath=blend)
@@ -43,7 +45,11 @@ print('LOOK', P0)
 SKY = {v: next(shots.sky_of(n) for n in shots.SKY if n.startswith(k)) for v, k in LIKE.items()}
 if 'like' in kw:                                  # light a one-off view as a given shot
     SKY[sel[0]] = next(shots.sky_of(n) for n in shots.SKY if n.startswith(kw['like']))
+FRAME = {v: next(f + int(round(AT[v] * (n - 1))) for (nm, f, n) in shots.shot_frames() if nm.startswith(k)) for v, k in LIKE.items()}
+if 'like' in kw:
+    FRAME[sel[0]] = next(f + int(round(float(kw.get('at', 0.5)) * (n - 1))) for (nm, f, n) in shots.shot_frames() if nm.startswith(kw['like']))
 lit = None
+sc.timeline_markers.clear()                       # (they would hand the view back to the film's camera)
 cam = sc.camera
 cam.animation_data_clear()
 if cam.data.animation_data:
@@ -61,6 +67,10 @@ if 'novar0' in kw:
     vary = vary[1:]
 for name, (tag, ov) in ((n, v) for n in sel for v in vary):
     loc, tgt, lens = VIEWS[name]
+    if name in FRAME and sc.frame_current != FRAME[name]:
+        sc.frame_set(FRAME[name])
+        lit = None
+    sc.camera = cam
     cam.location = loc
     cam.rotation_euler = (Vector(tgt) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
     cam.data.lens = lens

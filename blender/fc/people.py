@@ -62,7 +62,7 @@ def _gown(b, base, badge):
         metal = gold
     # snow caught in the hem, and a little lying on shoulders and sleeves
     if mats.SNOW['on']:
-        crust = b.maprange(b.math('ADD', b.math('MULTIPLY', oz, -5.5), b.noise(o, 38.0, 3, 0.65)), -0.12, 0.12, 0.0, 0.85)
+        crust = b.maprange(b.math('ADD', b.math('MULTIPLY', oz, -7.0), b.noise(o, 70.0, 4, 0.7)), -0.02, 0.5, 0.0, 0.62)
         col = b.mixc(crust, col, tuple(c * 0.9 for c in mats.SNOW['col']))
         col, rough = _dust(b, col, rough, thr=0.62, cover=0.2, scale=55.0)
     p = b.principled(base=col, rough=rough, normal=b.bump(crease, 0.55, 0.014), **({'metal': metal} if metal is not None else {}))
@@ -131,10 +131,10 @@ def _dust(b, col, rough, thr=0.6, cover=0.5, scale=40.0):
     o = b.coord('Object')
     rnd = b.n('ShaderNodeObjectInfo').outputs['Random']
     q = b.vmath('ADD', o, b.comb(b.math('MULTIPLY', rnd, 17.0), b.math('MULTIPLY', rnd, 5.0), 0.0))
-    n = b.noise(q, scale, 3, 0.6)
+    n = b.math('ADD', b.math('MULTIPLY', b.noise(q, scale * 0.35, 3, 0.6), 0.45), b.math('MULTIPLY', b.noise(q, scale * 3.0, 3, 0.65), 0.55))
     up = b.maprange(b.sep(b.geom('Normal'))[2], thr, thr + 0.2, 0.0, 1.0)
     t = 0.5 + 0.25 * (0.5 - cover) * 2
-    m = b.math('MULTIPLY', up, b.maprange(n, t - 0.04, t + 0.04, 0.0, 1.0))
+    m = b.math('MULTIPLY', up, b.maprange(n, t - 0.05, t + 0.09, 0.0, 0.85))
     m = b.math('MULTIPLY', m, b.maprange(rnd, 0.0, 0.25, 0.0, 1.0))      # a quarter brushed it off
     return b.mixc(m, col, tuple(c * 0.92 for c in mats.SNOW['col'])), b.mixf(m, rough, 0.75)
 
@@ -743,10 +743,13 @@ def night_watch(C, L):
             ('Watch_wenlou', (-62.0, -205.0, 0.0), math.pi / 2, 3, (s6, s7), (0.0,)),
             ('Watch_rear_e', (90.0, -46.0, 0.0), 0.0, 2, s8, (-0.5, 0.5)),
             ('Watch_rear_w', (-90.0, -20.0, 0.0), math.pi, 2, s8, (-0.5, 0.5)),
+            ('Watch_terrace_e', (24.0, -58.0, 0.0), 0.05, 2, s8, (-0.5, 0.5)),
+            ('Watch_terrace_w', (-31.0, 6.0, 0.0), math.pi, 2, s8, (0.0,)),
             ('Watch_lane_e', (72.0, 214.0, 0.0), 0.0, 2, (s9[0], s11[1]), (0.0,)),
             ('Watch_lane_w', (-128.0, 262.0, 0.0), math.pi, 2, (s9[0], s11[1]), (0.0,)),
             ('Watch_moat_n1', (-92.0, 486.6, 0.0), -math.pi / 2, 3, s11, (0.0,)),
             ('Watch_moat_n2', (196.0, 486.8, 0.0), math.pi / 2, 2, s11, (0.0,)),
             ('Watch_moat_s', (150.0, -486.8, 0.0), -math.pi / 2, 3, (1, F['S05'][1]), (0.0,)),
             ('Watch_moat_e', (382.8, -240.0, 0.0), 0.0, 3, (1, s8[1]), (0.0,))):
-        procession(C, L, name, start, heading, n, fr, speed=0.95, spacing=2.6, files=files, power=28.0, seed=zlib.crc32(name.encode()) % 1000)
+        procession(C, L, name, start, heading, n, fr, speed=0.95, spacing=2.6, files=files, power=28.0, seed=zlib.crc32(name.encode()) % 1000,
+                   z=8.13 if 'terrace' in name else 0.0)

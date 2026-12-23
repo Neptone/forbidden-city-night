@@ -401,7 +401,7 @@ def _snow_normal(b, m, nrm=None, amp=1.0, joint=None, trample=False):
         h = b.math('SUBTRACT', h, b.math('MULTIPLY', joint, 0.022))
     sn = b.bump(h, 0.55 * amp, 0.16)
     if trample:
-        sn = b.bump(b.math('SUBTRACT', 1.0, _footprints(b)), 0.9, 0.035, normal=sn)
+        sn = b.bump(b.math('SUBTRACT', 1.0, _footprints(b)), 0.4, 0.03, normal=sn)
     if nrm is None:
         nrm = b.geom('Normal')
     return b.vmath('NORMALIZE', b.mixc(m, nrm, sn))
@@ -473,7 +473,7 @@ def _fresh(b, col, rough, up=(0.7, 0.9), holes=0.0, scale=0.3, joint=None, joint
         sc = b.mixc(b.maprange(trc, 0.15, 1.0, 0.0, 0.26), sc, (0.5, 0.47, 0.43))               # boot grit, grey-brown
         # each print a shallow dimple of packed snow, only a little greyer than the crust round it -
         # a lane of prints, not a dark band
-        sc = b.mixc(b.math('MULTIPLY', fp, 0.5), sc, b.mixc(b.maprange(n2, 0.3, 0.7, 0.0, 1.0), (0.48, 0.48, 0.49), (0.6, 0.6, 0.61)))
+        sc = b.mixc(b.math('MULTIPLY', fp, 0.22), sc, b.mixc(b.maprange(n2, 0.3, 0.7, 0.0, 1.0), (0.48, 0.48, 0.49), (0.6, 0.6, 0.61)))
         m = b.math('MULTIPLY', m, b.math('SUBTRACT', 1.0, b.math('MULTIPLY', b.maprange(tr, 0.8, 1.0, 0.0, 0.6),
                                                                   b.maprange(n1, 0.45, 0.6, 0.9, 0.0))))
         wet = b.maprange(b.math('ADD', trc, b.math('MULTIPLY', b.math('SUBTRACT', n1, 0.5), 0.3)), 1.0, 1.15, 0.0, 1.0)
@@ -1276,10 +1276,15 @@ def m_imperial_path(name):
     rough = b.mixf(glaze, 0.82, 0.38)
     jm = b.math('MULTIPLY', br.outputs['Factor'], b.maprange(b.noise(pos, 0.35, 3, 0.6), 0.4, 0.55, 0.0, 0.95))
     scrap = b.maprange(b.noise(pos, 0.12, 4, 0.6), 0.7, 0.74, 0.0, 1.0)
-    # broom strokes: fans of fine streaks left by the bamboo brooms, swept toward the kerbs
-    sw_ = b.noise(b.comb(b.math('MULTIPLY', s[0], 9.0), b.math('ADD', b.math('MULTIPLY', s[1], 0.35), b.math('MULTIPLY', s[0], s[0])), 0.0),
-                  1.0, 3, 0.55)
-    strokes = b.math('MULTIPLY', b.maprange(sw_, 0.6, 0.72, 0.0, 0.7), b.maprange(b.noise(pos, 0.25, 2, 0.5), 0.4, 0.6, 0.0, 1.0))
+    # what the bamboo brooms left: each man swung his from side to side as he walked, so the film of snow lies in
+    # overlapping arcs of fine bristle lines, two swathes to the way, a little more of it where one stroke ends
+    ln_ = b.math('SUBTRACT', b.math('ABSOLUTE', s[0]), 1.55)
+    bow = b.math('ADD', s[1], b.math('MULTIPLY', b.math('MULTIPLY', ln_, ln_), 0.42))
+    bow = b.math('ADD', bow, b.math('ADD', b.math('MULTIPLY', b.math('SUBTRACT', b.noise(pos, 0.5, 3, 0.6), 0.5), 0.8), b.math('MULTIPLY', b.math('GREATER_THAN', s[0], 0.0), 0.37)))
+    row_ = b.math('FLOOR', b.math('DIVIDE', bow, 0.8))
+    sw_ = b.noise(b.comb(b.math('ADD', b.math('MULTIPLY', bow, 24.0), b.math('MULTIPLY', b.white(row_), 40.0)), b.math('MULTIPLY', ln_, 1.3), row_), 1.0, 3, 0.6)
+    end_ = b.maprange(b.math('FRACT', b.math('DIVIDE', bow, 0.8)), 0.55, 1.0, 0.0, 0.16)
+    strokes = b.math('MULTIPLY', b.math('ADD', b.maprange(sw_, 0.42, 0.8, 0.0, 0.34), end_), b.maprange(b.noise(pos, 0.25, 3, 0.55), 0.36, 0.64, 0.12, 1.0))
     # and toward each kerb (3.2 m out inside the palace, 3.6 before the 午門) the thin film the brooms could
     # not lift; the last hand's breadth they missed altogether, so the swept way has no ruled edge
     ax = b.math('SUBTRACT', b.math('ABSOLUTE', s[0]), b.math('MULTIPLY', b.math('LESS_THAN', s[1], -488.5), 0.4))
