@@ -1092,6 +1092,10 @@ def m_dougong(name):
     m = new_mat(name)
     b = NB(m.node_tree)
     col = b.attr('Col')
+    # blue arms with green blocks, green arms with blue blocks, turn about along the eaves
+    cs = b.sep(col)
+    col = b.mixc(b.math('MULTIPLY', b.attr('dg_alt', 'INSTANCER', 'Factor'), b.math('LESS_THAN', cs[0], 0.2)), col,
+                 b.comb(cs[0], b.math('MULTIPLY', cs[2], 0.8), b.math('MULTIPLY', cs[1], 1.25)))
     n = b.noise(b.coord('Object'), 3, 4, 0.6)
     col = b.mixc(1.0, col, b.comb(b.maprange(n, 0, 1, 0.8, 1.1), b.maprange(n, 0, 1, 0.8, 1.1), b.maprange(n, 0, 1, 0.8, 1.1)), 'MULTIPLY')
     # smoke-dulled blue and green, dark under the eaves at night: the sets read by their gilt and
@@ -1639,7 +1643,9 @@ def m_lantern_cap(name):
     b = NB(m.node_tree)
     obj = b.coord('Object')
     n = b.noise(obj, 8, 4, 0.6)
-    gilt = b.maprange(b.noise(obj, 22, 2, 0.5), 0.52, 0.6, 0.0, 1.0)
+    # gilt lines along the arrises (where a bevelled normal leaves the face), lacquer between
+    bev = b.n('ShaderNodeBevel', props={'samples': 4}, Radius=0.008)
+    gilt = b.maprange(b.vmath('DOT_PRODUCT', bev.outputs[0], b.geom('True Normal'), out=1), 0.9, 0.985, 1.0, 0.0)
     col = b.mixc(gilt, b.mixc(n, (0.2, 0.03, 0.018), (0.28, 0.05, 0.025)), (0.8, 0.55, 0.2))
     g = b.principled(base=col, metal=b.math('MULTIPLY', gilt, 0.9), rough=b.mixf(gilt, 0.5, 0.3), coat=0.15, coat_rough=0.3)
     b.out(shadow_pass(b, g.outputs[0], (1, 1, 1)))
@@ -1654,11 +1660,11 @@ def m_lantern_tassel(name):
     # are drawn unlit - a faint deep-red sheen at the silhouette, no response to the light
     # sitting a hand's breadth above them (that clipped them to glowing pink streaks)
     n = b.noise(b.coord('Object'), 30, 2, 0.5)
-    col = b.mixc(n, (0.30, 0.03, 0.02), (0.42, 0.06, 0.03))
+    col = b.mixc(n, (0.5, 0.022, 0.012), (0.62, 0.045, 0.02))
     lw = b.n('ShaderNodeLayerWeight', Blend=0.4)
     e = b.n('ShaderNodeEmission')
     b.link(col, e.inputs['Color'])
-    b.link(b.maprange(lw.outputs['Facing'], 0.0, 1.0, 0.006, 0.05), e.inputs['Strength'])
+    b.link(b.math('MULTIPLY', b.maprange(lw.outputs['Facing'], 0.0, 1.0, 0.07, 0.2), b.maprange(n, 0.3, 0.7, 0.75, 1.2)), e.inputs['Strength'])
     b.out(e)
     return m
 

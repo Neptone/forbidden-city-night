@@ -40,45 +40,79 @@ def _gong(mb, cx, cy, cz, ln, th, h, col, axis='x'):
     mb.add(np.array(V, float), F, col=col)
 
 
+def _dou(mb, c, w, dp, h, col, k=0.7):
+    """A bearing block (斗 / 升): square above, the lower two fifths cut back to its seat (斗欹)."""
+    cx, cy, cz = c                                    # centre of the seat
+    V = [(cx + sx * w / 2 * q, cy + sy * dp / 2 * q, cz + z) for (z, q) in ((0.0, k), (0.18 * h, k + (1 - k) * 0.25), (0.42 * h, 1.0), (h, 1.0))
+         for (sx, sy) in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    F = [(3, 2, 1, 0), (12, 13, 14, 15)]
+    F += [(r + i, r + (i + 1) % 4, r + 4 + (i + 1) % 4, r + 4 + i) for r in (0, 4, 8) for i in range(4)]
+    mb.add(np.array(V, float), F, col=col)
+
+
+def _ang(mb, y0, z0, d, lv, col, reach=3.0, drop=1.5):
+    """昂: the beak that ends a slanting arm - a long tongue dipping outward from the bracket's face,
+    hollowed on top, narrowing to a blunt lip."""
+    V = []
+    S = (0.0, 0.3, 0.62, 1.0)
+    for t in S:
+        y = y0 - reach * d * t
+        w = d * (0.5 - 0.1 * t)
+        zt = z0 + 0.96 * lv - (0.96 * lv + (drop - 0.42) * d) * t ** 0.74
+        zb = z0 + 0.12 * d - (drop + 0.12) * d * t ** 1.08
+        V += [(-w, y, zb), (w, y, zb), (w, y, zt), (-w, y, zt)]
+    F = []
+    for r in range(0, 4 * (len(S) - 1), 4):
+        F += [(r + i, r + 4 + i, r + 4 + (i + 1) % 4, r + (i + 1) % 4) for i in range(4)]
+    n = 4 * (len(S) - 1)
+    F += [(n, n + 3, n + 2, n + 1), (0, 1, 2, 3)]
+    mb.add(np.array(V, float), F, col=col)
+
+
+TIE = (0.022, 0.07, 0.085, 1)                         # 枋: the tie beams, one colour through every set
+
+
 def dougong_proto(steps=3, dk=0.12, corner=False):
     """One bracket set. Local frame: x along the wall, -y outward, z up; base at z=0.
-    steps = 踩 outward steps (2→五踩, 3→七踩)."""
+    steps = 踩 outward steps (2→五踩, 3→七踩): 翹 at the bottom, 昂 beaks above it and a 耍頭 on top;
+    over each step a short arm (瓜栱), a long arm (萬栱), then the tie beams that run from set to
+    set.  Arms blue and blocks green, turned about in every other set (see m_dougong, 'dg_alt')."""
     key = ('dg', steps, round(dk, 3), corner)
     if key in _protos:
         return _protos[key]
     mb = MB()
     d = dk
     lv = 1.4 * d  # height per tier (拱 height)
-    # 大斗
-    box(mb, (0, 0, 1.0 * d), (3.2 * d, 3.2 * d, 2.0 * d), col=GREEN)
-    box(mb, (0, 0, 2.3 * d), (3.0 * d, 3.0 * d, 0.6 * d), col=GOLDC)
+    ARM, BLK = BLUE, GREEN
+    _dou(mb, (0, 0, 0), 3.2 * d, 3.2 * d, 2.3 * d, BLK)                        # 大斗
     z = 2.0 * d
     for k in range(steps + 1):
-        colk = BLUE if k % 2 == 0 else GREEN
-        # projecting arm (翘/昂) along y, growing outward each tier
         out = (k + 1) * 3.0 * d
         inn = (k + 1) * 2.0 * d
-        _gong(mb, 0, (inn - out) / 2, z, out + inn, 1.0 * d, lv, GREEN if k % 2 else BLUE, axis='y')
-        # crosswise arms (拱) at each step position up to k
+        # projecting arm along y, growing outward each tier
+        if k < steps:
+            _gong(mb, 0, (inn - out) / 2, z, out + inn, 1.0 * d, lv, ARM, axis='y')
+        else:                                                                  # 耍頭: a cut nose, no block over it
+            yo = -(k * 3.0 + 1.9) * d
+            V = [(sx * 0.5 * d, y, zz) for sx in (-1, 1) for (y, zz) in ((inn, z), (inn, z + lv), (yo + 0.7 * d, z + lv), (yo, z + 0.62 * lv), (yo + 0.25 * d, z))]
+            mb.add(np.array(V, float), [(0, 1, 2, 3, 4), (9, 8, 7, 6, 5)] + [(i, 5 + i, 5 + (i + 1) % 5, (i + 1) % 5) for i in range(5)], col=ARM)
+        if 1 <= k < steps:
+            _ang(mb, -out + 0.2 * d, z, d, lv, ARM)
         for s in range(k + 1):
             y = -s * 3.0 * d
-            ln = (6.2 if (k - s) % 2 == 0 else 9.2) * d
-            _gong(mb, 0, y, z, ln, 1.0 * d, lv * 0.9, colk)
-            # small blocks (升) at arm ends
-            for sx in (-1, 1):
-                box(mb, (sx * (ln / 2 - 0.65 * d), y, z + lv + 0.3 * d), (1.3 * d, 1.4 * d, 0.6 * d), col=GREEN)
-        # 昂 beak at the outer end of upper tiers
-        if k >= 1:
-            yb = -out
-            V = np.array([(-0.5 * d, yb, z + lv), (0.5 * d, yb, z + lv), (0.5 * d, yb - 1.8 * d, z - 0.6 * d), (-0.5 * d, yb - 1.8 * d, z - 0.6 * d),
-                          (-0.5 * d, yb, z), (0.5 * d, yb, z)], float)
-            F = [(0, 1, 2, 3), (4, 3, 2, 5), (0, 3, 4), (1, 5, 2), (0, 4, 5, 1)]
-            mb.add(V, F, col=GOLDC if k == steps else GREEN)
+            if k - s >= 2:
+                box(mb, (0, y, z + lv * 0.5), (11.0 * d, 0.9 * d, lv * 0.92), col=TIE)
+                continue
+            ln = (6.2 if k - s == 0 else 9.2) * d
+            _gong(mb, 0, y, z, ln, 1.0 * d, lv * 0.9, ARM)
+            for sx in (-1, 1):                                                 # small blocks (升) at the arm ends
+                _dou(mb, (sx * (ln / 2 - 0.65 * d), y, z + lv * 0.9), 1.35 * d, 1.5 * d, 0.74 * d, BLK, 0.74)
+        if k < steps:                                                          # the block that carries the next tier out
+            _dou(mb, (0, -out + 0.55 * d, z + lv * 0.9), 1.5 * d, 1.5 * d, 0.74 * d, BLK, 0.74)
         z += lv + 0.6 * d
-    # 挑檐枋 / top beam piece and 耍头
-    box(mb, (0, -steps * 3.0 * d, z + 0.6 * d), (11.0 * d, 1.2 * d, 1.2 * d), col=BLUE)
-    box(mb, (0, 0, z + 0.6 * d), (11.0 * d, 1.4 * d, 1.2 * d), col=GREEN)
-    box(mb, (0, -(steps + 1) * 1.5 * d, z + 0.6 * d), (1.0 * d, (steps + 1) * 4.0 * d, 1.2 * d), col=GREEN)
+    # 挑檐枋 / 正心枋
+    box(mb, (0, -steps * 3.0 * d, z + 0.6 * d), (11.0 * d, 1.2 * d, 1.2 * d), col=TIE)
+    box(mb, (0, 0, z + 0.6 * d), (11.0 * d, 1.4 * d, 1.2 * d), col=TIE)
     if corner:
         # add diagonal arm
         Vd = MB()
@@ -105,13 +139,14 @@ def dougong_proj(steps, dk):
 def dougong_ring(name, xs, ys, z, steps, dk, M, coll, per_bay=None, sides=(0, 1, 2, 3)):
     """Place bracket sets around a rectangular column ring (xs: column x's, ys: column y's).
     M: building->world matrix. Returns instancer object."""
-    P, Q = [], []
+    P, Q, A = [], [], []                              # A: 0/1, blue arms or green - turned about set by set
     sp = 11.0 * dk
     xmin, xmax, ymin, ymax = xs[0], xs[-1], ys[0], ys[-1]
 
     def line(a, b, fixed, axis, outward_angle):
         # columns along this side
         cols = xs if axis == 0 else ys
+        m_ = 0
         for c0, c1 in zip(cols[:-1], cols[1:]):
             n = max(1, int(round((c1 - c0) / sp)) - 1) if per_bay is None else per_bay
             for i in range(n + 1):
@@ -121,6 +156,8 @@ def dougong_ring(name, xs, ys, z, steps, dk, M, coll, per_bay=None, sides=(0, 1,
                 else:
                     P.append((fixed, t, z))
                 Q.append(outward_angle)
+                A.append(m_ % 2)
+                m_ += 1
     # outward direction: proto -y is outward
     if 0 in sides:
         line(None, None, ymin, 0, 0.0)            # front: outward -y
@@ -134,6 +171,7 @@ def dougong_ring(name, xs, ys, z, steps, dk, M, coll, per_bay=None, sides=(0, 1,
     for cx, cy in ((xmin, ymin), (xmax, ymin), (xmin, ymax), (xmax, ymax)):
         P.append((cx, cy, z))
         Q.append(math.atan2(-cy, -cx) + math.pi / 2 if False else (math.atan2(cy, cx) + math.pi / 2))
+        A.append(0)
     P = np.array(P, float)
     ang = np.array(Q, float)
     # transform to world
@@ -143,7 +181,7 @@ def dougong_ring(name, xs, ys, z, steps, dk, M, coll, per_bay=None, sides=(0, 1,
     rz = math.atan2(Mrot[1, 0], Mrot[0, 0])
     q = quat_z(ang + rz)
     proto = dougong_proto(steps, dk)
-    return instance(name, proto, Pw, q, None, coll)
+    return instance(name, proto, Pw, q, None, coll, attrs={'dg_alt': np.array(A, float)})
 
 
 # ───────────────────────────────────────────────────────── beams with per-bay painting

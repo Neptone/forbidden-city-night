@@ -1342,7 +1342,7 @@ def festival(C, H, gates):
     # and in the great court before the 皇極殿 four 天燈 - a tall mast each with one big palace
     # lantern hoisted to the crossbar and a silk streamer, as the court set up for the New Year -
     # so the festival carries on through the 皇極門 and the court is not a dark, empty field
-    court = [(-31.0, -229.0, 0.0), (30.0, -233.0, 0.0), (-30.0, -177.0, 0.0), (31.5, -174.0, 0.0)]
+    court = [(-31.0, -268.0, 0.0), (30.0, -271.0, 0.0), (-30.0, -177.0, 0.0), (31.5, -174.0, 0.0)]
     dressing.tiandeng('Tiandeng', court, L, seed=76, h=14.0, scale=1.5)
     rack_pts, rack_yaw = [], []
     for (y, x) in ((Y['daming'] + 140, 11.0), (Y['daming'] + 404, 11.5), (Y['chengtian'] + 52, 13.0), (Y['duan'] - 40, 12.5),
