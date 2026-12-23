@@ -376,6 +376,9 @@ def _sparkle(b, sm, density=0.16):
     tilt = b.vmath('MULTIPLY', b.vmath('SUBTRACT', rc, (0.5, 0.5, 0.5)), (2.6, 2.6, 1.2))
     gn = b.vmath('NORMALIZE', b.vmath('ADD', b.geom('Normal'), tilt))
     on = b.math('GREATER_THAN', b.white(b.vmath('MULTIPLY', rc, (7.1, 3.3, 5.9))), 1.0 - density)
+    # only facets turned toward the eye: one seen edge-on is all Fresnel - it hides the white snow
+    # under it and mirrors the black sky, and the glints turned to pepper
+    on = b.math('MULTIPLY', on, b.maprange(b.vmath('DOT_PRODUCT', gn, b.geom('Incoming'), out=1), 0.45, 0.65, 0.0, 1.0))
     return b.math('MULTIPLY', sm, on), gn
 
 

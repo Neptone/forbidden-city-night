@@ -15,7 +15,7 @@ from .core import MB, lathe, sweep, box, cyl, coll, instance, quat_z, proto_coll
 from . import mats
 from .mats import NB, new_mat
 
-S_ROBE, S_SKIN, S_HAT, S_GOLD, S_WOOD, S_LAN, S_BUZI, S_CLOAK = range(8)
+S_ROBE, S_SKIN, S_HAT, S_GOLD, S_WOOD, S_LAN, S_BUZI, S_CLOAK, S_LIN = range(9)
 
 
 # ─────────────────────────────────────────────────────────── materials
@@ -171,62 +171,199 @@ def m_hat_black(name):
     dusted with the evening's snow."""
     m = new_mat(name)
     b = NB(m.node_tree)
-    col, rough = _dust(b, (0.012, 0.012, 0.014), 0.32, thr=0.55, cover=0.6, scale=30.0)
+    dusted, rough = _dust(b, (0.012, 0.012, 0.014), 0.32, thr=0.55, cover=0.6, scale=30.0)
+    # (hats only: on the boots, which share this black, the flecks looked like a cow's hide)
+    hat = b.math('GREATER_THAN', b.sep(b.attr('rest', 'GEOMETRY', 'Vector'))[2], 1.0)
+    col = b.mixc(hat, (0.012, 0.012, 0.014), dusted)
     b.out(b.principled(base=col, rough=rough))
     return m
 
 
 def m_armor(name):
-    """Gilt lamellar armour of the 大漢將軍 (dulled gold)."""
+    """Lamellar armour of the 大漢將軍: overlapping rows of small gilt-lacquered iron plates laced
+    in red, the gilding rubbed dull on the crown of each plate and dark in the laps."""
     m = new_mat(name)
     b = NB(m.node_tree)
-    n = b.noise(b.coord('Object'), 30.0, 3, 0.6)
-    b.out(b.principled(base=b.mixc(n, (0.55, 0.36, 0.12), (0.30, 0.18, 0.06)), metal=1.0, rough=0.4))
+    x, y, z = b.sep(b.attr('rest', 'GEOMETRY', 'Vector'))
+    rowf = b.math('DIVIDE', z, 0.042)
+    row = b.math('FLOOR', rowf)
+    v = b.math('FRACT', rowf)
+    # plates about 3 cm wide round the body, each row shifted by half a plate
+    ang = b.math('MULTIPLY', b.math('ARCTAN2', x, y), 8.0)
+    u = b.math('FRACT', b.math('ADD', b.math('ADD', ang, b.math('MULTIPLY', b.math('MODULO', row, 2.0), 0.5)), 40.0))
+    du = b.math('ABSOLUTE', b.math('SUBTRACT', u, 0.5))
+    # each plate hangs with a rounded lower edge over the head of the row below
+    edge = b.math('ADD', v, b.math('MULTIPLY', b.math('MULTIPLY', du, du), -1.6))
+    lap = b.maprange(edge, 0.0, 0.16, 1.0, 0.0)
+    gap = b.math('MAXIMUM', lap, b.maprange(du, 0.44, 0.5, 0.0, 1.0))
+    n = b.noise(b.coord('Object'), 26.0, 3, 0.6)
+    gilt = b.mixc(n, (0.42, 0.27, 0.09), (0.2, 0.12, 0.045))
+    col = b.mixc(gap, gilt, (0.045, 0.016, 0.01))
+    hgt = b.math('SUBTRACT', b.math('MULTIPLY', b.math('SUBTRACT', 1.0, v), 0.7), gap)
+    b.out(b.principled(base=col, metal=b.mixf(gap, 0.9, 0.1), rough=b.mixf(gap, b.maprange(n, 0.3, 0.7, 0.38, 0.6), 0.75),
+                       normal=b.bump(hgt, 0.7, 0.006)))
     return m
 
 
-for _f in (m_robe, m_robe_dark, m_skin, m_hat_black, m_armor, m_buzi, m_cloak):
+def m_linen(name):
+    """White silk of the inner collar (護領) and the whited soles of the court boots (粉底靴)."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    b.out(b.principled(base=(0.6, 0.57, 0.51), rough=0.8))
+    return m
+
+
+for _f in (m_robe, m_robe_dark, m_skin, m_hat_black, m_armor, m_buzi, m_cloak, m_linen):
     setattr(mats, _f.__name__, _f)
 
 
-def _mats(robe='robe'):
-    return [mats.mat(robe), mats.mat('skin'), mats.mat('hat_black'), mats.mat('gold'), mats.mat('wood_dark'), mats.mat('lantern_silk'),
-            mats.mat('buzi'), mats.mat('cloak')]
+def _mats(robe='robe', gold='gold'):
+    return [mats.mat(robe), mats.mat('skin'), mats.mat('hat_black'), mats.mat(gold), mats.mat('wood_dark'), mats.mat('lantern_silk'),
+            mats.mat('buzi'), mats.mat('cloak'), mats.mat('linen')]
 
 
 SQ = Matrix.Diagonal((1.0, 0.74, 1.0, 1.0))      # flatten lathe bodies front-to-back
 
 
-def _body(mb, h=1.0, waist=0.2, hem=0.27):
-    """Long robe hanging from the shoulders: the shoulders (not the hem) are the widest part, so
-    the figure reads as a person in a gown rather than a chess pawn.  Boots peep out at the hem."""
-    s = h
-    sh = waist + 0.04
-    prof = [(0.0, 0.03), (hem, 0.03), (hem - 0.005, 0.12), (hem - 0.025, 0.45), (waist + 0.02, 0.8), (waist, 1.0),
-            (waist + 0.015, 1.18), (sh, 1.3), (sh - 0.012, 1.36), (sh - 0.05, 1.41), (0.12, 1.445), (0.07, 1.47), (0.0, 1.475)]
-    lathe(mb, [(r * s, z * s) for r, z in prof], n=14, mat=S_ROBE, M=SQ)
-    for sx in (-1, 1):                                                   # black boots under the hem
-        _blob(mb, (sx * 0.09 * s, -0.1 * s, 0.035 * s), (0.055 * s, 0.13 * s, 0.045 * s), S_HAT)
-    cyl(mb, (0, 0, 1.44 * s), 0.05 * s, 0.09 * s, n=8, mat=S_SKIN)
-    lathe(mb, [(0.0, 1.5), (0.07, 1.51), (0.1, 1.56), (0.1, 1.62), (0.085, 1.68), (0.05, 1.71), (0.0, 1.72)],
-          n=10, mat=S_SKIN)
+def _rings(mb, P, mat=0, cap0=False, cap1=False, smooth=True):
+    """Skin a stack of closed rings P (rings, points, 3), closing either end with a fan."""
+    P = np.asarray(P, np.float32)
+    nv, nu = P.shape[:2]
+    j = np.arange(nv - 1)[:, None] * nu
+    i = np.arange(nu)[None, :]
+    i1 = (i + 1) % nu
+    mb.add(P.reshape(-1, 3), np.stack([j + i, j + i1, j + nu + i1, j + nu + i], -1).reshape(-1, 4), mat=mat, smooth=smooth)
+    for on, k, rev in ((cap0, 0, True), (cap1, nv - 1, False)):
+        if on:
+            V = np.vstack([P[k], P[k].mean(0)[None]])
+            mb.add(V, [((a + 1) % nu, a, nu) if rev else (a, (a + 1) % nu, nu) for a in range(nu)], mat=mat, smooth=smooth)
 
 
-def _sleeves(mb, clasp=True, wx=1.0):
-    """Wide Ming sleeves (琵琶袖): the arm tube plus the big sleeve bag that hangs below it.
-    clasp: hands joined in front of the chest; otherwise arms hanging at the sides.
-    wx widens the shoulders for a stouter body."""
-    prof = [(0.08 * math.cos(a), 0.08 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 7)[:-1]]
-    bag = [(0.0, 0.0), (0.06, 0.02), (0.105, 0.1), (0.11, 0.22), (0.085, 0.31), (0.0, 0.33)]
+def _curve(P, n):
+    """n points on a Catmull-Rom curve through P."""
+    P = np.asarray(P, float)
+    Q = np.vstack([2 * P[0] - P[1], P, 2 * P[-1] - P[-2]])
+    t = np.linspace(0, len(P) - 1 - 1e-9, n)
+    i = t.astype(int)
+    f = (t - i)[:, None]
+    a, b, c, d = Q[i], Q[i + 1], Q[i + 2], Q[i + 3]
+    return 0.5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f ** 2 + (3 * b - a - 3 * c + d) * f ** 3)
+
+
+def _drape(mb, zp, rp, qp, seed=0, amp=0.05, z_top=0.97, folds=(9, 13), stride=0.0, lead=1, wings=0.0, lift=0.045, slit=0.0,
+           s=1.0, nu=72, nv=26, mat=S_ROBE):
+    """Cloth hanging about a body, not a turned cone.  (zp, rp, qp): height, half-width and depth /
+    width of the garment, hem to neck.  Below z_top the cloth falls in broad pleats - their number,
+    spacing, weight and slant different for every seed - that deepen toward a hem which rises and
+    dips and lifts over the boots.  wings: the stiff side panels (擺) standing out at the hips.
+    stride: how far the leading knee pushes the front forward and the trailing leg draws the back
+    out behind (front is -y; lead = the side, +1 or -1, of the leading leg).  slit: a front opening."""
+    r = rng(900 + seed)
+    th = np.linspace(0, 2 * math.pi, nu, endpoint=False)
+    z0, z1 = zp[0], zp[-1]
+    # rings closer together near the hem and the shoulders, where the shape turns fastest
+    u = np.linspace(0, 1, nv)
+    z = z0 + (z1 - z0) * (u - 0.09 * np.sin(2 * math.pi * u))
+    R = np.interp(z, zp, rp)[:, None]
+    q = np.interp(z, zp, qp)[:, None]
+    low = np.clip((z_top - z) / (z_top - z0), 0, 1)[:, None]
+
+    def near(c, w):
+        d = (th[None, :] - c + math.pi) % (2 * math.pi) - math.pi
+        return np.exp(-(d / w) ** 2)
+    K = int(r.integers(folds[0], folds[1] + 1))
+    pleat = np.zeros((nv, nu))
+    for k in range(K):
+        c = 2 * math.pi * (k + r.uniform(-0.32, 0.32)) / K + r.normal(0, 0.16) * low
+        pleat = np.maximum(pleat, r.uniform(0.55, 1.15) * near(c, r.uniform(0.13, 0.26)))
+    fine = sum(a_ * np.cos(k_ * th + ph_) for k_, a_, ph_ in zip((17, 23, 31), (0.12, 0.09, 0.05), r.uniform(0, 6.3, 3)))[None, :]
+    # (above the belt only the slack of the cloth blousing over it)
+    rad = R + amp * (pleat - 0.42 + fine) * np.maximum(low ** 0.8, 0.12 * np.clip((z1 - 0.12 - z) / 0.2, 0, 1)[:, None])
+    if wings:
+        rad = rad + wings * (near(0.0, 0.24) + near(math.pi, 0.24)) * np.clip(low * 3.0, 0, 1) * (0.5 + 0.5 * low)
+    if slit:
+        rad = rad - slit * near(-math.pi / 2, 0.09) * np.clip(low * 4.0 + 0.3, 0, 1)
+    if stride:
+        fwd, back = near(math.atan2(-1.0, 0.32 * lead), 0.62), near(math.atan2(1.0, -0.32 * lead), 0.7)
+        rad = rad + stride * low ** 1.15 * (0.95 * fwd + 0.85 * back) / np.maximum(q, 0.5)
+    wav = sum(a_ * np.cos(k_ * th + ph_) for k_, a_, ph_ in zip((2, 3, 5), (0.012, 0.012, 0.008), r.uniform(0, 6.3, 3)))[None, :]
+    hem = (wav + lift * near(-math.pi / 2, 0.6) + (0.05 * near(math.pi / 2, 0.6) if stride else 0.0)) * np.clip((0.55 - z) / 0.55, 0, 1)[:, None]
+    P = np.stack([rad * np.cos(th)[None, :], rad * q * np.sin(th)[None, :], z[:, None] + hem], -1)
+    # the hem turned under, so the cloth has an edge and the figure no hollow
+    inner = P[:1] * np.array([0.9, 0.9, 1.0]) + np.array([0.0, 0.0, 0.035])
+    _rings(mb, np.concatenate([inner, P]) * s, mat=mat, cap0=True)
+
+
+def _boot(mb, x, y, z, pitch=0.0, s=1.0):
+    """Black court boot on its thick whited sole."""
+    M = Matrix.Diagonal((s, s, s, 1.0)) @ Matrix.Translation((x, y, z)) @ Matrix.Rotation(pitch, 4, 'X')
+    ball = [(math.sin(t), -math.cos(t)) for t in np.linspace(0, math.pi, 7)]
+    lathe(mb, ball, n=12, mat=S_HAT, M=M @ Matrix.Translation((0, -0.03, 0.062)) @ Matrix.Diagonal((0.054, 0.132, 0.048, 1.0)))
+    lathe(mb, ball, n=12, mat=S_LIN, M=M @ Matrix.Translation((0, -0.03, 0.02)) @ Matrix.Diagonal((0.056, 0.138, 0.02, 1.0)))
+    lathe(mb, [(0.052, 0.05), (0.058, 0.2), (0.064, 0.4)], n=10, mat=S_HAT, M=M @ Matrix.Translation((0, 0.05, 0.0)))
+
+
+def _body(mb, h=1.0, waist=0.2, hem=0.27, seed=0, stride=0.0, lead=1):
+    """Long round-collared robe hanging from the shoulders over boots, with a head on it."""
+    zp = [0.03, 0.14, 0.45, 0.8, 0.96, 1.05, 1.18, 1.3, 1.37, 1.42, 1.45, 1.47]
+    rp = [hem + 0.012, hem + 0.004, hem - 0.025, waist + 0.022, waist + 0.002, waist + 0.01, waist + 0.02, waist + 0.042, waist + 0.03,
+          waist - 0.035, 0.1, 0.074]
+    qp = [0.88, 0.87, 0.82, 0.78, 0.75, 0.75, 0.74, 0.7, 0.68, 0.76, 0.92, 1.0]
+    _drape(mb, zp, rp, qp, seed=seed, stride=stride, lead=lead, wings=0.035, s=h)
+    if stride:
+        _boot(mb, 0.085 * lead, -0.13 - stride, 0.015, -0.16, h)
+        _boot(mb, -0.085 * lead, -0.02 + stride, 0.05, 0.5, h)
+    else:
+        a = 0.03 * (1 if seed % 2 else -1)
+        _boot(mb, 0.095, -0.11 - a, 0.0, 0.0, h)
+        _boot(mb, -0.095, -0.11 + a, 0.0, 0.0, h)
+    cyl(mb, (0, 0, 1.44 * h), 0.05 * h, 0.09 * h, n=12, mat=S_SKIN)
+    lathe(mb, [(0.062, 1.462), (0.0715, 1.468), (0.068, 1.482), (0.054, 1.484)], n=20, mat=S_LIN)               # 護領
+    head = Matrix.Diagonal((0.87, 1.0, 1.0, 1.0))
+    lathe(mb, [(0.0, 1.484), (0.04, 1.487), (0.066, 1.502), (0.083, 1.532), (0.096, 1.575), (0.1, 1.615), (0.096, 1.655), (0.075, 1.7), (0.0, 1.72)],
+          n=22, mat=S_SKIN, M=head)
+    _blob(mb, (0, -0.098, 1.588), (0.012, 0.018, 0.024), S_SKIN, n=8)                                            # nose
+    for sx in (-1, 1):
+        _blob(mb, (sx * 0.087, 0.008, 1.595), (0.011, 0.02, 0.03), S_SKIN, n=8)                                 # ears
+
+
+def _sleeve(mb, path, drop, wid, seed=0, ns=13, nu=18, mat=S_ROBE):
+    """A wide Ming sleeve cut in one: along the arm `path` (shoulder to wrist) its section hangs
+    `drop` below the arm and is `wid` half-wide, both given at 0, .3, .62, .85 and 1 of the way."""
+    r = rng(700 + seed)
+    P = _curve(path, ns)
+    T = np.gradient(P, axis=0)
+    T /= np.linalg.norm(T, axis=1, keepdims=True)
+    ref = np.array([0.0, 0.45, -1.0]) / math.hypot(0.45, 1.0)       # loose cloth hangs down and a little behind
+    D = ref[None, :] - (T @ ref)[:, None] * T
+    D /= np.maximum(np.linalg.norm(D, axis=1, keepdims=True), 1e-6)
+    S = np.cross(D, T)
+    u = np.linspace(0, 1, ns)
+    st = (0.0, 0.3, 0.62, 0.85, 1.0)
+    dr, wd = np.interp(u, st, drop)[:, None], np.interp(u, st, wid)[:, None]
+    ph = np.linspace(0, 2 * math.pi, nu, endpoint=False)[None, :]
+    c, s_ = np.cos(ph), np.sin(ph)
+    # the hanging bag thins toward its lower edge and ripples along its length
+    side = wd * np.sign(c) * np.abs(c) ** 0.8 * (1 - 0.35 * np.clip(s_, 0, 1) * np.clip(dr / 0.2, 0, 1))
+    side = side + 0.018 * np.sin(u[:, None] * 13.0 + s_ * 2.0 + r.uniform(0, 6.3)) * np.clip(s_, 0, 1) * np.clip(dr / 0.2, 0, 1)
+    down = np.where(s_ > 0, dr * s_, np.minimum(wd, 0.07) * s_)
+    _rings(mb, P[:, None, :] + S[:, None, :] * side[..., None] + D[:, None, :] * down[..., None], mat=mat, cap0=True, cap1=True)
+
+
+PIPA = (0.055, 0.13, 0.33, 0.27, 0.1), (0.055, 0.088, 0.075, 0.065, 0.055)      # 琵琶袖: full at the forearm, gathered at the wrist
+
+
+def _sleeves(mb, clasp=True, wx=1.0, seed=0):
+    """Both arms in 琵琶袖.  clasp: hands joined in front of the chest; otherwise hanging at the
+    sides.  wx widens the shoulders for a stouter body."""
     for sx in (-wx, wx):
         if clasp:
-            path = np.array([(sx * 0.21, 0.0, 1.36), (sx * 0.27, -0.04, 1.16), (sx * 0.17, -0.2, 1.06), (sx * 0.05, -0.24, 1.07)])
-            M = Matrix.Translation((sx * 0.17, -0.15, 0.76)) @ Matrix.Rotation(sx * 0.12, 4, 'Y') @ Matrix.Diagonal((0.85, 1.35, 1.0, 1.0))
+            path = [(sx * 0.165, 0.01, 1.335), (sx * 0.27, -0.015, 1.16), (sx * 0.23, -0.18, 1.055), (sx * 0.035, -0.255, 1.08)]
+            _sleeve(mb, path, *PIPA, seed=seed + (1 if sx > 0 else 0))
         else:
-            path = np.array([(sx * 0.21, 0.0, 1.36), (sx * 0.28, -0.02, 1.12), (sx * 0.27, -0.06, 0.86)])
-            M = Matrix.Translation((sx * 0.29, -0.05, 0.56)) @ Matrix.Diagonal((0.75, 1.3, 1.0, 1.0))
-        sweep(mb, prof, path, up=(0, 0, 1), mat=S_ROBE, caps=True, smooth=True)
-        lathe(mb, bag, n=10, mat=S_ROBE, M=M)
+            path = [(sx * 0.165, 0.01, 1.335), (sx * 0.262, 0.01, 1.14), (sx * 0.28, -0.04, 0.95), (sx * 0.27, -0.1, 0.8)]
+            _sleeve(mb, path, (0.055, 0.12, 0.2, 0.2, 0.13), PIPA[1], seed=seed + (1 if sx > 0 else 0))
+            _blob(mb, (sx * 0.272, -0.115, 0.765), (0.03, 0.035, 0.05), S_SKIN, n=8)
 
 
 def _blob(mb, c, r, mat, n=8):
@@ -258,25 +395,40 @@ def _spots(P, rad=0.75, w=1.0):
         FOOTFALL.append(('spot', float(p[0]), float(p[1]), rad, w))
 
 
-def proto_official(variant=0):
+def _badge(mb, waist, zc=1.215, w=0.23, h=0.23, out=0.014):
+    """補子: the embroidered rank square, lying on the curve of the robe's breast (see _body)."""
+    from .core import grid
+    x = np.linspace(-w / 2, w / 2, 7)
+    z = np.linspace(zc - h / 2, zc + h / 2, 5)
+    R = np.interp(z, [0.96, 1.05, 1.18, 1.3, 1.37], [waist + 0.002, waist + 0.01, waist + 0.02, waist + 0.042, waist + 0.03]) + out
+    q = np.interp(z, [0.96, 1.18, 1.3, 1.37], [0.75, 0.74, 0.7, 0.68])
+    P = np.zeros((7, 5, 3))
+    P[..., 0] = x[:, None]
+    P[..., 1] = -q[None, :] * np.sqrt(np.maximum(R[None, :] ** 2 - x[:, None] ** 2, 0.0))
+    P[..., 2] = z[None, :]
+    grid(mb, P, mat=S_BUZI, smooth=True)
+
+
+def proto_official(variant=0, cut=0):
     """Official in 常服.  variant 0: holding the 笏 tablet before the chest; 1: hands joined in
     the sleeves, head a little bowed; 2: arms hanging at the sides."""
-    key = ('official', variant)
+    key = ('official', variant, cut)
     if key in _PROTOS:
         return _PROTOS[key]
     mb = MB()
+    sd = variant * 2 + cut
     if variant == 6:                                                     # stout
-        _body(mb, waist=0.25, hem=0.31)
-        _sleeves(mb, True, wx=1.2)
+        _body(mb, waist=0.25, hem=0.31, seed=sd)
+        _sleeves(mb, True, wx=1.2, seed=sd)
     else:
-        _body(mb)
+        _body(mb, waist=(0.2, 0.212)[cut], hem=(0.27, 0.285)[cut], seed=sd)
     if variant == 4:                                                     # pointing up at the 鳌山
         _arm(mb, [(0.22, 0.0, 1.37), (0.31, -0.17, 1.5), (0.31, -0.4, 1.72)], bag=True)
         _arm(mb, [(-0.22, 0.0, 1.37), (-0.28, -0.03, 1.12), (-0.28, -0.08, 0.9)], bag=True)
     elif variant != 6:
-        _sleeves(mb, variant not in (2,))
+        _sleeves(mb, variant not in (2,), seed=sd)
     _wusha(mb)
-    box(mb, (0, -0.158, 1.2), (0.22, 0.012, 0.22), mat=S_BUZI)            # 补子 rank badge
+    _badge(mb, (0.25 if variant == 6 else (0.2, 0.212)[cut]))
     if variant == 0:
         box(mb, (0, -0.30, 1.25), (0.065, 0.014, 0.34), mat=S_WOOD,
             M=Matrix.Translation((0, -0.30, 1.1)) @ Matrix.Rotation(0.35, 4, 'X') @ Matrix.Translation((0, 0.30, -1.1)))  # 笏
@@ -284,12 +436,14 @@ def proto_official(variant=0):
           M=Matrix.Translation((0, -0.035, 0.97)) @ Matrix.Rotation(0.13, 4, 'X') @ SQ)          # 革帶: a stiff hoop worn loose, low in front
     if variant in (7, 8):
         # 斗篷: a heavy winter cloak from the shoulders to the shins, fur at the collar
-        lathe(mb, [(0.0, 1.43), (0.12, 1.43), (0.25, 1.37), (0.29, 1.28), (0.31, 1.0), (0.335, 0.7), (0.35, 0.42), (0.34, 0.4), (0.0, 0.4)],
-              n=16, mat=S_CLOAK, M=Matrix.Diagonal((1.0, 0.8, 1.0, 1.0)))
+        _drape(mb, [0.34, 0.6, 1.0, 1.2, 1.32, 1.39, 1.43], [0.37, 0.355, 0.33, 0.32, 0.29, 0.22, 0.12], [0.86, 0.86, 0.88, 0.86, 0.8, 0.8, 0.9],
+               seed=40 + sd, amp=0.045, z_top=1.3, folds=(7, 10), lift=0.0, slit=0.07, nv=20, mat=S_CLOAK)
         lathe(mb, [(0.0, 1.38), (0.13, 1.38), (0.17, 1.42), (0.15, 1.47), (0.1, 1.48), (0.0, 1.48)], n=12, mat=S_CLOAK,
               M=Matrix.Diagonal((1.0, 0.85, 1.0, 1.0)))
-    ob = mb.obj(f'proto_official_{variant}', _mats('robe'), proto_coll())
+    ob = mb.obj(f'proto_official_{variant}_{cut}', _mats('robe'), proto_coll())
     _rest(ob, beard=1.0)
+    r = rng(300 + sd)
+    _bend(ob, stoop=r.uniform(0.0, 0.09) + (0.05 if variant == 6 else 0.0), hip=r.choice([-1, 1]) * r.uniform(0.012, 0.035), lean=r.uniform(-0.05, 0.05))
     if variant in (1, 3, 4, 5, 8):         # bow (1), raise (3, 4) or turn (5, 8) the head and hat about the neck
         me = ob.data
         co = np.zeros(len(me.vertices) * 3, np.float32)
@@ -320,13 +474,29 @@ def proto_official(variant=0):
     return ob
 
 
+def _bend(ob, stoop=0.0, hip=0.0, lean=0.0):
+    """Take the parade-ground stiffness out of a standing figure: the weight on one hip, the
+    shoulders dropped to that side, the back a little rounded and the head carried forward."""
+    me = ob.data
+    co = np.zeros(len(me.vertices) * 3, np.float32)
+    me.vertices.foreach_get('co', co)
+    co = co.reshape(-1, 3)
+    z = co[:, 2].copy()
+    k = np.clip((z - 0.85) / 0.65, 0, 1.3)
+    co[:, 0] += hip * np.sin(math.pi * np.clip(z / 1.45, 0, 1)) + lean * 0.35 * k
+    co[:, 2] -= co[:, 0] * lean * np.clip((z - 1.0) / 0.35, 0, 1) + 0.3 * stoop * k
+    co[:, 1] -= stoop * k ** 1.7
+    me.vertices.foreach_set('co', co.ravel())
+    me.update()
+
+
 def proto_eunuch():
     """Palace eunuch (内使) in a plain dark robe and the rounded 内使帽 cap, hands in sleeves."""
     if 'eunuch' in _PROTOS:
         return _PROTOS['eunuch']
     mb = MB()
-    _body(mb, 0.97)
-    _sleeves(mb, True)
+    _body(mb, 0.97, seed=60)
+    _sleeves(mb, True, seed=60)
     _eunuch_cap(mb)
     lathe(mb, [(0.0, 0.95), (0.215, 0.95), (0.215, 0.985), (0.0, 0.985)], n=12, mat=S_WOOD, M=SQ)
     ob = mb.obj('proto_eunuch', _mats('robe'), proto_coll())
@@ -342,11 +512,13 @@ def proto_guard():
     if 'guard' in _PROTOS:
         return _PROTOS['guard']
     mb = MB()
-    for sx in (-1, 1):                                                    # legs and boots
-        cyl(mb, (sx * 0.1, -0.01, 0.07), 0.07, 0.52, n=8, mat=S_HAT, r2=0.075)
-        _blob(mb, (sx * 0.1, -0.06, 0.05), (0.065, 0.14, 0.05), S_HAT)
-    lathe(mb, [(0.0, 0.5), (0.3, 0.46), (0.28, 0.62), (0.25, 0.85), (0.23, 1.0), (0.0, 1.0)], n=14, mat=S_ROBE, M=SQ)       # red robe skirt
-    lathe(mb, [(0.0, 0.58), (0.31, 0.56), (0.29, 0.72), (0.26, 0.9), (0.245, 1.02), (0.0, 1.02)], n=14, mat=S_GOLD, M=SQ)    # 甲裙
+    for sx, fy in ((-1, 0.05), (1, -0.07)):                               # legs apart, one foot forward
+        cyl(mb, (sx * 0.135, fy, 0.09), 0.066, 0.5, n=12, mat=S_HAT, r2=0.085)
+        _boot(mb, sx * 0.14, fy - 0.05, 0.0)
+    _drape(mb, [0.36, 0.5, 0.75, 0.95, 1.0], [0.315, 0.3, 0.27, 0.235, 0.23], [0.88, 0.86, 0.8, 0.75, 0.74], seed=80, amp=0.05, z_top=1.0,
+           lift=0.02, nv=14)                                                                                               # red robe skirt
+    _drape(mb, [0.52, 0.72, 0.9, 1.02], [0.325, 0.3, 0.27, 0.247], [0.86, 0.82, 0.77, 0.74], seed=81, amp=0.022, z_top=1.0, folds=(5, 6),
+           lift=0.0, slit=0.05, nv=12, mat=S_GOLD)                                                                         # 甲裙
     lathe(mb, [(0.0, 0.98), (0.245, 0.98), (0.235, 1.12), (0.26, 1.28), (0.27, 1.38), (0.2, 1.46), (0.07, 1.48), (0.0, 1.49)],
           n=14, mat=S_GOLD, M=SQ)                                                                                         # cuirass
     lathe(mb, [(0.0, 0.99), (0.25, 0.99), (0.25, 1.04), (0.0, 1.04)], n=14, mat=S_ROBE, M=SQ)                                # red sash
@@ -355,10 +527,16 @@ def proto_guard():
     _arm(mb, [(0.27, 0.0, 1.34), (0.33, -0.04, 1.12), (0.34, -0.12, 0.96)], bag=False)
     _arm(mb, [(-0.27, 0.0, 1.34), (-0.32, 0.02, 1.1), (-0.3, -0.04, 0.88)], bag=False)
     cyl(mb, (0, 0, 1.46), 0.055, 0.1, n=8, mat=S_SKIN)
-    lathe(mb, [(0.0, 1.52), (0.075, 1.53), (0.1, 1.58), (0.1, 1.64), (0.0, 1.66)], n=10, mat=S_SKIN)                      # face
-    lathe(mb, [(0.0, 1.6), (0.15, 1.6), (0.135, 1.68), (0.12, 1.75), (0.08, 1.81), (0.025, 1.86), (0.012, 1.98), (0.0, 2.0)],
+    lathe(mb, [(0.0, 1.454), (0.04, 1.457), (0.066, 1.472), (0.083, 1.502), (0.096, 1.545), (0.1, 1.585), (0.096, 1.625), (0.0, 1.66)],
+          n=22, mat=S_SKIN, M=Matrix.Diagonal((0.87, 1.0, 1.0, 1.0)))                                                       # face
+    _blob(mb, (0, -0.098, 1.558), (0.012, 0.018, 0.024), S_SKIN, n=8)
+    lathe(mb, [(0.0, 1.606), (0.146, 1.606), (0.135, 1.68), (0.12, 1.75), (0.08, 1.81), (0.025, 1.86), (0.012, 1.98), (0.0, 2.0)],
           n=12, mat=S_GOLD)                                                                                               # helmet
-    lathe(mb, [(0.13, 1.52), (0.16, 1.5), (0.15, 1.62), (0.13, 1.62)], n=12, mat=S_GOLD)                                  # neck guard
+    from .core import grid
+    a_ = np.linspace(-math.pi / 2 + 0.72, 1.5 * math.pi - 0.72, 22)                                                       # 頓項: neck guard, open at the face
+    ng = np.array([[(r_ * math.cos(a), r_ * math.sin(a), z_) for r_, z_ in ((0.215, 1.425), (0.175, 1.47), (0.15, 1.54), (0.137, 1.63))] for a in a_])
+    grid(mb, ng, mat=S_GOLD, smooth=True, flip=True)
+    grid(mb, ng * np.array([0.95, 0.95, 1.0]), mat=S_ROBE, smooth=True)
     lathe(mb, [(0.0, 1.94), (0.05, 1.97), (0.065, 2.06), (0.04, 2.14), (0.0, 2.17)], n=8, mat=S_ROBE)                     # red plume
     cyl(mb, (0.36, -0.14, 0.0), 0.02, 2.62, n=8, mat=S_WOOD)                                                              # halberd shaft
     lathe(mb, [(0.0, 0.0), (0.028, 0.02), (0.03, 0.1), (0.022, 0.16), (0.0, 0.4)], n=6, c=(0.36, -0.14, 2.6), mat=S_GOLD)  # spear point
@@ -370,7 +548,7 @@ def proto_guard():
     box(mb, (0.36, -0.07, 2.69), (0.008, 0.1, 0.035), mat=S_GOLD)
     # red horse-hair tassel (纓) bunched under the head
     lathe(mb, [(0.0, 0.0), (0.035, 0.02), (0.05, 0.07), (0.045, 0.12), (0.022, 0.16), (0.0, 0.17)], n=10, c=(0.36, -0.14, 2.42), mat=S_ROBE)
-    ob = mb.obj('proto_guard', _mats('robe'), proto_coll())
+    ob = mb.obj('proto_guard', _mats('robe', 'armor'), proto_coll())
     _rest(ob, beard=1.0, dz=0.03)
     _PROTOS['guard'] = ob
     return ob
@@ -379,6 +557,7 @@ def proto_guard():
 LANTERN_HIGH = (0.0, -0.95, 2.6)        # lantern centre, bearer-local: on a tall pole, well above the head
 LANTERN_LOW = (0.2, -0.62, 0.8)         # hand lantern carried low before the body
 LANTERN_OFFSET = LANTERN_HIGH
+STRIDE = 0.23                            # half the length of a step under the robe, m
 
 
 def _eunuch_cap(mb):
@@ -395,9 +574,9 @@ def _eunuch_cap(mb):
     mb.extend(plate, M=Matrix.Translation((0, 0.1, 1.64)) @ Matrix.Rotation(-0.18, 4, 'X'))
 
 
-def _bearer_body(mb):
+def _bearer_body(mb, seed=0, stride=0.0, lead=1):
     """Eunuch (内使) in a red 曳撒: full robe, broad shoulders, cap with brim and back flap."""
-    _body(mb, 1.0, waist=0.205, hem=0.3)
+    _body(mb, 1.0, waist=0.205, hem=0.3, seed=seed, stride=stride, lead=lead)
     lathe(mb, [(0.0, 0.95), (0.225, 0.95), (0.225, 0.99), (0.0, 0.99)], n=12, mat=S_WOOD, M=SQ)     # sash
     _eunuch_cap(mb)
 
@@ -406,12 +585,11 @@ def _arm(mb, pts, bag=True):
     """Sleeved arm along pts (shoulder -> hand) with the hand and, optionally, the hanging sleeve bag."""
     prof = [(0.075 * math.cos(a), 0.075 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 7)[:-1]]
     pts = np.asarray(pts, float)
-    sweep(mb, prof, pts, up=(0, 0, 1), mat=S_ROBE, caps=True, smooth=True)
-    _blob(mb, tuple(pts[-1] + (pts[-1] - pts[-2]) / np.linalg.norm(pts[-1] - pts[-2]) * 0.06), (0.04, 0.04, 0.045), S_SKIN, n=6)
     if bag:
-        e = pts[-2] * 0.35 + pts[-1] * 0.65
-        lathe(mb, [(0.0, 0.0), (0.05, 0.02), (0.09, 0.09), (0.09, 0.18), (0.065, 0.25), (0.0, 0.26)], n=8, mat=S_ROBE,
-              M=Matrix.Translation((e[0], e[1], e[2] - 0.25)) @ Matrix.Diagonal((0.8, 1.2, 1.0, 1.0)))
+        _sleeve(mb, pts, (0.085, 0.12, 0.26, 0.24, 0.1), PIPA[1], seed=len(mb.V))
+    else:
+        sweep(mb, prof, _curve(pts, 7), up=(0, 0, 1), mat=S_ROBE, caps=True, smooth=True)
+    _blob(mb, tuple(pts[-1] + (pts[-1] - pts[-2]) / np.linalg.norm(pts[-1] - pts[-2]) * 0.06), (0.04, 0.04, 0.045), S_SKIN, n=6)
 
 
 def _lantern(mb, c, rad=0.2, hgt=0.46):
@@ -469,7 +647,8 @@ def mesh_bearer(kind='high', v=0):
     if key in _PROTOS:
         return _PROTOS[key]
     mb = MB()
-    _bearer_body(mb)
+    _bearer_body(mb, seed=20 + v, stride=1e-6)
+    n_body = mb.n
     if kind == 'high':
         c, bend = POLES[v]
         c = np.array(c)
@@ -500,6 +679,17 @@ def mesh_bearer(kind='high', v=0):
     ob = mb.obj(f'proto_bearer_{kind}_{v}', [mats.mat('robe_dark'), mats.mat('skin'), mats.mat('hat_black'), mats.mat('gold'),
                                             mats.mat('wood_dark'), mats.mat('lantern_silk')], proto_coll())
     _rest(ob)
+    # the walk: two poses of the same body, either leg leading, as shape keys (blended in _gait)
+    ob.shape_key_add(name='Basis')
+    for nm, lead in (('step_a', 1), ('step_b', -1)):
+        pose = MB()
+        _bearer_body(pose, seed=20 + v, stride=STRIDE, lead=lead)
+        assert pose.n == n_body
+        kb = ob.shape_key_add(name=nm, from_mix=False)
+        co = np.zeros(len(ob.data.vertices) * 3, np.float32)
+        ob.data.vertices.foreach_get('co', co)
+        co[:n_body * 3] = np.concatenate(pose.V).ravel()
+        kb.data.foreach_set('co', co)
     # where the candle stands in this mesh, for the silk's glow (m_lantern_silk reads 'lan_off')
     flame = np.array(c, float) + (0.0, 0.0, -0.05)
     off = ob.data.attributes.new('lan_off', 'FLOAT_VECTOR', 'POINT')
@@ -511,21 +701,14 @@ def mesh_bearer(kind='high', v=0):
 
 
 def _gait(ob, f0, f1, r, rate=1.9):
-    """Walking under a long robe: a small bob at the step rate and a roll at half of it, added on
-    top of the keyframed glide while the figure walks (frames f0..f1)."""
-    if ob.rotation_euler is not None:
-        ob.keyframe_insert('rotation_euler', frame=f0)
+    """Walking under a long robe (frames f0..f1, on top of the keyframed glide): the legs changing
+    lead at the step rate and pushing the robe before them, a small bob at each step and a roll
+    from foot to foot."""
     ph = r.uniform(0, 2 * math.pi)
     w = 2 * math.pi * rate / 24.0
-    for fc in _fcurves(ob.animation_data.action):
-        if fc.data_path == 'location' and fc.array_index == 2:
-            amp, mul, off = 0.022, w, ph
-        elif fc.data_path == 'rotation_euler' and fc.array_index == 1:
-            amp, mul, off = 0.028, w / 2, ph / 2
-        elif fc.data_path == 'rotation_euler' and fc.array_index == 0:
-            amp, mul, off = 0.012, w, ph + 1.2
-        else:
-            continue
+    first = f0 if f0 > 1 else f0 - 12                      # already in stride when a shot opens on them
+
+    def wave(fc, amp, mul, off, clip=False):
         m = fc.modifiers.new('FNGENERATOR')
         m.function_type = 'SIN'
         m.amplitude = amp
@@ -534,8 +717,28 @@ def _gait(ob, f0, f1, r, rate=1.9):
         m.value_offset = 0.0
         m.use_additive = True
         m.use_restricted_range = True
-        m.frame_start, m.frame_end = f0, f1
+        m.frame_start, m.frame_end = first, f1
         m.blend_in = m.blend_out = 6
+        if clip:
+            c = fc.modifiers.new('LIMITS')
+            c.use_min_y, c.min_y = True, 0.0
+    ob.keyframe_insert('rotation_euler', frame=f0)
+    for fc in _fcurves(ob.animation_data.action):
+        if fc.data_path == 'location' and fc.array_index == 2:
+            # lowest when the legs are widest apart
+            wave(fc, 0.02, w, ph + math.pi / 2)
+        elif fc.data_path == 'rotation_euler' and fc.array_index == 1:
+            wave(fc, 0.028, w / 2, ph / 2)
+        elif fc.data_path == 'rotation_euler' and fc.array_index == 0:
+            wave(fc, 0.012, w, ph + 1.2)
+    keys = ob.data.shape_keys
+    if keys and 'step_a' in keys.key_blocks:
+        for nm in ('step_a', 'step_b'):
+            keys.key_blocks[nm].value = 0.0
+            keys.key_blocks[nm].keyframe_insert('value', frame=f0)
+        for fc in _fcurves(keys.animation_data.action):
+            if fc.data_path.startswith('key_blocks'):      # (5.x keeps the object's own curves in the same action)
+                wave(fc, 1.0, w / 2, ph / 2 + (0.0 if 'step_a' in fc.data_path else math.pi), clip=True)
 
 
 # ─────────────────────────────────────────────────────────── placement
@@ -582,10 +785,12 @@ def crowd(C, name, P, target, seed, kind='official', yaw_sd=0.35, talk=0.35):
         return
     pc = r.choice([0.1, 0.1, 0.55, 0.55, 0.55, 0.85, 0.85], n) + r.uniform(-0.05, 0.05, n)
     var = r.choice(9, n, p=[0.17, 0.11, 0.08, 0.14, 0.06, 0.11, 0.11, 0.12, 0.1])
+    cut = r.integers(0, 2, n)
     for v in range(9):
-        sel = var == v
-        if sel.any():
-            instance(f'{name}_{v}', proto_official(v), P[sel], Q[sel], S[sel], C, attrs={'pcol': pc[sel]})
+        for c_ in (0, 1):
+            sel = (var == v) & (cut == c_)
+            if sel.any():
+                instance(f'{name}_{v}_{c_}', proto_official(v, c_), P[sel], Q[sel], S[sel], C, attrs={'pcol': pc[sel]})
 
 
 def guards(C, name, P, yaw, seed=21):
@@ -626,18 +831,18 @@ def procession(C, L, name, start, heading, n, frames, speed=1.05, spacing=2.0, f
     f0, f1 = frames
     d = np.array([-math.sin(heading), math.cos(heading), 0.0])
     side = np.array([d[1], -d[0], 0.0])
-    yaw = heading
+    yaw = heading + math.pi                 # (a figure's front is its local -y)
     out = []
     for i in range(n):
         for fx in files:
             kind = 'low' if r.random() < low else 'high'
             v = int(r.integers(0, len(POLES)))
             proto = mesh_bearer(kind, v)
-            ob = bpy.data.objects.new(f'{name}_{i}_{"L" if fx < 0 else "R"}', proto.data)
+            ob = bpy.data.objects.new(f'{name}_{i}_{"L" if fx < 0 else "R"}', proto.data.copy())    # (his own shape keys)
             C.objects.link(ob)
             ob.rotation_euler = (0, 0, yaw + r.normal(0, 0.04))
-            if fx < 0 or (fx == 0 and r.random() < 0.5):
-                ob.scale = (-1.0, 1.0, 1.0)             # the left file carries its poles out to the left
+            if fx > 0 or (fx == 0 and r.random() < 0.5):
+                ob.scale = (-1.0, 1.0, 1.0)             # each file carries its poles out to its own side
             p0 = np.array(start, float) + d * (-i * spacing + r.normal(0, 0.35) + (0.5 * spacing if fx > 0 else 0.0)) + side * (fx + r.normal(0, 0.16))
             p0[2] = z
             sp = speed * r.uniform(0.97, 1.03)

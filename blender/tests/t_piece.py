@@ -33,6 +33,23 @@ if piece == 'people':
     for x in (-5, 5):
         lt = bpy.data.lights.new('l', 'POINT'); lt.energy = 300; lt.color = (1, 0.45, 0.2); lt.shadow_soft_size = 0
         o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (x, -630, 3.5)
+if piece == 'figures':                        # a line-up at close range: officials, eunuch, guard, a bearer in mid-step
+    from fc import people
+    import numpy as np
+    from mathutils import Matrix as Mx
+    def show(ob, x, y, yaw, pc=0.1):
+        from fc.core import instance, quat_z
+        instance(f'show_{x}_{y}', ob, [(x, y, 0.0)], quat_z(np.array([yaw])), None, C, attrs={'pcol': np.array([pc])})
+    for i_, (v_, c_) in enumerate(((0, 0), (1, 1), (2, 0), (3, 1), (4, 0), (5, 1), (6, 0), (7, 0), (8, 1))):
+        show(people.proto_official(v_, c_), -5.2 + i_ * 0.95, -629.0 - 0.25 * (i_ % 2), 0.35 * math.sin(i_ * 2.1), (0.1, 0.55, 0.85)[i_ % 3])
+    show(people.proto_eunuch(), 3.5, -629.2, -0.3, 0.55)
+    show(people.proto_guard(), 4.7, -629.0, -0.15, 0.05)
+    people.procession(C, C, 'Walk', (-3.4, -631.6, 0), -math.pi / 2, 4, (1, 100), files=(0.0,), seed=1, spacing=2.1, power=20.0)
+    for x in (-4, 3):
+        lt = bpy.data.lights.new('l', 'POINT'); lt.energy = 160; lt.color = (1, 0.5, 0.25); lt.shadow_soft_size = 0.15
+        o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (x, -634.5, 3.2)
+    if 'frame' in kw:
+        bpy.context.scene.frame_set(int(kw['frame']))
 if piece == 'brazier':
     dressing.braziers('Bz', [(-1.5, -630), (2.5, -627.5)], C)
     dressing.racks('R', [(-6.5, -621, 0)], [0.0], C, w=7.0, h=6.0, n=4)
@@ -57,7 +74,7 @@ if piece == 'hall':
         o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (x, y, 3.0)
 cam = env.camera('Cam', float(kw.get('lens', 28)))
 env.moon()
-env.render_settings('CYCLES', (960, 540), samples=int(kw.get('spp', 16)))
+env.render_settings('CYCLES', tuple(int(v) for v in kw.get('res', '960x540').split('x')), samples=int(kw.get('spp', 16)))
 look.apply(**{k[5:]: v for k, v in kw.items() if k.startswith('look.')})
 loc = Vector([float(v) for v in kw.get('cam', '-34,-705,7').split(',')])
 tgt = Vector([float(v) for v in kw.get('tgt', '0,-628,13').split(',')])
