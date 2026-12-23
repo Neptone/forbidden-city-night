@@ -73,6 +73,8 @@ if 'people' in what:
     people.populate(root, site.Y)
 if 'moat' in what:
     site.moat_and_ground(coll('Ground', root))
+    if 'city' in what:
+        site.city(coll('City', root))
 else:
     mb = MB()
     site.paving(mb, -430, -640, 430, 560, 0.0, 0)

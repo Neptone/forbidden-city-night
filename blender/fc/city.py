@@ -2,15 +2,17 @@
 hutong blocks, the Imperial City wall (皇城) with its three side gates, and red
 gate lanterns hung for the Lantern Festival.
 
-Everything here is seen from a distance (aerial shots, the view from 萬歲山), so
-the compounds are low-poly prototypes (~600 verts) instanced many thousands of
-times.  Window and lantern glow is shader-only (no light sampling) to keep renders fast.
+Everything here is seen from a distance (aerial shots, the view from 萬歲山).  The city beyond
+the Imperial City wall is some forty low-poly plots instanced many thousands of times, in blocks
+that each keep their own lanes; inside that wall, where the palace's storehouses, workshops,
+offices and temples stood in big walled yards, every yard is its own.  Window and lantern glow is
+shader-only (no light sampling) to keep renders fast.
 """
 import math
 import numpy as np
 import bpy
 from .core import MB, boxz, coll, rng, instance, quat_z, proto_coll, T
-from . import mats, parts
+from . import mats
 from .mats import NB, new_mat
 
 # material slots of every house prototype
@@ -164,64 +166,102 @@ def gate_lanterns(mb, cx, cy, rz, z=2.6, sep=1.3):
         lathe(mb, prof, n=6, c=(sx * sep / 2, -0.6, 0.0), mat=S_LAN, M=M, smooth=False)
 
 
-def compound_mb(W, D, seed=0):
-    """One 四合院 on a W (E-W) x D (N-S) plot, origin at the plot centre, main house north."""
-    r = rng(seed)
-    mb = MB()
-    hh = r.uniform(0.92, 1.12)
-    two = D > 50
-    # perimeter wall with tile coping
-    t = 0.45
+def _wall(mb, x0, y0, x1, y1, h=2.5, mat=S_WALL):
+    boxz(mb, x0, y0, 0, x1, y1, h, mat=mat)
+    boxz(mb, x0 - 0.12, y0 - 0.12, h, x1 + 0.12, y1 + 0.12, h + 0.25, mat=S_RIDGE)
+
+
+def _yard(mb, W, D, t=0.45, h=2.5):
     for (x0, y0, x1, y1) in [(-W / 2, -D / 2, W / 2, -D / 2 + t), (-W / 2, D / 2 - t, W / 2, D / 2),
                              (-W / 2, -D / 2, -W / 2 + t, D / 2), (W / 2 - t, -D / 2, W / 2, D / 2)]:
-        boxz(mb, x0, y0, 0, x1, y1, 2.5, mat=S_WALL)
-        boxz(mb, x0 - 0.12, y0 - 0.12, 2.5, x1 + 0.12, y1 + 0.12, 2.75, mat=S_RIDGE)
-    # courtyard paving
+        _wall(mb, x0, y0, x1, y1, h)
     mb.add([(-W / 2 + t, -D / 2 + t, 0.02), (W / 2 - t, -D / 2 + t, 0.02), (W / 2 - t, D / 2 - t, 0.02), (-W / 2 + t, D / 2 - t, 0.02)],
            [(0, 1, 2, 3)], mat=S_PAVE)
-    # main house (正房) + 耳房
-    mw = min(W - 6.5, 16.5 if W > 30 else 12.0)
-    md = r.uniform(6.6, 7.8)
+
+
+def compound_mb(W, D, seed=0):
+    """One house on a W (E-W) x D (N-S) plot, origin at the plot centre: some full 四合院, more of them
+    three-sided or two, built on, half let, let go - after the plague of 1643 many stood empty."""
+    r = rng(seed)
+    mb = MB()
+    hh = r.uniform(0.9, 1.15)
+    two = D > 50
+    t = 0.45
+    _yard(mb, W, D, t, r.uniform(2.1, 2.8))
+    # main house (正房) + 耳房, not always in the middle of its plot
+    md = r.uniform(5.8, 7.8)
     mh = 3.7 * hh
-    my = D / 2 - 0.6 - md / 2
-    house(mb, 0, my, mw, md, mh, 0.0)
-    if W - mw > 9:
-        ew = min((W - mw) / 2 - 1.0, 4.5)
-        for sx in (-1, 1):
-            house(mb, sx * (mw / 2 + ew / 2 + 0.1), my + 0.6, ew, md - 1.4, mh * 0.82, 0.0, bays=1, ridge_ends=False)
-    # side houses (厢房), rear-half courtyard
-    c0 = -D / 2 + (D * 0.42 if two else 0.0)
-    cy = (c0 + my - md / 2) / 2 + (0.0 if two else -1.5)
-    sl = min((my - md / 2) - c0 - 7.0, 12.5)
-    sd = r.uniform(4.8, 5.6)
-    if sl > 5.0:
-        sides = (-1, 1) if W >= 21 else (1,)
-        for sx in sides:
-            house(mb, sx * (W / 2 - 0.5 - sd / 2), cy, sl, sd, 3.3 * hh, -sx * math.pi / 2)
-    # south house (倒座房) facing the courtyard, gate in the SE corner
-    gw = 3.6
-    bw_ = W - gw - 1.4
-    house(mb, -W / 2 + 0.5 + bw_ / 2, -D / 2 + 0.5 + 2.5, bw_, 5.0, 3.2 * hh, math.pi, win=True)
-    house(mb, W / 2 - 0.5 - gw / 2, -D / 2 + 0.5 + 2.6, gw, 5.2, 3.6 * hh, 0.0, win=False, ridge_ends=False)
-    gate_lanterns(mb, W / 2 - 0.5 - gw / 2, -D / 2 + 0.5 + 2.6 - 2.6, 0.0)
+    mw = min(W - 1.4, r.choice([9.6, 12.4, 16.2, 16.8, 20.0], p=[0.2, 0.3, 0.25, 0.15, 0.1]))
+    my = D / 2 - 0.6 - md / 2 - (r.uniform(0.0, 3.0) if r.random() < 0.35 else 0.0)
+    mx = 0.0 if W - mw < 4 or r.random() < 0.6 else r.uniform(-0.5, 0.5) * (W - mw - 1.4)
+    house(mb, mx, my, mw, md, mh, 0.0, rise=md * r.uniform(0.24, 0.32))
+    for sx in (-1, 1):
+        room = W / 2 - 0.5 - (sx * mx + mw / 2)
+        if room > 3.0 and r.random() < 0.7:
+            ew = min(room - 0.2, r.uniform(3.0, 5.5))
+            house(mb, mx + sx * (mw / 2 + ew / 2 + 0.1), my + r.uniform(0.2, 0.9), ew, md - r.uniform(1.0, 1.9), mh * r.uniform(0.72, 0.88), 0.0, bays=1, ridge_ends=False)
+    # side houses (厢房): both, one, or a mere shed
+    c0 = -D / 2 + (D * r.uniform(0.38, 0.46) if two else 0.0)
+    sd = r.uniform(4.2, 5.6)
+    for sx in (-1, 1):
+        if W < 19 and sx < 0 or r.random() < 0.2:
+            continue
+        sl = min((my - md / 2) - c0 - 7.0, r.uniform(6.5, 13.5))
+        if sl > 4.0:
+            cy = (c0 + my - md / 2) / 2 + (0.0 if two else -1.5) + r.uniform(-1.5, 1.5)
+            house(mb, sx * (W / 2 - 0.5 - sd / 2), cy, sl, sd, r.uniform(2.8, 3.4) * hh, -sx * math.pi / 2, ridge_ends=r.random() < 0.6)
+    # the row by the lane (倒座房) and the gate, at the south-east corner or thereabouts
+    gw = 3.4
+    gx = W / 2 - 0.5 - gw / 2 - (0.0 if r.random() < 0.7 else r.uniform(0.0, W * 0.4))
+    if r.random() < 0.8:
+        bw_ = gx - gw / 2 + W / 2 - 0.9
+        if bw_ > 5:
+            n = bw_ if r.random() < 0.6 else bw_ * r.uniform(0.45, 0.8)
+            house(mb, -W / 2 + 0.5 + n / 2, -D / 2 + 0.5 + 2.4, n, r.uniform(4.2, 5.2), r.uniform(2.9, 3.3) * hh, math.pi, win=True)
+    house(mb, gx, -D / 2 + 0.5 + 2.6, gw, 5.2, 3.5 * hh, 0.0, win=False, ridge_ends=False)
+    gate_lanterns(mb, gx, -D / 2 + 0.5, 0.0)
     if two:
-        # middle wall with 垂花门
-        ym = c0
-        boxz(mb, -W / 2, ym - t / 2, 0, -1.6, ym + t / 2, 2.6, mat=S_WALL)
-        boxz(mb, 1.6, ym - t / 2, 0, W / 2, ym + t / 2, 2.6, mat=S_WALL)
-        house(mb, 0, ym, 3.2, 3.0, 3.4, 0.0, win=False, ridge_ends=False)
+        # middle wall with 垂花门, and what stands in the front court
+        boxz(mb, -W / 2, c0 - t / 2, 0, -1.6, c0 + t / 2, 2.6, mat=S_WALL)
+        boxz(mb, 1.6, c0 - t / 2, 0, W / 2, c0 + t / 2, 2.6, mat=S_WALL)
+        house(mb, 0, c0, 3.2, 3.0, 3.4, 0.0, win=False, ridge_ends=False)
+        if W > 26 and r.random() < 0.8:
+            house(mb, r.uniform(-2, 2), c0 - 8.5, min(W - 8, 15.0), 6.0, 3.6, 0.0)
+        elif r.random() < 0.6:
+            house(mb, W / 2 - 3.2, c0 - 9.0, 9.0, 4.6, 3.1, -math.pi / 2)
+    if r.random() < 0.35:                                    # a lean-to
+        house(mb, r.uniform(-0.3, 0.3) * W, r.uniform(-0.15, 0.1) * D, r.uniform(3.0, 5.0), 2.6, 2.3, r.choice([0.0, math.pi / 2]), win=False, ridge_ends=False, rise=0.6)
     return mb
 
 
+def temple_mb(W, D, seed=0):
+    """A neighbourhood temple: gate, two halls on the axis under larger roofs, side ranges."""
+    r = rng(seed)
+    mb = MB()
+    _yard(mb, W, D, 0.6, 3.2)
+    house(mb, 0, -D / 2 + 2.6, 9.0, 5.0, 4.0, 0.0, win=False)
+    gate_lanterns(mb, 0, -D / 2 + 0.2, 0.0, z=3.0, sep=2.4)
+    boxz(mb, -9.5, -5.5, 0, 9.5, 7.0, 0.7, mat=S_PAVE)
+    house(mb, 0, 1.0, 16.5, 10.5, 5.2, 0.0, ov=1.1, rise=4.0, z=0.7)
+    house(mb, 0, D / 2 - 5.6, min(W - 4, 20.0), 8.6, 4.6, 0.0, ov=0.9, rise=3.2)
+    for sx in (-1, 1):
+        house(mb, sx * (W / 2 - 3.6), -D * 0.22, D * 0.24, 5.0, 3.4, -sx * math.pi / 2)
+        house(mb, sx * (W / 2 - 3.6), D * 0.14, D * 0.26, 5.0, 3.4, -sx * math.pi / 2)
+    return mb
+
+
+SIZES = [(16, 34), (18, 34), (20, 34), (23, 34), (26, 34), (29, 34), (33, 34), (38, 34)]
+NVAR, NBIG = 4, 5                                          # four plans of each width; five deep plots, a temple
+
+
 def compound_protos(seed=3):
-    """Variants: (W, D) plots of commoner and official compounds."""
-    sizes = [(17, 34), (20, 34), (23, 34), (26, 34), (29, 34), (33, 34), (38, 34), (24, 34), (30, 70), (44, 70)]
+    """The plots the city is built of: [(object, width, depth)]."""
     out = []
     ml = city_mats()
-    for k, (W, D) in enumerate(sizes):
-        mb = compound_mb(W, D, seed * 31 + k)
-        ob = mb.obj(f'proto_court_{k}', ml, proto_coll())
-        out.append((ob, W, D))
+    big = [(27, 70), (31, 70), (36, 70), (44, 70)]
+    for k, (W, D) in enumerate([sz for sz in SIZES for _ in range(NVAR)] + big):
+        out.append((compound_mb(W, D, seed * 31 + k).obj(f'proto_court_{k}', ml, proto_coll()), W, D))
+    out.append((temple_mb(42, 70, 9).obj('proto_court_temple', ml, proto_coll()), 42, 70))
     return out
 
 
@@ -251,47 +291,68 @@ def _in_poly(x, y, poly):
     return inside
 
 
-def layout(zones, lakes, extent=(-2600, 2600, -2700, 2800), seed=17, lane=7.0, depth=34.0):
-    """Hutong blocks: E-W lanes every 2*depth+lane, plots of varying width along them."""
+def _streets(r, a, b, avenues, lo, hi):
+    """Street lines between a and b: the avenues, and lesser streets lo..hi metres apart between them."""
+    A = sorted([(x, w) for (x, w) in avenues if w > 0 and a < x < b])
+    out, prev = [(a, 0.0)], a
+    for x, w in A + [(b, 0.0)]:
+        n = max(1, int(round((x - prev) / r.uniform(lo, hi))))
+        cuts = np.linspace(prev, x, n + 1)[1:-1]
+        out += [(float(c + r.uniform(-0.16, 0.16) * (x - prev) / n), float(r.uniform(6.0, 11.0))) for c in cuts]
+        out.append((x, w))
+        prev = x
+    return out
+
+
+def layout(zones, lakes, extent=(-2600, 2600, -2700, 2800), seed=17):
+    """Blocks between the streets, and in each block its own lanes: no two blocks start their rows at
+    the same line, keep the same depth of plot, or lie quite as square as the next.
+    Returns (points, kind, yaw, depth scale)."""
     r = rng(seed)
-    P, K = [], []
-    pitch = 2 * depth + lane
-    y = extent[2]
-    while y < extent[3]:
-        for row in (0, 1):
-            yc = y + lane / 2 + depth / 2 + row * depth
-            # skip rows crossing an E-W avenue
-            if any(abs(yc - ay) < depth / 2 + aw / 2 for ay, aw in AVENUES_Y if aw > 0):
-                continue
-            x = extent[0] + r.uniform(0, 20)
-            while x < extent[1]:
-                k = int(r.choice(10, p=[0.11, 0.13, 0.14, 0.13, 0.11, 0.09, 0.06, 0.13, 0.06, 0.04]))
-                Wk = [17, 20, 23, 26, 29, 33, 38, 24, 30, 44][k]
-                Dk = [34, 34, 34, 34, 34, 34, 34, 34, 70, 70][k]
-                if Dk > 40 and row == 1:
-                    k = 4
-                    Wk, Dk = 29, 34
-                xc = x + Wk / 2
-                ycc = yc + (depth / 2 if Dk > 40 else 0.0)
-                x += Wk + r.uniform(0.0, 1.5)
-                # N-S avenues and lanes
-                hit = False
-                for ax, aw in AVENUES_X:
-                    if aw and abs(xc - ax) < Wk / 2 + aw / 2:
-                        hit = True
+    P, K, A, S = [], [], [], []
+    xs = _streets(r, extent[0], extent[1], AVENUES_X, 210, 340)
+    ys = _streets(r, extent[2], extent[3], AVENUES_Y, 330, 560)
+    nw = len(SIZES)
+    for (xa, wa), (xb, wb) in zip(xs[:-1], xs[1:]):
+        for (ya, va), (yb, vb) in zip(ys[:-1], ys[1:]):
+            x0, x1, y0, y1 = xa + wa / 2, xb - wb / 2, ya + va / 2, yb - vb / 2
+            cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+            yaw = 0.0 if r.random() < 0.6 else math.radians(r.normal(0, 1.8))
+            c, s_ = math.cos(yaw), math.sin(yaw)
+            y = y0 + r.uniform(0.0, 9.0)
+            back = r.random() < 0.5                         # rows stand back to back between lanes
+            while y < y1 - 20:
+                d = float(r.choice([27.0, 30.0, 33.0, 36.0, 40.0], p=[0.2, 0.25, 0.25, 0.2, 0.1]))
+                deep = not back and r.random() < 0.12 and y + 70 < y1
+                if deep:
+                    d = 70.0
+                if y + d > y1 + 6:
+                    break
+                x = x0 + r.uniform(0.0, 7.0)
+                while True:
+                    if deep:
+                        k = nw * NVAR + int(r.integers(0, NBIG))
+                        w = (27, 31, 36, 44, 42)[k - nw * NVAR]
+                    else:
+                        i = int(r.choice(nw, p=[0.17, 0.17, 0.16, 0.15, 0.13, 0.1, 0.07, 0.05]))
+                        k = i * NVAR + int(r.integers(0, NVAR))
+                        w = SIZES[i][0]
+                    if x + w > x1:
                         break
-                if hit or (abs(((xc + 2600) % 310) - 155) > 150):
-                    continue
-                if _in_zones(xc, ycc, zones):
-                    continue
-                if any(_in_poly(xc, ycc, lk) for lk in lakes):
-                    continue
-                if r.random() < 0.035:      # open plots / ruins / markets
-                    continue
-                P.append((xc, ycc, 0.0))
-                K.append(k)
-        y += pitch
-    return np.array(P), np.array(K)
+                    px, py = x + w / 2 - cx, y + d / 2 - cy
+                    qx, qy = cx + px * c - py * s_, cy + px * s_ + py * c
+                    x += w + (0.0 if r.random() < 0.7 else r.uniform(0.5, 6.0))
+                    if r.random() < 0.045 or _in_zones(qx, qy, zones) or any(_in_poly(qx, qy, lk) for lk in lakes):
+                        continue                            # open plots, ruins, markets
+                    P.append((qx, qy, 0.0))
+                    K.append(k)
+                    A.append(yaw)
+                    S.append(d / (70.0 if deep else 34.0))
+                y += d
+                if not back:
+                    y += r.uniform(4.5, 8.5)
+                back = not back
+    return np.array(P), np.array(K), np.array(A), np.array(S)
 
 
 def imperial_wall(C, gaps_extra=()):
@@ -365,216 +426,235 @@ def proto_street_lantern():
 
 
 def build(C, zones, lakes, seed=17):
+    from . import dressing
+    I = IMPERIAL
+    G = imperial_city(C, zones, lakes)
     protos = compound_protos()
-    P, K = layout(zones, lakes, seed=seed)
+    P, K, A, D = layout(zones + [(I['x0'], I['x1'], I['y0'], I['y1'])], lakes, seed=seed)
     r = rng(seed + 5)
     n = len(P)
-    rot = np.zeros(n)  # all compounds face south (main house on the north side)
-    for k, (ob, W, D) in enumerate(protos):
+    for k, (ob, W, _) in enumerate(protos):
         sel = K == k
         if not sel.any():
             continue
-        m = sel.sum()
-        # break the copy-paste look: mirrored plans, slightly varied depth and building heights
-        S = np.c_[r.choice([-1.0, 1.0], m), r.uniform(0.95, 1.0, m), r.uniform(0.82, 1.22, m)]
-        instance(f'City_court_{k}', ob, P[sel], quat_z(rot[sel]), S, C, attrs={'wrnd': r.random(m)})
+        m = int(sel.sum())
+        # (mirrored plans, depth by the row, heights a little apart)
+        S = np.c_[r.choice([-1.0, 1.0], m), D[sel], r.uniform(0.8, 1.25, m)]
+        instance(f'City_court_{k}', ob, P[sel], quat_z(A[sel]), S, C, attrs={'wrnd': r.random(m)})
     print(f'[city] compounds {n}')
     # old Beijing from the air is half trees: a big bare 槐 or 榆 in most courtyards, a second
     # one in many, overtopping the roofs
-    sel = r.random(n) < 0.72
-    T_ = P[sel] + np.c_[r.uniform(-5, 5, sel.sum()), r.uniform(-4, 4, sel.sum()), np.zeros(sel.sum())]
-    sel2 = r.random(n) < 0.38
-    T_ = np.vstack([T_, P[sel2] + np.c_[r.uniform(-9, 9, sel2.sum()), r.uniform(-8, 8, sel2.sum()), np.zeros(sel2.sum())]])
+    sel = r.random(n) < 0.6
+    T_ = P[sel] + np.c_[r.uniform(-7, 7, sel.sum()), r.uniform(-8, 8, sel.sum()), np.zeros(sel.sum())]
+    sel2 = r.random(n) < 0.32
+    T_ = np.vstack([T_, P[sel2] + np.c_[r.uniform(-9, 9, sel2.sum()), r.uniform(-14, 14, sel2.sum()), np.zeros(sel2.sum())], G['bare']])
     grp = r.integers(0, 3, len(T_))
     for v in range(3):
         g = grp == v
         instance(f'City_trees_{v}', proto_tree_lite(v), T_[g], quat_z(r.uniform(0, 2 * math.pi, g.sum())),
-                 r.uniform(1.3, 2.3, g.sum()), C)
-    # festival lanterns along the main avenues: irregular clusters at shop fronts and
-    # crossings (not continuous lines, which read as modern street lighting)
-    L = []
-
-    def strip(p0, p1, off, step=6.0):
-        p0, p1 = np.array(p0, float), np.array(p1, float)
-        n_ = int(np.linalg.norm(p1 - p0) / step)
-        d = (p1 - p0) / np.linalg.norm(p1 - p0)
-        nrm = np.array([-d[1], d[0]])
-        ph = r.uniform(0, 10)
-        for i in range(n_):
-            t = i * step
-            busy = math.sin(t / 37.0 + ph) + 0.8 * math.sin(t / 13.0 + 2 * ph)
-            if busy < 0.75 or r.random() < 0.35:
-                continue
-            for side in (-1, 1):
-                if r.random() < 0.6:
-                    q = p0 + d * (t + r.uniform(-2, 2)) + nrm * side * (off + r.uniform(-1.5, 1.5))
-                    L.append((q[0], q[1], r.uniform(3.4, 5.0)))
+                 r.uniform(0.9, 1.6, g.sum()) ** 1.7, C)
+    # dark evergreens mark the temples
+    te = P[K == len(protos) - 1]
+    if len(te):
+        q = np.repeat(te, 4, 0) + np.c_[r.uniform(-15, 15, 4 * len(te)), r.uniform(-27, 6, 4 * len(te)), np.zeros(4 * len(te))]
+        G['green'] = np.vstack([G['green'], q])
+    dressing.trees('City_cypress', G['green'], 'cypress', C, seed=83, scale=(0.6, 1.1))
     # (avenue lantern strips removed: from the air any line of lights reads as a modern ring road;
     #  the city's light now comes only from lit windows and gate lanterns, clustered by compound)
-    print(f'[city] trees {len(T_)}')
+    print(f'[city] trees {len(T_)} + {len(G["green"])}')
     return P
 
 
-# ─────────────────────────────────────────────────────────── palace fill (low-poly)
-def palace_mats():
-    return [mats.mat(n) for n in ('wall_red', 'tile_palace', 'ridge_y', 'window_city', 'verm', 'pave', 'lantern_city')]
+# ─────────────────────────────────────────────────────────── the Imperial City
+def m_tile_town(name):
+    """Grey tile roofs of the Imperial City's offices and stores, each roof its own (Col.r tone, Col.g
+    green glaze on a temple's or a store's)."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    uv = b.sep(b.coord('UV'))
+    rib = b.math('ABSOLUTE', b.math('SINE', b.math('MULTIPLY', uv[0], 2 * math.pi / 0.27)))
+    cr, cg, _ = b.sep(b.attr('Col'))[:3]
+    pos = b.geom('Position')
+    n = b.noise(pos, 0.35, 4, 0.6)
+    col = b.mixc(b.math('ADD', b.math('MULTIPLY', cr, 0.4), b.math('MULTIPLY', n, 0.6)), (0.040, 0.042, 0.046), (0.09, 0.091, 0.093))
+    col = b.mixc(cg, col, b.mixc(n, (0.04, 0.12, 0.055), (0.08, 0.22, 0.1)))
+    # what the wind and the hearths have taken off this roof
+    k = b.math('ADD', b.math('ADD', b.noise(pos, 0.13, 4, 0.62), b.math('MULTIPLY', b.math('SUBTRACT', b.noise(pos, 0.9, 3, 0.6), 0.5), 0.4)),
+               b.math('MULTIPLY', b.math('SUBTRACT', cr, 0.5), 0.4))
+    lost = b.maprange(k, 0.46, 0.64, 0.0, 1.0)
+    keep = b.math('MAXIMUM', b.math('MULTIPLY', b.maprange(rib, 0.35, 0.75, 0.9, 0.0), b.maprange(k, 0.6, 0.74, 1.0, 0.15)), b.math('SUBTRACT', 1.0, lost))
+    col, rough, _ = mats._fresh(b, col, 0.8, up=(0.3, 0.55), scale=0.06, sheltered=False, extra=keep)
+    b.out(b.principled(base=col, rough=rough, normal=b.bump(rib, 0.35, 0.02)))
+    return m
 
 
-def palace_compound_mb(W, D, seed=0):
-    """Walled palace courtyard (宮院): gate, main hall on a platform, rear hall, side halls."""
-    r = rng(seed)
-    mb = MB()
-    t = 1.1
-    gh = 3.5
-    for (x0, y0, x1, y1) in [(-W / 2, D / 2 - t, W / 2, D / 2), (-W / 2, -D / 2, -W / 2 + t, D / 2), (W / 2 - t, -D / 2, W / 2, D / 2),
-                             (-W / 2, -D / 2, -gh, -D / 2 + t), (gh, -D / 2, W / 2, -D / 2 + t)]:
-        boxz(mb, x0, y0, 0, x1, y1, 5.0, mat=S_WALL)
-        boxz(mb, x0 - 0.3, y0 - 0.3, 5.0, x1 + 0.3, y1 + 0.3, 5.5, mat=S_RIDGE)
-    mb.add([(-W / 2 + t, -D / 2 + t, 0.03), (W / 2 - t, -D / 2 + t, 0.03), (W / 2 - t, D / 2 - t, 0.03), (-W / 2 + t, D / 2 - t, 0.03)],
-           [(0, 1, 2, 3)], mat=S_PAVE)
-    # gate house straddling the south wall
-    house(mb, 0, -D / 2 + 0.6, 2 * gh + 2.0, 6.0, 4.6, 0.0, win=False, ridge_ends=False)
-    gate_lanterns(mb, 0, -D / 2 + 0.6 - 3.0, 0.0, z=3.4, sep=3.0)
-    # main hall on a stone platform: every yard laid out a little differently
-    mw = min(W - 12.0, 25.0) * r.uniform(0.75, 1.0)
-    md = min(10.5, D * 0.24) * r.uniform(0.85, 1.05)
-    my = D * r.uniform(0.0, 0.14)
-    bays = int(r.choice([3, 5, 5, 7]))
-    boxz(mb, -mw / 2 - 1.6, my - md / 2 - 2.4, 0, mw / 2 + 1.6, my + md / 2 + 1.2, r.uniform(0.6, 1.2), mat=S_PAVE)
-    house(mb, 0, my, mw, md, 5.2 * r.uniform(0.9, 1.12), 0.0, ov=0.9, rise=md * r.uniform(0.3, 0.4), z=1.0, bays=bays)
-    # rear hall (sometimes a pair of smaller ones)
-    rl = (W - 2 * t - 3.0) * r.uniform(0.55, 1.0)
-    if r.random() < 0.3:
+def m_window_town(name):
+    """Paper windows of the same: here and there one lit (Col.r)."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.geom('Position')
+    v = b.white(b.vmath('FLOOR', b.vmath('MULTIPLY', pos, (0.36, 0.36, 0.2))))
+    s = b.math('MULTIPLY', b.math('GREATER_THAN', b.math('MULTIPLY', b.sep(b.attr('Col'))[0], 0.75), v), b.maprange(v, 0.0, 0.5, 0.34, 0.12))
+    b.out(b.principled(base=(0.05, 0.035, 0.025), rough=0.7, emit=(1.0, 0.45, 0.16), emit_s=s))
+    m.cycles.emission_sampling = 'NONE'
+    return m
+
+
+def m_lantern_town(name):
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    e = b.n('ShaderNodeEmission')
+    e.inputs['Color'].default_value = (1.0, 0.26, 0.06, 1)
+    b.link(b.math('MULTIPLY', b.sep(b.attr('Col'))[0], 26.0), e.inputs['Strength'])
+    b.out(e)
+    m.cycles.emission_sampling = 'NONE'
+    return m
+
+
+for _f in (m_tile_town, m_window_town, m_lantern_town):
+    setattr(mats, _f.__name__, _f)
+
+
+def _tint(mb, k0, col):
+    """Give everything added since chunk k0 one vertex colour."""
+    for i in range(k0, len(mb.V)):
+        mb.C[i] = np.tile(np.asarray(col, np.float32), (len(mb.L[i]), 1))
+    mb.has_col = True
+
+
+def _split(r, x0, y0, x1, y1, area):
+    """Cut a block into yards, the way they were granted: unevenly."""
+    w, h = x1 - x0, y1 - y0
+    if w * h < area * r.uniform(0.6, 1.9) and max(w, h) < 2.6 * min(w, h) or min(w, h) < 34:
+        return [(x0, y0, x1, y1)]
+    q, g = r.uniform(0.34, 0.66), float(r.choice([0.4, 5.0, 7.0], p=[0.3, 0.4, 0.3])) / 2
+    if w > h * r.uniform(0.8, 1.2):
+        m = x0 + w * q
+        return _split(r, x0, y0, m - g, y1, area) + _split(r, m + g, y0, x1, y1, area)
+    m = y0 + h * q
+    return _split(r, x0, y0, x1, m - g, area) + _split(r, x0, m + g, x1, y1, area)
+
+
+def _yard_plan(mb, r, W, D, kind, green, bare):
+    """What stands in one of the Imperial City's yards.  Local plan as in compound_mb."""
+    def add(cx, cy, w, d, h, rz=0.0, lit=0.0, glaze=0.0, **kw):
+        k0 = len(mb.V)
+        house(mb, cx, cy, w, d, h, rz, rise=d * r.uniform(0.24, 0.32), **kw)
+        _tint(mb, k0, (r.random() if not lit else lit, glaze, 0, 1))
+    lit = 0.5 if r.random() < 0.2 else 0.04
+    k0 = len(mb.V)
+    _yard(mb, W, D, 0.8, r.uniform(2.8, 3.8))
+    _tint(mb, k0, (0.5, 0, 0, 1))
+    gx = r.uniform(-0.3, 0.3) * W if r.random() < 0.4 else 0.0
+    add(gx, -D / 2 + 1.6, r.uniform(5, 9), 4.8, 3.9, win=False)
+    if r.random() < 0.5:
+        k0 = len(mb.V)
+        gate_lanterns(mb, gx, -D / 2 - 0.6, 0.0, z=3.0, sep=2.6)
+        _tint(mb, k0, (r.uniform(0.4, 1.0), 0, 0, 1))
+    if kind == 'stores':                                     # long ranges, one behind another or side by side
+        gl = 0.8 if r.random() < 0.25 else 0.0
+        if W > D * r.uniform(0.7, 1.3):
+            y = -D / 2 + 13.0
+            while y < D / 2 - 6:
+                L = (W - 5.0) * r.uniform(0.6, 1.0)
+                add(r.uniform(-0.5, 0.5) * (W - 5 - L), y + 3.5, L, r.uniform(6.2, 7.8), r.uniform(3.9, 4.8), math.pi * float(r.random() < 0.3), glaze=gl)
+                y += r.uniform(12.0, 19.0)
+        else:
+            x = -W / 2 + 6.0
+            while x < W / 2 - 4:
+                L = (D - 13.0) * r.uniform(0.55, 1.0)
+                add(x, D / 2 - 2.5 - L / 2 - r.uniform(0, 0.5) * (D - 13 - L), L, r.uniform(6.2, 7.6), r.uniform(3.9, 4.8), -math.pi / 2 * r.choice([-1, 1]), glaze=gl)
+                x += r.uniform(12.0, 17.0)
+    elif kind == 'office':                                   # courts on an axis with side ranges
+        y = -D / 2 + 6.0
+        while D / 2 - y > 17.0:
+            step = min(D / 2 - y, r.uniform(20.0, 32.0))
+            last = D / 2 - y - step < 17.0
+            step = D / 2 - y if last else step
+            w = min(W - 6.0, r.choice([15.0, 19.0, 24.0]))
+            d = r.uniform(7.0, 10.0)
+            add(gx * 0.6, y + step - d / 2 - 1.0, w, d, r.uniform(4.0, 4.9), lit=lit)
+            for sx in (-1, 1):
+                L = (step - d - 5.0) * r.uniform(0.6, 0.95)
+                if L > 6 and r.random() < 0.85:
+                    add(sx * (W / 2 - 4.0), y + (step - d) / 2, L, r.uniform(4.8, 5.8), 3.5, -sx * math.pi / 2, lit=lit * float(r.random() < 0.5))
+            y += step
+    elif kind == 'works':                                    # sheds round the walls, heaps in the middle
         for sx in (-1, 1):
-            house(mb, sx * (W / 4), D / 2 - t - 4.2, rl * 0.45, 7.0, 4.0, 0.0, z=0.3)
-    else:
-        house(mb, r.uniform(-1, 1) * (W - 2 * t - 3.0 - rl) / 2, D / 2 - t - 4.2, rl, 7.6, 4.2 * r.uniform(0.9, 1.1), 0.0, z=0.3)
-    # side halls (配殿), not in every yard
-    sl = min(D * 0.3, 14.0) * r.uniform(0.7, 1.0)
-    for sx in (-1, 1):
-        if r.random() < 0.8:
-            house(mb, sx * (W / 2 - t - 3.4), my - md / 2 - 3.0 - sl / 2, sl, 6.2, 3.9, -sx * math.pi / 2, z=0.3)
-    if r.random() < 0.3:                        # a small shrine or well-house in the front yard
-        house(mb, r.uniform(-W / 5, W / 5), my - md / 2 - r.uniform(5.0, 8.0), 4.2, 4.0, 3.2, 0.0, z=0.3, bays=1)
-    return mb
+            L = (D - 12.0) * r.uniform(0.4, 0.95)
+            add(sx * (W / 2 - 4.2), r.uniform(-0.2, 0.2) * (D - 8 - L), L, 5.6, 3.3, -sx * math.pi / 2, win=r.random() < 0.6)
+        add(r.uniform(-0.1, 0.1) * W, D / 2 - 5.2, (W - 16) * r.uniform(0.6, 1.0), 6.6, 3.8, lit=lit)
+        k0 = len(mb.V)
+        for _ in range(int(r.integers(3, 10))):
+            x, y = r.uniform(-0.28, 0.28) * W, r.uniform(-0.32, 0.25) * D
+            L, w, h = r.uniform(2.5, 8.0), r.uniform(1.6, 3.2), r.uniform(1.0, 2.6)
+            M = T(x, y, 0.0, r.choice([0.0, math.pi / 2]) + r.normal(0, 0.05))
+            boxz(mb, -L / 2, -w / 2, 0, L / 2, w / 2, h, mat=S_WOOD, M=M)
+            boxz(mb, -L / 2 - 0.05, -w / 2 - 0.05, h, L / 2 + 0.05, w / 2 + 0.05, h + 0.2, mat=S_PAVE, M=M)
+        _tint(mb, k0, (0.5, 0, 0, 1))
+    elif kind == 'temple':
+        gl = 1.0 if r.random() < 0.6 else 0.0
+        y1 = D / 2 - 7.0
+        add(0, y1, min(W - 6, 23.0), 9.5, 4.8, glaze=gl)
+        if D > 58:
+            add(0, y1 - r.uniform(23, 30), min(W - 12, 20.0), 12.0, 5.6, glaze=gl, lit=0.5, ov=1.2)
+        for sx in (-1, 1):
+            add(sx * (W / 2 - 4.0), -D * 0.1, D * 0.34, 5.2, 3.5, -sx * math.pi / 2)
+        for _ in range(int(r.integers(4, 11))):
+            green.append((r.uniform(-0.36, 0.36) * W, r.uniform(-0.42, 0.05) * D))
+    elif kind == 'houses':                                   # let out in lodgings
+        x = -W / 2 + 1.0
+        while x < W / 2 - 14:
+            w = min(r.uniform(15, 25), W / 2 - 1.0 - x)
+            y = -D / 2 + 8.0
+            while y < D / 2 - 14:
+                d = min(r.uniform(20, 30), D / 2 - 1.0 - y)
+                add(x + w / 2, y + d - 3.8, w - 2.5, 6.2, r.uniform(3.2, 3.8), lit=lit * float(r.random() < 0.5))
+                if r.random() < 0.8:
+                    add(x + w - 3.2, y + d * 0.42, d * r.uniform(0.35, 0.5), 4.6, 3.1, -math.pi / 2)
+                if r.random() < 0.5:
+                    add(x + 3.2, y + d * 0.42, d * r.uniform(0.3, 0.5), 4.6, 3.1, math.pi / 2)
+                y += d + r.uniform(0, 2)
+            x += w
+    else:                                                    # an orchard or garden, a room or two in it
+        add(r.uniform(-0.25, 0.25) * W, D / 2 - 5.0, 13.0, 6.4, 3.7)
+        for _ in range(int(W * D / 190)):
+            (green if r.random() < 0.18 else bare).append((r.uniform(-0.45, 0.45) * W, r.uniform(-0.42, 0.3) * D))
+    if kind in ('office', 'houses', 'stores'):
+        for _ in range(int(r.integers(0, 4))):
+            bare.append((r.uniform(-0.4, 0.4) * W, r.uniform(-0.35, 0.4) * D))
 
 
-PALACE_SIZES = [(34, 40), (40, 48), (46, 56), (34, 48), (40, 40), (46, 48)] * 2      # two layouts of each size
-
-
-def palace_protos(seed=7):
-    ml = palace_mats()
-    out = []
-    for k, (W, D) in enumerate(PALACE_SIZES):
-        ob = palace_compound_mb(W, D, seed + 31 * k).obj(f'proto_pal_{k}', ml, proto_coll())
-        out.append(ob)
-    # long duty-room rows (值房 / 庫房)
-    for k, L in enumerate((30.0, 60.0)):
-        mb = MB()
-        house(mb, 0, 0, L, 6.4, 3.6, 0.0, bays=int(L / 3.6) | 1)
-        out.append(mb.obj(f'proto_duty_{k}', ml, proto_coll()))
-    return out
-
-
-# fill rectangles inside the palace walls (east side, mirrored to the west): (x0, x1, y0, y1)
-# (clear of the 文華殿 / 武英殿 courts at x 193..251, y -331..-238, and of the lane before their gates)
-PALACE_ZONES = [(240, 366, -462, -354), (258, 366, -318, -234), (240, 366, -230, 462),
-                (128, 222, -462, -354), (128, 188, -330, -234), (128, 222, -230, 58), (72, 222, 418, 462)]
-PALACE_STRIPS = [(190, 222, 122, 372)]   # narrow: duty rows only
-
-
-def _pack(r, x0, x1, y0, y1, lane=6.0):
-    """Rows of compounds packed into a rectangle, as the yards grew up over two centuries: uneven
-    lanes and gaps, the odd yard left open as a garden or drill ground, some entered from the
-    north.  Returns [(k, cx, cy, yaw)], k None for an open yard."""
-    out = []
-    y = y0
-    while True:
-        rem = y1 - y
-        ds = [D for (_, D) in PALACE_SIZES if D <= rem]
-        if not ds:
-            break
-        D = int(r.choice(sorted(set(ds))[-2:]))
-        x = x0 + r.uniform(0.0, 4.0)
-        while True:
-            ks = [k for k, (W, Dk) in enumerate(PALACE_SIZES) if Dk == D and W <= x1 - x]
-            if not ks:
-                break
-            k = int(r.choice(ks))
-            W = PALACE_SIZES[k][0]
-            yaw = math.pi if r.random() < 0.2 else 0.0
-            out.append((None if r.random() < 0.12 else k, x + W / 2 + r.uniform(-0.8, 0.8), y + D / 2 + r.uniform(-1.5, 1.5), yaw))
-            x += W + r.uniform(3.5, 9.0)
-        y += D + lane * r.uniform(0.8, 1.6)
-    return out
-
-
-def palace_fill(C, seed=23):
-    protos = palace_protos()
-    r = rng(seed)
-    P = {i: [] for i in range(len(protos))}
-    Q = {i: [] for i in range(len(protos))}
-    gardens = []
-    for sx in (1, -1):
-        for (x0, x1, y0, y1) in PALACE_ZONES:
-            for (k, cx, cy, yaw) in _pack(r, x0, x1, y0, y1):
-                if k is None:
-                    gardens.append((sx * cx, cy))
-                    continue
-                P[k].append((sx * cx, cy, 0.0))
-                Q[k].append(yaw)
-        for (x0, x1, y0, y1) in PALACE_STRIPS:
-            y = y0
-            while y + 30 <= y1:
-                L = 60.0 if y + 60 <= y1 else 30.0
-                k = len(PALACE_SIZES) + (1 if L > 40 else 0)
-                P[k].append((sx * (x0 + x1) / 2, y + L / 2, 0.0))
-                Q[k].append(math.pi / 2 * sx * -1)
-                y += L + 6.0
-    # roof colour by rank: yellow for the palaces, green for the princes' lodgings (南三所 type),
-    # grey for service yards, storehouses and duty rooms
-    def recolour(ob, roof):
-        o2 = ob.copy()
-        o2.data = ob.data.copy()
-        o2.name = ob.name + '_' + roof
-        for i, m_ in enumerate(o2.data.materials):
-            if m_ and m_.name == 'tile_palace':
-                o2.data.materials[i] = mats.mat('tile_palace_green' if roof == 'tile_green' else roof)
-            elif m_ and m_.name == 'ridge_y':
-                o2.data.materials[i] = mats.mat('ridge_gray' if roof == 'tile_city' else 'ridge_green')
-        proto_coll().objects.link(o2)
-        return o2
-    variants = {}
+def imperial_city(C, zones, lakes):
+    """Within the Imperial City wall, round the moat: the storehouses, workshops, stables, offices and
+    temples of the twenty-four directorates, in big walled yards of every size, with orchards between."""
+    r = rng(1420)
+    I = IMPERIAL
+    mb = MB()
+    green, bare = [], []
     n = 0
-    tree_pts = []
-    for k, ob in enumerate(protos):
-        if not P[k]:
-            continue
-        Pk, Qk = np.array(P[k]), np.array(Q[k])
-        duty = k >= len(PALACE_SIZES)
-        roof = r.choice(['tile_palace', 'tile_city', 'tile_green'], len(Pk), p=([0.35, 0.65, 0.0] if duty else [0.55, 0.3, 0.15]))
-        for rf in ('tile_palace', 'tile_city', 'tile_green'):
-            sel = roof == rf
-            if not sel.any():
-                continue
-            o = ob if rf == 'tile_palace' else variants.setdefault((k, rf), recolour(ob, rf))
-            m = int(sel.sum())
-            S = np.c_[np.where(r.random(m) < 0.45, -1.0, 1.0), r.uniform(0.94, 1.0, m), r.uniform(0.88, 1.16, m)]   # some mirrored
-            instance(f'Palace_fill_{k}_{rf}', o, Pk[sel], quat_z(Qk[sel]), S, C, attrs={'wrnd': r.random(m)})
-            n += m
-        if not duty:                              # old pines / cypresses in some courtyards
-            for p in Pk:
-                if r.random() < 0.45:
-                    W, D = PALACE_SIZES[k]
-                    for _ in range(int(r.integers(1, 4))):
-                        tree_pts.append((p[0] + r.uniform(-W * 0.3, W * 0.3), p[1] - D * r.uniform(0.18, 0.32), 0.0))
-    for (gx, gy) in gardens:                      # open yards: a few old trees
-        for _ in range(int(r.integers(3, 8))):
-            tree_pts.append((gx + r.uniform(-14, 14), gy + r.uniform(-16, 16), 0.0))
-    if tree_pts:
-        from . import dressing
-        T_ = np.array(tree_pts)
-        kind = r.random(len(T_))
-        dressing.trees('Palace_fill_pines', T_[kind < 0.5], 'pine', C, seed=81, scale=(0.6, 0.85))
-        dressing.trees('Palace_fill_cypress', T_[kind >= 0.5], 'cypress', C, seed=82, scale=(0.55, 0.8))
-    print(f'[palace_fill] compounds {n}, court trees {len(tree_pts)}')
+    xs = [(I['x0'] + 8, 0.0), (-1240, 9.0), (-905, 9.0), (-520, 7.0), (-448, 0.0), (0, 0.0), (330, 9.0), (448, 7.0), (640, 9.0), (I['x1'] - 8, 0.0)]
+    ys = [(I['y0'] + 8, 0.0), (-820, 9.0), (-560, 11.0), (-335, 14.0), (-60, 8.0), (180, 9.0), (420, 13.0), (560, 9.0), (770, 8.0), (990, 9.0), (1230, 9.0), (I['y1'] - 8, 0.0)]
+    for (xa, wa), (xb, wb) in zip(xs[:-1], xs[1:]):
+        for (ya, va), (yb, vb) in zip(ys[:-1], ys[1:]):
+            j = r.uniform(-14, 14, 2)                       # the lanes of one block do not run on into the next
+            for (x0, y0, x1, y1) in _split(r, xa + wa / 2, ya + va / 2 + (j[0] if ya > I['y0'] + 20 else 0), xb - wb / 2, yb - vb / 2 + (j[1] if yb < I['y1'] - 20 else 0) - 3, 3900):
+                W, D = x1 - x0, y1 - y0
+                cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+                pts = [(cx, cy)] + [(cx + a * W / 2, cy + b * D / 2) for a in (-1, 0, 1) for b in (-1, 0, 1)]
+                if W < 18 or D < 24 or any(_in_zones(px, py, zones) or any(_in_poly(px, py, lk) for lk in lakes) for (px, py) in pts):
+                    continue
+                kind = str(r.choice(['stores', 'office', 'works', 'temple', 'houses', 'garden'], p=[0.26, 0.24, 0.14, 0.07, 0.18, 0.11]))
+                sub, g_, b_ = MB(), [], []
+                _yard_plan(sub, r, W - 0.8, D - 0.8, kind, g_, b_)
+                yaw = math.pi if r.random() < 0.18 else 0.0
+                mb.extend(sub, T(cx, cy, 0.0, yaw))
+                sg = -1.0 if yaw else 1.0
+                green += [(cx + sg * x, cy + sg * y, 0.0) for (x, y) in g_]
+                bare += [(cx + sg * x, cy + sg * y, 0.0) for (x, y) in b_]
+                n += 1
+    mb.obj('Imperial_yards', [mats.mat(m) for m in ('house_wall', 'tile_town', 'ridge_gray', 'window_town', 'wood_dark', 'pave', 'lantern_town')], C)
+    print(f'[imperial city] yards {n}, trees {len(green)} + {len(bare)}')
+    return dict(green=np.array(green).reshape(-1, 3), bare=np.array(bare).reshape(-1, 3))
+
+

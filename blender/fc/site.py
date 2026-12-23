@@ -99,7 +99,7 @@ SNOW_SLOT = 6
 def wall_mats(extra=(), tile='y'):
     """Slots: 0 red plaster, 1 brick base, 2 coping, then up to three of the caller's own, 6 snow."""
     names = ['wall_red', 'wall_base', 'ridge_y' if tile == 'y' else 'ridge_green'] + list(extra)
-    names += ['pave'] * (SNOW_SLOT - len(names)) + ['snow_cap']
+    names += ['pave'] * (SNOW_SLOT - len(names)) + ['coping_snow' if tile == 'y' else 'coping_snow_green']
     return M_mat(names)
 
 
@@ -968,58 +968,14 @@ def shejitan(C):
 
 
 # ───────────────────────────────────────────────────────────── palace compounds (fill)
-def compound(C, name, cx, cy, w, d, front='south', hall_bays=5, side_halls=True, rear=True, glow=0.6, seed=0, tile='y'):
-    """Generic walled courtyard palace: gate, front hall, rear hall, side halls."""
-    mb = MB()
-    hx, hy = w / 2, d / 2
-    rz = 0.0 if front == 'south' else math.pi
-    sgn = 1 if front == 'south' else -1
-    pts = [(cx - hx, cy - hy), (cx + hx, cy - hy), (cx + hx, cy + hy), (cx - hx, cy + hy)]
-    seg_idx = 0 if front == 'south' else 2
-    wall_loop(mb, pts, h=5.5, t=1.2, gaps=[(seg_idx, hx - 4, hx + 4)])
-    paving(mb, cx - hx + 1, cy - hy + 1, cx + hx - 1, cy + hy - 1, 0.02, 3)
-    mb.obj(name + '_walls', wall_mats(['pave'], tile=tile), C)
-    r = rng(seed)
-    bay = 3.6 + r.uniform(-0.2, 0.3)
-    bws = [bay] * hall_bays
-    bws[hall_bays // 2] += 0.8
-    Hall(name + '_gate', cx, cy - sgn * (hy - 2.5), 0.6, rz=rz, bw=[3.0, 4.0, 3.0], bd=[2.8, 2.8], ch=4.0, roof='xuanshan', gallery='frontback',
-         gate=True, doors=1, dg=None, ove=1.1, beasts=3, glow=0.0, paint='xuanzi', tile=tile).build(C)
-    Hall(name + '_front', cx, cy - sgn * d * 0.08, 0.9, rz=rz, bw=bws, bd=[3.6, 4.6, 3.6], ch=4.8, roof='xieshan', gallery='front', dg=(1, 0.07),
-         ove=1.5, beasts=5, glow=glow * r.uniform(0.4, 1.2), doors=3, tile=tile).build(C)
-    if rear:
-        Hall(name + '_rear', cx, cy + sgn * (hy - 9), 0.6, rz=rz, bw=bws, bd=[3.4, 4.2, 3.4], ch=4.4, roof='yingshan' if r.random() < 0.5 else 'xuanshan',
-             gallery='front', dg=None, ove=1.2, beasts=3, glow=glow * r.uniform(0.3, 1.2), doors=3, paint='xuanzi', tile=tile).build(C)
-    if side_halls:
-        for sx in (-1, 1):
-            Hall(name + f'_side{sx}', cx + sx * (hx - 7), cy - sgn * d * 0.2, 0.5, rz=(-sx * math.pi / 2), bw=[3.4] * 3, bd=[3.0, 3.6], ch=4.0,
-                 roof='xuanshan', gallery='front', dg=None, ove=1.1, beasts=0, glow=glow * r.uniform(0.2, 1.0), doors=1, paint='xuanzi', tile=tile).build(C)
-
-
 def palace_fill(C):
-    """東西六宮 and other courtyard compounds; inner dividing walls."""
-    k = 0
-    # 東六宮 / 西六宮: 2 columns x 3 rows of ~50 m courtyards
-    for sx in (1, -1):
-        for col in range(2):
-            for row in range(3):
-                cx = sx * (100 + col * 56)
-                cy = 160 + row * 62
-                compound(C, f'Liugong_{sx}_{col}_{row}', cx, cy, 50, 54, seed=k % 3, glow=0.45)   # three patterns, shared
-                k += 1
-    # 乾東/西五所 (north of six palaces)
-    for sx in (1, -1):
-        for i in range(5):
-            compound(C, f'Wusuo_{sx}_{i}', sx * (90 + i * 24), 395, 22, 40, rear=False, side_halls=False, seed=50 + i % 2, glow=0.25)
-    # outer bands (慈慶宮, 慈寧宮, 內閣, 司禮監, storehouses...): dense low-poly courtyards (city.py)
-    from . import city as citym
-    citym.palace_fill(C)
+    """The palace quarters beside the axis (fc.yards), and the dividing walls between them and it."""
+    from . import yards
+    yards.build(C)
     # inner dividing walls with lanes (長街)
     mb = MB()
     for sx in (1, -1):
         wall_loop(mb, [(sx * 66, Y['qianqing_men'] + 6), (sx * 66, 290)], h=7.0, closed=False)
-        wall_loop(mb, [(sx * 228, -460), (sx * 228, -354)], h=7.0, closed=False)
-        wall_loop(mb, [(sx * 228, -237), (sx * 228, 460)], h=7.0, closed=False, gaps=[(0, 357, 373)])
         wall_loop(mb, [(sx * 120, -470), (sx * 120, -304)], h=7.0, closed=False, gaps=[(0, 72, 84)])
         wall_loop(mb, [(sx * 122, -284), (sx * 122, 15)], h=7.0, closed=False)
         wall_loop(mb, [(sx * 122, 35), (sx * 122, 84)], h=7.0, closed=False)
@@ -1623,7 +1579,8 @@ def build_all(parent=None, lod='full'):
     festival(root, H, gates)
     from . import people
     people.populate(root, Y)
-    people.FOOTFALL.extend(ming.footpaths())
+    from . import yards
+    people.FOOTFALL.extend(ming.footpaths() + yards.FOOT)
     # charcoal braziers in the 午門 forecourt, south of the 鳌山 crowd (after populate: their trodden
     # rings go into the footfall list it resets)
     dressing.braziers('Braziers', [(-8.0, -706.0), (8.5, -703.5), (-30.0, -687.0), (30.5, -684.5), (-7.4, -515.5), (8.1, -514.2)],
