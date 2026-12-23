@@ -311,17 +311,31 @@ def footpaths():
     r = rng(17)
     out = []
 
-    def way(P, hw=0.8, w=0.42, wander=0.6, step=5.0):
-        hw, w, wander = 0.86 * hw, min(0.9, 1.4 * w), 0.75 * wander          # (some hundreds pass along these between dusk and the last bell)
+    def way(P, hw=0.8, w=0.42, wander=0.6, step=3.5):
+        hw, w = 0.86 * hw, min(0.9, 1.4 * w)                                  # (some hundreds pass along these between dusk and the last bell)
         P = np.asarray(P, float)
+        # nobody turns a corner on his heel, ...
         q = [P[0]]
-        for a, b in zip(P[:-1], P[1:]):
-            L = float(np.linalg.norm(b - a))
-            k = max(1, int(L / step))
-            nrm = np.array([-(b - a)[1], (b - a)[0]]) / max(L, 1e-6)
-            for j in range(1, k + 1):
-                off = 0.0 if j == k else r.normal(0, wander)
-                q.append(a + (b - a) * j / k + nrm * off)
+        for a, b, c in zip(P[:-2], P[1:-1], P[2:]):
+            la, lc = np.linalg.norm(b - a), np.linalg.norm(c - b)
+            d = min(0.4 * la, 0.4 * lc, 5.0)
+            e, f = b + (a - b) * d / la, b + (c - b) * d / lc
+            q += [e, (e + 2 * b + f) / 4, f]
+        q = np.array(q + [P[-1]])
+        # ... and a line of feet strays slowly from side to side, over a dozen metres or more; it does not zigzag
+        s = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))]
+        t = np.linspace(0, s[-1], max(2, int(s[-1] / step) + 1))
+        m = max(2, int(round(s[-1] / 13.0)) + 1)
+        off = r.normal(0, 1.1 * wander, m)
+        off[0] = off[-1] = 0.0
+        u = t / s[-1] * (m - 1)
+        i = np.minimum(u.astype(int), m - 2)
+        v = (1 - np.cos(math.pi * (u - i))) / 2
+        off = off[i] * (1 - v) + off[i + 1] * v
+        x, y = np.interp(t, s, q[:, 0]), np.interp(t, s, q[:, 1])
+        g = np.stack([np.gradient(x), np.gradient(y)], 1)
+        g /= np.maximum(np.linalg.norm(g, axis=1), 1e-6)[:, None]
+        q = np.stack([x - g[:, 1] * off, y + g[:, 0] * off], 1)
         for a, b in zip(q[:-1], q[1:]):
             out.append(('line', float(a[0]), float(a[1]), float(b[0]), float(b[1]), hw, w))
     for sx in (-1, 1):

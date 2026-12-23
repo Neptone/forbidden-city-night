@@ -25,7 +25,7 @@ if 'check' not in sys.argv:
     import numpy as np
     from mathutils import Vector
     sys.path.insert(0, os.path.join(ROOT, 'render'))
-    from render_film import depth_out, key_frame
+    from render_film import data_out, number_walkers, key_frame
     from fc.shots import cam_matrix
     k, n = int(kw.get('keys', 8)), int(kw.get('n', 33))
     w, h = (int(v) for v in kw.get('res', '480x270').split('x'))
@@ -44,7 +44,7 @@ if 'check' not in sys.argv:
         L.new(t.outputs['Color'], r.inputs['Base Color'])
         r.inputs['Roughness'].default_value = 0.8
         return m
-    red, stone, blue = mat('r', (.5, .05, .03), (.4, .04, .03), 1.5), mat('s', (.7, .7, .72), (.5, .5, .55), 1.0), mat('b', (.05, .08, .3), (.05, .06, .2), 4.0)
+    red, stone, blue = mat('r', (.5, .05, .03), (.4, .04, .03), 1.5), mat('s', (.7, .7, .72), (.5, .5, .55), 1.0), mat('b', (.12, .2, .7), (.08, .1, .4), 4.0)
 
     def put(ob, m, loc, sca):
         ob.data.materials.append(m)
@@ -106,7 +106,8 @@ if 'check' not in sys.argv:
     for d in (KEYS, FULL):
         shutil.rmtree(d, ignore_errors=True)
         os.makedirs(d)
-    fo = depth_out(sc, FULL)
+    fo = data_out(sc, FULL)
+    print('walkers', number_walkers(sc, os.path.join(KEYS, 'walk_T01.npz'), 1, n))
     path = {}
     for f in range(1, n + 1):
         u = (f - 1) / 24                                    # 5 m a second forward, 2 to the side, rising
@@ -117,7 +118,7 @@ if 'check' not in sys.argv:
         co.matrix_world = M
         key_frame(sc, fo, f)
     for f in sorted({*range(1, n, k), n}):
-        for nm in (f'f_{f:04d}.png', f'z_{f:04d}.exr'):
+        for nm in (f'f_{f:04d}.png', f'z_{f:04d}.exr', f'i_{f:04d}.exr'):
             shutil.copy(os.path.join(FULL, nm), KEYS)
     json.dump(dict(fps=24, handle=0, step=1, keys=k, shots=[dict(name='T01', first=1, n=n, nominal=n)]), open(os.path.join(KEYS, 'shots.json'), 'w'))
     json.dump(path, open(os.path.join(KEYS, 'camera.json'), 'w'))

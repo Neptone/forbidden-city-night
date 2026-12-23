@@ -13,7 +13,7 @@ Options
   --frames A-B     explicit frame range instead of shots
   --step N         render every Nth frame
   --keys N         render only every Nth frame of each shot, and its last, with their depth: render/inbetween.py makes
-                   the frames between from them, the camera's path being known
+                   the frames between from them, the paths of the camera and of everyone who walks being known
   --format PNG|EXR 16-bit PNG (default) or half-float EXR
 
 Each shot is rendered from its own copy of the scene in memory, stripped of everything it cannot see (fc/cull.py; --whole
@@ -26,6 +26,8 @@ import os
 import json
 import argparse
 import time
+
+import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -66,26 +68,49 @@ def gpu(device):
     print(f'[render] {device}: {n} GPU device(s)')
 
 
-def depth_out(sc, folder):
-    """Have the compositor write the depth of each picture too (plain float EXR, one channel); see key_frame()."""
+def data_out(sc, folder):
+    """Have the compositor write two more things beside each picture (plain float EXR, one channel each): the depth, and the
+    number of the walker that is seen (0: nobody); see key_frame()."""
+    sc.view_layers[0].use_pass_object_index = True
     ng = sc.compositing_node_group
     fo = ng.nodes.new('CompositorNodeOutputFile')
     fo.directory = os.path.abspath(folder)
-    fo.file_output_items.new('FLOAT', 'd')
     f = fo.format
     f.media_type, f.file_format, f.color_mode, f.color_depth, f.exr_codec = 'IMAGE', 'OPEN_EXR', 'BW', '32', 'NONE'
     rl = next(n for n in ng.nodes if n.bl_idname == 'CompositorNodeRLayers')
-    ng.links.new(rl.outputs['Depth'], fo.inputs['d'])
+    for nm, sk in (('z', 'Depth'), ('i', 'Object Index')):
+        fo.file_output_items.new('FLOAT', nm)
+        ng.links.new(rl.outputs[sk], fo.inputs[nm])
     return fo
 
 
+def number_walkers(sc, path, first, n):
+    """Give everything that travels during the shot a number of its own (pass index), and write down where it is at every frame."""
+    from fc.shots import _fcurves
+    pos = [np.zeros((n, 3))]
+    for ob in sc.objects:
+        act = ob.animation_data and ob.animation_data.action
+        cs = [c for c in _fcurves(act) if c.data_path == 'location'] if act and ob.type == 'MESH' else []
+        if not cs:
+            continue
+        p = np.tile(np.array(ob.location, float), (n, 1))
+        for c in cs:
+            p[:, c.array_index] = [c.evaluate(f) for f in range(first, first + n)]
+        if np.ptp(p, axis=0).max() > 0.02:
+            pos.append(p)
+            ob.pass_index = len(pos) - 1
+    np.savez_compressed(path, pos=np.array(pos, np.float32))
+    return len(pos) - 1
+
+
 def key_frame(sc, fo, f, ext='png'):
-    """Render frame f as f_####.png with its depth beside it as z_####.exr."""
+    """Render frame f as f_####.png, with z_####.exr and i_####.exr beside it."""
     sc.render.use_overwrite, sc.render.use_placeholder = True, False
     sc.render.filepath = os.path.join(fo.directory, f'f_{f:04d}.{ext}')
-    fo.file_name = f'z_{f:04d}_'                        # (a still gets no frame number of its own)
+    fo.file_name = f'k_{f:04d}_'                        # (a still gets no frame number of its own)
     bpy.ops.render.render(write_still=True)
-    os.replace(os.path.join(fo.directory, f'z_{f:04d}_d.exr'), os.path.join(fo.directory, f'z_{f:04d}.exr'))
+    for c in 'iz':
+        os.replace(os.path.join(fo.directory, f'k_{f:04d}_{c}.exr'), os.path.join(fo.directory, f'{c}_{f:04d}.exr'))
 
 
 def load(blend, a):
@@ -155,7 +180,9 @@ def main():
         if not a.keys:
             bpy.ops.render.render(animation=True)
             continue
-        fo = depth_out(sc, a.out)
+        fo = data_out(sc, a.out)
+        m = number_walkers(sc, os.path.join(a.out, f"walk_{e['name'].split('_')[0]}.npz"), e['first'], e['n'])
+        print(f'[render] {m} walkers', flush=True)
         for f in todo:
             p = os.path.join(os.path.abspath(a.out), f'f_{f:04d}.{ext}')
             if os.path.exists(p):                       # (another machine has taken it)
