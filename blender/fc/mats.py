@@ -448,7 +448,7 @@ def _fresh(b, col, rough, up=(0.7, 0.9), holes=0.0, scale=0.3, joint=None, joint
     if trails:
         tl = _trails(b)
         fp = b.noise(pos, 6.0, 2, 0.5)                                   # footprint dents
-        sc = b.mixc(b.math('MULTIPLY', tl, b.maprange(fp, 0.3, 0.7, 0.55, 0.8)), sc, (0.48, 0.49, 0.52))
+        sc = b.mixc(b.math('MULTIPLY', tl, b.maprange(fp, 0.3, 0.7, 0.55, 0.85)), sc, (0.4, 0.41, 0.44))
     wet = None
     if trample:
         # trodden: compacted, greyed snow full of boot prints, scuffed in metre-wide patches and
@@ -461,7 +461,7 @@ def _fresh(b, col, rough, up=(0.7, 0.9), holes=0.0, scale=0.3, joint=None, joint
         # (greyest where crowds stood a long while; a lane walked once only dulls the crust)
         # (packed snow stays snow: a dulled, dimpled white, greying only a little - never the dark
         # smudge of bare wet paving except in a few churned spots)
-        k2 = b.maprange(b.math('POWER', trc, 1.3), 0.02, 0.85, 1.0, 0.62)
+        k2 = b.maprange(b.math('POWER', trc, 1.15), 0.02, 0.8, 1.0, 0.52)
         sc = b.mixc(1.0, sc, b.comb(k2, k2, k2), 'MULTIPLY')
         # packed down it greys and cools - a duller, bluer white than the fresh crust beside it
         sc = b.mixc(b.maprange(trc, 0.2, 0.9, 0.0, 0.3), sc, (0.56, 0.58, 0.62))
@@ -812,9 +812,10 @@ def m_wall_red(name):
     streak = b.noise(b.vmath('MULTIPLY', pos, (1.6, 1.6, 0.07)), 1.0, 4, 0.6)
     # iron-oxide red, a little deeper than fresh paint: by moonlight alone it should sink toward
     # oxblood, keeping its vermilion only where a lantern reaches it
-    c = b.mixc(b.maprange(n, 0.25, 0.75, 0, 1), (0.255, 0.046, 0.03), (0.18, 0.03, 0.021))
+    c = b.mixc(b.maprange(n, 0.25, 0.75, 0, 1), (0.238, 0.042, 0.028), (0.196, 0.033, 0.023))
     brk = b.maprange(b.noise(b.vmath('MULTIPLY', pos, (0.8, 0.8, 0.35)), 0.6, 2, 0.5), 0.35, 0.65, 0.0, 1.0)
-    c = b.mixc(b.math('MULTIPLY', b.maprange(streak, 0.4, 0.7, 0, 0.9), brk), c, (0.1, 0.03, 0.025))
+    # (rain streaks only faintly: strong ones read as boards from across the forecourt)
+    c = b.mixc(b.math('MULTIPLY', b.maprange(streak, 0.45, 0.75, 0, 0.3), brk), c, (0.12, 0.03, 0.024))
     low = b.maprange(b.sep(pos)[2], 0.0, 2.5, 1.0, 0.0)
     c = b.mixc(b.math('MULTIPLY', low, b.maprange(n, 0.2, 0.8, 0.3, 0.7)), c, (0.10, 0.04, 0.03))
     patch = b.noise(pos, 1.6, 3, 0.5)

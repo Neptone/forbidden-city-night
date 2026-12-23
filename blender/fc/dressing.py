@@ -449,15 +449,22 @@ def proto_rack(w=6.0, h=5.4):
         cl = 1.35 if big else 0.8                                     # clamp height
         for sx in (-1, 1):
             x = sx * (hw - 0.3)
-            boxz(mb, x - 0.4, -0.4, 0, x + 0.4, 0.4, 0.1, mat=1)
-            for sy in (-1, 1):                                       # 夾杆石 with rounded crowns
-                box(mb, (x, sy * 0.22, 0.1 + cl / 2), (0.56, 0.26, cl), mat=1)
+            boxz(mb, x - 0.42, -0.46, 0, x + 0.42, 0.46, 0.1, mat=1)
+            for sy in (-1, 1):                                       # 夾杆石: two marble cheeks either side of the post,
+                # each cut like a stele - a moulded foot, a sunk panel in a raised frame, rounded crown
+                box(mb, (x, sy * 0.25, 0.1 + cl / 2), (0.5, 0.2, cl), mat=1)
+                box(mb, (x, sy * 0.25, 0.1 + 0.09), (0.6, 0.3, 0.18), mat=1)
+                box(mb, (x, sy * 0.25, 0.1 + 0.2), (0.55, 0.25, 0.05), mat=1)
+                for ex in (-1, 1):
+                    box(mb, (x + ex * 0.205, sy * 0.362, 0.1 + cl * 0.55), (0.07, 0.03, cl * 0.7), mat=1)
+                for ez in (0.2, 0.42, 0.9):
+                    box(mb, (x, sy * 0.362, 0.1 + cl * ez), (0.48, 0.03, 0.07), mat=1)
                 lathe(mb, [(0.0, 0.0), (0.28, 0.0), (0.25, 0.07), (0.15, 0.13), (0.0, 0.16)], n=10, mat=1,
-                      M=T(x, sy * 0.22, 0.1 + cl) @ Matrix.Diagonal((1.0, 0.46, 1.0, 1.0)))
+                      M=T(x, sy * 0.25, 0.1 + cl) @ Matrix.Diagonal((0.88, 0.38, 1.0, 1.0)))
                 # the night's snow on each crown (the frame overhead does not keep it off)
                 lathe(mb, [(0.27, 0.02), (0.29, 0.05), (0.26, 0.11), (0.15, 0.19), (0.0, 0.215)], n=10, mat=5,
-                      M=T(x, sy * 0.22, 0.1 + cl) @ Matrix.Diagonal((1.0, 0.48, 1.0, 1.0)))
-                box(mb, (x, sy * 0.22, 0.1 + cl * 0.62), (0.58, 0.28, 0.07), mat=4, col=(0.03, 0.03, 0.035, 1.0))   # iron hoop
+                      M=T(x, sy * 0.25, 0.1 + cl) @ Matrix.Diagonal((0.88, 0.4, 1.0, 1.0)))
+                box(mb, (x, sy * 0.25, 0.1 + cl * 0.3), (0.52, 0.22, 0.045), mat=4, col=(0.05, 0.05, 0.055, 1.0))   # iron band
             cyl(mb, (x, 0, 0.1), 0.15 if big else 0.1, h - 0.1, n=12, mat=0, r2=0.13 if big else 0.09)
             for zb in (0.1 + cl + 0.12, h - 1.05):
                 cyl(mb, (x, 0, zb), 0.13 if big else 0.1, 0.05, n=12, mat=4, col=GOLD_P)
@@ -528,7 +535,7 @@ def proto_rack(w=6.0, h=5.4):
                         F.append((a_, a_ + 1, a_ + nw + 2, a_ + nw + 1))
                         UVs += [(k / nw, 1 - i / ns), ((k + 1) / nw, 1 - i / ns), ((k + 1) / nw, 1 - (i + 1) / ns), (k / nw, 1 - (i + 1) / ns)]
                 mb.add(V, F, UV=UVs, mat=2, smooth=True)
-        return mb.obj(f'proto_rack_{int(w * 10)}', [mats.mat('verm'), mats.mat('stone_gray'), mats.mat('banner_silk'), mats.mat('gold'),
+        return mb.obj(f'proto_rack_{int(w * 10)}', [mats.mat('verm'), mats.mat('marble'), mats.mat('banner_silk'), mats.mat('gold'),
                                                     mats.mat('vcol'), mats.mat('snow'), mats.plaque_mat('rack_yumin')], proto_coll())
     return _p(('rack', round(w, 2), round(h, 2)), make)
 
@@ -628,7 +635,7 @@ def proto_cypress(seed=0):
             p0 = np.r_[wob[iz], zs[iz]]
             mid = (p0 + c) / 2 + np.r_[r.normal(0, 0.3, 2), 0.3]
             sw(mb, [(0.11, 0), (0, 0.11), (-0.11, 0), (0, -0.11)], np.array([p0, mid, c - (0, 0, s * 0.3)]), up=(0, 0, 1), mat=1, smooth=True)
-        return mb.obj(f'proto_cypress_{seed}', [mats.mat('foliage'), mats.mat('bark')], proto_coll())
+        return mb.obj(f'proto_cypress_{seed}', [mats.mat('foliage'), mats.mat('bark'), mats.mat('snow')], proto_coll())
     return _p(('cypress', seed), make)
 
 
@@ -660,7 +667,7 @@ def proto_pine(seed=0):
                 tip = c + (math.cos(b_) * s * 0.9, math.sin(b_) * s * 0.9, -s * 0.12)
                 sw(mb, [(0.04, 0), (0, 0.04), (-0.04, 0), (0, -0.04)], np.array([c - (0, 0, 0.15), (c + tip) / 2 + (0, 0, 0.05), tip]),
                    up=(0, 0, 1), mat=1)
-        return mb.obj(f'proto_pine_{seed}', [mats.mat('pine'), mats.mat('bark')], proto_coll())
+        return mb.obj(f'proto_pine_{seed}', [mats.mat('pine'), mats.mat('bark'), mats.mat('snow')], proto_coll())
     return _p(('pine', seed), make)
 
 
@@ -696,6 +703,33 @@ def _tufts(mb, C, R, N, snow, tone, r, mat=0, k=13, inner=(0.13, 0.24), droop=0.
     mb.add(V, F, mat=mat, smooth=True, col=vcol[F.ravel()])
 
 
+def _snow_load(mb, c, sx, sy, sz, r, mat=2, reach=(0.6, 1.0), lift=0.07, flat=False):
+    """Snow lodged on a crown: a lumpy pillow over the top of the clump, its rim wandering in and
+    out so that sprays of needles stand through and past it.  flat: a pine's plate rather than a
+    round clump."""
+    nu, nv = 6, 18
+    v = np.linspace(0, 2 * math.pi, nv, endpoint=False)
+    ph = r.uniform(0, 2 * math.pi, 4)
+    rim = 0.5 * (reach[0] + reach[1]) + 0.5 * (reach[1] - reach[0]) * (0.55 * np.sin(3 * v + ph[0]) + 0.3 * np.sin(5 * v + ph[1]) + 0.3 * np.sin(8 * v + ph[2]))
+    V = [(c[0], c[1], c[2] + sz * (0.5 if flat else 1.0) + lift)]
+    for i in range(1, nu + 1):
+        q = i / nu
+        rho = q * rim * (1 + r.normal(0, 0.035, nv))
+        lump = 0.55 * lift * np.sin(4 * v + 9 * q + ph[3]) + r.normal(0, 0.28 * lift, nv)
+        if flat:
+            z = sz * 0.5 * (1 - np.clip(rho, 0, 1.25) ** 2)
+            x, y = np.cos(v) * rho * sx, np.sin(v) * rho * sy
+        else:
+            a = rho * 1.25                                           # angle down from the crown of the clump
+            z = sz * np.cos(a)
+            x, y = np.cos(v) * np.sin(a) * sx, np.sin(v) * np.sin(a) * sy
+        th = lift * math.sqrt(max(0.0, 1 - q ** 3)) - (0.09 if i == nu else 0.0)
+        V += list(zip(c[0] + x, c[1] + y, c[2] + z + th + lump * (1 - q) + (0 if i < nu else -0.02)))
+    F = [(0, 1 + j, 1 + (j + 1) % nv) for j in range(nv)]
+    F += [(1 + (i - 1) * nv + j, 1 + i * nv + j, 1 + i * nv + (j + 1) % nv, 1 + (i - 1) * nv + (j + 1) % nv) for i in range(1, nu) for j in range(nv)]
+    mb.add(np.array(V, float), F, mat=mat, smooth=True, col=(1.0, 1.0, 1.0, 1.0))
+
+
 def _pine_layer(mb, c, sx, sy, t, r, mat=0):
     """One flat crown layer of a pine: tufts packed in a lobed, domed plate of radii (sx, sy) and
     thickness t; the uppermost hold snow, the rim ones lean out and down so the edge is ragged."""
@@ -717,6 +751,13 @@ def _pine_layer(mb, c, sx, sy, t, r, mat=0):
     R = r.uniform(0.16, 0.34, n)
     snow = np.clip(1.25 - depth / (0.38 * t), 0, 1) * (r.uniform(0, 1, n) > 0.07) * np.clip(1.45 - rho, 0, 1)
     _tufts(mb, np.c_[x, y, z], R, N, snow, r.uniform(0, 1, n), r, mat=mat)
+    _snow_load(mb, c, sx, sy, t, r, reach=(0.45, 0.95), lift=0.1, flat=True)
+    for _ in range(3):                                               # and pillows out along the boughs
+        a = r.uniform(0, 2 * math.pi)
+        q = r.uniform(0.45, 0.85)
+        k = r.uniform(0.22, 0.38)
+        _snow_load(mb, (c[0] + math.cos(a) * q * sx, c[1] + math.sin(a) * q * sy, c[2] + t * 0.5 * (1 - q * q) - 0.02), sx * k, sy * k, 0.1, r,
+                   reach=(0.6, 1.0), lift=0.11, flat=True)
 
 
 def _clump(mb, c, s, r, mat=0):
@@ -737,6 +778,13 @@ def _clump(mb, c, s, r, mat=0):
     nz = N[:, 2] / np.linalg.norm(N, axis=1)
     snow = np.clip((nz - 0.05) / 0.45, 0, 1) * (r.uniform(0, 1, n) > 0.08) * np.clip((shell - 0.55) / 0.3, 0, 1)
     _tufts(mb, P, r.uniform(0.15, 0.3, n), N, snow, r.uniform(0, 1, n), r, mat=mat, k=15, inner=(0.18, 0.3), droop=0.16)
+    _snow_load(mb, c, s[0] * 0.95, s[1] * 0.95, s[2] * 0.95, r, reach=(0.35, 0.85), lift=0.1)
+    for _ in range(3):                                               # lodged lower down, on the sprays that lean out
+        a = r.uniform(0, 2 * math.pi)
+        e = r.uniform(0.15, 0.6)
+        q = c + s * (math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e))
+        k = r.uniform(0.2, 0.36)
+        _snow_load(mb, q, s[0] * k, s[1] * k, 0.1, r, reach=(0.6, 1.0), lift=0.1, flat=True)
 
 
 def proto_bare(seed=0):
@@ -1431,8 +1479,8 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
     # peaks: (dx, dy, base radius, height)
     # an asymmetric massif, not a pyramid: the summit off the axis to the west, a tall eastern
     # peak, a low western shoulder, lesser peaks stepping down unevenly
-    peaks = [(-2.5, 1.5, 7.4, h * 0.96), (-13.0, 0.5, 5.4, h * 0.56), (11.5, 1.0, 6.0, h * 0.8), (-21.5, 0.0, 4.4, h * 0.34),
-             (20.5, 0.5, 4.5, h * 0.47), (-7.0, -4.0, 3.9, h * 0.28), (6.0, -3.5, 4.1, h * 0.4)]
+    peaks = [(-2.5, 1.5, 7.4, h * 0.96), (-13.0, 0.5, 5.4, h * 0.56), (11.5, 1.0, 6.0, h * 0.8), (-18.8, 0.0, 3.6, h * 0.34),
+             (18.4, 0.5, 3.8, h * 0.47), (-7.0, -4.0, 3.9, h * 0.28), (6.0, -3.5, 4.1, h * 0.4)]
     phs = r.uniform(0, 2 * math.pi, len(peaks))
     # slender rock spires (as in the painted 鳌山: 奇峰) in the saddles between the peaks, so the
     # skyline is jagged rather than a row of cones
@@ -1626,8 +1674,8 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
         co.light_linking.link_state = 'EXCLUDE'
     for side, loc, rot, sz, power in (('S', (x, y - b_ - 2.5, h * 0.4), (-math.pi / 2 + 0.45, 0, 0), (w * 0.42, h * 0.28), 42000.0),
                                       ('N', (x, y + d / 2 + 1.5, h * 0.34), (math.pi / 2 - 0.08, 0, 0), (w * 0.85, h * 0.55), 32000.0),
-                                      ('E', (x + a_ + 0.5, y, h * 0.28), (0, -math.pi / 2 + 0.35, 0), (h * 0.5, d * 1.1), 16000.0),
-                                      ('W', (x - a_ - 0.5, y, h * 0.28), (0, math.pi / 2 - 0.35, 0), (h * 0.5, d * 1.1), 16000.0)):
+                                      ('E', (x + a_ + 0.5, y, h * 0.28), (0, -math.pi / 2 + 0.35, 0), (h * 0.5, d * 1.1), 6500.0),
+                                      ('W', (x - a_ - 0.5, y, h * 0.28), (0, math.pi / 2 - 0.35, 0), (h * 0.5, d * 1.1), 6500.0)):
         L = bpy.data.lights.new(f'{name}_wash_{side}', 'AREA')
         L.shape = 'RECTANGLE'
         L.size, L.size_y = sz

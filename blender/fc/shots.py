@@ -62,13 +62,22 @@ SHOTS = [
 
 
 # where the moon stands in each shot: (azimuth from north, elevation, key strength).  The tour is one
-# night: the full moon of the fifteenth climbs in the south-east as we come up the axis, has passed
-# into the south-west by the inner court, and hangs low in the west before dawn over the last view
-# from 萬歲山 - from where, looking south, a moon in the south-east would leave every roof dark.
+# night: the full moon of the fifteenth is two hours up in the east as we come up the axis, raking
+# across the courts; it has passed into the south-west by the inner court, and hangs low in the west
+# before dawn over the last view from 萬歲山 - from where, looking south, a moon in the south-east
+# would leave every roof dark.
 SKY = {
+    'S01_zhengyang_aerial': (93.0, 15.0, 1.6),
+    'S02_qianbulang': (96.0, 17.0, 1.1),
+    'S03_chengtian': (99.0, 19.0, 1.05),
+    'S04_duanmen_aoshan': (102.0, 21.0, 1.0),
+    'S05_wumen_over': (105.0, 22.0, 1.0),
+    'S06_huangji_plaza': (107.0, 23.0, 1.0),
+    'S07_yulu_porch': (110.0, 24.0, 1.0),
+    'S08_over_three_halls': (150.0, 32.0, 1.3),       # (seen from the air a view is exposed for the snow)
     'S09_qianqing': (232.0, 27.0, 1.0),
     'S10_garden': (248.0, 24.0, 1.05),
-    'S11_wansui_finale': (281.0, 18.0, 1.35),
+    'S11_wansui_finale': (281.0, 18.0, 2.0),
 }
 
 

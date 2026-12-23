@@ -331,6 +331,12 @@ def footpaths():
         # 會極門 - 文華門 - 東華門, and the mirror in the west
         way([(sx * 93, -392), (sx * 112, -388), (sx * 128, -368), (sx * 150, -342), (sx * 190, -340), (sx * 222, -339), (sx * 300, -337), (sx * 362, -335)], 1.1, 0.5)
         way([(sx * 222, -339), (sx * 222, -331)], 1.0, 0.45)
+        # across the great court: from the flank gates to the side stairs of the terrace, a second
+        # party that kept to the lee of the swept way, the watch's crossing between the two towers
+        way([(sx * 22, -285), (sx * 15, -246), (sx * 17, -205), (sx * 24, -170), (sx * 21, -146)], 0.9, 0.55, 0.9)
+        way([(sx * 6.5, -272), (sx * 8.5, -226), (sx * 11, -190), (sx * 9, -152)], 0.6, 0.4, 0.5)
+        way([(sx * 6.5, -204), (sx * 38, -207), (sx * 74, -204), (sx * 98, -206)], 0.7, 0.45, 0.8)
+        way([(sx * 24, -170), (sx * 52, -152), (sx * 80, -132), (sx * 90, -106)], 0.7, 0.42, 0.9)
         # the great court: flank gate - 文樓 - 中左門, along the gallery, and on to the rear gates
         way([(sx * 72, -289), (sx * 78, -262), (sx * 98, -226), (sx * 100, -190), (sx * 93, -120), (sx * 92, -104)], 0.8, 0.42)
         way([(sx * 107.5, -282), (sx * 107.0, -228)], 0.6, 0.34)

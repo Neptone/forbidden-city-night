@@ -1250,15 +1250,15 @@ def side_gates(C):
     out = {}
     out['donghua'] = gate_tower(C, 'Donghua_Men', WALL_X - 4.3, -335, math.pi / 2, (20, 9, 10.0),
                                 dict(bw=[3.8, 4.4, 5.2, 4.4, 3.8], bd=[3.6, 4.4, 3.6], ch=5.4, roof='wudian', double=True, gallery='around',
-                                     dg=(2, 0.08), dg2=(2, 0.09), ove=1.6, beasts=7, glow=0.3, doors=3),
+                                     dg=(2, 0.08), dg2=(2, 0.09), ove=1.6, beasts=7, glow=0.08, doors=3),
                                 [(0, 5.0, 6.0)], plaque='donghua_men')
     out['xihua'] = gate_tower(C, 'Xihua_Men', -WALL_X + 4.3, -335, -math.pi / 2, (20, 9, 10.0),
                               dict(bw=[3.8, 4.4, 5.2, 4.4, 3.8], bd=[3.6, 4.4, 3.6], ch=5.4, roof='wudian', double=True, gallery='around',
-                                   dg=(2, 0.08), dg2=(2, 0.09), ove=1.6, beasts=7, glow=0.3, doors=3),
+                                   dg=(2, 0.08), dg2=(2, 0.09), ove=1.6, beasts=7, glow=0.08, doors=3),
                               [(0, 5.0, 6.0)], plaque='xihua_men')
     out['xuanwu'] = gate_tower(C, 'Xuanwu_Men', 0, WALL_Y - 4.3, math.pi, (22, 9, 10.0),
                                dict(bw=[4.4, 5.2, 5.6, 6.2, 5.6, 5.2, 4.4], bd=[4.2, 5.4, 4.2], ch=6.9, roof='wudian', double=True, gallery='around',
-                                    dg=(2, 0.1), dg2=(3, 0.11), ove=2.0, ove2=2.4, beasts=7, glow=0.3, doors=3,
+                                    dg=(2, 0.1), dg2=(3, 0.11), ove=2.0, ove2=2.4, beasts=7, glow=0.08, doors=3,
                                     slopes=(0.5, 0.65, 0.8, 0.95, 1.1)),
                                [(0, 5.2, 6.0), (-10, 4.2, 5.0), (10, 4.2, 5.0)], plaque='xuanwu_men')
     return out
@@ -1288,7 +1288,9 @@ def festival(C, H, gates):
     L = coll('Lanterns', C)
     from .core import xform as xf
     # 1. palace lanterns under the front eaves of halls (one per bay) — and back eaves of main halls
-    def eave_lanterns(h, back=False, kind='gongdeng', color='red', scale=None, every=1, seed=0):
+    # level: how brightly a building is lit - the great halls of the axis lead, the gates follow, the
+    # side buildings keep a watchman's light
+    def eave_lanterns(h, back=False, kind='gongdeng', color='red', scale=None, every=1, seed=0, level=1.0):
         I = h.info
         xs, ys = I['xs'], I['ys']
         sc = scale if scale else float(np.clip(I['ch'] / 6.0, 0.8, 1.4))
@@ -1321,14 +1323,19 @@ def festival(C, H, gates):
                     groups.setdefault(key, []).append(((a + b) / 2, yy, zb - drop))
         for gi, ((kd, col, s_), pts) in enumerate(sorted(groups.items())):
             P = xf(np.array(pts), h.M)
-            dressing.hang(f'{h.name}_lan{"" if gi == 0 else "_" + str(gi)}', P, L, kd, col, s_, seed=(sum(map(ord, h.name)) + gi) % 1000, yaw=h.rz)
+            dressing.hang(f'{h.name}_lan{"" if gi == 0 else "_" + str(gi)}', P, L, kd, col, s_, seed=(sum(map(ord, h.name)) + gi) % 1000, yaw=h.rz,
+                          # the big lanterns over the middle bays carry the light, the rest are small
+                          # candles: the front reads from its centre outward, not as one lit wall
+                          power=90.0 * s_ ** 2 * level * (0.8 if s_ == round(sc * 1.18, 2) else 0.22))
     for k in ('huangji', 'zhongji', 'jianji', 'huangji_men', 'qianqing_men', 'qianqing', 'jiaotai', 'kunning', 'kunning_men', 'qinan',
               'wenlou', 'wulou', 'huiji_men', 'guiji_men', 'jingyun_men', 'longzong_men', 'wenhua', 'wuying', 'zhongzuo', 'zhongyou',
               'houzuo', 'houyou', 'yuntai', 'rijing', 'yuehua', 'quezuo', 'queyou', 'wenhua_men', 'wuying_men'):
         if k in H:
-            eave_lanterns(H[k], back=k in ('huangji', 'qianqing', 'huangji_men'))
+            lv = {'huangji': 1.0, 'qianqing': 0.9, 'huangji_men': 0.8, 'qianqing_men': 0.7, 'jianji': 0.6, 'kunning': 0.5, 'zhongji': 0.5, 'jiaotai': 0.5}.get(k, 0.32)
+            eave_lanterns(H[k], back=k in ('huangji', 'qianqing', 'huangji_men'), level=lv, every=1 if lv > 0.4 else 2)
     for k, g in gates.items():
-        eave_lanterns(g, back=True, kind='shadeng', color='red')
+        lv = {'wumen': 0.45, 'chengtian': 0.5, 'duan': 0.4}.get(k, 0.22)      # 玄武 / 東華 / 西華: a few lamps for the guard
+        eave_lanterns(g, back=lv > 0.3, kind='shadeng', color='red', level=lv, every=1 if lv > 0.3 else 3)
     # the 千步廊 and the 朝房 galleries: palace lanterns under the eaves every few bays
     for k in ('qianbu_1', 'qianbu_-1', 'chaofang_1', 'chaofang_-1'):
         if k in H:
