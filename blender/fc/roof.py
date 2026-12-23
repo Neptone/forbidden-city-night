@@ -9,6 +9,7 @@ corner lift).  Material slots in the MeshBuilder:
 import math
 import numpy as np
 from .core import MB, sweep, prism, lathe, box, cyl, xform
+from . import ornament
 
 S_PAN, S_RIB, S_RIDGE, S_UNDER, S_RED, S_VCOL, S_GOLD, S_SHANHUA, S_DRIP, S_SNOW, S_BLANKET, S_ICE = range(12)
 
@@ -55,6 +56,7 @@ class Roof:
         self.finial = finial
         self.has_ridge = ridge
         self.lod = lod                  # 1: coarse rolls, no eave caps (long galleries only ever seen from afar)
+        self.sculpt = lod == 0 and scale >= 0.55        # modelled ridge ornaments (else cut-out silhouettes)
         if kind in ('xuanshan', 'yingshan'):
             R = A
         elif kind == 'zanjian':
@@ -757,9 +759,21 @@ class Roof:
             self._beast(mb, M, pt + np.array([0, 0, 0.55 * hh]), dv, hh * 1.5, big=True)
         for i in range(nb):
             pt, dv = at(Lb + (i + 1.1) * sp)
-            self._beast(mb, M, pt + np.array([0, 0, 0.38 * hh]), dv, hh * 0.8)
+            self._beast(mb, M, pt + np.array([0, 0, 0.38 * hh]), dv, hh * 0.8, nth=nb - 1 - i)
         pt, dv = at(Ltot - 0.2 * sp)
         self._beast(mb, M, pt + np.array([0, 0, 0.38 * hh]), dv, hh * 1.05, rider=True)
+        if self.sculpt:
+            # the round tile end (勾頭) that closes the hip under the immortal's feet
+            rc = 0.42 * hw
+            u = np.array([dv[0], dv[1], 0.0])
+            u /= np.linalg.norm(u) + 1e-9
+            v_, w_ = np.array([-u[1], u[0], 0.0]), np.array([0, 0, 1.0])
+            a_ = np.linspace(0, 2 * math.pi, 21)[:-1]
+            c0 = path[-1] + np.array([0, 0, 0.1 * hh])
+            rings = [(rc, -0.12), (rc, 0.05), (0.92 * rc, 0.075), (0.74 * rc, 0.06), (0.66 * rc, 0.066), (0.3 * rc, 0.085), (0.02 * rc, 0.085)]
+            Pg = np.array([[c0 + u * o + q * (v_ * math.cos(t) + w_ * math.sin(t)) for t in np.r_[a_, a_[:1]]] for q, o in rings])
+            from .core import grid
+            grid(mb, Pg if M is None else xform(Pg.reshape(-1, 3), M).reshape(Pg.shape), mat=S_RIDGE, UV=np.zeros(Pg.shape[:2] + (2,)))
         # 套兽 under the corner + corner beam
         tipP = self.P(2 if sx < 0 else 3, sy * self.B * 0.999, 0.0)
         cdir = np.array([sx, sy, 0.0]) / math.sqrt(2)
@@ -781,10 +795,20 @@ class Roof:
         V = V * np.array([1.4, 1.0, 0.9])
         V = V @ R.T + c
         from .core import _BOXF
+        if self.sculpt:
+            # a dragon's head drawn over the beam end, looking out from under the corner
+            ornament.place(mb, ornament.beast('big', 0.06), c - cdir * 0.12 * sc + np.array([0, 0, -0.62 * h]), cdir, 1.25 * h, S_RIDGE, M, thick=1.1)
+            return
         mb.add(xform(V, M) if M is not None else V, _BOXF, mat=S_RIDGE)
 
-    def _beast(self, mb, M, pos, dirv, h, big=False, rider=False):
-        """Ridge beast (走兽 / 垂兽 / 仙人) as an extruded silhouette facing down the hip."""
+    def _beast(self, mb, M, pos, dirv, h, big=False, rider=False, nth=0):
+        """Ridge beast (走兽 / 垂兽 / 仙人) facing down the hip: sculpted on the halls (fc.ornament;
+        nth = place in the file, counted from the eave), an extruded silhouette on small roofs."""
+        if self.sculpt:
+            kind = 'big' if big else 'rider' if rider else ornament.ORDER[nth % len(ornament.ORDER)]
+            sp = (0.05 if big else 0.075) if self.sc >= 0.8 else (0.075 if big else 0.105)
+            ornament.place(mb, ornament.beast(kind, sp), np.asarray(pos, float) - np.array([0, 0, 0.03 * h]), dirv, h, S_RIDGE, M)
+            return
         if rider:
             sil = [(-0.35, 0), (0.45, 0), (0.5, 0.18), (0.25, 0.3), (0.18, 0.55), (0.12, 1.15), (-0.05, 1.25), (-0.15, 1.1), (-0.12, 0.55), (-0.4, 0.3)]
         elif big:
@@ -810,8 +834,12 @@ class Roof:
         mb.add(xform(V, M) if M is not None else V, F, mat=S_RIDGE)
 
     def _wen(self, mb, M, x, zt, h, sx):
-        """正吻 (ridge-end dragon) silhouette extruded; mouth grips the ridge, faces inward."""
+        """正吻 (ridge-end dragon): mouth grips the ridge, faces inward.  Sculpted (fc.ornament) on
+        the halls, an extruded silhouette on small roofs."""
         H = 2.6 * h
+        if self.sculpt:
+            ornament.place(mb, ornament.wen(0.016 if H > 1.9 else 0.024), (x, 0.0, zt - 0.12 * h), (sx, 0.0), H, S_RIDGE, M, joints=H > 1.9)
+            return
         sil = [(-0.42, 0.0), (0.30, 0.0), (0.34, 0.25), (0.30, 0.55), (0.36, 0.75), (0.44, 0.9), (0.38, 1.0), (0.22, 1.03),
                (0.10, 0.95), (0.14, 0.86), (0.24, 0.86), (0.18, 0.78), (0.02, 0.80), (-0.12, 0.72), (-0.18, 0.56),
                (-0.32, 0.5), (-0.40, 0.42), (-0.24, 0.36), (-0.22, 0.2), (-0.42, 0.12)]
@@ -837,6 +865,11 @@ class Roof:
         box(mb, (x + sx * 0.34 * H, 0, zt - 0.12 * h + 0.45 * H), (0.12 * H, 0.18 * H, 0.14 * H), mat=S_RIDGE, M=M)
 
     def _small_wen(self, mb, M, c, h, sx, sy):
+        if self.sculpt:
+            # 合角吻: a pair meeting back to back at the corner, each biting its own stretch of ridge
+            for ax, d in (((sx, 0.0), (sx * -0.36, 0.0)), ((0.0, sy), (0.0, sy * -0.36))):
+                ornament.place(mb, ornament.wen(0.032), (c[0] + d[0] * h, c[1] + d[1] * h, c[2] - 0.1 * h), ax, 1.15 * h, S_RIDGE, M)
+            return
         box(mb, (c[0], c[1], c[2] + 0.4 * h), (0.5 * h, 0.5 * h, 0.9 * h), mat=S_RIDGE, M=M)
 
     def _finial(self, mb, M, zt):

@@ -53,6 +53,17 @@ if piece == 'figures':                        # a line-up at close range: offici
         o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (x, -634.5, 3.2)
     if 'frame' in kw:
         bpy.context.scene.frame_set(int(kw['frame']))
+if piece == 'prints':                         # a walking party and the boot prints it leaves; frame=N to see them grow
+    from fc import people, tracks, snowmap as sm
+    import numpy as np
+    for q in (people.FOOTFALL, people.WALKED, people.PRINTS):
+        q.clear()
+    people.procession(C, C, 'Walk', (50.0, -432, 0), 0.0, 4, (1, 400), files=(-1.2, 1.2), seed=3, spacing=3.0, power=14.0)
+    people.FOOTFALL += [('line', 40.0, -470.0, 60.0, -410.0, 0.5, 0.4), ('spot', 54.5, -440.0, 1.6, 0.9)]
+    sh = (int((sm.Y1 - sm.Y0) / sm.RES), int((sm.X1 - sm.X0) / sm.RES))
+    tracks.place(np.zeros(sh, np.float32), np.ones(sh, np.float32))
+    if 'frame' in kw:
+        bpy.context.scene.frame_set(int(kw['frame']))
 if piece == 'brazier':
     dressing.braziers('Bz', [(-1.5, -630), (2.5, -627.5)], C)
     dressing.racks('R', [(-6.5, -621, 0)], [0.0], C, w=7.0, h=6.0, n=4)
@@ -75,8 +86,16 @@ if piece == 'hall':
     for x, y in ((-6, -640), (6, -640)):
         lt = bpy.data.lights.new('l', 'POINT'); lt.energy = 400; lt.color = (1, 0.45, 0.2); lt.shadow_soft_size = 0.1
         o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (x, y, 3.0)
+if piece == 'roof':                           # a roof on its own, its eave at z 0: kind=wudian|xieshan|skirt|zanjian
+    from fc import roof
+    rb = core.MB()
+    k_ = kw.get('kind', 'wudian')
+    roof.Roof(k_, 20.0, 12.0 if k_ != 'zanjian' else 20.0, 0.0, 2.6, scale=float(kw.get('scale', 1.0)), beasts=9, finial=k_ == 'zanjian',
+              skirt_t=0.4 if k_ == 'skirt' else None).build(rb, M=core.T(0, -628, 0))
+    ro = rb.obj('T_roof', roof.roof_mats('y'), C)
+    print('ROOF verts', rb.n, 'ridge', [round(v, 2) for v in ro.dimensions])
 cam = env.camera('Cam', float(kw.get('lens', 28)))
-env.moon()
+env.moon(**({'az': float(kw['az']), 'el': float(kw['el'])} if 'az' in kw else {}))
 env.render_settings('CYCLES', tuple(int(v) for v in kw.get('res', '960x540').split('x')), samples=int(kw.get('spp', 16)))
 look.apply(**{k[5:]: v for k, v in kw.items() if k.startswith('look.')})
 loc = Vector([float(v) for v in kw.get('cam', '-34,-705,7').split(',')])

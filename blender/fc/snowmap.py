@@ -261,6 +261,13 @@ def bake(spp=4, sun_el=30.0):
         import traceback
         traceback.print_exc()
         print('[snowmap] drifts failed:', e)
+    try:
+        from . import tracks
+        tracks.place(a[..., 2] * 100.0 - 50.0, blur(np.clip(a[..., 1], 0, 1), 0.2 / RES))
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        print('[snowmap] boot prints failed:', e)
     out = np.stack([R, G, B, np.ones_like(R)], -1).astype(np.float32)
     p = path()
     old = bpy.data.images.get(NAME)

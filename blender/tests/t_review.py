@@ -1,5 +1,8 @@
-"""Render the fixed review views: python t_review.py <blend> <outdir> [w h spp] [views=a,b] [expo=x]"""
-import sys, os, time
+"""Render the fixed review views: python t_review.py <blend> <outdir> [w h spp] [views=a,b] [expo=x]
+
+vary=tag:key=value,key=value;tag2:...  renders every view once more per tag with those look
+parameters changed (gain=x multiplies the moon of that view), as <view>_<tag>.png."""
+import sys, os, re, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import bpy, addon_utils
 from mathutils import Vector
@@ -48,7 +51,13 @@ sc.cycles.samples = spp
 if 'expo' in kw:
     sc.view_settings.exposure = float(kw['expo'])
 os.makedirs(outdir, exist_ok=True)
-for name in sel:
+vary = [('', {})]
+for v in filter(None, kw.get('vary', '').split(';')):
+    tag, ov = v.split(':')
+    vary.append((tag, dict(q.split('=') for q in re.split(r',(?=[a-z_]+=)', ov))))
+if 'novar0' in kw:
+    vary = vary[1:]
+for name, (tag, ov) in ((n, v) for n in sel for v in vary):
     loc, tgt, lens = VIEWS[name]
     cam.location = loc
     cam.rotation_euler = (Vector(tgt) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
@@ -56,15 +65,17 @@ for name in sel:
     sky = SKY.get(name, (P0['moon_az'], P0['moon_el'], 1.0))
     if 'look.moon_az' in kw:
         sky = (P0['moon_az'], P0['moon_el'], 1.0)
+    ov = dict(ov)
+    sky = (sky[0], sky[1], sky[2] * float(ov.pop('gain', 1.0)), tuple(sorted(ov.items())))
     if sky != lit:
-        look.apply(**{**lk, 'moon_az': sky[0], 'moon_el': sky[1], 'moon': P0['moon'] * sky[2]})
+        look.apply(**{**lk, 'moon_az': sky[0], 'moon_el': sky[1], 'moon': P0['moon'] * sky[2], **ov})
         if 'expo' in kw:
             sc.view_settings.exposure = float(kw['expo'])
         lit = sky
-    sc.render.filepath = os.path.join(outdir, name + '.png')
+    sc.render.filepath = os.path.join(outdir, name + (f'_{tag}' if tag else '') + '.png')
     t0 = time.time()
     bpy.ops.render.render(write_still=True)
-    print('VIEW', name, round(time.time() - t0, 1), flush=True)
+    print('VIEW', name, tag, round(time.time() - t0, 1), flush=True)
     # alt=Transform|Look|exposure;...  re-save the same render under other view settings
     if 'alt' in kw:
         vs = sc.view_settings

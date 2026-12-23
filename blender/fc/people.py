@@ -389,6 +389,8 @@ _PROTOS = {}
 # Footfall for the trample map (fc.snowmap): ('spot', x, y, radius, weight) where people stand,
 # ('line', x0, y0, x1, y1, half_width, weight) where they walked.
 FOOTFALL = []
+WALKED = []           # those of them whose prints are laid man by man (see PRINTS), not scattered by fc.tracks
+PRINTS = []           # (n, 4) arrays: x, y, yaw, frame on which the print is made
 
 
 def _spots(P, rad=0.75, w=1.0):
@@ -700,7 +702,10 @@ def mesh_bearer(kind='high', v=0):
     return ob
 
 
-def _gait(ob, f0, f1, r, rate=1.9):
+GAIT_RATE = 1.9                       # steps a second
+
+
+def _gait(ob, f0, f1, r, rate=GAIT_RATE):
     """Walking under a long robe (frames f0..f1, on top of the keyframed glide): the legs changing
     lead at the step rate and pushing the robe before them, a small bob at each step and a roll
     from foot to foot."""
@@ -858,6 +863,15 @@ def procession(C, L, name, start, heading, n, frames, speed=1.05, spacing=2.0, f
                 a_ = p0 + d * ts[k] + side * lat[k]
                 b_ = p0 + d * ts[k + 1] + side * lat[k + 1]
                 FOOTFALL.append(('line', float(a_[0]), float(a_[1]), float(b_[0]), float(b_[1]), 0.42, 0.38))
+                WALKED.append(FOOTFALL[-1])
+            # his own prints: an old line up to where he stands, and from there one at each step he takes
+            s_ = np.arange(ts[0], ts[-1], sp / GAIT_RATE)
+            s_ = s_[(s_ < 0) | (f1 > f0)] + r.normal(0, 0.02, len(s_[(s_ < 0) | (f1 > f0)]))
+            ft = np.where((np.arange(len(s_)) + i) % 2 == 0, 1.0, -1.0)
+            lt_ = np.interp(s_, ts, lat) + 0.085 * ft + r.normal(0, 0.015, len(s_))
+            xy = p0[None, :2] + d[None, :2] * s_[:, None] + side[None, :2] * lt_[:, None]
+            PRINTS.append(np.c_[xy, heading - ft * r.uniform(0.05, 0.18) + r.normal(0, 0.05, len(s_)),
+                                np.where(s_ < 0.1, -1e6, f0 + 24.0 * (s_ - 0.1) / sp)])
             if i == 0 and fx == files[0]:
                 # and the lane the whole procession scuffed between and around its files
                 c0 = np.array(start, float) + side * float(np.mean(files))
@@ -865,6 +879,7 @@ def procession(C, L, name, start, heading, n, frames, speed=1.05, spacing=2.0, f
                 b_ = c0 + d * speed * (f1 - f0) / 24.0
                 hw = (max(files) - min(files)) / 2 + 0.9
                 FOOTFALL.append(('line', float(a_[0]), float(a_[1]), float(b_[0]), float(b_[1]), hw, 0.45))
+                WALKED.append(FOOTFALL[-1])
             for f in sorted({1, f0, f1}):       # stand still until f0, then walk
                 ob.location = tuple(p0 + d * sp * max(f - f0, 0) / 24.0)
                 ob.keyframe_insert('location', frame=f)
@@ -971,7 +986,8 @@ def populate(root, Y):
     # 1. officials watching the 鳌山 (0,-628): flanking blocks and a block to the south, axis kept clear
     # in knots (bunched toward the 鳌山), one zone pair before the 朝房 fronts at x ±49, one pair
     # south of the 鳌山 outside the lamp posts at x ±9
-    FOOTFALL.clear()
+    for q in (FOOTFALL, WALKED, PRINTS):
+        q.clear()
     # everyone has walked round the lantern mountain to see it: a trodden ring about its foot
     ring = [(26.0 * math.cos(t), -628 + 15.0 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 41)]
     for (xa, ya), (xb, yb) in zip(ring[:-1], ring[1:]):
@@ -1059,9 +1075,9 @@ def populate(root, Y):
     #    乾清宮 courtyard (shot S09)
     # beside the 御路 (the axial way itself is the emperor's), on its west side
     procession(C, L, 'Bearers_qianbu', (-7.2, Y['daming'] + 150, 0.0), 0.0, 10, (1, 4500), speed=1.0, spacing=3.4, files=(-1.3, 1.3),
-               power=14.0, seed=3)
+               power=24.0, seed=3)
     procession(C, L, 'Bearers_qianqing', (0, Y['qianqing_men'] + 16, 0.0), 0.0, 4, (3217, 4500), speed=0.9,
-               files=(-1.4, 1.4), z=1.5, power=14.0, seed=4)
+               files=(-1.4, 1.4), z=1.5, power=24.0, seed=4)
     night_watch(C, L)
     print(f'[people] officials {len(P) + len(P2)}, guards {len(G)}')
     return C
@@ -1085,4 +1101,4 @@ def night_watch(C, L):
             ('Watch_moat_n2', (196.0, 486.8, 0.0), math.pi / 2, 2, s11, (0.0,)),
             ('Watch_moat_s', (150.0, -486.8, 0.0), -math.pi / 2, 3, (1, F['S05'][1]), (0.0,)),
             ('Watch_moat_e', (382.8, -240.0, 0.0), 0.0, 3, (1, s8[1]), (0.0,))):
-        procession(C, L, name, start, heading, n, fr, speed=0.95, spacing=2.6, files=files, power=16.0, seed=zlib.crc32(name.encode()) % 1000)
+        procession(C, L, name, start, heading, n, fr, speed=0.95, spacing=2.6, files=files, power=28.0, seed=zlib.crc32(name.encode()) % 1000)
