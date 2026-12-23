@@ -283,7 +283,7 @@ def set_haze(air, low, top):
 
 
 def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignette=0.35, grade=True, shadow_desat=0.0,
-               desat_lo=0.02, desat_hi=0.2, desat_tint=(0.93, 0.98, 1.08), pale=0.0, amber=0.0):
+               desat_lo=0.02, desat_hi=0.2, desat_tint=(0.93, 0.98, 1.08), pale=0.0, amber=0.0, lacquer=0.0, snow_cool=0.0):
     sc = bpy.context.scene
     ng = bpy.data.node_groups.get('FC_Comp')
     if ng:
@@ -294,6 +294,25 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
     N, L = ng.nodes, ng.links
     rl = N.new('CompositorNodeRLayers')
     img = rl.outputs['Image']
+    def mth(op, a, b_=None, c_=None):
+        q = N.new('ShaderNodeMath')
+        q.operation = op
+        for i, v in enumerate((a, b_, c_)):
+            if v is None:
+                continue
+            if isinstance(v, (int, float)):
+                q.inputs[i].default_value = v
+            else:
+                L.new(v, q.inputs[i])
+        return q.outputs[0]
+
+    def ramp(v, a, b_, c_=0.0, d=1.0):
+        q = N.new('ShaderNodeMapRange')
+        q.interpolation_type = 'SMOOTHSTEP'
+        L.new(v, q.inputs[0])
+        for i, x in enumerate((a, b_, c_, d)):
+            q.inputs[i + 1].default_value = x
+        return q.outputs[0]
     # night vision: surfaces lit only by the moon lose most of their colour (and lean cool);
     # flame-lit surfaces keep their warmth. Geometry only, before the fog, so sky and haze stay navy.
     if shadow_desat > 0:
@@ -330,24 +349,19 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
         if amber > 0:
             # yellow glaze and gilding - told by a green well over the blue - are let keep most of their colour: without
             # it the palace's roofs went to slate wherever no lamp reached them
-            def mth(op, a, b_=None):
-                q = N.new('ShaderNodeMath')
-                q.operation = op
-                for i, v in enumerate((a, b_)):
-                    if v is None:
-                        continue
-                    if isinstance(v, (int, float)):
-                        q.inputs[i].default_value = v
-                    else:
-                        L.new(v, q.inputs[i])
-                return q.outputs[0]
             yel = mth('DIVIDE', mth('SUBTRACT', sp.outputs[1], sp.outputs[2]), mth('MAXIMUM', sp.outputs[0], 1e-4))
-            ks = N.new('ShaderNodeMapRange')
-            ks.interpolation_type = 'SMOOTHSTEP'
-            L.new(yel, ks.inputs[0])
-            ks.inputs[1].default_value, ks.inputs[2].default_value = 0.28, 0.55
-            ks.inputs[3].default_value, ks.inputs[4].default_value = 1.0, 1.0 - amber
-            fac = mth('MULTIPLY', fac, ks.outputs[0])
+            fac = mth('MULTIPLY', fac, ramp(yel, 0.28, 0.55, 1.0, 1.0 - amber))
+        if snow_cool > 0:
+            # snow and marble take their colour from how brightly they are lit: pale gold close under a lamp, neutral a little
+            # farther off, blue again beyond.  Left alone, the thin edge of a lamp's pool goes through brown, and reads as earth.
+            # (which surfaces are white, the render says: its colour pass)
+            bpy.context.view_layer.use_pass_diffuse_color = True
+            sw = N.new('CompositorNodeSeparateColor')
+            L.new(rl.outputs['Diffuse Color'], sw.inputs[0])
+            lo = mth('MINIMUM', mth('MINIMUM', sw.outputs[0], sw.outputs[1]), sw.outputs[2])
+            hi = mth('MAXIMUM', mth('MAXIMUM', mth('MAXIMUM', sw.outputs[0], sw.outputs[1]), sw.outputs[2]), 1e-4)
+            white = mth('MULTIPLY', ramp(lo, 0.3, 0.5), ramp(mth('DIVIDE', lo, hi), 0.62, 0.82))
+            fac = mth('MAXIMUM', fac, mth('MULTIPLY', white, ramp(bw.outputs['Val'], 0.03, 0.21, snow_cool, 0.0)))
         L.new(fac, dm.inputs[0])
         L.new(img, dm.inputs[6])
         L.new(grey.outputs[2], dm.inputs[7])
@@ -357,19 +371,38 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
     if pale > 0:
         bw = N.new('CompositorNodeRGBToBW')
         L.new(img, bw.inputs['Image'])
-        mr = N.new('ShaderNodeMapRange')
-        mr.interpolation_type = 'SMOOTHSTEP'
-        L.new(bw.outputs['Val'], mr.inputs[0])
-        mr.inputs[1].default_value = 0.12
-        mr.inputs[2].default_value = 0.8
-        mr.inputs[3].default_value = 0.0
-        mr.inputs[4].default_value = pale
+        fac = ramp(bw.outputs['Val'], 0.12, 0.8, 0.0, pale)
+        sp = N.new('CompositorNodeSeparateColor')
+        L.new(img, sp.inputs[0])
+        r_ = sp.outputs[0]
+        red = ramp(mth('DIVIDE', mth('SUBTRACT', r_, mth('MAXIMUM', sp.outputs[1], sp.outputs[2])), mth('MAXIMUM', r_, 1e-4)), 0.78, 0.9, 0.0, lacquer)
+        fac = mth('MULTIPLY', fac, mth('SUBTRACT', 1.0, red))
         pm = N.new('ShaderNodeMix')
         pm.data_type = 'RGBA'
-        L.new(mr.outputs[0], pm.inputs[0])
+        L.new(fac, pm.inputs[0])
         L.new(img, pm.inputs[6])
         L.new(bw.outputs['Val'], pm.inputs[7])
         img = pm.outputs[2]
+        if lacquer > 0:
+            # vermilion beside a lamp goes to orange, not to pink: its red is held under a shoulder before the view transform
+            # can bleach it, and what is held back warms the green a little
+            sp = N.new('CompositorNodeSeparateColor')
+            L.new(img, sp.inputs[0])
+            r_ = sp.outputs[0]
+            over = mth('MAXIMUM', mth('SUBTRACT', r_, 0.32), 0.0)
+            held = mth('ADD', mth('MINIMUM', r_, 0.32), mth('DIVIDE', over, mth('ADD', 1.0, mth('DIVIDE', over, 0.34))))
+            k = mth('DIVIDE', held, mth('MAXIMUM', r_, 1e-4))
+            cc = N.new('CompositorNodeCombineColor')
+            L.new(held, cc.inputs[0])
+            L.new(mth('ADD', mth('MULTIPLY', sp.outputs[1], k), mth('MULTIPLY', mth('MULTIPLY', held, mth('SUBTRACT', 1.0, k)), 0.09)), cc.inputs[1])
+            L.new(mth('MULTIPLY', sp.outputs[2], k), cc.inputs[2])
+            L.new(sp.outputs[3], cc.inputs[3])
+            hm = N.new('ShaderNodeMix')
+            hm.data_type = 'RGBA'
+            L.new(red, hm.inputs[0])
+            L.new(img, hm.inputs[6])
+            L.new(cc.outputs[0], hm.inputs[7])
+            img = hm.outputs[2]
     # fog: mix toward fog colour by mist, on geometry only.  The film is premultiplied, so the
     # fog colour is weighted by alpha and the alpha kept as rendered: an edge pixel half ground,
     # half sky then fogs to exactly the fog colour (no dark seam along the horizon)

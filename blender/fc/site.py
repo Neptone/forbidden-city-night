@@ -1467,6 +1467,8 @@ def festival(C, H, gates):
         for gi, ((kd, col, s_, burn), pts) in enumerate(sorted(groups.items())):
             P = xf(np.array(pts), h.M)
             power, gain = {'a': (44.0, 0.45), 'b': (26.0, 0.0), 'c': (12.0, -0.38)}[burn]
+            if kd == 'shadeng':                    # (a round gauze lantern's skin is farther from its candle)
+                gain = 1.7 + 1.6 * gain
             # the lanterns themselves are the brightest thing under the eaves; what they throw on the doors
             # behind is a pool each, with the dark between them
             dressing.hang(f'{h.name}_lan{"" if gi == 0 else "_" + str(gi)}', P, L, kd, col, s_, seed=(sum(map(ord, h.name)) + gi) % 1000, yaw=h.rz,
@@ -1515,16 +1517,17 @@ def festival(C, H, gates):
     #    two and two, each with a small pool of its own on the swept deck
     dressing.lamp_posts('Santai', [(-7.4, Y['huangji'] - 20.9, 8.13), (7.4, Y['huangji'] - 20.9, 8.13)], [math.pi / 2, -math.pi / 2], L, seed=74, scale=0.8)
     # 4. a lantern hung in the mouth of every gate passage, before the shut doors: it is seen, and
-    #    it lights the vermilion leaves, their gilt studs and the jambs
-    dressing.door_lanterns('Wumen_door_lan', [(0, -503.6, 10.0), (-13, -503.6, 8.5), (13, -503.6, 8.5)], L, 1.1, 2.3, seed=43, power=80.0)
+    #    it lights the vermilion leaves, their gilt studs and the jambs (well above the knockers, which
+    #    would burn out beside it)
+    dressing.door_lanterns('Wumen_door_lan', [(0, -503.6, 10.0), (-13, -503.6, 8.5), (13, -503.6, 8.5)], L, 1.1, 0.9, seed=43, power=80.0)
     for (nm, yf, arches, drop, power) in (
-            ('Duan', Y['duan'] - 11.8, [(0, 10.0), (-14, 8.5), (14, 8.5), (-27, 7.1), (27, 7.1)], 1.7, 70.0),
-            ('Chengtian', Y['chengtian'] - 16.2, [(0, 10.75), (-14, 9.25), (14, 9.25), (-27, 7.75), (27, 7.75)], 1.9, 75.0),
-            ('Daming', Y['daming'] - 7.2, [(0, 7.1), (-11, 6.1), (11, 6.1)], 0.7, 46.0),
-            ('Xuanwu', WALL_Y - 4.3 + 8.3, [(0, 8.6), (-10, 7.1), (10, 7.1)], 1.2, 46.0)):
+            ('Duan', Y['duan'] - 11.8, [(0, 10.0), (-14, 8.5), (14, 8.5), (-27, 7.1), (27, 7.1)], 0.8, 70.0),
+            ('Chengtian', Y['chengtian'] - 16.2, [(0, 10.75), (-14, 9.25), (14, 9.25), (-27, 7.75), (27, 7.75)], 0.9, 75.0),
+            ('Daming', Y['daming'] - 7.2, [(0, 7.1), (-11, 6.1), (11, 6.1)], 0.5, 46.0),
+            ('Xuanwu', WALL_Y - 4.3 + 8.3, [(0, 8.6), (-10, 7.1), (10, 7.1)], 0.7, 46.0)):
         dressing.door_lanterns(f'{nm}_door_lan', [(cx, yf, zc) for (cx, zc) in arches], L, 0.95, drop, seed=len(nm) + 40, power=power)
     for sx, nm in ((1, 'Donghua'), (-1, 'Xihua')):
-        dressing.door_lanterns(f'{nm}_door_lan', [(sx * (WALL_X - 4.3 + 8.3), -335.0, 8.5)], L, 0.95, 1.2, seed=47 + sx, power=46.0)
+        dressing.door_lanterns(f'{nm}_door_lan', [(sx * (WALL_X - 4.3 + 8.3), -335.0, 8.5)], L, 0.95, 0.8, seed=47 + sx, power=46.0)
     # in the garden: a pair of posts where the walk opens before the hall
     dressing.lamp_posts('Garden_lamp', [(-4.9, Y['qinan'] - 14.2, 0), (4.9, Y['qinan'] - 14.2, 0)], [math.pi / 2, -math.pi / 2], L, seed=48, scale=0.8)
     # the watch's lamp posts before the side and north gates

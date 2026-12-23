@@ -81,6 +81,48 @@ def _sun(name, az, el, color, energy, C):
     return ob
 
 
+_WANDER = {}
+
+
+def _wander_maps():
+    """How far the ground's tracks stray from the straight line, in metres: two smooth random maps, x and y."""
+    if not _WANDER:
+        w, h = int(round((X1 - X0) / RES)), int(round((Y1 - Y0) / RES))
+        rg = np.random.default_rng(1644)
+
+        def drift(sigma, amp):
+            q = blur(rg.standard_normal((h, w)).astype(np.float32), sigma / RES)
+            return q * (amp / float(q.std()))
+        for k in 'xy':
+            _WANDER[k] = drift(2.4, 0.26) + drift(0.8, 0.09)
+    return _WANDER['x'], _WANDER['y']
+
+
+def wander(P, turn=None):
+    """Points of a straight track moved to where trample() has painted them.  With `turn` (headings), a third column: the
+    headings of the bent track."""
+    if len(P) == 0:
+        return np.zeros((0, 2 if turn is None else 3))
+    wx, wy = _wander_maps()
+
+    def at(Q):
+        u, v = np.clip((Q[:, 0] - X0) / RES - 0.5, 0, wx.shape[1] - 1.001), np.clip((Q[:, 1] - Y0) / RES - 0.5, 0, wx.shape[0] - 1.001)
+        i, j = u.astype(int), v.astype(int)
+        u, v = u - i, v - j
+        return np.stack([(m[j, i] * (1 - u) + m[j, i + 1] * u) * (1 - v) + (m[j + 1, i] * (1 - u) + m[j + 1, i + 1] * u) * v for m in (wx, wy)], 1)
+
+    def bent(Q):
+        R = Q - at(Q)
+        return Q - at(R)                                    # (twice: the map is read where the point ends up)
+    P = np.asarray(P, float)
+    A = bent(P)
+    if turn is None:
+        return A
+    d = 0.8 * np.stack([-np.sin(turn), np.cos(turn)], 1)
+    v = bent(P + d) - bent(P - d)
+    return np.c_[A, np.arctan2(-v[:, 0], v[:, 1])]
+
+
 def trample(w, h):
     """Rasterise fc.people.FOOTFALL onto the map grid: soft disks where people stand, capsules along the tracks they walked,
     the overlap churned hardest.  (A track of several lengths, each beginning where the last one ended, is one track: where
@@ -90,12 +132,8 @@ def trample(w, h):
     acc = np.zeros((h, w), np.float32)
     xs = X0 + (np.arange(w) + 0.5) * RES
     ys = Y0 + (np.arange(h) + 0.5) * RES
-    rg = np.random.default_rng(1644)
-
-    def drift(sigma, amp):
-        q = blur(rg.standard_normal((h, w)).astype(np.float32), sigma / RES)
-        return q * (amp / float(q.std()))
-    wx, wy = (drift(2.4, 0.26) + drift(0.8, 0.09) for _ in range(2))
+    wx, wy = _wander_maps()
+    own = set(people.WALKED)                               # (the film's own walkers print their tracks themselves, under their feet)
     runs = []
     for f in people.FOOTFALL:
         q = runs[-1][-1] if runs else None
@@ -105,6 +143,7 @@ def trample(w, h):
             runs.append([f])
     for run in runs:
         rad, wt = run[0][-2:]
+        k = 0.0 if run[0] in own else 1.0
         P = np.array([f[1:3] for f in run] + ([run[-1][3:5]] if run[0][0] == 'line' else []), float)
         i0, i1 = np.searchsorted(xs, (P[:, 0].min() - rad * 2, P[:, 0].max() + rad * 2))
         j0, j1 = np.searchsorted(ys, (P[:, 1].min() - rad * 2, P[:, 1].max() + rad * 2))
@@ -117,7 +156,7 @@ def trample(w, h):
             if k1 <= k0 or m1 <= m0:
                 continue
             gx, gy = np.meshgrid(xs[k0:k1], ys[m0:m1])
-            gx, gy = gx + wx[m0:m1, k0:k1], gy + wy[m0:m1, k0:k1]
+            gx, gy = gx + k * wx[m0:m1, k0:k1], gy + k * wy[m0:m1, k0:k1]
             v = b - a
             t = np.clip(((gx - a[0]) * v[0] + (gy - a[1]) * v[1]) / max(float(v @ v), 1e-6), 0, 1)
             box = near[m0 - j0:m1 - j0, k0 - i0:k1 - i0]
@@ -150,7 +189,7 @@ def bake(spp=4, sun_el=30.0):
             # people neither stand in the map nor shade it: the snow lies on under their feet
             vis[ob.name] = ('hide_render', ob.hide_render)
             ob.hide_render = True
-        elif ob.type == 'LIGHT' or ob.name in SKIP:
+        elif ob.type == 'LIGHT' or ob.name in SKIP or any(t in ob.name.lower() for t in ('smoke', 'plume', 'steam')):    # (snow lies on none of these)
             vis[ob.name] = ('hide_render', ob.hide_render)
             ob.hide_render = True
         elif ob.name.endswith(OCCLUDE_ONLY) or any(t in ob.name.lower() for t in TREES):

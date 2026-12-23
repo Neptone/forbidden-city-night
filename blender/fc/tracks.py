@@ -6,8 +6,9 @@ round it - instanced along every path in fc.people.FOOTFALL, left and right alte
 per walker.  Men who walk during a shot leave their prints as they go: each of their prints knows
 the frame it was made on ('t_on') and is not there before it.
 
-Where many stood or passed the prints fall one over another and the crust goes to pieces: there the ground is laid with
-pieces of churned snow (_churn), and single prints only stray out from its edges.
+Where many stood the prints fall one over another and the crust goes to pieces: there the ground is laid with pieces of
+churned snow (_churn); a way many have taken is a beaten track, laid length to length so that it runs on unbroken (_strip).
+Single prints only stray out from their edges.
 
 Placed by fc.snowmap.bake, which knows the ground height and where the sky (and so the snow) is
 open: none on swept paving, stairs, wall tops or under the eaves."""
@@ -148,11 +149,57 @@ def _churn(k):
     return mb.obj(name, [mats.mat('snow_print')], proto_coll())
 
 
+NSTRIP = 8                    # lengths of beaten track: the first half of them lightly walked, the others trodden to pieces
+SPAN = 1.8                    # metres of track each length covers (it is longer: its ends run in under its neighbours')
+
+
+def _strip(k):
+    """A length of a beaten track, along +y: the prints of a few men there and back, one over another down the middle, the
+    crust standing between them and along the sides."""
+    name = f'P_strip_{k}'
+    ob = bpy.data.objects.get(name)
+    if ob is not None:
+        return ob
+    r = rng(820 + k)
+    heavy = k >= NSTRIP // 2
+    x, y = np.meshgrid(np.linspace(-0.8, 0.8, 70), np.linspace(-1.3, 1.3, 118), indexing='ij')
+    n1, n2, n3 = _value_noise(x + 7, y + 7, r, 0.42), _value_noise(x + 7, y + 7, r, 0.085), _value_noise(x + 7, y + 7, r, 0.036)
+    rho = np.abs(x + 0.05 * math.sin(k) * np.cos(y * 2.4)) + 0.12 * n1
+
+    def soft(v):
+        v = np.clip(v, 0, 1)
+        return v * v * (3 - 2 * v)
+    end = soft((1.26 - np.abs(y) + 0.08 * n1) / 0.36)
+    m = soft(((0.66 if heavy else 0.56) - rho) / 0.3) * end
+    mid = soft((0.36 - rho) / 0.3) * end * (1.0 if heavy else 0.35)
+    z = m * (0.027 + 0.008 * n1) * (1 - 0.5 * mid) + 0.006 * n2 * m
+    deep = np.zeros_like(z)
+    for _ in range(8 if heavy else 4):
+        off, way = r.normal(0, 0.19 if heavy else 0.17), float(r.choice([0.0, math.pi]))
+        step, q = r.uniform(0.5, 0.6), r.uniform(0, 0.55)
+        foot = float(r.choice([-1.0, 1.0]))
+        while q < 2.6:
+            d = _sole(x, y, off + foot * r.uniform(0.07, 0.1) + r.normal(0, 0.025), q - 1.3, way + foot * r.uniform(0.04, 0.2) + r.normal(0, 0.09)) + 0.005 * n3
+            w = soft((d + 0.008) / 0.02)
+            floor = 0.004 + 0.011 * r.random() ** 2 + 0.002 * n3
+            rim = 0.0095 * (1 - 0.4 * mid) * np.exp(-(np.clip(d - 0.012, 0, None) / 0.03) ** 2) * (1 + 0.7 * n2) * np.clip(m * 2, 0, 1)
+            z = np.where(w < 1, np.minimum(z, floor) * (1 - w) + (z + rim) * w, z + rim)
+            deep = np.maximum(deep * np.clip(w + 0.55, 0, 1), (1 - w) * np.clip(end * 3, 0, 1))
+            q, foot = q + step * (1 + r.normal(0, 0.09)), -foot
+    z = np.minimum(z, 0.058) + 0.004 * n3 * np.clip(m * 1.6, 0, 1) * (1 - deep)
+    edge = np.clip((0.12 - m) / 0.12, 0, 1)                      # (sides and ends slip under the untouched snow)
+    z = z - 0.006 * edge - 0.05 * np.clip(rho - 0.74, 0, 1) - 0.05 * np.clip(np.abs(y) - 1.2, 0, 1)
+    deep = np.clip(0.62 * deep * np.clip(m * 2.4, 0, 1) + 0.18 * m + 0.18 * mid, 0, 1)
+    mb = MB()
+    grid(mb, np.stack([x, y, z], -1), UV=np.stack([x, y], -1), vcol=np.stack([deep, deep, deep, np.ones_like(deep)], -1))
+    return mb.obj(name, [mats.mat('snow_print')], proto_coll())
+
+
 def churned(r):
-    """Where to lay them: (x, y) for every place a party stood and every lane much walked."""
-    from . import people
+    """Where to lay them: (x, y) for every place a party stood, and (x, y, yaw, how much walked) for every length of beaten track."""
+    from . import people, snowmap as sm
     own = set(people.WALKED)
-    out = []
+    out, way = [], []
     for f in people.FOOTFALL:
         if f in own:
             continue
@@ -168,15 +215,16 @@ def churned(r):
             L = math.hypot(xb - xa, yb - ya)
             if w < 0.5 or hw < 0.5 or L < 0.5:
                 continue
-            # a beaten track is unbroken: piece upon piece along it, as many abreast as it is wide
-            gap = float(np.interp(w, (0.5, 0.66), (1.15, 0.78)))
-            m, wide = max(1, int(round(L / gap))), max(1, int(round((hw - 0.1) / 0.62)))
-            n = m * wide
-            t = (np.tile(np.arange(m), wide) + r.uniform(0.12, 0.88, n)) / m
-            o = (np.repeat(np.linspace(-1, 1, wide) if wide > 1 else np.zeros(1), m) * max(hw - 0.55, 0.0)) + r.normal(0, 0.14, n)
+            # a beaten track is unbroken: length upon length along it, as many abreast as it is wide
+            m, wide = max(1, int(math.ceil(L / SPAN))), max(1, int(round((hw - 0.1) / 0.55)))
             ux, uy = (xb - xa) / L, (yb - ya) / L
-            out.append(np.c_[xa + ux * L * t - uy * o, ya + uy * L * t + ux * o])
-    return np.concatenate(out) if out else np.zeros((0, 2))
+            for o in (np.linspace(-1, 1, wide) * (hw - 0.5) if wide > 1 else (0.0,)):
+                t = (np.arange(m) + (0.5 if wide == 1 else r.uniform(0.3, 0.7))) * L / m
+                off = o + r.normal(0, 0.05, m)
+                way.append(np.c_[xa + ux * t - uy * off, ya + uy * t + ux * off, np.full(m, math.atan2(-ux, uy)) + r.normal(0, 0.05, m), np.full(m, w)])
+    out = np.concatenate(out) if out else np.zeros((0, 2))
+    way = np.concatenate(way) if way else np.zeros((0, 4))
+    return sm.wander(out), np.c_[sm.wander(way[:, :2], turn=way[:, 2]), way[:, 3]]
 
 
 def _timed_group(proto):
@@ -247,7 +295,12 @@ def footfall_prints(r):
             n = int(min(math.pi * rad * rad * w * (0.9 if w >= 0.5 else 1.5), 260))
             a, q = r.uniform(0, 2 * math.pi, n), rad * np.sqrt(r.random(n) * (0.75 if w >= 0.5 else 1.0) + (0.25 if w >= 0.5 else 0.0)) * (1.25 if w >= 0.5 else 1.05)
             out.append(np.c_[x + q * np.cos(a), y + q * np.sin(a), r.uniform(0, 2 * math.pi, n), r.uniform(0.6, 1.1, n)])
-    return np.concatenate(out) if out else np.zeros((0, 4))
+    if not out:
+        return np.zeros((0, 4))
+    from . import snowmap as sm
+    P = np.concatenate(out)
+    P[:, :2] = sm.wander(P[:, :2])
+    return P
 
 
 def place(H, G):
@@ -285,22 +338,32 @@ def place(H, G):
             if tm:
                 ob.modifiers['inst'].node_group = _timed_group(pr)
             n += int(q.sum())
-    B = churned(r)
-    i = np.floor((B[:, 0] - sm.X0) / sm.RES).astype(int)
-    j = np.floor((B[:, 1] - sm.Y0) / sm.RES).astype(int)
-    ok = (i > 2) & (i < w_ - 3) & (j > 2) & (j < h_ - 3)
-    B, i, j = B[ok], i[ok], j[ok]
-    wide = level.copy()                                      # (two square metres need more level ground than one boot)
-    for _ in range(1):
-        wide = sm._dmax(wide)
-    ok = (wide[j, i] < 0.06) & (G[j, i] > 0.6) & (np.abs(B[:, 0]) > 5.5) & (H[j, i] > -2.0)
-    B, i, j = B[ok], i[ok], j[ok]
+    B, W = churned(r)
+    wide = sm._dmax(level)                                   # (two square metres need more level ground than one boot)
+
+    def lie(Q, reach):
+        i = np.floor((Q[:, 0] - sm.X0) / sm.RES).astype(int)
+        j = np.floor((Q[:, 1] - sm.Y0) / sm.RES).astype(int)
+        ok = (i > 2) & (i < w_ - 3) & (j > 2) & (j < h_ - 3)
+        Q, i, j = Q[ok], i[ok], j[ok]
+        ok = (wide[j, i] < 0.06) & (G[j, i] > 0.6) & (np.abs(Q[:, 0]) > reach) & (H[j, i] > -2.0)
+        return Q[ok], H[j[ok], i[ok]] - 0.001 + r.uniform(-0.003, 0.003, int(ok.sum()))
+    B, zb = lie(B, 5.5)
     var = r.integers(0, NCHURN, len(B))
     for k in range(NCHURN):
         q = var == k
         if q.any():
             m = int(q.sum())
             S = np.c_[r.choice([-1.0, 1.0], m) * r.uniform(0.85, 1.15, m), r.uniform(0.85, 1.15, m), r.uniform(0.8, 1.2, m)]
-            instance(f'Churned_{k}', _churn(k), np.c_[B[q], H[j[q], i[q]] - 0.001 + r.uniform(-0.003, 0.003, m)], quat_z(r.uniform(0, 2 * math.pi, m)), S, C)
-    print(f'[tracks] {n} boot prints, {int(timed.sum())} made during the film; {len(B)} pieces of churned snow')
+            instance(f'Churned_{k}', _churn(k), np.c_[B[q], zb[q]], quat_z(r.uniform(0, 2 * math.pi, m)), S, C)
+    W, zw = lie(W, 5.2)
+    half = NSTRIP // 2
+    var = r.integers(0, half, len(W)) + half * (r.random(len(W)) < np.interp(W[:, 3], (0.5, 0.64), (0.1, 0.95)))
+    for k in range(NSTRIP):
+        q = var == k
+        if q.any():
+            m = int(q.sum())
+            S = np.c_[r.choice([-1.0, 1.0], m) * r.uniform(0.92, 1.1, m), r.uniform(1.0, 1.08, m), r.uniform(0.85, 1.15, m)]
+            instance(f'Beaten_{k}', _strip(k), np.c_[W[q, :2], zw[q]], quat_z(W[q, 2] + math.pi * r.integers(0, 2, m)), S, C)
+    print(f'[tracks] {n} boot prints, {int(timed.sum())} made during the film; {len(B)} pieces of churned snow, {len(W)} lengths of beaten track')
     return n
