@@ -180,8 +180,10 @@ class MB:
             cols = []
             for c, l in zip(self.C, self.L):
                 cols.append(c if c is not None else np.ones((len(l), 4), np.float32))
-            ca = me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
-            ca.data.foreach_set('color', np.concatenate(cols).ravel())
+            c = np.concatenate(cols)
+            # (a byte a channel: as floats, the colours of the whole palace took well over a gigabyte)
+            ca = me.color_attributes.new('Col', 'BYTE_COLOR' if c.min() >= 0.0 and c.max() <= 1.0 else 'FLOAT_COLOR', 'CORNER')
+            ca.data.foreach_set('color', c.ravel())
         me.update(calc_edges=True)
         return me
 
@@ -431,6 +433,43 @@ def instance(name, proto, P, Q=None, S=None, collection=None, attrs=None):
     mod = ob.modifiers.new('inst', 'NODES')
     mod.node_group = instancer_group(proto)
     return ob
+
+
+def slim_meshes():
+    """Last thing before saving: drop the texture coordinates and colours no material of a mesh reads, and the
+    editor's selection flags.  Returns the megabytes given back."""
+    seen = {}
+
+    def uses(tree):
+        if tree not in seen:
+            s = seen[tree] = set()
+            for n in tree.nodes:
+                if n.type == 'GROUP' and n.node_tree:
+                    s |= uses(n.node_tree)
+                elif (n.type == 'TEX_COORD' and n.outputs['UV'].is_linked) or n.type in ('UVMAP', 'NORMAL_MAP', 'TANGENT') or \
+                        (n.type == 'TEX_IMAGE' and not n.inputs['Vector'].is_linked):
+                    s.add('UVMap')
+                elif n.type == 'ATTRIBUTE':
+                    s.add(n.attribute_name)
+                elif n.type == 'VERTEX_COLOR':
+                    s.add(n.layer_name or 'Col')
+        return seen[tree]
+    freed = 0
+    for me in bpy.data.meshes:
+        need = set()
+        for m in me.materials:
+            if m and m.node_tree:
+                need |= uses(m.node_tree)
+        for (nm, size) in (('UVMap', 8), ('Col', 4)):
+            if nm in me.attributes and nm not in need and len(me.materials):
+                freed += len(me.loops) * size
+                me.attributes.remove(me.attributes[nm])
+        for nm in ('.select_vert', '.select_edge', '.select_poly'):
+            a = me.attributes.get(nm)
+            if a:
+                freed += len(a.data)
+                me.attributes.remove(a)
+    return freed / 1e6
 
 
 def proto_from_mb(name, mb, mats):

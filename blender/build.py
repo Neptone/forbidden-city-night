@@ -35,6 +35,8 @@ def main(argv=None):
     from fc import snowmap
     snowmap.bake()
     env.haze_outputs()                          # (the drifts and boot prints brought new materials)
+    from fc import core
+    print(f'[build] unused mesh data dropped: {core.slim_meshes():.0f} MB')
     n_obj = len(bpy.data.objects)
     n_v = sum(len(o.data.vertices) for o in bpy.data.objects if o.type == 'MESH')
     print(f'[build] objects {n_obj}  mesh verts {n_v:,}  time {time.time() - t0:.1f}s')

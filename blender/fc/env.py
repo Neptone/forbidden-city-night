@@ -185,6 +185,7 @@ def render_settings(engine='CYCLES', res=(1920, 1080), samples=64, pct=100, fps=
             c.use_light_tree = True
         except Exception:
             pass
+        c.debug_use_compact_bvh = True          # (a third less memory for the geometry, a little slower)
         c.use_auto_tile = True
         c.tile_size = 1024
     vl = sc.view_layers[0]

@@ -950,14 +950,12 @@ def m_wall_red(name):
     tide = b.noise(b.comb(b.math('MULTIPLY', h, 0.11), b.math('MULTIPLY', z, 0.16), 3.0), 1.0, 4, 0.6)
     k = b.maprange(tide, 0.3, 0.7, 0.74, 1.22)
     c = b.mixc(1.0, c, b.comb(k, k, b.math('MULTIPLY', k, 1.02)), 'MULTIPLY')
-    # squares re-plastered in other years: a few cells of a coarse grid, their edges broken
-    wob = b.math('MULTIPLY', b.math('SUBTRACT', b.noise(pos, 0.9, 3, 0.6), 0.5), 0.9)
-    hu = b.math('DIVIDE', b.math('ADD', h, wob), 4.3)
-    row = b.math('FLOOR', b.math('DIVIDE', b.math('ADD', z, wob), 2.6))
-    cu = b.math('ADD', hu, b.math('MULTIPLY', row, 0.37))
-    cell = b.white(b.comb(b.math('FLOOR', cu), row, 7.0))
-    c = b.mixc(b.math('MULTIPLY', b.math('GREATER_THAN', cell, 0.86), 0.42), c, (0.33, 0.082, 0.05))
-    c = b.mixc(b.math('MULTIPLY', b.math('LESS_THAN', cell, 0.09), 0.4), c, (0.12, 0.027, 0.021))
+    # stretches re-plastered in other years, no two alike and none with a ruled edge: they show as a slightly
+    # different red, feathered where the trowel ran out
+    wob = b.math('ADD', b.math('MULTIPLY', b.math('SUBTRACT', b.noise(pos, 0.45, 3, 0.6), 0.5), 5.0), b.math('MULTIPLY', b.math('SUBTRACT', b.noise(pos, 3.0, 3, 0.65), 0.5), 0.7))
+    pn = b.noise(b.comb(b.math('MULTIPLY', b.math('ADD', h, wob), 0.075), b.math('MULTIPLY', b.math('ADD', z, b.math('MULTIPLY', wob, 0.6)), 0.16), 7.0), 1.0, 2, 0.5)
+    c = b.mixc(b.maprange(pn, 0.6, 0.655, 0.0, 0.24), c, (0.31, 0.074, 0.046))
+    c = b.mixc(b.maprange(pn, 0.4, 0.35, 0.0, 0.26), c, (0.125, 0.027, 0.021))
     # rain and thaw let down from the coping: dark runs, each its own length and width
     r_ = b.sep(b.attr('Col'))[0]
     d = b.math('MULTIPLY', b.math('SUBTRACT', 1.0, r_), 10.0)
