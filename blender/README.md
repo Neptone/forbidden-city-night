@@ -88,13 +88,13 @@ frames for cross-dissolves, so the render range is 4 440 frames.
 ```bash
 # 4K master on NVIDIA GPUs (frames already rendered are skipped; machines can share the folder)
 blender -b cache/fc_full.blend -P render/render_film.py -- --out frames_4k --res 3840x2160 --spp 128 --device OPTIX
-python render/ambience.py render/ambience.wav
-python render/assemble.py frames_4k film_4k.mp4 --codec libx265 --crf 16 --audio render/ambience.wav
+python render/soundtrack.py render/soundtrack.wav
+python render/assemble.py frames_4k film_4k.mp4 --codec libx265 --crf 16 --audio render/soundtrack.wav
 
 # without a GPU: render one frame in eight, make the others from them
 python render/render_film.py --blend cache/fc_full.blend --out keys --res 1280x720 --spp 12 --keys 8
 python render/inbetween.py keys frames            # needs opencv-python-headless
-python render/assemble.py frames film.mp4 --audio render/ambience.wav
+python render/assemble.py frames film.mp4 --audio render/soundtrack.wav
 ```
 
 `inbetween.py` does not blur one picture into the next. Each key frame is saved with its depth, the path of the camera
@@ -149,5 +149,5 @@ The 4K master is therefore a GPU job. This repository includes everything needed
 | `fc/env.py`, `fc/look.py` | Sky, moon, render settings, compositor, look parameters |
 | `fc/shots.py` | The 11-shot camera tour: paths, the moon and light of each shot, captions |
 | `fc/cull.py` | What a shot can see: strips the scene for it before rendering, and gives far roofs a light mesh |
-| `render/` | `render_film.py` the frames, `inbetween.py` the frames between key frames, `assemble.py` cut and encoding, `ambience.py` the soundtrack |
+| `render/` | `render_film.py` the frames, `inbetween.py` the frames between key frames, `assemble.py` cut and encoding, `soundtrack.py` the sound |
 | `tests/` | `t_piece.py` one object (`aoshan`, `figures row=a`, `mast`, `lantern`, `carving` …), `t_cloth.py` a draped robe in clay, `t_site.py` part of the palace (`what=wumen,moat,people …`), `t_review.py` the eight review angles, each at the moment of the shot it stands for (`whole=view` keeps what the stripping would remove, to compare), `t_film.py` stills from the tour, `t_between.py` made frames against rendered ones |

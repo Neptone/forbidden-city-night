@@ -156,7 +156,9 @@ def side_palaces(C):
                 (cx - 15, -251.5), (cx - 15, -270.0), (cx - 4.5, -270.0), (cx - 4.5, -287.5), (cx - 16, -287.5)]
         parts.poly_profile(mb, poly, parts.XUMI, 0, 1.6, 4, scale_o=1.6)
         parts.poly_cap(mb, poly, 1.6, 3)
-        parts.stairs(mb, cx, -306.5, 0, 1.6, 9.0, direction=-1, mat=4, riser_mat=5)
+        sb = MB()
+        parts.flight(mb, sb, cx, -306.5, 0, 1.6, 9.0, direction=-1, mat=4, riser_mat=5)
+        sb.obj(e + '_snow', [mats.mat('snow')], D)
         mb.obj(e + '_walls', wall_mats(['pave', 'marble', 'marble_riser']), D)
         H[e.lower() + '_men'] = gate_hall(D, e + '_Men', cx, S['y0'] + 1.0, plaque=e.lower() + '_men', bw=(3.9, 4.8, 3.9), bd=(3.4, 3.4), ch=4.8,
                                           tm=(0.8, 1.1), dg=(1, 0.08), ove=1.4)

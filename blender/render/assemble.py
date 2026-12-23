@@ -3,7 +3,7 @@ render handles, optional motion interpolation (for 12 fps previews), title and e
 caption with the place and the hour at the start of every shot, light film grain and the ambient soundtrack, encoded with ffmpeg.
 
   python render/assemble.py <frames_dir> <out.mp4> [--size 3840x2160] [--crf 16] [--codec libx265]
-                            [--no-titles] [--no-captions] [--audio render/ambience.wav]
+                            [--no-titles] [--no-captions] [--audio render/soundtrack.wav]
 
 Reads <frames_dir>/shots.json written by render_film.py.  Needs ffmpeg (with libfreetype for
 the titles) and a CJK font (Noto Serif CJK is used when present).

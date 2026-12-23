@@ -381,6 +381,16 @@ def drifts(H, G, B, rise=1.4, reach=8, depth=0.75, seed=5):
     return _drift_mesh(F_['Z'], F_['act'], F_['hgt'], F_['xs'], F_['ys'], t_)
 
 
+def _flights(Hn):
+    """Cells on a flight of steps: climbing steadily along the rows or the columns, a step or two to every half metre."""
+    out = np.zeros(Hn.shape, bool)
+    for dj, di in ((1, 0), (0, 1)):
+        a, b = _shift(Hn, dj, di, -1e3) - Hn, Hn - _shift(Hn, -dj, -di, -1e3)
+        on = (a * b > 0) & (np.minimum(np.abs(a), np.abs(b)) > 0.08) & (np.maximum(np.abs(a), np.abs(b)) < 0.42)
+        out |= on | _shift(on, dj, di, False) | _shift(on, -dj, -di, False)
+    return out
+
+
 def drift_field(H, G, B, rise=1.4, reach=8, depth=0.75, seed=5):
     """The drift surface on the map grid: Z (m) and the active cells (see drifts())."""
     h_, w_ = H.shape
@@ -405,6 +415,10 @@ def drift_field(H, G, B, rise=1.4, reach=8, depth=0.75, seed=5):
     ok = level & (dist < 99) & inside
     # every other limit fades the drift out rather than cutting it off (a cut leaves a little cliff)
     soft = (np.clip((G - 0.5) / 0.15, 0, 1) * np.clip(1.0 - B / 0.35, 0, 1) * np.clip((ax - 4.0) / 1.2, 0, 1)).astype(np.float32)
+    # nor on steps: the snow there lies tread by tread (parts.tread_snow), not in a sheet across them
+    steps = _flights(Hn)
+    ok &= ~steps
+    soft *= np.clip(1.0 - 2.2 * blur(steps.astype(np.float32), 1.0), 0, 1)
     r = np.random.default_rng(seed)
     var = blur(r.random(H.shape).astype(np.float32), 3.0)
     var = (var - var.min()) / max(float(var.max() - var.min()), 1e-6)

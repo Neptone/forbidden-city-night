@@ -135,13 +135,6 @@ def simple_platform(mb, cx, cy, hx, hy, h, mat_side=0, mat_top=1, xumi=True):
     return poly
 
 
-def stair(mb, cx, cy_edge, z0, z1, width, direction=-1, yulu=0.0, mat=0, rot=0.0, pivot=(0, 0)):
-    M = None
-    if rot:
-        M = T(pivot[0], pivot[1], 0, rot) @ T(-pivot[0], -pivot[1], 0)
-    return parts.stairs(mb, cx, cy_edge, z0, z1, width, direction=direction, yulu=yulu, mat=mat, yulu_mat=mat, M=M)
-
-
 # ───────────────────────────────────────────────────────────── hall presets (Ming)
 def build_halls(C):
     H = {}
@@ -291,11 +284,9 @@ def santai(C):
         pts = [(edges[2] - dirn * 0.35, th * 3)]
         for k in (2, 1, 0):
             zt, zb = th * (k + 1), th * k
-            parts.stairs(mb, cx, ystart, zb, zt, wd, direction=dirn, yulu=yl, mat=0, yulu_mat=3, riser_mat=2, run_per_step=run, rise=rise)
             yfoot = ystart + dirn * L
             # the way up to the great hall is swept, a lane on either side of the 御路; on the side flights the snow lies
-            parts.tread_snow(sb, cx, ystart, zb, zt, wd, run=run, rise=rise, direction=dirn, yulu=yl, lane=1.75 if yl else None,
-                             seed=int(cx) + 10 * k + (5 if dirn > 0 else 0) + 40)
+            parts.flight(mb, sb, cx, ystart, zb, zt, wd, direction=dirn, run=run, rise=rise, yulu=yl, lane=1.75 if yl else None, mat=0, yulu_mat=3, riser_mat=2)
             pts += [(ystart, zt), (yfoot, zb)] if k < 2 else [(yfoot, zb)]
             if k > 0:
                 yland = yfoot + dirn * 1.6
@@ -315,25 +306,26 @@ def santai(C):
 
 # ───────────────────────────────────────────────────────────── platforms for halls/gates
 def hall_platforms(C, H):
-    mb = MB()
+    mb, sb = MB(), MB()
+    st = dict(mat=0, yulu_mat=3, riser_mat=2)
     # 皇極門 须弥座 platform with stairs (3 south + 3 north)
     simple_platform(mb, 0, Y['huangji_men'], 36, 16.5, 3.44, 0, 1)
     parts.railing('HJM_rail', parts.offset_poly(parts.rect(0, Y['huangji_men'], 36, 16.5), -0.3), 3.44, C, spacing=1.5,
                   gaps=[(-6.675, 6.675, -400, 400), (-21.675, -15.325, -400, 400), (15.325, 21.675, -400, 400)])
     for d, ye in ((-1, Y['huangji_men'] - 16.5), (1, Y['huangji_men'] + 16.5)):
-        parts.stairs(mb, 0, ye, 0, 3.44, 13, direction=d, yulu=4.0, mat=0, yulu_mat=3, riser_mat=2, run_per_step=0.34)
+        parts.flight(mb, sb, 0, ye, 0, 3.44, 13, direction=d, yulu=4.0, run=0.34, lane=1.4, **st)
         for sx in (-1, 1):
-            parts.stairs(mb, sx * 18.5, ye, 0, 3.44, 6, direction=d, mat=0, riser_mat=2, run_per_step=0.34)
+            parts.flight(mb, sb, sx * 18.5, ye, 0, 3.44, 6, direction=d, run=0.34, **st)
     # flank gates
     for sx in (1, -1):
         simple_platform(mb, sx * 72, Y['huangji_men'], 10, 6.5, 1.5, 0, 1)
         for d in (-1, 1):
-            parts.stairs(mb, sx * 72, Y['huangji_men'] + d * 6.5, 0, 1.5, 6, direction=d, mat=0, riser_mat=2)
+            parts.flight(mb, sb, sx * 72, Y['huangji_men'] + d * 6.5, 0, 1.5, 6, direction=d, **st)
     # 乾清門 platform + stairs + 丹陛 raised walkway to 乾清宮
     simple_platform(mb, 0, Y['qianqing_men'], 18, 9.5, 1.5, 0, 1)
     parts.railing('QQM_rail', parts.offset_poly(parts.rect(0, Y['qianqing_men'], 18, 9.5), -0.3), 1.5, C,
                   gaps=[(-6.175, 6.175, -400, Y['qianqing_men']), (-5.8, 5.8, Y['qianqing_men'], 400)])
-    parts.stairs(mb, 0, Y['qianqing_men'] - 9.5, 0, 1.5, 12, direction=-1, yulu=3.5, mat=0, yulu_mat=3, riser_mat=2)
+    parts.flight(mb, sb, 0, Y['qianqing_men'] - 9.5, 0, 1.5, 12, direction=-1, yulu=3.5, lane=1.3, **st)
     # 后三宫 shared platform (乾清宮 / 交泰殿 / 坤寧宮 sit on one I-shaped platform in the Ming layout)
     poly = [(-32, 140), (32, 140), (32, 178), (12, 178), (12, 222), (30, 222), (30, 258), (-30, 258), (-30, 222), (-12, 222), (-12, 178), (-32, 178)]
     parts.poly_profile(mb, poly, parts.XUMI, 0, 2.9, 0, scale_o=1.6)
@@ -345,13 +337,13 @@ def hall_platforms(C, H):
     mb.add(V, [(0, 1, 2, 3)], mat=1)
     parts.railing('Danbi_rail_w', [(-5.8, Y['qianqing_men'] + 10), (-5.8, 127)], 1.5, C, closed=False, chishou=False)
     parts.railing('Danbi_rail_e', [(5.8, Y['qianqing_men'] + 10), (5.8, 127)], 1.5, C, closed=False, chishou=False)
-    parts.stairs(mb, 0, 258, 0, 2.9, 10, direction=1, mat=0, riser_mat=2)
+    parts.flight(mb, sb, 0, 258, 0, 2.9, 10, direction=1, lane=1.6, **st)
     # 坤寧門 platform
     simple_platform(mb, 0, Y['kunning_men'], 10, 6, 0.9, 0, 1, xumi=False)
     # 欽安殿 platform with railings
     simple_platform(mb, 0, Y['qinan'], 17, 11, 1.6, 0, 1)
     parts.railing('QA_rail', parts.offset_poly(parts.rect(0, Y['qinan'], 17, 11), -0.3), 1.6, C, gaps=[(-3.175, 3.175, 0, 330)])
-    parts.stairs(mb, 0, Y['qinan'] - 11, 0, 1.6, 6, direction=-1, mat=0, riser_mat=2)
+    parts.flight(mb, sb, 0, Y['qinan'] - 11, 0, 1.6, 6, direction=-1, **st)
     # 文樓 / 武樓 platforms
     for sx in (1, -1):
         simple_platform(mb, sx * 112, -205, 10, 20, 1.5, 0, 1)
@@ -374,6 +366,7 @@ def hall_platforms(C, H):
     for sx in (-1, 1):            # 丹陛 ramp up to the 后三宫 platform
         parts.stair_rail(rb, sx * 5.8, [(127.0, 1.5), (140.3, 2.9)], drum=False, snow_mat=1)
     rb.obj('Platform_stair_rails', [mats.mat('marble_rail'), mats.mat('snow')], C)
+    sb.obj('Platform_snow', [mats.mat('snow')], C)
     mb.obj('Platforms', M_mat(['marble', 'pave', 'marble_riser', 'yulu']), C)
 
 
@@ -861,18 +854,19 @@ def taimiao(C):
     wall_loop(mb, [(100, -1085), (380, -1085), (380, -585), (100, -585)], h=7.0, gaps=[(3, 230, 250)])
     wall_loop(mb, [(170, -905), (310, -905), (310, -645), (170, -645)], h=6.0, gaps=[(0, 62, 78)])
     mb.obj('Taimiao_walls', wall_mats(), C)
-    mb = MB()
+    mb, sb = MB(), MB()
     poly = parts.rect(cx, cy, 44, 22)
     for k in range(3):
         p = parts.offset_poly(np.array(poly, float), -3.0 * k)
         parts.poly_profile(mb, p, parts.XUMI, 1.1 * k, 1.1, 0, scale_o=1.0)
         parts.poly_cap(mb, p, 1.1 * (k + 1), 1)
     for k in range(3):
-        parts.stairs(mb, cx, cy - 22 + 3.0 * k, 1.1 * k, 1.1 * (k + 1), 10, direction=-1, yulu=3.0, mat=0, yulu_mat=3, riser_mat=2)
+        parts.flight(mb, sb, cx, cy - 22 + 3.0 * k, 1.1 * k, 1.1 * (k + 1), 10, direction=-1, yulu=3.0, mat=0, yulu_mat=3, riser_mat=2)
     simple_platform(mb, cx, -740, 34, 14, 1.8, 0, 1)
     simple_platform(mb, cx, -690, 34, 14, 1.8, 0, 1)
     simple_platform(mb, cx, -878, 18, 8, 1.4, 0, 1)
     mb.obj('Taimiao_plat', M_mat(['marble', 'pave', 'marble_riser', 'yulu']), C)
+    sb.obj('Taimiao_snow', [mats.mat('snow')], C)
     Hall('Taimiao_Qian', cx, cy, 3.3, bw=[4.6, 5.0, 5.4, 5.8, 7.2, 5.8, 5.4, 5.0, 4.6], bd=[4.6, 5.6, 6.0, 5.6, 4.6], ch=7.4, roof='wudian', double=True,
          gallery='around', dg=(2, 0.11), dg2=(3, 0.12), ove=2.2, ove2=2.6, plaque='taimiao', beasts=9, push=1.2, glow=0.05,
          slopes=(0.5, 0.65, 0.8, 0.95, 1.05)).build(C)

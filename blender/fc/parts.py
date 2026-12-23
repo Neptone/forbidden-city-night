@@ -650,7 +650,10 @@ def tread_snow(mb, cx, y_top, z0, z1, width, run=0.32, rise=0.15, direction=-1, 
     rh = (z1 - z0) / n
     spans = [(cx - width / 2, cx - yulu / 2), (cx + yulu / 2, cx + width / 2)] if yulu > 0 else [(cx - width / 2, cx + width / 2)]
     for (xa, xb) in spans:
-        x = np.linspace(xa + 0.01, xb - 0.01, int((xb - xa) / 0.12) + 2)
+        # (closed and rounded at both ends: beside the ramp one looks straight at them)
+        x = np.r_[xa + 0.01, xa + 0.013, xa + 0.035, np.linspace(xa + 0.08, xb - 0.08, int((xb - xa) / 0.12) + 2), xb - 0.035, xb - 0.013, xb - 0.01]
+        end = np.ones(len(x))
+        end[[1, 2, -3, -2]] = 0.55, 0.88, 0.88, 0.55
         mid, wob = (xa + xb) / 2, r.uniform(0, 6, 2)
         for i in range(n):
             zt, y0 = z1 - i * rh, y_top + direction * i * run
@@ -667,7 +670,8 @@ def tread_snow(mb, cx, y_top, z0, z1, width, run=0.32, rise=0.15, direction=-1, 
             o = np.ones_like(x)
             u = np.stack([0.004 * o, 0.09 * o, run * 0.7 * o, (run + 0.012) * o, run + 0.03 + 0.16 * k, run + 0.034 + 0.02 * k], 1)
             zz = np.stack([up, k * 1.06, k, k * 0.86, k * 0.42, -0.012 * o], 1)
-            zz = np.where((k < 0.006)[:, None], -0.02, zz)
+            zz = np.where((k < 0.006)[:, None], -0.02, zz * end[:, None])
+            zz[[0, -1]] = -0.02
             G = np.zeros((*u.shape, 3))
             G[..., 0] = x[:, None]
             G[..., 1] = y0 + direction * u
@@ -746,6 +750,13 @@ def stairs(mb, cx, y_top, z0, z1, width, run_per_step=0.32, rise=0.15, direction
         Vs = np.vstack([V, Vb])
         mb.add(Vs if M is None else xform(Vs, M), [(4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], mat=mat)
     return L
+
+
+def flight(mb, sb, cx, y_top, z0, z1, width, direction=-1, run=0.32, rise=0.15, yulu=0.0, lane=None, **k):
+    """A flight of steps and the snow that lies on it: stairs() into mb, tread_snow() into sb."""
+    stairs(mb, cx, y_top, z0, z1, width, run_per_step=run, rise=rise, direction=direction, yulu=yulu, **k)
+    tread_snow(sb, cx, y_top, z0, z1, width, run=run, rise=rise, direction=direction, yulu=yulu, lane=lane,
+               seed=int(abs(cx * 13.7 + y_top * 3.1)) % 9000 + (5 if direction > 0 else 0))
 
 
 def _hexa(mb, xa, xb, ya, yb, zab, zbb, zat, zbt, mat, M=None):

@@ -117,6 +117,14 @@ if piece == 'stand':
     for x, y in ((-3, -633), (3, -633)):
         lt = bpy.data.lights.new('l', 'POINT'); lt.energy = 200; lt.color = (1, 0.45, 0.2); lt.shadow_soft_size = 0.1
         o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (x, y, 2.0)
+if piece == 'stairs':                         # a flight of the great terrace with its ramp, and a side flight, under snow
+    from fc import parts
+    mb, sb = core.MB(), core.MB()
+    for cx, w, yl, lane in ((0.0, 15.0, 5.0, 1.75), (-14.0, 8.0, 0.0, None)):
+        parts.flight(mb, sb, cx, -628.0, 0, 2.71, w, run=0.34, yulu=yl, lane=lane, mat=0, yulu_mat=3, riser_mat=2)
+    core.boxz(mb, -22, -628, 0, 12, -616, 2.71, mat=0)
+    mb.obj('T_stairs', [mats.mat(n) for n in ('marble', 'pave', 'marble_riser', 'yulu')], C)
+    sb.obj('T_stair_snow', [mats.mat('snow')], C)
 if piece == 'hall':
     from fc.hall import Hall
     Hall('T_hall', 0, -628, 0.0, bw=[4.2, 5.0, 5.6, 5.0, 4.2], bd=[4.4, 5.2, 4.4], ch=5.6,
