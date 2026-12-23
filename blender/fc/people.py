@@ -652,14 +652,14 @@ def procession(C, L, name, start, heading, n, frames, speed=1.05, spacing=2.0, f
                     continue
                 a_ = p0 + d * ts[k] + side * lat[k]
                 b_ = p0 + d * ts[k + 1] + side * lat[k + 1]
-                FOOTFALL.append(('line', float(a_[0]), float(a_[1]), float(b_[0]), float(b_[1]), 0.42, 0.13))
+                FOOTFALL.append(('line', float(a_[0]), float(a_[1]), float(b_[0]), float(b_[1]), 0.42, 0.38))
             if i == 0 and fx == files[0]:
                 # and the lane the whole procession scuffed between and around its files
                 c0 = np.array(start, float) + side * float(np.mean(files))
                 a_ = c0 - d * (n * spacing + 60.0)
                 b_ = c0 + d * speed * (f1 - f0) / 24.0
                 hw = (max(files) - min(files)) / 2 + 0.9
-                FOOTFALL.append(('line', float(a_[0]), float(a_[1]), float(b_[0]), float(b_[1]), hw, 0.2))
+                FOOTFALL.append(('line', float(a_[0]), float(a_[1]), float(b_[0]), float(b_[1]), hw, 0.45))
             for f in sorted({1, f0, f1}):       # stand still until f0, then walk
                 ob.location = tuple(p0 + d * sp * max(f - f0, 0) / 24.0)
                 ob.keyframe_insert('location', frame=f)

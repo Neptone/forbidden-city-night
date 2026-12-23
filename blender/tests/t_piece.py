@@ -42,6 +42,11 @@ if piece == 'trees':
     for x, y in ((-3, -628), (5, -626)):
         lt = bpy.data.lights.new('l', 'POINT'); lt.energy = 250; lt.color = (1, 0.45, 0.2); lt.shadow_soft_size = 0.1
         o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (x, y, 2.6)
+if piece == 'stand':
+    dressing.racks('Santai_stand', [(0.0, -628.0, 0.0)], [0.0], C, seed=74, w=2.6, h=3.6, n=1, scale=0.95)
+    for x, y in ((-3, -633), (3, -633)):
+        lt = bpy.data.lights.new('l', 'POINT'); lt.energy = 200; lt.color = (1, 0.45, 0.2); lt.shadow_soft_size = 0.1
+        o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (x, y, 2.0)
 if piece == 'hall':
     from fc.hall import Hall
     Hall('T_hall', 0, -628, 0.0, bw=[4.2, 5.0, 5.6, 5.0, 4.2], bd=[4.4, 5.2, 4.4], ch=5.6,

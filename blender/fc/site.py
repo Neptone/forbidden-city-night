@@ -83,18 +83,21 @@ def paving(mb, x0, y0, x1, y1, z=0.0, mat=0):
 
 
 def snow_banks(mb, hw, y0, y1, z, mat, seed=0, skip=()):
-    """Snow shovelled off the swept imperial way, heaped in low lumpy berms along both kerbs,
-    broken where carts and feet crossed (each berm a separate tapered heap - no ribbon)."""
+    """Snow shovelled off the swept imperial way, heaped in low berms along both kerbs, broken
+    where carts and feet crossed (each berm a separate tapered heap - no ribbon): cut square at
+    the kerb by the shovel, a flat facet for every stroke of the blade; its crown a heap of
+    thrown clods softened by the night's snow; slumping away from the path."""
     from .core import grid
     r = rng(seed)
     lo, hi = min(y0, y1), max(y0, y1)
-    n = max(int((hi - lo) / 0.5), 2)
+    n = max(int((hi - lo) / 0.15), 2)
     ys = np.linspace(lo, hi, n)
     ph = r.uniform(0, 10, 4)
-    us = np.linspace(0, 1, 11)
+    us = np.linspace(0, 1, 17)
     # profile across a berm: a near-vertical face where the shovel cut it at the kerb, a lumpy
     # crown of thrown clods, then a long slump away from the path
     prof = np.where(us < 0.1, (us / 0.1) ** 0.45, 1.0) * (1 - (np.clip(us - 0.1, 0, None) / 0.9) ** 1.8)
+    cut = np.clip(1 - us / 0.16, 0, 1)                           # (how much of the stroke facet each column takes)
     for sx in (-1, 1):
         keep = np.ones(n, bool)
         for (a, b) in skip:
@@ -105,6 +108,13 @@ def snow_banks(mb, hw, y0, y1, z, mat, seed=0, skip=()):
         amp = (0.26 + 0.09 * np.sin(ys / 6.0 + ph[0] + sx) + 0.05 * np.sin(ys / 1.9 + ph[1])) * \
             (1 + 0.2 * np.sin(ys / 2.3 + q[0]) + 0.1 * np.sin(ys / 0.95 + q[1]))
         wid = 1.05 + 0.35 * np.sin(ys / 5.0 + ph[3] + sx) + 0.1 * np.sin(ys / 1.7 + q[2])
+        # the strokes of the blade along the kerb, each 0.3-0.45 m: its cut set a little in or out
+        # of the line and skewed a little, so the face is a row of flat facets with small steps
+        edges = lo - 0.4 + np.cumsum(r.uniform(0.3, 0.45, int((hi - lo) / 0.3) + 4))
+        sid = np.searchsorted(edges, ys)
+        mid = np.r_[lo - 0.2, 0.5 * (edges[1:] + edges[:-1]), hi + 0.2][np.clip(sid, 0, len(edges))]
+        f_off = r.uniform(-0.045, 0.045, len(edges) + 1)[np.clip(sid, 0, len(edges))] + \
+            r.uniform(-0.14, 0.14, len(edges) + 1)[np.clip(sid, 0, len(edges))] * (ys - mid)
         runs, cur = [], []
         for k in range(n):
             if keep[k]:
@@ -115,22 +125,44 @@ def snow_banks(mb, hw, y0, y1, z, mat, seed=0, skip=()):
         if cur:
             runs.append(cur)
         for run in runs:
-            if len(run) < 3:
+            if len(run) < 23:                                        # (no stubs: they read as lumps)
                 continue
             m_ = len(run)
             taper = np.sin(np.linspace(0, np.pi, m_)) ** 0.6          # each heap rises and falls away
             P = np.zeros((m_, len(us), 3))
             for a, k in enumerate(run):
-                x0 = sx * (hw + 0.04)
+                x0 = sx * (hw + 0.04 + f_off[k] * cut)
                 xs = x0 + sx * us * wid[k] * (0.55 + 0.45 * taper[a])
-                # rounded clods thrown off the shovel, a few hand-spans across, softened by the night's snow
                 yy = ys[k]
                 lump = 0.55 * np.sin(yy / 0.85 + q[3] + 2.6 * us) * np.sin(yy / 0.53 + q[4] - 1.9 * us) + \
                     0.45 * np.sin(yy / 1.6 + q[5] + 4.1 * us)
-                hgt = amp[k] * taper[a] * prof * (1 + 0.22 * lump * np.clip((us - 0.06) / 0.1, 0, 1))
+                hgt = amp[k] * taper[a] * prof * (1 + 0.16 * lump * np.clip((us - 0.06) / 0.1, 0, 1))
                 P[a, :, 0] = xs
-                P[a, :, 1] = yy + 0.05 * np.sin(yy / 1.3 + q[0] + 3 * us)
+                P[a, :, 1] = yy + 0.03 * np.sin(yy / 1.3 + q[0] + 3 * us)
                 P[a, :, 2] = z + hgt - 0.02
+            # clods thrown off the shovel onto the crown and down the slump: squarish lumps a hand
+            # or two across, rounded by the night's snow, the bigger ones near the kerb
+            yr0, yr1 = ys[run[0]], ys[run[-1]]
+            K = int((yr1 - yr0) * 5.5)
+            cyy = r.uniform(yr0, yr1, K)
+            cu = r.uniform(0.12, 0.85, K) ** 1.2
+            cr = r.uniform(0.09, 0.24, K) * (1.15 - 0.4 * cu)
+            ch = cr * r.uniform(0.35, 0.75, K)
+            ca = r.uniform(0, np.pi, K)
+            for kk in range(K):
+                a0 = max(0, int(np.searchsorted(ys[run], cyy[kk] - cr[kk] * 1.3)))
+                a1 = min(m_, int(np.searchsorted(ys[run], cyy[kk] + cr[kk] * 1.3)) + 1)
+                if a1 <= a0:
+                    continue
+                blk = P[a0:a1]
+                ac = min(max(int(np.searchsorted(ys[run], cyy[kk])), 0), m_ - 1)
+                xc = P[ac, 0, 0] + sx * cu[kk] * abs(P[ac, -1, 0] - P[ac, 0, 0])
+                dx_, dy_ = blk[..., 0] - xc, blk[..., 1] - cyy[kk]
+                c_, s_ = math.cos(ca[kk]), math.sin(ca[kk])
+                ex, ey = np.abs(c_ * dx_ + s_ * dy_) / cr[kk], np.abs(-s_ * dx_ + c_ * dy_) / cr[kk]
+                d4 = (ex ** 3 + ey ** 3) ** (1 / 3)
+                tp = taper[a0:a1, None]
+                blk[..., 2] += ch[kk] * tp * np.clip(1 - d4 ** 2, 0, 1) ** 0.6
             grid(mb, P, mat=mat, smooth=True, flip=(sx > 0))
 
 
@@ -1295,10 +1327,16 @@ def festival(C, H, gates):
         if k in H:
             eave_lanterns(H[k], kind='gongdeng', color='red', scale=0.85, every=4, seed=len(k) * 7 + (1 if '-' in k else 0))
     # 2. festival lantern masts (燈杆) and silk-dressed lantern racks (彩架) - sparse, irregular, at the
-    #    approaches; the 皇極殿 courtyard stays bare (no lamps in the great court).
+    #    approaches: plain timber masts on clamp stones, two strings of gauze lanterns from the
+    #    crossbar (the tiered lantern trees read from the air as a line of pylons)
     r = rng(71)
     tian = [(-27, Y['duan'] + 58, 0), (28, Y['duan'] + 64, 0), (-33, -738, 0), (32, -744, 0), (-40, -421, 0), (41, -417, 0)]
-    dressing.lantern_trees('Dengshu', tian, L, seed=72)
+    dressing.masts('Dengshu', tian, L, seed=72, h=11.0, n=3, scale=0.85)
+    # and in the great court before the 皇極殿 four 天燈 - a tall mast each with one big palace
+    # lantern hoisted to the crossbar and a silk streamer, as the court set up for the New Year -
+    # so the festival carries on through the 皇極門 and the court is not a dark, empty field
+    court = [(-31.0, -229.0, 0.0), (30.0, -233.0, 0.0), (-30.0, -177.0, 0.0), (31.5, -174.0, 0.0)]
+    dressing.tiandeng('Tiandeng', court, L, seed=76, h=14.0, scale=1.5)
     rack_pts, rack_yaw = [], []
     for (y, x) in ((Y['daming'] + 140, 11.0), (Y['daming'] + 404, 11.5), (Y['chengtian'] + 52, 13.0), (Y['duan'] - 40, 12.5),
                    (-454, 14.0)):

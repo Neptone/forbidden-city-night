@@ -300,7 +300,7 @@ def _snow(b, col, rough, cover=0.4, up=(0.55, 0.85), scale=0.22, edge=0.05, join
 
 # fresh fall this evening: every open, up-facing surface under an even few centimetres
 # broad, light trampling (the baked footfall map in fc.snowmap does the knots, tracks and paths)
-TRAMPLE = [(-46.0, -708.0, 46.0, -598.0, 0.1),        # officials before the 鰲山
+TRAMPLE = [(-46.0, -708.0, 46.0, -598.0, 0.4),        # officials before the 鰲山 (the whole plaza walked over)
            (-12.0, -515.0, 12.0, -496.0, 0.35),       # guards at the 午門 openings
            (-60.0, -600.0, 60.0, -578.0, 0.12)]
 
@@ -333,10 +333,11 @@ def _footprints(b):
     s = b.sep(pos)
     vor = b.N.new('ShaderNodeTexVoronoi')
     vor.feature = 'F1'
-    b.set(vor.inputs['Vector'], b.comb(s[0], b.math('MULTIPLY', s[1], 0.6), 0.0))
-    vor.inputs['Scale'].default_value = 3.4
+    b.set(vor.inputs['Vector'], b.comb(s[0], b.math('MULTIPLY', s[1], 0.5), 0.0))
+    vor.inputs['Scale'].default_value = 2.5
     vor.inputs['Randomness'].default_value = 1.0
-    dent = b.maprange(vor.outputs['Distance'], 0.1, 0.22, 1.0, 0.0, 'SMOOTHSTEP')
+    # (boot-sized: smaller, the dimples read as bird tracks)
+    dent = b.maprange(vor.outputs['Distance'], 0.12, 0.27, 1.0, 0.0, 'SMOOTHSTEP')
     cell = b.sep(vor.outputs['Color'])[0]
     tr = _trample(b)
     on = b.maprange(b.math('SUBTRACT', b.math('MULTIPLY', tr, 1.25), cell), -0.02, 0.06, 0.0, 1.0)
@@ -369,7 +370,8 @@ def _sparkle(b, sm, density=0.16):
     vor = b.N.new('ShaderNodeTexVoronoi')
     vor.feature = 'F1'
     b.set(vor.inputs['Vector'], b.geom('Position'))
-    vor.inputs['Scale'].default_value = 220.0
+    # (centimetre facets: finer ones fell below a pixel at preview and the denoiser took them)
+    vor.inputs['Scale'].default_value = 90.0
     rc = vor.outputs['Color']
     tilt = b.vmath('MULTIPLY', b.vmath('SUBTRACT', rc, (0.5, 0.5, 0.5)), (2.6, 2.6, 1.2))
     gn = b.vmath('NORMALIZE', b.vmath('ADD', b.geom('Normal'), tilt))
@@ -387,12 +389,12 @@ def _snow_normal(b, m, nrm=None, amp=1.0, joint=None, trample=False):
     # a metre or two apart that the low moon picks out in light and shade
     rip = b.noise(b.vmath('MULTIPLY', pos, (0.55, 1.0, 1.0)), 0.42, 3, 0.55, dist=0.35)
     # (kept faint: a courtyard swept by a night's light wind, not a desert of dunes)
-    h = b.math('ADD', h, b.math('MULTIPLY', b.maprange(rip, 0.3, 0.7, 0.0, 1.0, 'SMOOTHSTEP'), 0.45))
+    h = b.math('ADD', h, b.math('MULTIPLY', b.maprange(rip, 0.33, 0.67, 0.0, 1.0, 'SMOOTHSTEP'), 0.8))
     if joint is not None:
         h = b.math('SUBTRACT', h, b.math('MULTIPLY', joint, 0.022))
     sn = b.bump(h, 0.55 * amp, 0.16)
     if trample:
-        sn = b.bump(b.math('SUBTRACT', 1.0, _footprints(b)), 0.6, 0.025, normal=sn)
+        sn = b.bump(b.math('SUBTRACT', 1.0, _footprints(b)), 0.9, 0.035, normal=sn)
     if nrm is None:
         nrm = b.geom('Normal')
     return b.vmath('NORMALIZE', b.mixc(m, nrm, sn))
@@ -456,9 +458,11 @@ def _fresh(b, col, rough, up=(0.7, 0.9), holes=0.0, scale=0.3, joint=None, joint
         # (greyest where crowds stood a long while; a lane walked once only dulls the crust)
         # (packed snow stays snow: a dulled, dimpled white, greying only a little - never the dark
         # smudge of bare wet paving except in a few churned spots)
-        k2 = b.maprange(b.math('POWER', trc, 1.6), 0.02, 0.85, 1.0, 0.7)
+        k2 = b.maprange(b.math('POWER', trc, 1.3), 0.02, 0.85, 1.0, 0.62)
         sc = b.mixc(1.0, sc, b.comb(k2, k2, k2), 'MULTIPLY')
-        sc = b.mixc(b.maprange(trc, 0.15, 1.0, 0.0, 0.2), sc, (0.5, 0.47, 0.43))                # boot grit, grey-brown
+        # packed down it greys and cools - a duller, bluer white than the fresh crust beside it
+        sc = b.mixc(b.maprange(trc, 0.2, 0.9, 0.0, 0.3), sc, (0.56, 0.58, 0.62))
+        sc = b.mixc(b.maprange(trc, 0.15, 1.0, 0.0, 0.26), sc, (0.5, 0.47, 0.43))               # boot grit, grey-brown
         # each print a shallow dimple of packed snow, only a little greyer than the crust round it -
         # a lane of prints, not a dark band
         sc = b.mixc(b.math('MULTIPLY', fp, 0.5), sc, b.mixc(b.maprange(n2, 0.3, 0.7, 0.0, 1.0), (0.48, 0.48, 0.49), (0.6, 0.6, 0.61)))
@@ -467,6 +471,9 @@ def _fresh(b, col, rough, up=(0.7, 0.9), holes=0.0, scale=0.3, joint=None, joint
         wet = b.maprange(b.math('ADD', trc, b.math('MULTIPLY', b.math('SUBTRACT', n1, 0.5), 0.3)), 1.0, 1.15, 0.0, 1.0)
         sc = b.mixc(wet, sc, (0.3, 0.29, 0.28))                                              # slush
     out_rough = b.mixf(m, rough, 0.62)
+    if trample:
+        # packed snow is smoothed by the boots and takes a dull sheen from the lanterns
+        out_rough = b.mixf(m, rough, b.mixf(b.maprange(trc, 0.3, 0.9, 0.0, 1.0), 0.62, 0.42))
     if wet is not None:
         out_rough = b.mixf(b.math('MULTIPLY', wet, m), out_rough, 0.22)
     return b.mixc(m, col, sc), out_rough, m
@@ -483,8 +490,12 @@ def m_snow(name):
     foot = b.maprange(b.sep(pos)[2], 0.02, 0.12, 1.0, 0.0)
     c = b.mixc(b.math('MAXIMUM', b.maprange(dirt, 0.45, 0.75, 0.0, 0.32), b.math('MULTIPLY', foot, 0.45)), SNOW['col'], (0.36, 0.355, 0.35))
     clods = b.noise(pos, 6.0, 3, 0.6)
+    # the shovel's scrapes down the cut face at the kerb: vertical grooves a few fingers apart
+    face = b.maprange(b.math('ABSOLUTE', b.sep(b.geom('Normal'))[0]), 0.45, 0.8, 0.0, 1.0)
+    scr = b.noise(b.vmath('MULTIPLY', pos, (0.5, 14.0, 0.35)), 1.0, 2, 0.5)
+    h = b.math('ADD', b.math('ADD', n, b.math('MULTIPLY', clods, 0.4)), b.math('MULTIPLY', face, b.math('MULTIPLY', scr, 0.9)))
     cw, cn = _sparkle(b, 1.0, 0.1)
-    b.out(b.principled(base=c, rough=0.7, normal=b.bump(b.math('ADD', n, b.math('MULTIPLY', clods, 0.4)), 1.0, 0.08), coat=cw, coat_rough=0.03,
+    b.out(b.principled(base=c, rough=0.7, normal=b.bump(h, 1.0, 0.08), coat=cw, coat_rough=0.03,
                        **{'Coat Normal': cn}))
     return m
 
@@ -601,6 +612,17 @@ def m_tile_y(name, hi=(0.52, 0.315, 0.045), lo=(0.36, 0.2, 0.028)):
     return m
 
 
+def _boarded_under(b, surf):
+    """Seen from below (a free-standing frame's little roof) the tile layer is the 望板 boarding
+    over the rafters: dark, red-ochre painted timber, not the back of the glaze."""
+    under = b.principled(base=(0.1, 0.038, 0.026), rough=0.72)
+    mx = b.n('ShaderNodeMixShader')
+    b.link(b.geom('Backfacing'), mx.inputs[0])
+    b.link(surf.outputs[0], mx.inputs[1])
+    b.link(under.outputs[0], mx.inputs[2])
+    return mx.outputs[0]
+
+
 def m_tile_y_pan(name):
     """板瓦 base surface between ribs: darker, grooved along slope.  Lingering snow lies in these
     channels: unbroken white lines on the shaded north slopes, broken streaks on the south slopes
@@ -628,7 +650,7 @@ def m_tile_y_pan(name):
     else:
         coat = 0.35
     bs = b.principled(base=col, rough=rough, coat=coat, coat_rough=0.1, normal=nrm)
-    b.out(bs)
+    b.out(_boarded_under(b, bs))
     return m
 
 
@@ -656,7 +678,7 @@ def m_tile_green_pan(name):
     m = new_mat(name)
     b = NB(m.node_tree)
     col, big = _glaze_color(b, (0.06, 0.18, 0.08), (0.03, 0.09, 0.04))
-    b.out(b.principled(base=col, rough=0.45, coat=0.15))
+    b.out(_boarded_under(b, b.principled(base=col, rough=0.45, coat=0.15)))
     return m
 
 
@@ -953,11 +975,11 @@ def m_fangzhuan(name):
     br = b.N.new('ShaderNodeTexBrick')
     br.offset = 0.0
     b.set(br.inputs['Vector'], b.comb(s[0], s[1], 0.0))
-    br.inputs['Color1'].default_value = (0.08, 0.083, 0.088, 1)
-    br.inputs['Color2'].default_value = (0.056, 0.058, 0.063, 1)
-    br.inputs['Mortar'].default_value = (0.13, 0.13, 0.13, 1)
+    br.inputs['Color1'].default_value = (0.1, 0.103, 0.108, 1)
+    br.inputs['Color2'].default_value = (0.072, 0.075, 0.08, 1)
+    br.inputs['Mortar'].default_value = (0.17, 0.168, 0.162, 1)
     br.inputs['Scale'].default_value = 1.0
-    br.inputs['Mortar Size'].default_value = 0.006
+    br.inputs['Mortar Size'].default_value = 0.01
     br.inputs['Bias'].default_value = 0.0
     br.inputs['Brick Width'].default_value = 0.64
     br.inputs['Row Height'].default_value = 0.64
@@ -965,11 +987,12 @@ def m_fangzhuan(name):
     k = b.maprange(n, 0.3, 0.7, 0.8, 1.15)
     c = b.mixc(1.0, br.outputs['Color'], b.comb(k, k, k), 'MULTIPLY')
     wear = b.noise(pos, 1.2, 3, 0.6)
-    # rubbed and oiled (金磚 style): a dull sheen that carries the lanterns' reflections
-    rough = b.maprange(wear, 0.3, 0.7, 0.16, 0.4)
+    # rubbed smooth (金磚 style): a soft, dull sheen - stone, not lacquered boards (glossier, it
+    # mirrored the red columns and read as polished wood)
+    rough = b.maprange(wear, 0.3, 0.7, 0.42, 0.62)
     c, rough, sm = _fresh(b, c, rough, up=(0.7, 0.9), scale=0.06)
-    b.out(b.principled(base=c, rough=rough, coat=0.25, coat_rough=0.18,
-                       normal=b.bump(b.math('SUBTRACT', 1.0, br.outputs['Factor']), 0.25, 0.004)))
+    b.out(b.principled(base=c, rough=rough, coat=0.08, coat_rough=0.35,
+                       normal=b.bump(b.math('SUBTRACT', 1.0, br.outputs['Factor']), 0.5, 0.006)))
     return m
 
 

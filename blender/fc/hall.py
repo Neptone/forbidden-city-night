@@ -56,6 +56,23 @@ class Hall:
         x0, x1, y0, y1 = xs[0] - ext, xs[-1] + ext, ys[0] - ext, ys[-1] + ext
         boxz(mb, x0 - 0.08, y0 - 0.08, -th, x1 + 0.08, y1 + 0.08, -th + 0.1, mat=B_MARBLE)
         boxz(mb, x0, y0, -th + 0.1, x1, y1, -0.16, mat=B_STONE)
+        # 陡板: a facing of stone slabs set a little proud of the core, their joints drawn in shadow,
+        # between 角柱 standing at the corners (a blank face read as a charcoal slab)
+        h0, h1 = -th + 0.1, -0.16
+        rs = np.random.default_rng(int(abs(x1 - x0) * 37 + abs(y1 - y0) * 11) % 9973)
+        for (ax, ay, bx, by, nx, ny) in ((x0, y0, x1, y0, 0, -1), (x1, y0, x1, y1, 1, 0), (x1, y1, x0, y1, 0, 1), (x0, y1, x0, y0, -1, 0)):
+            L_ = math.hypot(bx - ax, by - ay) - 0.7
+            ns = max(1, int(round(L_ / 1.35)))
+            cuts = np.linspace(0.0, L_, ns + 1)
+            cuts[1:-1] += rs.uniform(-0.22, 0.22, ns - 1)
+            ux, uy = (bx - ax) / (L_ + 0.7), (by - ay) / (L_ + 0.7)
+            for c0, c1 in zip(cuts[:-1], cuts[1:]):
+                t = 0.35 + (c0 + c1) / 2
+                cxs, cys = ax + ux * t + nx * 0.02, ay + uy * t + ny * 0.02
+                wl = c1 - c0 - 0.014
+                box(mb, (cxs, cys, (h0 + h1) / 2), (abs(ux) * wl + abs(nx) * 0.04, abs(uy) * wl + abs(ny) * 0.04, h1 - h0 - 0.012), mat=B_MARBLE)
+        for (qx, qy, sx, sy) in ((x0, y0, -1, -1), (x1, y0, 1, -1), (x1, y1, 1, 1), (x0, y1, -1, 1)):
+            box(mb, (qx - sx * 0.14, qy - sy * 0.14, (h0 + h1) / 2), (0.36, 0.36, h1 - h0), mat=B_MARBLE)      # 角柱, 4 cm proud
         boxz(mb, x0 - 0.04, y0 - 0.04, -0.16, x1 + 0.04, y1 + 0.04, 0.0, mat=B_MARBLE)
         k = 0.5
         mb.add([(x0 + k, y0 + k, 0.004), (x1 - k, y0 + k, 0.004), (x1 - k, y1 - k, 0.004), (x0 + k, y1 - k, 0.004)], [(0, 1, 2, 3)],
@@ -99,10 +116,12 @@ class Hall:
         for (cx, cy) in cols:
             cyl(mb, (cx, cy, 0.0), cr, hcol, n=16, mat=B_VERM)
             # 柱础: square stone plinth flush with the floor and a raised 古镜 drum
+            # (grey stone, a step proud of the floor: in marble under the lanterns it took the
+            # columns' red and the columns seemed to stand straight on the boards)
             k_ = cr / 0.5
-            boxz(mb, cx - cr * 1.6, cy - cr * 1.6, -0.02, cx + cr * 1.6, cy + cr * 1.6, 0.035 * k_, mat=B_PLINTH)
-            lathe(mb, [(cr * 1.5, 0.0), (cr * 1.5, 0.07 * k_), (cr * 1.4, 0.16 * k_), (cr * 1.22, 0.23 * k_), (cr * 1.02, 0.26 * k_),
-                       (0.0, 0.26 * k_)], n=20, mat=B_MARBLE)
+            boxz(mb, cx - cr * 1.6, cy - cr * 1.6, -0.02, cx + cr * 1.6, cy + cr * 1.6, 0.06 * k_, mat=B_PLINTH)
+            lathe(mb, [(cr * 1.5, 0.06 * k_), (cr * 1.5, 0.11 * k_), (cr * 1.4, 0.2 * k_), (cr * 1.22, 0.27 * k_), (cr * 1.02, 0.3 * k_),
+                       (0.0, 0.3 * k_)], n=20, mat=B_PLINTH)
         # ------------------------------------------------ beam band on the outer ring
         dep = cr * 1.6
         for (a, b) in parts.ring_edges(xs, ys):

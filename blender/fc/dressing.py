@@ -1367,10 +1367,10 @@ def _turtle(name, x, y, a, bb, C, r, hs=AOSHAN_HS):
         # branching antlers sweeping back
         sweep(mb, [(0.17 * math.cos(t), 0.17 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 7)[:-1]],
               np.array([(hx + sx * 0.8, hy + 0.3, hz + 1.2), (hx + sx * 1.2, hy + 1.4, hz + 2.2), (hx + sx * 1.4, hy + 2.7, hz + 2.7),
-                        (hx + sx * 1.3, hy + 3.7, hz + 2.75)]), mat=2, caps=True)
+                        (hx + sx * 1.3, hy + 3.7, hz + 2.75)]), mat=1, caps=True)
         sweep(mb, [(0.11 * math.cos(t), 0.11 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 6)[:-1]],
               np.array([(hx + sx * 1.25, hy + 1.6, hz + 2.3), (hx + sx * 1.8, hy + 1.9, hz + 2.9), (hx + sx * 1.95, hy + 2.4, hz + 3.3)]),
-              mat=2, caps=True)
+              mat=1, caps=True)
         # long whiskers curling out from the snout
         sweep(mb, [(0.07 * math.cos(t), 0.07 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 5)[:-1]],
               np.array([(hx + sx * 1.0, hy - 3.6, hz + 0.1), (hx + sx * 2.0, hy - 3.9, hz - 0.2), (hx + sx * 2.8, hy - 3.4, hz - 0.8),
@@ -1388,7 +1388,7 @@ def _turtle(name, x, y, a, bb, C, r, hs=AOSHAN_HS):
     for k in range(9):
         t = (k - 4) / 4.0
         base_ = np.array((hx + t * 1.5, hy + 1.4 + abs(t) * 0.4, hz + 1.0 - abs(t) * 0.5))
-        spike(base_, base_ + np.array((t * 1.3, 2.3, 1.4 - abs(t) * 0.9)), 0.42, 0.35, 2)
+        spike(base_, base_ + np.array((t * 1.3, 2.3, 1.4 - abs(t) * 0.9)), 0.42, 0.35, 1)
     # (no beard: scaled with the head its strands reached the paving and read as spindly legs)
     def head_xf(p_):
         return tuple(pivot + (np.asarray(p_, float) - pivot) * HEAD_K)
@@ -1396,6 +1396,9 @@ def _turtle(name, x, y, a, bb, C, r, hs=AOSHAN_HS):
         mb.V[i_] = (pivot + (mb.V[i_].astype(np.float64) - pivot) * HEAD_K).astype(np.float32)
     for Mf in flip:                                   # thick, short flippers pressed into the snow, built after the scaling
         _ellipsoid(mb, (0, 0, 0), (2.2, 4.0, 1.15), 2, M=Matrix.Translation((0, 0, -0.3)) @ Mf)
+        for cx in (-1.25, -0.42, 0.42, 1.25):                # four gilt claws gripping the paving
+            Mc = Mf @ Matrix.Translation((cx, -3.55 + 0.3 * abs(cx), -0.55)) @ Matrix.Rotation(math.pi / 2 + 0.4, 4, 'X')
+            lathe(mb, [(0.0, 0.0), (0.26, 0.0), (0.2, 0.4), (0.09, 0.8), (0.0, 1.05)], n=8, mat=1, M=Mc)
     # bulging eyes: each its own object, gazing out and down the approach (local -y)
     em = MB()
     _ellipsoid(em, (0, 0, 0), (0.5, 0.5, 0.5), 0, n=18)
@@ -1616,6 +1619,11 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
     # the blue moonlit plaza; kept compact (the densest lanterns at the mountain's heart) so the
     # watching officials throw readable shadows toward the approach.  The north face washes the
     # 午门 across the forecourt.
+    rx = bpy.data.collections.new(name + '_wash_rx')
+    for on in [name + '_turtle'] + [f'{name}_eye_{sx}' for sx in (-1, 1)]:
+        rx.objects.link(bpy.data.objects[on])
+    for co in rx.collection_objects:
+        co.light_linking.link_state = 'EXCLUDE'
     for side, loc, rot, sz, power in (('S', (x, y - b_ - 2.5, h * 0.4), (-math.pi / 2 + 0.45, 0, 0), (w * 0.42, h * 0.28), 42000.0),
                                       ('N', (x, y + d / 2 + 1.5, h * 0.34), (math.pi / 2 - 0.08, 0, 0), (w * 0.85, h * 0.55), 32000.0),
                                       ('E', (x + a_ + 0.5, y, h * 0.28), (0, -math.pi / 2 + 0.35, 0), (h * 0.5, d * 1.1), 16000.0),
@@ -1631,6 +1639,9 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
         lo.rotation_euler = rot
         lo.visible_camera = False
         lo.visible_glossy = False
+        # (flagged off the 鳌 itself: a few metres from the light, its head and shell blew out to a
+        # cream cut-out; the beast keeps its own glow, the mouth fire, the moon and the crag lamps)
+        lo.light_linking.receiver_collection = rx
     return C
 
 
@@ -1666,18 +1677,22 @@ def m_turtle_lantern(name):
     e_ = b.math('MAXIMUM', b.mixf(row_m, b.mixf(row_c, e_v, e_c), e_m), 0.0)       # metres from the seam
     rnd = b.white(b.mixf(row_m, b.mixf(row_c, b.math('ADD', iv, 300.0), b.math('ADD', ic, 200.0)), b.math('ADD', im, 100.0)))
     seam = b.maprange(e_, 0.0, 0.13, 1.0, 0.0)
-    gilt = b.math('MULTIPLY', b.maprange(e_, 0.17, 0.21, 0.0, 1.0), b.maprange(e_, 0.36, 0.40, 1.0, 0.0))
+    gilt = b.math('MULTIPLY', b.maprange(e_, 0.15, 0.18, 0.0, 1.0), b.maprange(e_, 0.25, 0.28, 1.0, 0.0))
     # growth rings: three fine inked lines following each scute's outline toward its crown
     gr = b.math('ABSOLUTE', b.math('SUBTRACT', b.math('FRACT', b.math('DIVIDE', e_, 0.46)), 0.5))
     ring = b.math('MULTIPLY', b.maprange(gr, 0.41, 0.47, 0.0, 1.0), b.maprange(e_, 0.62, 0.75, 0.0, 1.0))
     ring = b.math('MULTIPLY', ring, b.maprange(e_, 1.7, 1.9, 1.0, 0.0))
     dome = b.maprange(e_, 0.0, 1.7, 0.0, 1.0, 'SMOOTHSTEP')                 # (the swelling itself is in the mesh)
     n = b.noise(pos, 1.1, 4, 0.6)
-    body = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.016, 0.075, 0.05), (0.035, 0.13, 0.085))
+    nf = b.maprange(n, 0.3, 0.7, 0, 1)
+    # each plate shaded from a deep green at its seams to a paler, yellower jade on its crown (the
+    # areola of a real scute), so it reads as a rounded plate of the shell and not a pane of glass
+    body = b.mixc(b.maprange(e_, 0.2, 1.5, 0.0, 1.0, 'SMOOTHSTEP'), b.mixc(nf, (0.010, 0.045, 0.032), (0.02, 0.07, 0.05)),
+                  b.mixc(nf, (0.07, 0.16, 0.075), (0.11, 0.2, 0.09)))
     body = b.mixc(1.0, body, b.comb(*([b.maprange(rnd, 0, 1, 0.75, 1.2)] * 3)), 'MULTIPLY')
     col = b.mixc(b.math('MULTIPLY', ring, 0.7), body, (0.006, 0.02, 0.016))
     col = b.mixc(seam, col, (0.008, 0.01, 0.008))
-    col = b.mixc(gilt, col, (0.8, 0.56, 0.2))
+    col = b.mixc(gilt, col, (0.62, 0.43, 0.15))
     # snow lodged on the upper, flatter scutes, drifted into the seams, gone from the steep rim
     nz = b.sep(b.geom('Normal'))[2]
     sn = b.math('MULTIPLY', b.maprange(nz, 0.55, 0.85, 0.0, 1.0), b.maprange(b.noise(pos, 0.6, 3, 0.6), 0.3, 0.55, 0.0, 1.0))
@@ -1688,8 +1703,8 @@ def m_turtle_lantern(name):
     # opaque lacquer over the silk-and-timber carapace: a deep sheen that catches the lanterns and
     # the moon on every scute's crown (no glow from inside - lit from within it read as a glasshouse)
     lac = b.math('MULTIPLY', b.math('SUBTRACT', 1.0, sn), b.math('SUBTRACT', 1.0, gilt))
-    bs = b.principled(base=col, metal=b.math('MULTIPLY', gilt, 0.9), rough=b.mixf(gilt, b.mixf(sn, 0.5, 0.75), 0.3), sheen=0.02,
-                      coat=b.math('MULTIPLY', lac, 0.55), coat_rough=0.22, normal=b.bump(relief, 0.6, 0.03))
+    bs = b.principled(base=col, metal=b.math('MULTIPLY', gilt, 0.85), rough=b.mixf(gilt, b.mixf(sn, 0.55, 0.78), 0.36), sheen=0.02,
+                      coat=b.math('MULTIPLY', lac, 0.3), coat_rough=0.35, normal=b.bump(relief, 0.6, 0.03))
     b.out(bs)
     return m
 
@@ -1766,7 +1781,7 @@ def m_turtle(name):
     silk = b.ramp(crnd, [(0.0, (1.0, 0.62, 0.16)), (0.8, (1.0, 0.6, 0.15)), (0.81, (1.0, 0.24, 0.06)), (0.96, (1.0, 0.24, 0.06)),
                          (0.97, (0.36, 0.8, 0.3)), (1.0, (0.36, 0.8, 0.3))])
     gold = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.42, 0.24, 0.06), (0.66, 0.42, 0.12))
-    col = b.mixc(seam, b.vmath('MULTIPLY', silk, (0.3, 0.3, 0.3)), gold)
+    col = b.mixc(seam, b.vmath('MULTIPLY', silk, (0.2, 0.2, 0.2)), gold)
     # tonight's snow on the crown of the head, the brows and the flippers
     nz = b.sep(b.geom('Normal'))[2]
     sn = b.math('MULTIPLY', b.maprange(nz, 0.6, 0.85, 0.0, 1.0), b.maprange(b.noise(pos, 1.2, 3, 0.6), 0.32, 0.5, 0.0, 1.0))
@@ -1782,7 +1797,7 @@ def m_turtle(name):
     # (kept low: brighter, the tone curve bleached the head to a flat cream cut-out; this way the
     # moon and the mountain's light model its form and the candle only warms each scale)
     b.link(b.math('MULTIPLY', b.math('MULTIPLY', b.math('MULTIPLY', hot, b.math('SUBTRACT', 1.0, seam)), b.math('SUBTRACT', 1.0, sn)),
-                  b.maprange(n, 0.2, 0.8, 0.09, 0.22)), e.inputs['Strength'])
+                  b.maprange(n, 0.2, 0.8, 0.06, 0.15)), e.inputs['Strength'])
     add = b.n('ShaderNodeAddShader')
     b.link(bs.outputs[0], add.inputs[0])
     b.link(e.outputs[0], add.inputs[1])
