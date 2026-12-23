@@ -17,8 +17,9 @@ were modelled, and the list of assumptions.
 - **Around the axis**
   - Walls and corner towers, the frozen moat.
   - 太廟 and 社稷壇.
-  - The palace courtyard compounds.
-  - About 20 000 instanced courtyard houses of the inner city.
+  - The quarters east and west of the axis, some 700 halls laid out in the order of the memoir.
+  - The western park with its frozen lakes, round fort and bridges, seen from the air.
+  - The storehouse yards of the Imperial City, and about 18 000 courtyard houses beyond it.
 - **Ming buildings that no longer stand** (`fc/ming.py`, after an eyewitness memoir; see RESEARCH.md)
   - Sloping galleries beside 皇極殿 down to 中左門 / 中右門; 後左門 / 後右門; 雲臺門 on the terrace
     behind 建極殿; closed passages joining the halls; corner towers of the gallery court.
@@ -35,12 +36,13 @@ were modelled, and the list of assumptions.
   - 柱礎 column bases, 團龍 door panels, 平板枋 cloud bands.
 - **Festival**
   - About 2 000 lanterns and lamp stands.
-  - The 鳌山 lantern mountain in the 午門 forecourt: peaks of pine-dressed timber frames,
-    about 800 lanterns of three sizes hung from poles in colour patches, a dragon lantern,
-    silk banners, and the glow it throws on the plaza and the haze.
+  - The 鰲山 lantern mountain in the 午門 forecourt (`fc/aoshan.py`), after two Ming scrolls: four
+    pine-clad stages over six doorways, more than 400 lanterns in ordered rows, the Eight Immortals and
+    haloed deities on its terraces, silk swags, painted silk pictures and a summit pavilion.
   - A seven-storey archway of painted silk lanterns before 乾清宮.
-  - Officials in Ming 常服 (robe colours by rank, wide sleeves, several poses) standing in loose
-    ranks, eunuch attendants, 大漢將軍 guards, lantern processions, the night watch on its rounds.
+  - Officials in Ming 常服 and winter hats standing in groups, eunuch attendants, 大漢將軍 guards,
+    lantern processions, the night watch on its rounds. Their robes are cut from the flat Ming pattern
+    and draped by cloth simulation (`fc/cloth.py`).
 - **Snow**
   - A day's fresh fall: draped roofs, drifts, banks along the swept ways, loaded trees, and
     trails and boot prints where people have walked.
@@ -56,7 +58,14 @@ were modelled, and the list of assumptions.
 /opt/bpyenv/bin/python build.py --out cache/fc_full.blend
 ```
 
-About one minute on 4 CPU cores; the saved `.blend` is about 280 MB and is not committed.
+About four minutes and 10 GB of memory on 4 CPU cores; the saved `.blend` is about 690 MB and is not
+committed. The first build also drapes the 19 cloth figures, about 20 minutes of CPU time in all (five
+minutes on four cores); they are kept in `cache/cloth/`. To run that step on its own:
+
+```bash
+/opt/bpyenv/bin/python fc/cloth.py all
+```
+
 Use `--lod lite` to skip the city for faster ground-level work.
 
 ## Rendering the film
@@ -101,13 +110,20 @@ The 4K master is therefore a GPU job. This repository includes everything needed
 | `fc/hall.py`, `fc/roof.py`, `fc/parts.py` | Timber halls, roofs, terraces, railings, stairs, gate platforms |
 | `fc/mats.py`, `fc/tex.py` | Shader materials and procedurally drawn textures (beam painting, lattices, plaques, moon) |
 | `fc/ming.py` | Ming buildings that no longer stand, the lantern archway, the trodden paths |
-| `fc/dressing.py` | Lanterns, lights, lamp stands, trees, the 鳌山 |
+| `fc/yards.py` | The palace quarters east and west of the axis, after the memoir |
+| `fc/xiyuan.py` | The western park: lakes, island, round fort, bridges |
+| `fc/dressing.py` | Lanterns, lights, lamp stands, masts, braziers, trees, smoke |
+| `fc/aoshan.py` | The lantern mountain |
 | `fc/snowmap.py` | Sun, shelter and footfall maps that shape the snow, and its drifts |
+| `fc/banks.py` | Shovelled snow banks and loose lumps along the swept ways |
 | `fc/tracks.py` | Boot prints as real hollows in the snow, appearing as people walk |
 | `fc/ornament.py` | Glazed roof ornaments sculpted in relief: ridge dragons, roof beasts, corner dragon heads |
-| `fc/people.py` | Officials, guards, lantern processions |
+| `fc/dragon.py` | The five-clawed dragon, clouds and pearl, drawn for beams, doors and slabs |
+| `fc/cloth.py` | Robes cut from the Ming pattern and draped on posed bodies by cloth simulation |
+| `fc/figures.py` | Heads, hands, hats, belts, armour and boots of the people |
+| `fc/people.py` | Where everyone stands and walks: groups, guards, processions, the watch |
 | `fc/city.py` | Inner-city courtyard houses, the Imperial City wall, palace compounds |
 | `fc/env.py`, `fc/look.py` | Sky, moon, render settings, compositor, look parameters |
 | `fc/shots.py` | The 11-shot camera tour |
 | `render/` | Film render, edit/encode and soundtrack scripts |
-| `tests/` | `t_piece.py` one object, `t_site.py` part of the palace, `t_review.py` the eight review angles, `t_film.py` stills from the tour |
+| `tests/` | `t_piece.py` one object (`aoshan`, `figures row=a`, `mast`, `lantern`, `carving` …), `t_cloth.py` a draped robe in clay, `t_site.py` part of the palace (`what=wumen,moat,people …`), `t_review.py` the eight review angles, each at the moment of the shot it stands for, `t_film.py` stills from the tour |

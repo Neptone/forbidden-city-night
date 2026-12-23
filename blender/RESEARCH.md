@@ -18,10 +18,10 @@ was the last Lantern Festival before the palace burned.
 | 3–4 Jun 1644 | Li Zicheng enthrones himself in 武英殿, then withdraws and sets the palace on fire. | "The 1644 damage" the brief refers to. The model shows the palace before it. |
 
 The film is one night, dusk to before dawn, under the full moon of the fifteenth. The moon is
-keyed for each shot (`SKY` in `fc/shots.py`): in the east (azimuth 93–110°, 15–24° high) while the
-camera travels up the axis from 正陽門 to 皇極殿, high in the south-south-east (150°, 32°) over the
-three halls, in the south-west (232–248°, 24–27°) at 乾清宮 and in the garden, and low in the west
-(281°, 18°) for the last view from 萬歲山. A February full moon at Beijing does rise north of east,
+keyed for each shot (`SKY` in `fc/shots.py`): in the east (azimuth 93–110°, 15–23° high) while the
+camera travels up the axis from 正陽門 to the great court, in the south-south-east (147°, 25°) at the
+porch of 皇極殿, in the south-west (222–248°, 24–30°) over the three halls, at 乾清宮 and in the garden,
+and low in the west (281°, 18°) for the last view from 萬歲山. A February full moon at Beijing does rise north of east,
 stand in the east two hours later and set in the west before dawn. The exact angles and brightness
 were chosen for the light they give, and the middle of the night is lower than the real moon, which
 passed about 60° up; they are not computed for a clock time.
@@ -50,6 +50,7 @@ passed about 60° up; they are not computed for a clock time.
 | 三大殿 | Ming names, 1627 rebuild. 皇極殿 is nine bays, double-eave 庑殿, on the 8.13 m three-tier 三台 (土-shaped plan). | 太和殿 is the 1695–97 Qing rebuild (11 bays × 5, 64 × 37 m). |
 | 坤寧宮 | Empress's residence with a central door, symmetrical. | Converted by the Qing to a shamanic hall with an off-centre door. |
 | 承天門 / 大明門 / 千步廊 | Present, in their Ming forms. The 千步廊 is the long double gallery lining the T-shaped 天街 square. | 天安門 rebuilt in 1651; 大明門 and the 千步廊 are gone. |
+| Palace wall and moat | The wall is grey brick with battlements, not red plaster; stone bridges cross the moat before the north, east and west gates; guard huts stand between wall and water (see below). | Same wall and moat; the 36 huts are gone. |
 | 萬歲山 | Wooded hill, no summit pavilions. The five pavilions are Qianlong additions (1751). | 景山 with five pavilions. |
 | Painted beams | Gilt dragon paintings with 箍頭, 盒子 and Σ-shaped 圭線光 on the main halls. Ming 旋子彩畫 (金線大點金, 一整二破 whirl flowers, dragon or brocade 枋心) elsewhere. | Mostly Qing 和璽 / 旋子 repaintings. |
 
@@ -78,6 +79,35 @@ exact position are a reconstruction, fitted to the surviving terraces and courts
 | 紅鋪, 36 guard huts between wall and moat | 「牆外周圍紅鋪三十六處…每更官軍提銅鈴巡之，而護城之河繞焉」 | Certain for the number. Their form and spacing are a guess. |
 | 七層牌坊燈, a seven-storey lantern archway before 乾清宮 | 「上元之前，或於乾清宮丹陛上安七層牌坊燈，或壽皇殿安方圓鼇山燈，有高至十三層者」 | Certain that it was a custom, not that it was put up in 1644. Its look is a reconstruction. |
 
+### The quarters on either side of the axis (`fc/yards.py`)
+
+The same chapter goes on through the yards east and west of the axis: who had which, which way its gate
+looked and what stood next to it. The model follows that order. The text gives no measurements, so a
+yard whose size is not known from its Qing successor on the same ground is **fitted to the space
+between its neighbours**. Treat the plan of these quarters as plausible, not surveyed.
+
+- **East:** 內閣, 佑國殿, 內承運庫, 古今通集庫, 聖濟殿, the stables with 馬神廟, 刻漏房, 慈慶宮 with four small
+  palaces and a garden, 奉先殿, the women's offices, 仁壽宮 with 噦鸞宮 and 喈鳳宮.
+- **West:** 六科廊, 南薰殿, 御用監裏監, the great kitchen (尚膳監), 仁智殿, 御酒房, 慈寧宮 and its garden, 咸安宮,
+  隆德殿 with its pennant poles, 英華殿 with its two bodhi trees, 隆道閣.
+- **Along the foot of the wall:** the fifty-four doors of the 廊下家, the eunuchs' lodgings.
+- **Left out** because their place could not be worked out: 養心殿, 祥寧宮 / 無梁殿, and the west and east
+  runs of the inner river.
+
+### The Imperial City and the western park (`fc/city.py`, `fc/xiyuan.py`)
+
+These are seen only from the air.
+
+| Element | What the text says | How sure |
+|---|---|---|
+| 瓊華島 without a hall on top | 廣寒殿 fell down in 1579 and only its rock base was left. | Certain. The White Dagoba there today is Qing (1651). |
+| 團城, the round fort | A round brick wall with battlements; its ancient pine was lost in 1632. | Certain. |
+| 金鰲 / 玉蝀 bridge | Arches with an archway at either end and a bay of about one 丈 bridged in timber. | Certain. |
+| 五龍亭 (1602), 大光明殿, 大高玄殿, 壽皇殿 | Named and placed in the text. | Certain that they stood; form and size are fitted. |
+| The shape of the three lakes | Taken from the modern map. | Approximate. |
+| Storehouses and offices inside the 皇城 | Big walled yards of the kinds the text names. | Invented yard by yard; correct only in character. |
+| 鼓樓 / 北安門 | 北安門 at y 1800 m, the drum tower beyond it. The bell tower is left out: it burned early in the dynasty and was rebuilt in 1745 (general knowledge, not checked here). | Position approximate. |
+
 Two things in the same text that the model deliberately leaves out or reads one way:
 
 - **Street lamps.** The long lanes once had oil lamps on stone bases with copper housings
@@ -87,10 +117,47 @@ Two things in the same text that the model deliberately leaves out or reads one 
   reads this as a gilt round finial on a square pyramidal roof, which is what survives. A truly
   round roof is possible.
 
+## Winter dress (`fc/cloth.py`, `fc/figures.py`)
+
+From 《酌中志》 chapters 19 and 20, on the dress of the eunuchs and the festivals of the year:
+
+- **Officials** wear 暖耳 from the eleventh month: a hoop of black silk round the hat, with marten over the
+  ears. Some have the whole fur hat cover of the outer court, the 雲字披肩. Furs are put away only around
+  the second month, so they are still worn on this night.
+- **Ordinary eunuchs** wear a dark blue 貼裏 without a badge and the 平巾, a black gauze cap with a strip of
+  gauze "over a foot long" hanging behind. They may not wear fur, only a small felt neck wrap (圍脖).
+- **In rain or snow** they tie the robe up with a flat woven band, eight or nine inches clear of the ground.
+  The lantern bearers do so here.
+- **Those near the throne** wear red with a badge, on this day a badge of lanterns (燈景補子).
+
+The robes are cut from the flat Ming pattern and draped by cloth simulation. Faces, hands and the
+drawing of the badges are generic. The badges do not separate the nine ranks.
+
+## The lantern mountain (`fc/aoshan.py`)
+
+Two Ming paintings show one, and the model follows them:
+
+- 《憲宗元宵行樂圖》 (1485) shows the court's own: four stacked stages wholly covered in pine and cypress
+  boughs, each hung with canopy, ball and many-sided lanterns and set with figures of immortals, the
+  Eight Immortals on the fourth; a lantern hangs in the arched door at the middle.
+- 《南都繁會景物圖卷》 shows one in Nanjing: six doorways below, 「鰲山」 on the main lintel, deities with round
+  haloes, a small pavilion on the summit.
+- 《酌中志》 knows them in the last reigns as "square and round, some as high as thirteen tiers".
+
+So the model has three passages through its base (six doorways), four stages, two of them square and two
+round, and twelve rows of lanterns under a summit pavilion: thirteen tiers of light.
+
+**Not documented:** that one stood before the 午門 in 1644. Displays there are recorded in the early
+fifteenth century, one of which burned in 1415; later ones moved to the western park, and the memoir
+places them at 壽皇殿. Putting it in the forecourt is a staging choice for the film. Its size (30 × 12 m,
+23 m high), the silk swags, the paintings on the piers, the two vertical inscriptions and the guy ropes
+are the model's own.
+
 ## Sources consulted
 
 ### Paintings and images
-- **《明憲宗元宵行樂圖》** (1485, National Museum of China). The Lantern Festival inside the Ming palace: the 鳌山 lantern mountain, tiers of lanterns, performers, court costume.
+- **《明憲宗元宵行樂圖》** (1485, National Museum of China). The Lantern Festival inside the Ming palace: the 鰲山 lantern mountain, tiers of lanterns, performers, court costume. Known here through written descriptions of it (below), not from a high-resolution scan.
+- **《南都繁會景物圖卷》** (late Ming, National Museum of China). A lantern mountain in a Nanjing street; used through the same descriptions.
 - **《北京宮城圖》** (Ming, attributed to 朱邦; British Museum). Ming view of the palace with 承天門 in the foreground.
 - **《皇都積勝圖》** (late Ming, National Museum of China). Beijing streets around 大明門 and the 棋盤街 market.
 - **《出警入蹕圖》** (Wanli period, National Palace Museum, Taipei). Ming guards (大漢將軍), officials, banners and lanterns in procession.
@@ -106,6 +173,8 @@ Two things in the same text that the model deliberately leaves out or reads one 
 - 于倬云 and 單士元 on the palace's architecture.
 - On the 斜廊 and the fire of 1679: [The Paper](https://m.thepaper.cn/newsDetail_forward_8106202); on the rebuilding of 1695: [The Paper](https://m.thepaper.cn/baijiahao_16234598).
 - On the size and spacing of the 1627 halls: [Sina](https://finance.sina.com.cn/tech/2020-12-11/doc-iiznezxs6285938.shtml).
+- On the lantern mountain in the two scrolls and later copies: [ifeng / The Paper](https://i.ifeng.com/c/8N9V8YnYrGx); on the 午門 displays and their move to the western park: [Chinawriter](https://www.chinawriter.com.cn/n1/2024/0225/c442005-40182890.html); on their suspension under Wanli: [The Paper](https://www.thepaper.cn/newsDetail_forward_32684610).
+- On the bases of the lamp masts before 乾清宮: [Chinese Social Sciences Net](https://www.cssn.cn/kgxc/kgxc_kgsb/202207/t20220728_5431502.shtml).
 - On the 紅鋪 as Ming guard lodges between wall and moat (abstract only): [Journal of Architectural History](https://www.jgcm.ac.cn/jah/article/doi/10.12329/20969368.2025.03006).
 - Palace Museum survey figures for dimensions that survive unchanged:
   - palace wall 10 m;
@@ -117,10 +186,9 @@ Two things in the same text that the model deliberately leaves out or reads one 
 ## Assumptions and simplifications (honest list)
 
 1. **Ming dimensions.** Exact Ming dimensions of most halls are not recorded. Where no Ming figure is known, bay widths and heights come from the surviving Qing buildings, adjusted for documented Ming differences (bay counts, roof types).
-2. **鳌山 form.** The 鳌山 is an artistic reconstruction after the 1485 painting: pine-clad crags, tiers of lanterns, a summit pavilion.
-   - Its placement in the 午門 forecourt follows the Ming custom of displaying lanterns at the 午門 for the court. The exact Chongzhen-era siting is not documented.
-3. **The city.** The inner city (hutong courtyard blocks) is procedural. It gives correct density and scale for aerial shots; it is not a lot-by-lot reconstruction. The 皇城 wall, its gates, 太廟, 社稷壇 and 正陽門 are placed at their approximate real positions.
+2. **The lantern mountain.** Its form follows two Ming paintings; its place before the 午門 in 1644 is a staging choice (see its section above).
+3. **The city.** The inner city (hutong courtyard blocks) is procedural. It gives correct density and scale for aerial shots; it is not a lot-by-lot reconstruction. The 皇城 wall, its gates, 太廟, 社稷壇 and 正陽門 are placed at their approximate real positions. The palace's side quarters follow the memoir's order with fitted sizes.
 4. **Lighting.** Lantern counts and colours are a festival dressing, not an inventory. Windows are lit warmly but unevenly, and the outer court is kept dark: it was not inhabited at night.
-5. **People.** Generic Ming officials in 常服, 大漢將軍 guards and lantern-carrying eunuchs, placed to give scale and life.
+5. **People.** Officials in 常服 with winter hats, 大漢將軍 guards and lantern-carrying eunuchs, placed to give scale and life. Their number and grouping are invented. The silk streamers on the lamp masts are a plausible design, not documented.
 6. **Weather.** A clear, still night after a day's snowfall, the moat frozen over. Snow is an artistic choice: late February in Beijing can bring it, but no source was found for the weather of that night.
 7. **Trodden snow.** The paths through the courts follow the gates and halls people would have used, and the watch's round outside the wall. They are invented to fit the plan.
