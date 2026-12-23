@@ -595,7 +595,7 @@ def corner_tower(C, x, y, rz):
     r = core.info['roof']
     rb = MB()
     r2 = roofm.Roof('xieshan', r.A, r.B, r.z0, r.ove, scale=r.sc, beasts=7)
-    r2.build(rb, M=None)
+    r2.at(T(x, y, z, rz + math.pi / 2)).build(rb, M=None)
     ob = rb.obj(nm + '_cross', roofm.roof_mats('y'), C)
     ob.matrix_world = T(x, y, z, rz + math.pi / 2)
     # four 抱厦 porches facing outward/sideways

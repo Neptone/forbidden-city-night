@@ -272,7 +272,7 @@ def set_haze(air, low, top):
 
 
 def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignette=0.35, grade=True, shadow_desat=0.0,
-               desat_lo=0.02, desat_hi=0.2, desat_tint=(0.93, 0.98, 1.08), pale=0.0):
+               desat_lo=0.02, desat_hi=0.2, desat_tint=(0.93, 0.98, 1.08), pale=0.0, amber=0.0):
     sc = bpy.context.scene
     ng = bpy.data.node_groups.get('FC_Comp')
     if ng:
@@ -315,7 +315,29 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
         grey.inputs[7].default_value = (*desat_tint, 1.0)
         dm = N.new('ShaderNodeMix')
         dm.data_type = 'RGBA'
-        L.new(mr.outputs[0], dm.inputs[0])
+        fac = mr.outputs[0]
+        if amber > 0:
+            # yellow glaze and gilding - told by a green well over the blue - are let keep most of their colour: without
+            # it the palace's roofs went to slate wherever no lamp reached them
+            def mth(op, a, b_=None):
+                q = N.new('ShaderNodeMath')
+                q.operation = op
+                for i, v in enumerate((a, b_)):
+                    if v is None:
+                        continue
+                    if isinstance(v, (int, float)):
+                        q.inputs[i].default_value = v
+                    else:
+                        L.new(v, q.inputs[i])
+                return q.outputs[0]
+            yel = mth('DIVIDE', mth('SUBTRACT', sp.outputs[1], sp.outputs[2]), mth('MAXIMUM', sp.outputs[0], 1e-4))
+            ks = N.new('ShaderNodeMapRange')
+            ks.interpolation_type = 'SMOOTHSTEP'
+            L.new(yel, ks.inputs[0])
+            ks.inputs[1].default_value, ks.inputs[2].default_value = 0.28, 0.55
+            ks.inputs[3].default_value, ks.inputs[4].default_value = 1.0, 1.0 - amber
+            fac = mth('MULTIPLY', fac, ks.outputs[0])
+        L.new(fac, dm.inputs[0])
         L.new(img, dm.inputs[6])
         L.new(grey.outputs[2], dm.inputs[7])
         img = dm.outputs[2]

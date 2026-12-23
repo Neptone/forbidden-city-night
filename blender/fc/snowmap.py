@@ -24,7 +24,7 @@ from . import tex
 X0, X1, Y0, Y1 = -430.0, 430.0, -2000.0, 900.0
 RES = 0.5                     # metres per pixel
 NAME = 'shade_map.png'
-OCCLUDE_ONLY = ('_roof', '_pavroof', '_cross', '_dg1', '_dg2')
+OCCLUDE_ONLY = ('_roof', '_roofsnow', '_pavroof', '_cross', '_dg1', '_dg2')
 TREES = ('pine', 'cypress', 'bare', 'trees')
 SKIP = ('MoonDisc', 'Distant_hills', 'Aoshan_haze')
 

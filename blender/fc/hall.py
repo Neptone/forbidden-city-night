@@ -110,7 +110,7 @@ class Hall:
         C = self.C = coll(self.name, parent)
         D = self.M @ src.M.inverted()
         for o in list(src.C.objects):
-            if o.type != 'MESH':
+            if o.type != 'MESH' or o.name.endswith('_roofsnow'):
                 continue
             c = o.copy()
             c.name = self.name + o.name[len(src.name):]
@@ -119,8 +119,23 @@ class Hall:
             if o.name.endswith('_body'):
                 c['glow'] = self.s['glow']
         self.info = dict(src.info)
+        self._roof_snow()
         self._door_light()
         return self
+
+    def _roof_snow(self):
+        """The snow on the roofs, this hall's own even where the tiles are shared."""
+        sb = MB()
+        for r in self.info['roofs']:
+            r.at(self.M).snow(sb)
+        o = sb.obj(self.name + '_roofsnow', roofm.roof_mats(self.s['tile']), self.C)
+        if o is None:
+            return
+        o.matrix_world = self.M
+        if self.s['shear']:
+            S = Matrix.Identity(4)
+            S[2][0] = self.s['shear']
+            o.data.transform(S)
 
     def _door_light(self):
         """Warm spill from the lit lattice doors onto the porch (the doors' own emission is not
@@ -303,8 +318,8 @@ class Hall:
         if not s['double']:
             r = roofm.Roof(s['roof'], A, B, z0, ove, s0=s['s0'], slopes=s['slopes'], push=s['push'], scale=sc, lod=s['lod'],
                            beasts=s['beasts'], finial=s['finial'], top_t=s['top_t'])
-            r.build(rb, M=None)
-            self.info.update(z_eave=z0, z_top=r.ztop, roof=r)
+            r.build(rb, M=None, snow=False)
+            self.info.update(z_eave=z0, z_top=r.ztop, roof=r, roofs=[r])
             plaque_z = (zbb + z_dt) / 2
             plaque_y = ys[0] - dep * 0.6
             plaque_top = z_dt + 0.2
@@ -318,7 +333,7 @@ class Hall:
             Aw2 = A - marg
             ts = marg / B
             r1 = roofm.Roof('skirt', A, B, z0, ove, s0=s['s0'], slopes=(0.5, 0.58, 0.62), scale=sc, skirt_t=ts, beasts=max(3, s['beasts'] - 2))
-            r1.build(rb, M=None)
+            r1.build(rb, M=None, snow=False)
             z_w = r1.ztop
             # clerestory band on the inner ring
             st2, dk2 = s['dg2'] if s['dg2'] else s['dg']
@@ -344,8 +359,9 @@ class Hall:
             z02 = z_dt2 + lift_to_surface - s['s0'] * ove2
             r2 = roofm.Roof(s['roof'], A2, B2, z02, ove2, s0=s['s0'], slopes=s['slopes'], push=s['push'], scale=sc * 1.05,
                             beasts=s['beasts'], finial=s['finial'], top_t=s['top_t'])
-            r2.build(rb, M=None)
-            self.info.update(z_eave=z0, z_eave2=z02, z_top=r2.ztop, roof=r2, roof1=r1, z_w=z_w)
+            r2.build(rb, M=None, snow=False)
+            r1.shelter = max(0.0, min(B2 - Bw2, marg - 0.6))                  # the upper eave keeps the snow off the top of the lower roof
+            self.info.update(z_eave=z0, z_eave2=z02, z_top=r2.ztop, roof=r2, roof1=r1, roofs=[r1, r2], z_w=z_w)
             plaque_z = (z_w + z_dt2) / 2 + 0.3
             plaque_y = iys[0] - dep * 0.7
             plaque_top = z_dt2 + 0.4
@@ -382,6 +398,7 @@ class Hall:
             body.data.transform(S)
             rob.data.transform(S)
         _BUILT[key] = self
+        self._roof_snow()
         self._door_light()
         return self
 

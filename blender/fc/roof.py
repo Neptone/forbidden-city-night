@@ -78,6 +78,14 @@ class Roof:
             self.t_end = top_t
         self.ztop = z0 + self.zf(self.t_end * B)
         self.ridge_h = ridge_h if ridge_h is not None else float(np.clip(0.08 * B, 0.32, 1.75))
+        self.turn, self.spot = 0.0, None
+        self.shelter = 0.0              # how far (m, in plan) an upper eave covers this roof, measured down from its top edge
+
+    def at(self, M):
+        """Where the roof stands in the world: which of its faces look into the wind or toward the sun, and a seed of its own
+        for what each has lost of its snow."""
+        self.turn, self.spot = math.atan2(M[1][0], M[0][0]), (float(M[0][3]), float(M[1][3]))
+        return self
 
     # ───────────────────────────── geometry functions
     def hipx(self, t):
@@ -153,13 +161,14 @@ class Roof:
         return [(f, 0, te, False) for f in range(4)]
 
     # ───────────────────────────── build
-    def build(self, mb, M=None):
+    def build(self, mb, M=None, snow=True):
+        if M is not None and self.spot is None:
+            self.at(M)
         self._surface(mb, M)
         self._ribs(mb, M)
         self._eave(mb, M)
-        self._snow_lip(mb, M)
-        self._snow_blanket(mb, M)
-        self._icicles(mb, M)
+        if snow:
+            self.snow(mb, M)
         if self.has_ridge:
             self._ridges(mb, M)
         return self
@@ -360,94 +369,149 @@ class Roof:
             F = [(0, 1, 2, 3, 4)] if face in (0, 3) else [(4, 3, 2, 1, 0)]
             mb.add(xform(pts, M) if M is not None else pts, F, mat=S_DRIP)
 
-    def _snow_blanket(self, mb, M):
-        """Tonight's fall as a soft blanket laid over the tiles: on the gentle lower slopes thick
-        enough to bury the rolls, only their crests showing as a faint ribbing where it lies
-        thinner; thinning as the roof steepens, until the glaze shows bare on the steep upper
-        slopes by the ridge.  An offset copy of each face along its normal."""
+    # ───────────────────────────── tonight's snow
+    def snow(self, mb, M=None):
+        """Everything the evening's fall has left on the roof, and nothing of the roof itself: the halls of a pair share one
+        set of tiles, but no two carry their snow alike."""
         from . import mats
         if not mats.SNOW['on']:
             return
-        from .core import grid
-        r = self.rr
-        for face, t0, t1, upper in self.faces():
-            nt = max(5, int((t1 - t0) * self.B / 0.6) + 3)
-            ts = np.linspace(t0, t1, nt)
-            span = 2 * float(self.u_half(face, t0, upper))
-            if span < 0.3:
-                continue
-            ns = max(5, int(span / 1.2))
-            s = np.linspace(-1, 1, ns + 1)
-            q = 1 - np.linspace(0, 1, 7) ** 2 * (self.Lc / max(span / 2, 1e-3))
-            s = np.unique(np.round(np.concatenate([s, q, -q]), 6))
-            s = s[(s >= -1) & (s <= 1)] * 0.996
-            U = s[None, :] * self.u_half(face, ts, upper)[:, None]
-            Tm = np.repeat(ts[:, None], len(s), 1)
-            P0, Pu, Pt, N = self.frame(face, U, Tm)
-            f = np.clip((N[..., 2] - 0.5) / 0.22, 0.0, 1.0)            # full below ~44 deg, gone by ~60 deg
-            f = f * f * (3 - 2 * f)
-            ph = 1.7 * face + 0.37 * self.A + 0.23 * self.z0
-            vc = None
-            if t1 > 0.99:
-                # near the ridge the layer breaks up: wind-scoured, and slid off the steep top
-                # courses, so the rows show bare with snow lodged only in their channels
-                # each face scoured its own way: its own band height and wobble, and on some a slab
-                # slid off and bared the courses lower down
-                mt = (0.0, 0.0) if M is None else (float(M[0][3]), float(M[1][3]))      # (cloned halls differ by place)
-                rg = np.random.default_rng(int(abs(self.A * 1009.0 + self.z0 * 7919.0 + face * 104729.0 + span * 31.0
-                                                   + mt[0] * 13.7 + mt[1] * 3.1)) % (2 ** 31))
-                fq = rg.uniform((0.22, 0.9, 2.6), (0.6, 2.2, 5.0))
-                am = rg.uniform((0.025, 0.015, 0.008), (0.07, 0.045, 0.025))
-                pq = rg.uniform(0, 2 * math.pi, 3)
-                edge = rg.uniform(0.76, 0.93) + sum(am[i] * np.sin(U * fq[i] + pq[i]) for i in range(3))
-                if rg.random() < 0.5:
-                    uc, wd = rg.uniform(-0.6, 0.6) * span / 2, rg.uniform(1.5, 4.5)
-                    edge = edge - rg.uniform(0.08, 0.2) * np.exp(-((U - uc) / wd) ** 2)
-                # (the sheet runs on a little past the edge; the shader tears it off there course by
-                # course - Col.r = distance inside the edge, .g = 1 where it applies, .b = face seed)
-                g = np.clip((edge + 0.08 - Tm) / 0.17, 0.0, 1.0)       # the roll crests surface first, then the channels
-                f = f * g * g * (3 - 2 * g)
-                vc = np.ones(Tm.shape + (4,), np.float32)
-                vc[..., 0] = np.clip(0.5 + (edge - Tm) * 4.0, 0.0, 1.0)
-                vc[..., 2] = rg.random()
-            wob = 0.5 * np.sin(U * 0.83 + ph) * np.sin(Tm * self.B * 0.61 + 0.5 * ph) + 0.3 * np.sin(U * 2.9 - Tm * self.B * 1.7 + ph)
-            off = r * (-0.8 + 2.4 * f + 0.4 * wob * f)
-            Pp = P0 + N * off[..., None]
-            # u in rib pitches (a roll's crest at every whole number) for the blanket's ribbing
-            uv = np.stack([U / self.pitch, Tm * self.B], -1)
-            grid(mb, Pp if M is None else xform(Pp.reshape(-1, 3), M).reshape(Pp.shape), mat=S_BLANKET, UV=uv, smooth=True,
-                 flip=not (face in (0, 3)), vcol=vc)
+        for face in ((0, 1) if self.kind in ('xuanshan', 'yingshan') else range(4)):
+            pl = self._lie(face)
+            if pl is not None:
+                self._slab(mb, M, face, pl)
+                self._lip(mb, M, face, pl)
+        self._icicles(mb, M)
 
-    def _snow_lip(self, mb, M):
-        """Tonight's snow lying thickest on the flat of the eave and curling a hand's breadth over
-        its edge in a soft cornice, its nose hanging just past the round eave-tile ends."""
-        from . import mats
-        if not mats.SNOW['on']:
-            return
-        sc = self.sc
-        top = self.rr * 1.25 + 0.035 * sc
-        prof = np.array([(-0.8, 0.0), (-0.6, 0.8), (-0.3, 1.0), (-0.05, 1.04), (0.06, 0.92), (0.11, 0.62), (0.12, 0.3), (0.09, 0.02),
+    def _lie(self, face):
+        """How the snow lies on one face: for every half pitch of the tiles (a roll, a channel, a roll ...) the stretch of the
+        slope it still covers.  It lay a hand deep all over.  Then the north-west wind scoured the slopes that face it, from
+        the ridge down; on some faces the steep upper courses have shed it; here and there, above a warm room, a whole
+        slab has let go and slid off over the eave; and an upper eave keeps the roof below it half bare."""
+        k, B, p = self.kind, self.B, self.pitch
+        t1 = self.tb if (k == 'xieshan' and face in (2, 3)) else {'skirt': self.t_end, 'luding': self.t_end, 'zanjian': 0.985}.get(k, 1.0)
+        uh = float(self.u_half(face, 0.0))
+        n = int(uh * 0.996 / (p / 2))
+        if n < 2 or t1 * B < 0.2:
+            return None
+        kk = np.arange(-n, n + 1)
+        U = kk * p / 2
+        U[0], U[-1] = -uh * 0.996, uh * 0.996
+        sx, sy = self.spot or (0.0, 0.0)
+        rg = np.random.default_rng(int(abs(self.A * 1009.0 + self.z0 * 7919.0 + face * 104729.0 + uh * 62.0 + sx * 13.7 + sy * 3.1)) % (2 ** 31))
+        a = {0: -math.pi / 2, 1: math.pi / 2, 2: math.pi, 3: 0.0}[face] + self.turn
+        lee, south = 0.6 * math.cos(a) - 0.8 * math.sin(a), -math.sin(a)          # (+1: turned away from the north-west wind)
+        run, small = t1 * B, min(1.0, max(self.sc, 0.3) * 1.3)
+        depth = (rg.uniform(0.05, 0.085) + 0.03 * max(lee, 0.0)) * small
+
+        def wave(am, lo_, hi_):                                     # a wandering line (m), its features lo_..hi_ metres long
+            w = rg.uniform(2 * math.pi / hi_, 2 * math.pi / lo_, 4)
+            return am * sum(np.sin(U * q + rg.uniform(0, 6.28)) for q in w) / 2.2
+        chan = kk % 2 != 0
+        # each channel lets go at a height of its own, the crests of the rolls beside it a little sooner
+        jit = rg.normal(0, 0.11 * small, len(U)) + np.where(chan, 0.07, -0.09) * small
+        q = rg.random()
+        crisp = False
+        if self.shelter > 0.4:
+            top = run - self.shelter * (rg.uniform(0.3, 0.75) if lee > 0 else rg.uniform(0.12, 0.45)) + wave(0.09 * self.shelter, 4.0, 18.0)
+        elif q < (0.5 if lee > 0.3 else 0.16) or run < 1.2:
+            top = np.full(len(U), run + 9.0)                        # whole to the ridge
+        elif q < 0.72:
+            top = run * (1 - rg.uniform(0.06, 0.16)) + wave(min(0.045 * run, 0.7), 3.0, 16.0)
+        else:                                                       # a broad slab gone from under the ridge
+            top = run * (1 - rg.uniform(0.2, 0.46)) + wave(min(0.08 * run, 1.3), 5.0, 26.0) + wave(0.18 * small, 0.9, 3.0)
+            crisp = True
+        hi = top + jit
+        lo = np.zeros(len(U))
+        # slabs that slid off the eave: a cut crown wall above, straight sides down the channels, bare tile below
+        if run > 2.2 and self.shelter <= 0.4 or run > 4.5:
+            for _ in range(min(2, rg.poisson(uh / 30.0 * (1.35 if south > 0.5 else 0.7)))):
+                wd = rg.uniform(0.7, min(4.2, 0.28 * uh + 0.7))
+                if uh - wd - 1.2 <= 0:
+                    continue
+                uc = rg.uniform(-1, 1) * (uh - wd - 1.2)
+                v = (U - uc) / wd + rg.normal(0, 0.03, len(U))
+                # its crown breaks across the slope in a line that jumps up and down by steps, never an arch
+                st = np.cumsum(np.where(rg.random(len(U)) < 0.16, rg.normal(0, 0.3, len(U)), 0.0))
+                st = st - np.interp(uc, U, st)
+                crown = run * rg.uniform(0.16, 0.5) + np.clip(st, -0.22 * run, 0.22 * run) + rg.uniform(-0.12, 0.12) * run * v + wave(0.07, 0.8, 4.0) + 0.5 * jit
+                lo = np.where(np.abs(v) < 1, np.maximum(lo, np.maximum(crown, 0.3)), lo)
+        # and short lengths of the overhanging lip that broke away
+        for _ in range(rg.poisson(uh / 6.0)):
+            wd, uc = rg.uniform(0.2, 1.4) * small, rg.uniform(-uh, uh)
+            lo = np.where(np.abs(U - uc) < wd, np.maximum(lo, rg.uniform(0.12, 0.6) * small + 0.35 * jit), lo)
+        # the hips: the snow runs in under the ridge tiles there
+        if face in (0, 1):
+            th = np.full(len(U), run)
+            if k not in ('xuanshan', 'yingshan') and self.A - self.R > 1e-6:
+                th = np.minimum(th, np.where((np.abs(U) <= self.xg) if k == 'xieshan' else False, run, (self.A - np.abs(U)) / (self.A - self.R) * B))
+        else:
+            th = np.minimum(run, B - np.abs(U))
+        cut = hi >= th
+        hi = np.minimum(hi, th)
+        ph = rg.uniform(0, 6.28, 3)
+        return dict(U=U, lo=np.minimum(lo, hi), hi=hi, cut=cut, crisp=crisp, depth=depth, chan=chan, ph=ph, uh=uh, run=run)
+
+    def _slab(self, mb, M, face, pl):
+        """The layer itself, a slab with thickness: rounded where the wind has worn its upper edge, broken off square where
+        it slid; the rolls beneath it show through as a faint ribbing."""
+        from .core import grid
+        r, B = self.rr, self.B
+        U, lo, hi = pl['U'], pl['lo'], pl['hi']
+        L = hi - lo
+        gone = L < 0.22 * min(1.0, self.sc * 1.5)
+        L = np.where(gone, 0.0, L)
+        hi = lo + L
+        k = np.clip(L / 1.1, 0.0, 1.0)[:, None]
+        b_off, t_off = np.array([0.0, 0.006, 0.035, 0.13, 0.38]), np.array([0.42, 0.17, 0.06, 0.014, 0.0])
+        crown = lo > 0
+        hb = np.where(crown[:, None], np.array([0.0, 0.84, 0.97, 1.0, 1.0]), 1.0)
+        ht = np.where(pl['cut'][:, None], 1.0, np.array([1.0, 1.0, 0.94, 0.74, 0.0]) if pl['crisp'] else np.array([1.0, 0.88, 0.62, 0.34, 0.0]))
+        ni = max(2, int(pl['run'] / 0.75))
+        w = np.linspace(0, 1, ni + 2)[1:-1]
+        a, b_ = lo[:, None] + 0.38 * k, hi[:, None] - 0.42 * k
+        D = np.concatenate([lo[:, None] + b_off * k, a + (b_ - a) * w, hi[:, None] - t_off * k], 1)            # metres up the slope
+        h = np.concatenate([hb, np.ones((len(U), ni)), ht], 1)
+        h[gone] = 0.0
+        Um = np.repeat(U[:, None], D.shape[1], 1)
+        P0, Pu, Pt, N = self.frame(face, Um, D / B)
+        ph = pl['ph']
+        wob = 0.32 * np.sin(Um * 0.83 + ph[0]) * np.sin(D * 0.61 + ph[1]) + 0.2 * np.sin(Um * 2.9 - D * 1.7 + ph[2]) + 0.12 * np.sin(Um * 0.21 + D * 0.5 + ph[1])
+        dp = pl['depth']
+        thick = 1.55 * r + dp * (1 + wob) + np.where(pl['chan'], -0.09, 0.09)[:, None] * r * math.exp(-dp / 0.09)
+        Pp = P0 + N * (-0.3 * r + h * thick)[..., None]
+        # u in rib pitches (a roll's crest at every whole number) for the blanket's ribbing
+        uv = np.stack([Um / self.pitch, D], -1)
+        grid(mb, Pp if M is None else xform(Pp.reshape(-1, 3), M).reshape(Pp.shape), mat=S_BLANKET, UV=uv, smooth=True, flip=face in (1, 2))
+
+    def _lip(self, mb, M, face, pl):
+        """The edge of the snow at the eave, curling a hand's breadth over the round tile ends in a soft cornice wherever it
+        has not broken away."""
+        sc, uh = self.sc, pl['uh']
+        top = self.rr * 1.25 + pl['depth'] + 0.012 * sc
+        prof = np.array([(-0.8, 0.0), (-0.6, 0.8), (-0.3, 0.99), (-0.05, 1.03), (0.06, 0.93), (0.11, 0.66), (0.125, 0.34), (0.1, 0.03),
                          (0.03, -0.12), (-0.08, -0.05)])
         po, pn = prof[:, 0] * sc, prof[:, 1] * top
         npf = len(prof)
-        for face, t0, t1, upper in self.faces():
-            if t0 != 0 or upper:
+        on = (pl['lo'] <= 0) & (np.abs(pl['U']) <= uh * 0.995)
+        on[0] = on[-1] = False
+        e = np.flatnonzero(np.diff(np.r_[0, on.astype(int), 0]))
+        ph = pl['ph']
+        for i0, i1 in zip(e[::2], e[1::2]):
+            u0, u1 = pl['U'][i0], pl['U'][i1 - 1]
+            if u1 - u0 < 0.25 * min(1.0, sc * 1.5):
                 continue
-            uh = float(self.u_half(face, 0.0, upper))
-            n = max(8, int(2 * uh / 0.3))
-            U = np.linspace(-uh * 0.99, uh * 0.99, n)
+            n = max(4, int((u1 - u0) / 0.28))
+            U = np.linspace(u0, u1, n)
             P0, Pu, Pt, N = self.frame(face, U, np.zeros(n))
             out = -Pt
-            k = 1 + 0.16 * np.sin(U * 1.7 + 2.1 * face) + 0.09 * np.sin(U * 4.3 + 0.7 * face) + 0.05 * np.sin(U * 11.0 + face)
-            ko = 1 + 0.35 * np.sin(U * 2.3 + 1.3 * face)[:, None] * (prof[None, :, 0] > 0)
-            ring = (P0[:, None, :] + out[:, None, :] * (po[None, :] * ko)[..., None] + N[:, None, :] * (pn[None, :] * k[:, None])[..., None])
+            k = 1 + 0.14 * np.sin(U * 1.7 + ph[0]) + 0.09 * np.sin(U * 4.3 + ph[1]) + 0.05 * np.sin(U * 11.0 + ph[2])
+            ko = 1 + (0.45 * np.sin(U * 2.3 + ph[1]) + 0.25 * np.sin(U * 0.7 + ph[2]))[:, None] * (prof[None, :, 0] > 0)
+            ring = P0[:, None, :] + out[:, None, :] * (po[None, :] * ko)[..., None] + N[:, None, :] * (pn[None, :] * k[:, None])[..., None]
             V = ring.reshape(-1, 3)
-            F = []
-            for j in range(n - 1):
-                for q in range(npf - 1):
-                    a = j * npf + q
-                    F.append((a, a + npf, a + npf + 1, a + 1) if face in (0, 3) else (a, a + 1, a + npf + 1, a + npf))
-            for j, rev in ((0, face in (0, 3)), (n - 1, face not in (0, 3))):     # end caps
+            i = (np.arange(n - 1)[:, None] * npf + np.arange(npf - 1)[None, :]).ravel()
+            F = [tuple(f) for f in (np.stack([i, i + npf, i + npf + 1, i + 1], 1) if face in (0, 3) else np.stack([i, i + 1, i + npf + 1, i + npf], 1)).tolist()]
+            for j, rev in ((0, face in (0, 3)), (n - 1, face not in (0, 3))):                 # end caps
                 cap = list(range(j * npf, j * npf + npf))
                 F.append(tuple(cap[::-1] if rev else cap))
             mb.add(xform(V, M) if M is not None else V, F, mat=S_SNOW, smooth=True)
@@ -459,8 +523,10 @@ class Roof:
         from . import mats
         if not mats.SNOW['on'] or self.lod or self.sc < 0.5:
             return
-        R = np.eye(3) if M is None else np.array(M.to_3x3())
-        seed = int(abs(self.A * 1009.0 + self.B * 37.0 + self.z0 * 11.0)) % (2 ** 31)
+        c_, s_ = math.cos(self.turn), math.sin(self.turn)
+        R = np.array([(c_, -s_, 0.0), (s_, c_, 0.0), (0.0, 0.0, 1.0)])
+        sx, sy = self.spot or (0.0, 0.0)
+        seed = int(abs(self.A * 1009.0 + self.B * 37.0 + self.z0 * 11.0 + sx * 13.7 + sy * 3.1)) % (2 ** 31)
         r = np.random.default_rng(seed)
         sc = self.sc
         V, F = [], []

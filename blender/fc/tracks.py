@@ -6,6 +6,9 @@ round it - instanced along every path in fc.people.FOOTFALL, left and right alte
 per walker.  Men who walk during a shot leave their prints as they go: each of their prints knows
 the frame it was made on ('t_on') and is not there before it.
 
+Where many stood or passed the prints fall one over another and the crust goes to pieces: there the ground is laid with
+pieces of churned snow (_churn), and single prints only stray out from its edges.
+
 Placed by fc.snowmap.bake, which knows the ground height and where the sky (and so the snow) is
 open: none on swept paving, stairs, wall tops or under the eaves."""
 import math
@@ -94,6 +97,82 @@ def _proto(k):
     return mb.obj(name, [mats.mat('snow_print')], proto_coll())
 
 
+NCHURN = 7
+
+
+def _sole(x, y, cx, cy, a):
+    """Signed distance (m) to a boot sole at (cx, cy), toes along angle a from +y."""
+    c, s_ = math.cos(a), math.sin(a)
+    u, v = (x - cx) * c + (y - cy) * s_, -(x - cx) * s_ + (y - cy) * c
+    d1 = (np.hypot((u - 0.004) / 0.056, (v - 0.05) / 0.1) - 1.0) * 0.056
+    d2 = (np.hypot((u + 0.002) / 0.045, (v + 0.08) / 0.066) - 1.0) * 0.045
+    h_ = np.clip(0.5 + 0.5 * (d2 - d1) / 0.018, 0, 1)
+    return d2 * (1 - h_) + d1 * h_ - 0.018 * h_ * (1 - h_)
+
+
+def _churn(k):
+    """Two square metres that a party has stood and shuffled about on: print over print, what is left of the crust between
+    them broken to lumps, the floor packed; its rim runs out under the untouched snow."""
+    name = f'P_churn_{k}'
+    ob = bpy.data.objects.get(name)
+    if ob is not None:
+        return ob
+    r = rng(760 + k)
+    n = 88
+    x, y = np.meshgrid(np.linspace(-0.95, 0.95, n), np.linspace(-0.95, 0.95, n), indexing='ij')
+    n1, n2, n3 = _value_noise(x + 7, y + 7, r, 0.4), _value_noise(x + 7, y + 7, r, 0.085), _value_noise(x + 7, y + 7, r, 0.036)
+    rho = np.hypot(x, y * r.uniform(1.0, 1.25)) + 0.12 * n1
+    m = np.clip((0.86 - rho) / 0.34, 0, 1)
+    m = m * m * (3 - 2 * m)
+    # (where they stood longest it is trodden nearly flat; the lumps are toward the edge)
+    mid = np.clip((0.62 - rho) / 0.45, 0, 1)
+    z = m * (0.03 + 0.008 * n1) * (1 - 0.5 * mid) + 0.006 * n2 * m
+    deep = np.zeros_like(z)
+    heads = r.uniform(0, 2 * math.pi, 5)                          # (they stood mostly facing a few ways)
+    for i in range(58):
+        q, a = 0.84 * r.random() ** 0.62, r.uniform(0, 2 * math.pi)
+        d = _sole(x, y, q * math.cos(a), q * math.sin(a), heads[int(r.integers(0, 5))] + r.normal(0, 0.35)) + 0.005 * n3
+        w = np.clip((d + 0.008) / 0.02, 0, 1)
+        w = w * w * (3 - 2 * w)
+        floor = 0.004 + 0.012 * r.random() ** 2 + 0.002 * n3             # some went in less deep, on snow already packed
+        rim = 0.0085 * (1 - 0.4 * mid) * np.exp(-(np.clip(d - 0.012, 0, None) / 0.028) ** 2) * (1 + 0.7 * n2) * np.clip(m * 2, 0, 1)
+        z = np.where(w < 1, np.minimum(z, floor) * (1 - w) + (z + rim) * w, z + rim)
+        deep = np.maximum(deep * np.clip(w + 0.55, 0, 1), 1 - w)
+    z = np.minimum(z, 0.06) + 0.0045 * n3 * np.clip(m * 1.6, 0, 1) * (1 - deep)
+    z = np.where(rho > 0.84, z - 0.004 - 0.05 * np.clip(rho - 0.84, 0, 1), z)
+    deep = np.clip(0.62 * deep * np.clip(m * 2.2, 0, 1) + 0.2 * m + 0.2 * mid, 0, 1)
+    mb = MB()
+    grid(mb, np.stack([x, y, z], -1), UV=np.stack([x, y], -1), vcol=np.stack([deep, deep, deep, np.ones_like(deep)], -1))
+    return mb.obj(name, [mats.mat('snow_print')], proto_coll())
+
+
+def churned(r):
+    """Where to lay them: (x, y) for every place a party stood and every lane much walked."""
+    from . import people
+    own = set(people.WALKED)
+    out = []
+    for f in people.FOOTFALL:
+        if f in own:
+            continue
+        if f[0] == 'spot':
+            _, x, y, rad, w = f
+            if w < 0.5:
+                continue
+            n = max(1, int(round(math.pi * rad * rad * w * 0.8)))
+            a, q = r.uniform(0, 2 * math.pi, n), rad * 0.85 * np.sqrt(r.random(n))
+            out.append(np.c_[x + q * np.cos(a), y + q * np.sin(a)])
+        else:
+            _, xa, ya, xb, yb, hw, w = f
+            L = math.hypot(xb - xa, yb - ya)
+            if w < 0.5 or hw < 0.5 or L < 0.5:
+                continue
+            n = max(1, int(round(L / 0.95 * max(1.0, 1.1 * hw))))
+            t, o = r.random(n), r.uniform(-0.75, 0.75, n) * max(hw - 0.35, 0.12)
+            ux, uy = (xb - xa) / L, (yb - ya) / L
+            out.append(np.c_[xa + ux * L * t - uy * o, ya + uy * L * t + ux * o])
+    return np.concatenate(out) if out else np.zeros((0, 2))
+
+
 def _timed_group(proto):
     """As core.instancer_group, but a print is only there from its frame 't_on' on."""
     from .core import instancer_group
@@ -145,15 +224,15 @@ def footfall_prints(r):
             continue
         if f[0] == 'line':
             _, xa, ya, xb, yb, hw, w = f
-            n = int(np.clip(round(5.0 * w * hw + r.uniform(-0.3, 0.3)), 1, 8))
+            n = int(np.clip(round((3.2 if w >= 0.5 and hw >= 0.5 else 5.0) * w * hw + r.uniform(-0.3, 0.3)), 1, 8))
             for _ in range(n):
-                off = r.normal(0, (0.5 if n > 1 else 0.2) * hw)
+                off = r.normal(0, (0.62 if n > 1 else 0.2) * hw)
                 a, b_ = ((xa, ya), (xb, yb)) if r.random() < 0.6 else ((xb, yb), (xa, ya))
                 out.append(walker(*a, *b_, off, r, step=r.uniform(0.5, 0.6)))
         else:
             _, x, y, rad, w = f
-            n = int(min(math.pi * rad * rad * w * 1.5, 260))
-            a, q = r.uniform(0, 2 * math.pi, n), rad * np.sqrt(r.random(n)) * 1.05
+            n = int(min(math.pi * rad * rad * w * (0.9 if w >= 0.5 else 1.5), 260))
+            a, q = r.uniform(0, 2 * math.pi, n), rad * np.sqrt(r.random(n) * (0.75 if w >= 0.5 else 1.0) + (0.25 if w >= 0.5 else 0.0)) * (1.25 if w >= 0.5 else 1.05)
             out.append(np.c_[x + q * np.cos(a), y + q * np.sin(a), r.uniform(0, 2 * math.pi, n)])
     return np.concatenate(out) if out else np.zeros((0, 3))
 
@@ -192,5 +271,22 @@ def place(H, G):
             if tm:
                 ob.modifiers['inst'].node_group = _timed_group(pr)
             n += int(q.sum())
-    print(f'[tracks] {n} boot prints, {int(timed.sum())} made during the film')
+    B = churned(r)
+    i = np.floor((B[:, 0] - sm.X0) / sm.RES).astype(int)
+    j = np.floor((B[:, 1] - sm.Y0) / sm.RES).astype(int)
+    ok = (i > 2) & (i < w_ - 3) & (j > 2) & (j < h_ - 3)
+    B, i, j = B[ok], i[ok], j[ok]
+    wide = level.copy()                                      # (two square metres need more level ground than one boot)
+    for _ in range(1):
+        wide = sm._dmax(wide)
+    ok = (wide[j, i] < 0.06) & (G[j, i] > 0.6) & (np.abs(B[:, 0]) > 5.5) & (H[j, i] > -2.0)
+    B, i, j = B[ok], i[ok], j[ok]
+    var = r.integers(0, NCHURN, len(B))
+    for k in range(NCHURN):
+        q = var == k
+        if q.any():
+            m = int(q.sum())
+            S = np.c_[r.choice([-1.0, 1.0], m) * r.uniform(0.85, 1.15, m), r.uniform(0.85, 1.15, m), r.uniform(0.8, 1.2, m)]
+            instance(f'Churned_{k}', _churn(k), np.c_[B[q], H[j[q], i[q]] - 0.001 + r.uniform(-0.003, 0.003, m)], quat_z(r.uniform(0, 2 * math.pi, m)), S, C)
+    print(f'[tracks] {n} boot prints, {int(timed.sum())} made during the film; {len(B)} pieces of churned snow')
     return n

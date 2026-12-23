@@ -600,18 +600,7 @@ def _roof_snow(name, glaze):
     nrm = b.bump(h, 0.32, 0.035)
     cw, cn = _sparkle(b, b.math('SUBTRACT', 1.0, bare))
     bs = b.principled(base=c, rough=b.mixf(bare, 0.62, 0.25), normal=nrm, coat=cw, coat_rough=0.03, **{'Coat Normal': cn})
-    # below the ridge the sheet ends in a torn edge: each channel's snow lets go at its own
-    # height, the crests of the rolls a little sooner - a ragged comb, not a smooth wavy line
-    ca = b.sep(b.attr('Col'))
-    jit = b.math('SUBTRACT', b.white(b.comb(b.math('FLOOR', uv[0]), b.math('MULTIPLY', ca[2], 137.0), 0.0)), 0.5)
-    e = b.math('ADD', b.math('SUBTRACT', ca[0], 0.5), b.math('MULTIPLY', jit, 0.34))
-    e = b.math('SUBTRACT', e, b.math('MULTIPLY', b.math('POWER', ridge, 2.0), 0.16))
-    keep = b.mixf(ca[1], 1.0, b.maprange(e, -0.015, 0.015, 0.0, 1.0))
-    mx = b.n('ShaderNodeMixShader')
-    b.link(keep, mx.inputs[0])
-    b.link(b.n('ShaderNodeBsdfTransparent').outputs[0], mx.inputs[1])
-    b.link(bs.outputs[0], mx.inputs[2])
-    b.out(mx.outputs[0])
+    b.out(bs)
     return m
 
 
@@ -696,7 +685,7 @@ def _roof_loss(b):
     return b._loss
 
 
-def m_tile_y(name, hi=(0.52, 0.315, 0.045), lo=(0.36, 0.2, 0.028)):
+def m_tile_y(name, hi=(0.57, 0.262, 0.032), lo=(0.37, 0.16, 0.02)):
     """筒瓦 glazed ribs. UV: v = metres along the rib."""
     m = new_mat(name)
     b = NB(m.node_tree)
@@ -709,8 +698,8 @@ def m_tile_y(name, hi=(0.52, 0.315, 0.045), lo=(0.36, 0.2, 0.028)):
     rnd2 = b.white(b.comb(rib, seg, b.math('ADD', orand, 0.37)))
     col, big = _glaze_color(b, hi, lo)
     # tile-to-tile: some darker and browner, a few greener (old repairs)
-    col = b.mixc(b.math('MULTIPLY', rnd, 0.5), col, b.mixc(0.5, lo, (0.30, 0.17, 0.04)))
-    col = b.mixc(b.math('MULTIPLY', b.math('GREATER_THAN', rnd2, 0.93), 0.6), col, (0.30, 0.25, 0.08))
+    col = b.mixc(b.math('MULTIPLY', rnd, 0.5), col, b.mixc(0.5, lo, (0.30, 0.13, 0.024)))
+    col = b.mixc(b.math('MULTIPLY', b.math('GREATER_THAN', rnd2, 0.93), 0.6), col, (0.32, 0.2, 0.05))
     # weathering streaks running down each rib
     st = b.noise(b.comb(b.math('MULTIPLY', rib, 0.61), b.math('MULTIPLY', uv[1], 0.22), orand), 1.0, 3, 0.55)
     dk = b.maprange(st, 0.52, 0.75, 1.0, 0.62)
@@ -719,18 +708,12 @@ def m_tile_y(name, hi=(0.52, 0.315, 0.045), lo=(0.36, 0.2, 0.028)):
     joint = b.maprange(fr, 0.0, 0.07, 0.0, 1.0, 'SMOOTHSTEP')
     nrm = b.bump(joint, 0.6, 0.02)
     rough = b.maprange(big, 0.2, 0.8, 0.16, 0.42)
-    # fresh snow: on the gentle lower slope the rolls are buried and only their relief shows; as
-    # the roof steepens toward the ridge the glazed flanks shed it and a crest line is left
+    # tonight's snow lies over them as a slab of its own (fc.roof Roof.snow); where it has gone only a broken line
+    # is left along the backs of some of the rolls
     prof = b.math('FRACT', b.math('DIVIDE', uv[0], 10.0))
     dist = b.math('ABSOLUTE', b.math('SUBTRACT', b.math('MULTIPLY', prof, 10.0), 0.5))
-    gz = b.sep(b.geom('Normal'))[2]
-    # (a heavy fresh fall: the rolls stay buried up to ~45 degrees, only the steep upper slopes
-    # near the ridge show a glazed crest between the white channels)
-    rgz = b.maprange(b.math('ADD', gz, b.math('MULTIPLY', b.math('SUBTRACT', st, 0.5), 0.12)), 0.5, 0.72, 0.16, 0.62)
-    crest = b.maprange(b.math('SUBTRACT', dist, rgz), -0.06, 0.0, 1.0, 0.0)
-    crest = b.math('MULTIPLY', crest, b.maprange(b.math('ADD', st, b.math('MULTIPLY', b.math('SUBTRACT', gz, 0.6), 1.5)), 0.3, 0.42, 0.0, 1.0))
-    combed, thawed = _roof_loss(b)
-    crest = b.math('MULTIPLY', crest, b.math('SUBTRACT', 1.0, b.maprange(b.math('MAXIMUM', combed, thawed), 0.2, 0.6, 0.0, 1.0)))
+    left = b.noise(b.comb(b.math('MULTIPLY', rib, 0.83), b.math('MULTIPLY', uv[1], 0.9), orand), 1.0, 4, 0.62)
+    crest = b.math('MULTIPLY', b.maprange(dist, 0.1, 0.17, 1.0, 0.0), b.maprange(left, 0.54, 0.6, 0.0, 1.0))
     col, rough, sm = _fresh(b, col, rough, up=(0.05, 0.3), scale=0.5, extra=crest, sheltered=False)
     coat = 0.6 if sm is None else b.mixf(sm, 0.6, 0.0)
     bs = b.principled(base=col, rough=rough, coat=coat, coat_rough=0.11, spec=0.5, normal=nrm)
@@ -751,7 +734,7 @@ def _boarded_under(b, surf):
     return mx.outputs[0]
 
 
-def m_tile_y_pan(name, hi=(0.38, 0.235, 0.035), lo=(0.23, 0.135, 0.02)):
+def m_tile_y_pan(name, hi=(0.4, 0.185, 0.024), lo=(0.24, 0.105, 0.014)):
     """板瓦 base surface between ribs: darker, grooved along slope.  Lingering snow lies in these
     channels: unbroken white lines on the shaded north slopes, broken streaks on the south slopes
     where the sun has been at it - so each roof reads as yellow rolls between lines of snow."""
@@ -767,10 +750,9 @@ def m_tile_y_pan(name, hi=(0.38, 0.235, 0.035), lo=(0.23, 0.135, 0.02)):
         gn = b.sep(b.geom('Normal'))
         streak = b.noise(b.comb(b.math('MULTIPLY', uv[0], 2.6), b.math('MULTIPLY', uv[1], 0.22), b.n('ShaderNodeObjectInfo').outputs['Random']),
                          1.0, 3, 0.5)
-        # every channel full; where the slope steepens toward the ridge the layer slides in streaks
-        sm = b.maprange(b.math('ADD', gn[2], b.math('MULTIPLY', b.math('SUBTRACT', streak, 0.5), 0.3)), 0.42, 0.56, 0.0, 1.0)
+        # (seen only where the slab over them has gone: packed snow left lodged in some of the channels, in streaks)
+        sm = b.maprange(b.math('ADD', streak, b.math('MULTIPLY', b.math('SUBTRACT', b.noise(b.geom('Position'), 0.5, 3, 0.6), 0.5), 0.7)), 0.47, 0.53, 0.0, 1.0)
         sm = b.math('MULTIPLY', sm, SNOW['amount'])
-        sm = b.math('MULTIPLY', sm, b.math('SUBTRACT', 1.0, b.math('MULTIPLY', _roof_loss(b)[1], 0.92)))
         fine = b.noise(b.geom('Position'), 3.0, 3, 0.5)
         sc = b.mixc(fine, SNOW['col'], tuple(c * 0.86 for c in SNOW['col']))
         col = b.mixc(sm, col, sc)
@@ -795,8 +777,7 @@ def m_tile_gray(name):
     # grey roofs carry their snow in the channels between the rolls (u is across the slope)
     ch = b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', b.math('FRACT', b.math('DIVIDE', uv[0], 0.36)), 0.5)), 0.12, 0.3, 1.0, 0.0)
     combed, thawed = _roof_loss(b)
-    keep = b.math('MAXIMUM', ch, b.math('MULTIPLY', 0.8, b.math('SUBTRACT', 1.0, combed)))
-    keep = b.math('MULTIPLY', keep, b.math('SUBTRACT', 1.0, b.math('MULTIPLY', thawed, 0.9)))
+    keep = b.math('MULTIPLY', ch, b.maprange(b.math('ADD', b.noise(b.geom('Position'), 1.1, 4, 0.6), b.math('MULTIPLY', b.math('SUBTRACT', combed, thawed), 0.1)), 0.48, 0.55, 0.0, 1.0))
     col, rough, _ = _fresh(b, col, 0.82, up=(0.4, 0.6), scale=0.12, extra=keep, sheltered=False)
     b.out(b.principled(base=col, rough=rough, normal=nrm))
     return m
@@ -810,7 +791,7 @@ def m_tile_green_pan(name):
     return m_tile_y_pan(name, hi=(0.06, 0.18, 0.08), lo=(0.03, 0.09, 0.04))
 
 
-def m_tile_drip(name, hi=(0.22, 0.14, 0.042), lo=(0.14, 0.088, 0.03)):
+def m_tile_drip(name, hi=(0.32, 0.15, 0.025), lo=(0.2, 0.09, 0.016)):
     """滴水 drip-tile faces: near-vertical, so a glossy glaze catches the moon as a white zigzag
     along every eave.  Weathered, dulled glaze instead: the same ochre, rough, no coat."""
     m = new_mat(name)
@@ -832,7 +813,7 @@ def m_ridge_y(name):
     b = NB(m.node_tree)
     # old amber-ochre glaze on fired clay - a soft sheen, never the mirror of polished brass (an
     # olive-yellow reads as metal under the blue moon: keep it on the orange side)
-    col, big = _glaze_color(b, (0.36, 0.19, 0.034), (0.24, 0.12, 0.022), 0.15)
+    col, big = _glaze_color(b, (0.42, 0.185, 0.026), (0.27, 0.112, 0.016), 0.15)
     # built of 脊筒 sections: a dark mortar joint every 0.72 m along the ridge (UV v = metres along
     # the sweep; the beasts, with no UVs, sit at fract 0 and stay unjointed)
     fr = b.math('FRACT', b.math('DIVIDE', b.sep(b.coord('UV'))[1], 0.72))
