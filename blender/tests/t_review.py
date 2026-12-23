@@ -17,7 +17,7 @@ VIEWS = {
     'v3_porch': ((-17, -131, 10.4), (2, -114, 14.5), 28),
     'v4_aerial': ((430, -720, 230), (0, -120, 0), 35),
     'v5_roofs': ((46, -66, 21), (0, -22, 15), 30),
-    'v6_wansui': ((40, 700, 100), (-4, 120, -20), 32),
+    'v6_wansui': ((0, 762, 92), (0, 150, -30), 34),
     'v7_aoshan': ((-16, -702, 3.4), (-1, -622, 10.5), 28),
     'v8_qianbu': ((-6, -1760, 3.2), (0, -1400, 6), 60),
 }
@@ -25,10 +25,9 @@ if 'cam' in kw:                                   # a one-off view: cam=x,y,z tg
     VIEWS[kw.get('name', 'custom')] = (tuple(map(float, kw['cam'].split(','))), tuple(map(float, kw['tgt'].split(','))),
                                        float(kw.get('lens', 30)))
     kw['views'] = kw.get('name', 'custom')
-# (azimuth, elevation, gain) where a view is not lit as the first shots are: the high view from the
-# south-east side-lit from the south-west, the view south from 萬歲山 as in the last shot
-SKY = {'v1_wumen': (105.0, 22.0, 1.35), 'v2_plaza': (107.0, 22.0, 1.35), 'v3_porch': (110.0, 24.0, 1.2), 'v4_aerial': (236.0, 26.0, 1.6),
-       'v6_wansui': (281.0, 18.0, 2.0), 'v7_aoshan': (102.0, 21.0, 1.2), 'v8_qianbu': (96.0, 17.0, 1.5)}
+# each view is lit as the shot of the film it stands for: (azimuth, elevation, gain[, haze[, stops]])
+LIKE = {'v1_wumen': 'S05', 'v2_plaza': 'S06', 'v3_porch': 'S07', 'v4_aerial': 'S08', 'v5_roofs': 'S08', 'v6_wansui': 'S11', 'v7_aoshan': 'S04',
+        'v8_qianbu': 'S02'}
 sel = kw['views'].split(',') if 'views' in kw else list(VIEWS)
 addon_utils.enable('cycles', default_set=True)
 bpy.ops.wm.open_mainfile(filepath=blend)
@@ -41,6 +40,9 @@ lk = {k[5:]: v for k, v in kw.items() if k.startswith('look.')}
 shots.free_sky()
 P0 = look.apply(**lk)
 print('LOOK', P0)
+SKY = {v: next(shots.sky_of(n) for n in shots.SKY if n.startswith(k)) for v, k in LIKE.items()}
+if 'like' in kw:                                  # light a one-off view as a given shot
+    SKY[sel[0]] = next(shots.sky_of(n) for n in shots.SKY if n.startswith(kw['like']))
 lit = None
 cam = sc.camera
 cam.animation_data_clear()
@@ -62,13 +64,17 @@ for name, (tag, ov) in ((n, v) for n in sel for v in vary):
     cam.location = loc
     cam.rotation_euler = (Vector(tgt) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
     cam.data.lens = lens
-    sky = SKY.get(name, (P0['moon_az'], P0['moon_el'], 1.0))
+    sky = SKY.get(name, (P0['moon_az'], P0['moon_el'], 1.0, 1.0, 0.0))
     if 'look.moon_az' in kw:
-        sky = (P0['moon_az'], P0['moon_el'], 1.0)
+        sky = (P0['moon_az'], P0['moon_el'], 1.0, 1.0, 0.0)
     ov = dict(ov)
-    sky = (sky[0], sky[1], sky[2] * float(ov.pop('gain', 1.0)), tuple(sorted(ov.items())))
+    g, hz = float(ov.pop('gain', 1.0)), float(ov.pop('haze', 1.0))
+    sky = (sky[0], sky[1], sky[2] * g, sky[3] * hz, sky[4], tuple(sorted(ov.items())))
     if sky != lit:
-        look.apply(**{**lk, 'moon_az': sky[0], 'moon_el': sky[1], 'moon': P0['moon'] * sky[2], **ov})
+        q = {**lk, 'moon_az': sky[0], 'moon_el': sky[1], 'moon': P0['moon'] * sky[2], 'haze_air': P0['haze_air'] * sky[3],
+             'haze_low': P0['haze_low'] * sky[3], **ov}
+        q['exposure'] = float(q.get('exposure', P0['exposure'])) + sky[4]
+        look.apply(**q)
         if 'expo' in kw:
             sc.view_settings.exposure = float(kw['expo'])
         lit = sky

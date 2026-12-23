@@ -5,15 +5,18 @@ import bpy
 from . import env, mats
 
 LOOK = dict(
-    # a clear night: the moon is the key and the sky a weak fill (sky), the sky as seen several times
-    # brighter than the light it casts (sky_cam multiplies sky for camera rays) - long, hard moon
-    # shadows with deep blue-black in them, the lanterns the only saturated light
-    sky=0.35, sky_cam=1.4, hor=(0.040, 0.052, 0.080), zen=(0.013, 0.019, 0.044), glow=(0.022, 0.011, 0.0035), stars=7.0,
-    star_cut=0.985, moon_glow=0.25, hor_band=1.2,
-    clouds=0.35, moon=1.8, moon_col=(0.6, 0.76, 1.0), exposure=0.55, mist_start=40.0, mist_depth=3400.0, mist_falloff='LINEAR',
+    # a clear, frosty night under a full moon on fresh snow - the brightest kind of night there is: the
+    # moon is the key, the sky a deep blue fill that keeps shadowed snow readable, the horizon pale with
+    # moonlit haze, the lanterns the only warm light
+    sky=0.44, sky_cam=1.2, hor=(0.046, 0.070, 0.118), zen=(0.012, 0.021, 0.052), glow=(0.012, 0.0055, 0.0015), stars=7.0,
+    star_cut=0.985, moon_glow=0.25, hor_band=2.0,
+    clouds=0.35, moon=1.8, moon_col=(0.6, 0.76, 1.0), exposure=0.8, mist_start=40.0, mist_depth=3400.0, mist_falloff='LINEAR',
+    # haze (env.haze_group): loss per kilometre in the clear air, and in the smoke lying on the city
+    # (at the ground; it thins to a third in haze_top metres)
+    haze_air=0.17, haze_low=0.62, haze_top=15.0,
     # fog None: the haze takes the colour of the horizon sky as the camera sees it, so the far
     # city fades into the sky with no line where the ground ends
-    fog=None, fog_max=1.0, fog_gain=1.02, glare=0.85, vignette=0.42, shadow_desat=0.62,
+    fog=None, fog_max=1.0, fog_gain=1.02, glare=0.85, vignette=0.36, shadow_desat=0.5,
     lantern=3.4, door=0.3, wash=1.0, moon_az=env.MOON_AZ, moon_el=env.MOON_EL,
     # hue-preserving tone map: vermilion and red silk stay deep red under flame light instead of
     # going salmon-pink the way AgX takes bright reds; lantern lights are cut above the horizontal
@@ -59,6 +62,8 @@ def apply(**over):
     sc.view_settings.exposure = P['exposure']
     sc.view_settings.view_transform = P['view']
     sc.view_settings.look = P['vlook']
+    env.haze_outputs()
+    env.set_haze(P['haze_air'], P['haze_low'], P['haze_top'])
     env.compositor(fog_color=P['fog'], fog_max=P['fog_max'], glare=P['glare'], vignette=P['vignette'],
                    shadow_desat=P['shadow_desat'])
     # light groups: lantern point lights, door glow areas, 鳌山 wash
@@ -108,3 +113,4 @@ def rebuild_materials(names):
             bpy.data.materials.remove(old)
         new.name = name
         mats._cache[name] = new
+    env.haze_outputs()

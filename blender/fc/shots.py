@@ -66,35 +66,43 @@ SHOTS = [
 # across the courts; it has passed into the south-west by the inner court, and hangs low in the west
 # before dawn over the last view from 萬歲山 - from where, looking south, a moon in the south-east
 # would leave every roof dark.
+# Fourth and fifth figures: how thick the haze lies (1 = LOOK), and exposure in stops over LOOK - from
+# the air a view is exposed for the snow.
 SKY = {
-    'S01_zhengyang_aerial': (93.0, 15.0, 1.6),
+    'S01_zhengyang_aerial': (93.0, 15.0, 1.5, 1.5, 0.15),
     'S02_qianbulang': (96.0, 17.0, 1.5),
     'S03_chengtian': (99.0, 19.0, 1.4),
     'S04_duanmen_aoshan': (102.0, 21.0, 1.2),
-    'S05_wumen_over': (105.0, 22.0, 1.35),
-    'S06_huangji_plaza': (107.0, 22.0, 1.35),
-    'S07_yulu_porch': (110.0, 24.0, 1.2),
-    'S08_over_three_halls': (150.0, 32.0, 1.3),       # (seen from the air a view is exposed for the snow)
+    'S05_wumen_over': (105.0, 22.0, 1.35, 1.2, 0.05),
+    'S06_huangji_plaza': (110.0, 23.0, 1.35),
+    'S07_yulu_porch': (147.0, 25.0, 1.25),            # (round to the south-south-east: through the porch columns)
+    'S08_over_three_halls': (222.0, 30.0, 1.3, 1.5, 0.1),
     'S09_qianqing': (232.0, 27.0, 1.15),
     'S10_garden': (248.0, 24.0, 1.3),
-    'S11_wansui_finale': (281.0, 18.0, 2.0),
+    'S11_wansui_finale': (281.0, 18.0, 1.9, 1.6, 0.15),
 }
 
 
 def sky_of(name):
-    """(az, el, gain) of the moon in a shot."""
-    return SKY.get(name, (env.MOON_AZ, env.MOON_EL, 1.0))
+    """(az, el, gain, haze, stops) of a shot."""
+    s = SKY.get(name, (env.MOON_AZ, env.MOON_EL, 1.0))
+    return tuple(s) + (1.0, 0.0)[len(s) - 3:]
 
 
 def bake_sky():
-    """Key the moonlight, its disc and the sky's glow at the first frame of every shot (held)."""
+    """Key the moonlight, its disc, the sky's glow, the haze and the exposure at the first frame of
+    every shot (held)."""
     sc = bpy.context.scene
     moon, disc = bpy.data.objects.get('Moon'), bpy.data.objects.get('MoonDisc')
     base = moon.data.get('base_moon', moon.data.energy)
     moon.data['base_moon'] = base
     nodes = [n for n in sc.world.node_tree.nodes if n.get('moon_dir')]
+    hz = env.haze_group()
+    hn = {k: hz.nodes[k].outputs[0] for k in ('air', 'low')}
+    h0 = {k: s.default_value for k, s in hn.items()}
+    e0 = sc.view_settings.exposure
     for (name, f, n) in shot_frames():
-        az, el, gain = sky_of(name)
+        az, el, gain, haze, stops = sky_of(name)
         md = env.moon_dir(az, el)
         moon.rotation_euler = md.to_track_quat('Z', 'Y').to_euler()
         moon.keyframe_insert('rotation_euler', frame=f)
@@ -108,8 +116,16 @@ def bake_sky():
         for nd in nodes:
             nd.inputs[1].default_value = tuple(md)
             nd.inputs[1].keyframe_insert('default_value', frame=f)
+        for k, s in hn.items():
+            s.default_value = h0[k] * haze
+            s.keyframe_insert('default_value', frame=f)
+        sc.view_settings.exposure = e0 + stops
+        sc.keyframe_insert('view_settings.exposure', frame=f)
+    for k, s in hn.items():
+        s.default_value = h0[k]
+    sc.view_settings.exposure = e0
     seen = set()
-    for idb in (moon, moon.data, disc, sc.world.node_tree):
+    for idb in (moon, moon.data, disc, sc.world.node_tree, hz, sc):
         act = idb and idb.animation_data and idb.animation_data.action
         if act and act.name not in seen:
             seen.add(act.name)
@@ -119,10 +135,11 @@ def bake_sky():
 
 
 def free_sky():
-    """Drop the baked moon keys, so look.apply can place the moon for a one-off view."""
+    """Drop the baked moon, haze and exposure keys, so look.apply can light a one-off view."""
     moon, disc = bpy.data.objects.get('Moon'), bpy.data.objects.get('MoonDisc')
     base = moon.data.get('base_moon')
-    for idb in (moon, moon.data, disc, bpy.context.scene.world.node_tree):
+    sc = bpy.context.scene
+    for idb in (moon, moon.data, disc, sc.world.node_tree, bpy.data.node_groups.get('FC_Haze'), sc):
         if idb and idb.animation_data:
             idb.animation_data_clear()
     if base:

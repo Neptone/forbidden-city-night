@@ -202,6 +202,20 @@ def light_rig(name, P, coll_, color=(1.0, 0.4, 0.18), power=120.0, radius=0.25):
     return par
 
 
+def only_lights(rig, names):
+    """Let a light rig fall only on the named objects (light linking)."""
+    if rig is None:
+        return
+    rx = bpy.data.collections.new(rig.name + '_rx')
+    for n in names:
+        ob = bpy.data.objects.get(n)
+        if ob:
+            rx.objects.link(ob)
+    for c in rig.children:
+        if c.type == 'LIGHT':
+            c.light_linking.receiver_collection = rx
+
+
 def hang(name, P, coll_, kind='gongdeng', color='red', scale=1.0, seed=0, yaw=None, power=None, gain=0.0):
     """Instance hanging lanterns at hook points P (n,3) and light them (gain: extra brightness of
     the silk, for the lantern mountain's crowded, hotter lamps)."""
@@ -218,6 +232,17 @@ def hang(name, P, coll_, kind='gongdeng', color='red', scale=1.0, seed=0, yaw=No
     centre = P + np.array([0, 0, -0.6 if kind == 'gongdeng' else -0.5]) * scale
     light_rig(name, centre, coll_, LIGHT_COLORS.get(color, (1, 0.4, 0.18)), power, 0.22 * scale)
     return ob
+
+
+def door_lanterns(name, P, coll_, scale=0.95, drop=1.6, seed=0, power=60.0, color='red'):
+    """Palace lanterns hung on a long cord from the crown of a gate passage: P = (x, y, crown z)."""
+    P = np.asarray(P, float).reshape(-1, 3)
+    mb = MB()
+    for (x, y, z) in P:
+        cyl(mb, (x, y, z - drop - 0.05), 0.014, drop + 0.05, n=5, mat=0)
+        cyl(mb, (x, y, z - 0.05), 0.07, 0.05, n=8, mat=0)
+    mb.obj(name + '_cords', [mats.mat('wood_dark')], coll_)
+    return hang(name, P - np.array([0, 0, drop + 1.4 * scale]), coll_, 'gongdeng', color, scale, seed, yaw=0.0, power=power)
 
 
 def proto_lamp_post():

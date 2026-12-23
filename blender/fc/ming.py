@@ -157,7 +157,7 @@ def side_palaces(C):
         parts.poly_profile(mb, poly, parts.XUMI, 0, 1.6, 4, scale_o=1.6)
         parts.poly_cap(mb, poly, 1.6, 3)
         parts.stairs(mb, cx, -306.5, 0, 1.6, 9.0, direction=-1, mat=4, riser_mat=5)
-        mb.obj(e + '_walls', wall_mats() + M_mat(['pave', 'marble', 'marble_riser']), D)
+        mb.obj(e + '_walls', wall_mats(['pave', 'marble', 'marble_riser']), D)
         H[e.lower() + '_men'] = gate_hall(D, e + '_Men', cx, S['y0'] + 1.0, plaque=e.lower() + '_men', bw=(3.9, 4.8, 3.9), bd=(3.4, 3.4), ch=4.8,
                                           tm=(0.8, 1.1), dg=(1, 0.08), ove=1.4)
         Hall(e + '_passage', cx, -278.7, 1.6, rz=math.pi / 2, bw=[3.5] * 5, bd=[2.6, 2.6], ch=3.6, gallery='none', back_doors=True, doors=1, ove=0.9,

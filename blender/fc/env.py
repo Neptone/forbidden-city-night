@@ -194,6 +194,79 @@ def render_settings(engine='CYCLES', res=(1920, 1080), samples=64, pct=100, fps=
     return sc
 
 
+def haze_group():
+    """Shader group: the share of what the camera sees at a point that is lost to the night air.  A thin,
+    even frost haze, plus a low layer of moonlit chimney smoke over the city - thick at the ground,
+    gone a little above the roofs, lying in banks - so far courts sink into it while the great halls
+    stand clear, from the air as from the ground.  Values (named nodes): air, low = loss per
+    kilometre; top = height in metres over which the smoke thins to a third."""
+    g = bpy.data.node_groups.get('FC_Haze')
+    if g:
+        return g
+    g = bpy.data.node_groups.new('FC_Haze', 'ShaderNodeTree')
+    g.use_fake_user = True
+    g.interface.new_socket('Haze', in_out='OUTPUT', socket_type='NodeSocketFloat')
+    b = NB(g)
+
+    def val(name, v):
+        nd = b.N.new('ShaderNodeValue')
+        nd.name = nd.label = name
+        nd.outputs[0].default_value = v
+        return nd.outputs[0]
+    air, low, top = val('air', 0.2), val('low', 0.7), val('top', 16.0)
+    D = b.N.new('ShaderNodeCameraData').outputs['View Distance']
+    pos = b.sep(b.geom('Position'))
+    zp = b.math('MAXIMUM', pos[2], -3.0)
+    zc = b.math('MAXIMUM', b.math('ADD', pos[2], b.math('MULTIPLY', b.sep(b.geom('Incoming'))[2], D)), -3.0)
+    # mean density of the layer along the line of sight, exp(-z/top) integrated between the two heights
+    lo = b.math('MINIMUM', zp, zc)
+    dz = b.math('MAXIMUM', b.math('ABSOLUTE', b.math('SUBTRACT', zc, zp)), 0.5)
+    e1 = b.math('EXPONENT', b.math('DIVIDE', b.math('MULTIPLY', lo, -1.0), top))
+    e2 = b.math('EXPONENT', b.math('DIVIDE', b.math('MULTIPLY', b.math('ADD', lo, dz), -1.0), top))
+    E = b.math('DIVIDE', b.math('MULTIPLY', top, b.math('SUBTRACT', e1, e2)), dz)
+    # the smoke lies in banks a few hundred metres long, drawn out by the north-west wind
+    p2 = b.comb(b.math('MULTIPLY', b.math('ADD', pos[0], b.math('MULTIPLY', pos[1], 0.6)), 0.0042),
+                b.math('MULTIPLY', b.math('SUBTRACT', pos[1], b.math('MULTIPLY', pos[0], 0.6)), 0.0085), 0.0)
+    bank = b.maprange(b.noise(p2, 1.0, 4, 0.58, dims='2D'), 0.32, 0.68, 0.35, 1.75, 'SMOOTHSTEP')
+    tau = b.math('MULTIPLY', b.math('MULTIPLY', D, 0.001), b.math('ADD', air, b.math('MULTIPLY', b.math('MULTIPLY', low, E), bank)))
+    hz = b.math('SUBTRACT', 1.0, b.math('EXPONENT', b.math('MULTIPLY', tau, -1.0)))
+    o = b.N.new('NodeGroupOutput')
+    b.link(hz, o.inputs[0])
+    return g
+
+
+HAZE_FIXED = {'moon': 0.0, 'far_hills': 0.8}
+
+
+def haze_outputs():
+    """Give every material the haze output, and the view layer the pass that collects it."""
+    vl = bpy.context.scene.view_layers[0]
+    if 'haze' not in [a.name for a in vl.aovs]:
+        a = vl.aovs.add()
+        a.name = 'haze'
+        a.type = 'VALUE'
+    g = haze_group()
+    for m in bpy.data.materials:
+        nt = m.node_tree
+        if nt is None or any(n.type == 'OUTPUT_AOV' for n in nt.nodes):
+            continue
+        o = nt.nodes.new('ShaderNodeOutputAOV')
+        o.aov_name = 'haze'
+        fixed = next((v for k, v in HAZE_FIXED.items() if m.name.split('__')[0] == k), None)
+        if fixed is not None:
+            o.inputs['Value'].default_value = fixed
+            continue
+        gn = nt.nodes.new('ShaderNodeGroup')
+        gn.node_tree = g
+        nt.links.new(gn.outputs[0], o.inputs['Value'])
+
+
+def set_haze(air, low, top):
+    g = haze_group()
+    for k, v in (('air', air), ('low', low), ('top', top)):
+        g.nodes[k].outputs[0].default_value = v
+
+
 def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignette=0.35, grade=True, shadow_desat=0.0,
                desat_lo=0.02, desat_hi=0.2, desat_tint=(0.93, 0.98, 1.08)):
     sc = bpy.context.scene
@@ -240,7 +313,7 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
     md = N.new('ShaderNodeMath')
     md.operation = 'DIVIDE'
     md.use_clamp = True
-    L.new(rl.outputs['Mist'], md.inputs[0])
+    L.new(rl.outputs['haze'] if 'haze' in rl.outputs else rl.outputs['Mist'], md.inputs[0])
     L.new(am.outputs[0], md.inputs[1])
     mf = N.new('ShaderNodeMath')
     mf.operation = 'MULTIPLY'

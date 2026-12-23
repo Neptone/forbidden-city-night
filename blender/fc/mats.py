@@ -567,6 +567,19 @@ def m_roof_snow_gray(name):
     return _roof_snow(name, (0.09, 0.09, 0.1))
 
 
+def m_snow_cap(name):
+    """Snow lying where it fell on copings, merlons, rails and posts: clean, softly uneven."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.geom('Position')
+    n = b.noise(pos, 1.4, 4, 0.6)
+    k = b.maprange(n, 0.25, 0.75, 0.9, 1.0)
+    c = b.mixc(1.0, SNOW['col'], b.comb(k, k, k), 'MULTIPLY')
+    cw, cn = _sparkle(b, 1.0, 0.1)
+    b.out(b.principled(base=c, rough=0.68, normal=b.bump(n, 0.6, 0.06), coat=cw, coat_rough=0.03, **{'Coat Normal': cn}))
+    return m
+
+
 def m_snow_drift(name):
     """Drifted snow heaped against the feet of walls and terraces (fc.snowmap.drifts): the same
     fresh layer as the courts it rises out of, so the two meet without a seam."""
@@ -748,8 +761,9 @@ def m_ridge_gray(name):
 def m_ridge_green(name):
     m = new_mat(name)
     b = NB(m.node_tree)
-    col, big = _glaze_color(b, (0.10, 0.30, 0.12), (0.05, 0.17, 0.07), 0.15)
-    b.out(b.principled(base=col, rough=0.25, coat=0.4))
+    col, big = _glaze_color(b, (0.062, 0.17, 0.082), (0.032, 0.098, 0.05), 0.15)
+    col, rough, sm = _fresh(b, col, b.maprange(big, 0.2, 0.8, 0.4, 0.6), up=(0.3, 0.56), holes=0.02, scale=0.35, sheltered=False)
+    b.out(b.principled(base=col, rough=rough, coat=0.12 if sm is None else b.mixf(sm, 0.12, 0.0), coat_rough=0.36, spec=0.26))
     return m
 
 
@@ -806,40 +820,116 @@ def m_verm(name):
     return m
 
 
+def _along(b):
+    """Metres along a wall, whichever way it runs (x on north/south faces, y on east/west ones)."""
+    s = b.sep(b.geom('Position'))
+    n = b.sep(b.geom('Normal'))
+    return b.mixf(b.math('GREATER_THAN', b.math('ABSOLUTE', n[0]), b.math('ABSOLUTE', n[1])), s[0], s[1])
+
+
 def m_wall_red(name):
-    """红墙 plaster: iron-oxide red, mottled, vertical rain streaks."""
+    """红墙 plaster: iron-oxide red over lime and hemp, weathered as real palace walls are - dark runs
+    let down from the coping, each its own length; squares of later plaster; lime bloom and damp
+    rising from the foot, tonight's snow splashed and blown against it.
+    Col.r = height below the wall's top (1 at the top, 0 ten metres down; see parts.from_top)."""
     m = new_mat(name)
     b = NB(m.node_tree)
-    obj = b.coord('Object')
     pos = b.geom('Position')
+    z = b.sep(pos)[2]
+    h = _along(b)
     n = b.noise(pos, 0.35, 6, 0.65)
-    streak = b.noise(b.vmath('MULTIPLY', pos, (1.6, 1.6, 0.07)), 1.0, 4, 0.6)
     # iron-oxide red, a little deeper than fresh paint: by moonlight alone it should sink toward
     # oxblood, keeping its vermilion only where a lantern reaches it
-    c = b.mixc(b.maprange(n, 0.25, 0.75, 0, 1), (0.238, 0.042, 0.028), (0.196, 0.033, 0.023))
-    brk = b.maprange(b.noise(b.vmath('MULTIPLY', pos, (0.8, 0.8, 0.35)), 0.6, 2, 0.5), 0.35, 0.65, 0.0, 1.0)
-    # (rain streaks only faintly: strong ones read as boards from across the forecourt)
-    c = b.mixc(b.math('MULTIPLY', b.maprange(streak, 0.45, 0.75, 0, 0.3), brk), c, (0.12, 0.03, 0.024))
-    low = b.maprange(b.sep(pos)[2], 0.0, 2.5, 1.0, 0.0)
-    c = b.mixc(b.math('MULTIPLY', low, b.maprange(n, 0.2, 0.8, 0.3, 0.7)), c, (0.10, 0.04, 0.03))
-    patch = b.noise(pos, 1.6, 3, 0.5)
-    c = b.mixc(b.maprange(patch, 0.6, 0.76, 0, 0.14), c, (0.38, 0.13, 0.09))
-    # a patchwork of re-plastered and repainted areas, each a slightly different red (kept faint:
-    # strong patches read as camouflage from across the court)
-    vor = b.N.new('ShaderNodeTexVoronoi')
-    vor.feature = 'F1'
-    b.set(vor.inputs['Vector'], b.vmath('MULTIPLY', pos, (1.0, 1.0, 1.5)))
-    vor.inputs['Scale'].default_value = 0.32
-    cr = b.sep(vor.outputs['Color'])[0]
-    k = b.maprange(cr, 0.0, 1.0, 0.94, 1.05)
-    c = b.mixc(1.0, c, b.comb(k, b.math('MULTIPLY', k, 0.96), k), 'MULTIPLY')
-    # salt bloom (返碱) creeping up from the stone base
-    z = b.sep(pos)[2]
-    bloom = b.math('MULTIPLY', b.maprange(z, 0.4, 1.7, 1.0, 0.0), b.maprange(b.noise(pos, 1.3, 4, 0.6), 0.45, 0.72, 0.0, 0.55))
-    c = b.mixc(bloom, c, (0.4, 0.29, 0.26))
-    fine = b.noise(pos, 40.0, 3, 0.7)
-    nrm = b.bump(fine, 0.15, 0.01)
+    c = b.mixc(b.maprange(n, 0.25, 0.75, 0, 1), (0.262, 0.046, 0.030), (0.186, 0.031, 0.022))
+    # broad tides of faded and fresh limewash, metres across
+    tide = b.noise(b.comb(b.math('MULTIPLY', h, 0.11), b.math('MULTIPLY', z, 0.16), 3.0), 1.0, 4, 0.6)
+    k = b.maprange(tide, 0.3, 0.7, 0.74, 1.22)
+    c = b.mixc(1.0, c, b.comb(k, k, b.math('MULTIPLY', k, 1.02)), 'MULTIPLY')
+    # squares re-plastered in other years: a few cells of a coarse grid, their edges broken
+    wob = b.math('MULTIPLY', b.math('SUBTRACT', b.noise(pos, 0.9, 3, 0.6), 0.5), 0.9)
+    hu = b.math('DIVIDE', b.math('ADD', h, wob), 4.3)
+    row = b.math('FLOOR', b.math('DIVIDE', b.math('ADD', z, wob), 2.6))
+    cu = b.math('ADD', hu, b.math('MULTIPLY', row, 0.37))
+    cell = b.white(b.comb(b.math('FLOOR', cu), row, 7.0))
+    c = b.mixc(b.math('MULTIPLY', b.math('GREATER_THAN', cell, 0.86), 0.42), c, (0.33, 0.082, 0.05))
+    c = b.mixc(b.math('MULTIPLY', b.math('LESS_THAN', cell, 0.09), 0.4), c, (0.12, 0.027, 0.021))
+    # rain and thaw let down from the coping: dark runs, each its own length and width
+    r_ = b.sep(b.attr('Col'))[0]
+    d = b.math('MULTIPLY', b.math('SUBTRACT', 1.0, r_), 10.0)
+    ln = b.maprange(b.noise(b.comb(b.math('MULTIPLY', h, 0.75), 0.0, 0.0), 1.0, 3, 0.65), 0.36, 0.72, 0.15, 5.2)
+    drip = b.maprange(b.math('DIVIDE', d, ln), 0.25, 1.0, 1.0, 0.0, 'SMOOTHSTEP')
+    fine = b.maprange(b.noise(b.comb(b.math('MULTIPLY', h, 3.4), b.math('MULTIPLY', z, 0.12), 0.0), 1.0, 3, 0.6), 0.36, 0.62, 0.25, 1.0)
+    run = b.math('MULTIPLY', b.math('MULTIPLY', drip, fine), b.math('GREATER_THAN', r_, 0.002))
+    c = b.mixc(b.math('MULTIPLY', run, 0.62), c, (0.062, 0.021, 0.018))
+    # soot and damp in a band right under the eave of the coping
+    c = b.mixc(b.math('MULTIPLY', b.maprange(d, 0.0, 0.5, 0.45, 0.0), b.math('GREATER_THAN', r_, 0.002)), c, (0.05, 0.02, 0.018))
+    # flaked patches where the pink lime coat shows
+    patch = b.noise(pos, 1.6, 4, 0.6)
+    c = b.mixc(b.maprange(patch, 0.63, 0.74, 0, 0.42), c, (0.40, 0.17, 0.125))
+    # damp rising from the foot, its edge a tide line of lime bloom (返碱)
+    rise = b.math('ADD', b.maprange(b.noise(b.comb(b.math('MULTIPLY', h, 0.35), 0.0, 1.0), 1.0, 4, 0.6), 0.3, 0.7, 0.9, 2.5),
+                  b.math('MULTIPLY', b.math('SUBTRACT', patch, 0.5), 0.8))
+    c = b.mixc(b.maprange(b.math('SUBTRACT', rise, z), 0.0, 0.7, 0.0, 0.5), c, (0.085, 0.032, 0.027))
+    line = b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', z, rise)), 0.0, 0.32, 1.0, 0.0, 'SMOOTHSTEP')
+    c = b.mixc(b.math('MULTIPLY', line, b.maprange(b.noise(pos, 2.6, 4, 0.65), 0.42, 0.7, 0.0, 0.55)), c, (0.43, 0.32, 0.29))
+    # tonight's snow, blown against the foot and caught in the rough of the plaster
+    sn = b.math('ADD', b.maprange(b.noise(pos, 1.1, 4, 0.65), 0.3, 0.7, -0.1, 0.75), 0.12)
+    frost = b.maprange(b.math('SUBTRACT', sn, z), 0.0, 0.12, 0.0, 0.85)
+    c = b.mixc(b.math('MULTIPLY', frost, b.maprange(b.noise(pos, 14.0, 3, 0.6), 0.35, 0.55, 0.35, 1.0)), c, SNOW['col'])
+    grain = b.noise(pos, 40.0, 3, 0.7)
+    nrm = b.bump(b.math('ADD', b.math('MULTIPLY', patch, 1.6), b.math('MULTIPLY', grain, 0.35)), 0.3, 0.02)
     b.out(b.principled(base=c, rough=0.9, normal=nrm))
+    return m
+
+
+def m_city_brick(name):
+    """The palace city wall: large grey bricks (澄漿磚) laid close on a batter.  Weathered: dark runs
+    below the parapet, pale lime bloom, patches of later brick, damp at the foot; tonight's snow
+    lodged on the little ledge every leaning course makes, and blown against the bottom.
+    UV = (metres along, metres up); Col.r = height below the top, as for the red plaster."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    uv = b.coord('UV')
+    pos = b.geom('Position')
+    z = b.sep(pos)[2]
+    h = _along(b)
+    br = b.N.new('ShaderNodeTexBrick')
+    br.offset = 0.5
+    b.set(br.inputs['Vector'], uv)
+    br.inputs['Color1'].default_value = (0.172, 0.168, 0.162, 1)
+    br.inputs['Color2'].default_value = (0.118, 0.116, 0.116, 1)
+    br.inputs['Mortar'].default_value = (0.225, 0.22, 0.21, 1)
+    br.inputs['Scale'].default_value = 1.0
+    br.inputs['Mortar Size'].default_value = 0.008
+    br.inputs['Mortar Smooth'].default_value = 0.2
+    br.inputs['Brick Width'].default_value = 0.48
+    br.inputs['Row Height'].default_value = 0.13
+    tide = b.noise(b.comb(b.math('MULTIPLY', h, 0.07), b.math('MULTIPLY', z, 0.16), 5.0), 1.0, 5, 0.62)
+    k = b.maprange(tide, 0.3, 0.7, 0.66, 1.3)
+    c = b.mixc(1.0, br.outputs['Color'], b.comb(k, k, b.math('MULTIPLY', k, 1.03)), 'MULTIPLY')
+    # stretches refaced in later reigns: paler, cooler brick in broad panels
+    cu = b.math('FLOOR', b.math('DIVIDE', b.math('ADD', h, b.math('MULTIPLY', b.noise(pos, 0.7, 3, 0.6), 1.6)), 11.0))
+    cell = b.white(b.comb(cu, 3.0, 1.0))
+    c = b.mixc(b.math('MULTIPLY', b.math('GREATER_THAN', cell, 0.74), 0.4), c, (0.225, 0.225, 0.23))
+    r_ = b.sep(b.attr('Col'))[0]
+    d = b.math('MULTIPLY', b.math('SUBTRACT', 1.0, r_), 10.0)
+    ln = b.maprange(b.noise(b.comb(b.math('MULTIPLY', h, 0.42), 0.0, 0.0), 1.0, 4, 0.66), 0.36, 0.72, 0.3, 8.5)
+    drip = b.maprange(b.math('DIVIDE', d, ln), 0.2, 1.0, 1.0, 0.0, 'SMOOTHSTEP')
+    fine = b.maprange(b.noise(b.comb(b.math('MULTIPLY', h, 2.2), b.math('MULTIPLY', z, 0.1), 0.0), 1.0, 3, 0.6), 0.36, 0.62, 0.2, 1.0)
+    run = b.math('MULTIPLY', b.math('MULTIPLY', drip, fine), b.math('GREATER_THAN', r_, 0.002))
+    c = b.mixc(b.math('MULTIPLY', run, 0.6), c, (0.045, 0.045, 0.048))
+    bloom = b.noise(pos, 0.9, 5, 0.66)
+    c = b.mixc(b.maprange(bloom, 0.58, 0.74, 0.0, 0.4), c, (0.36, 0.355, 0.345))
+    c = b.mixc(b.maprange(b.math('ADD', z, b.math('MULTIPLY', bloom, 1.8)), 1.0, 2.4, 0.45, 0.0), c, (0.055, 0.056, 0.058))
+    # snow on the ledges of the courses (thickest where the wind packed it) and against the foot
+    v = b.math('FRACT', b.math('DIVIDE', b.sep(uv)[1], 0.13))
+    ledge = b.maprange(v, 0.0, 0.3, 1.0, 0.0)
+    pack = b.maprange(b.noise(b.comb(b.math('MULTIPLY', h, 0.5), b.math('MULTIPLY', z, 0.7), 2.0), 1.0, 5, 0.68), 0.5, 0.72, 0.0, 0.85)
+    frost = b.maprange(b.math('SUBTRACT', b.maprange(b.noise(pos, 0.8, 4, 0.65), 0.3, 0.7, 0.05, 1.3), z), 0.0, 0.25, 0.0, 0.9)
+    sm = b.math('MAXIMUM', b.math('MULTIPLY', ledge, pack), frost)
+    c = b.mixc(sm, c, SNOW['col'])
+    nrm = b.bump(b.math('ADD', b.math('SUBTRACT', 1, br.outputs['Factor']), b.math('MULTIPLY', bloom, 0.8)), 0.4, 0.012)
+    b.out(b.principled(base=c, rough=0.86, normal=nrm))
     return m
 
 
@@ -920,6 +1010,37 @@ def m_stone_gray(name):
     c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.22, 0.22, 0.21), (0.15, 0.15, 0.145))
     c, rough, _ = _fresh(b, c, 0.7, up=(0.8, 0.94), holes=0.05, scale=0.3)
     b.out(b.principled(base=c, rough=rough, normal=b.bump(b.noise(pos, 12, 4), 0.15, 0.01)))
+    return m
+
+
+def m_bank_stone(name):
+    """The moat's banks: long courses of dressed grey stone, stained by the water line, snow lodged on
+    the edges and drifted against the foot."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.geom('Position')
+    z = b.sep(pos)[2]
+    h = _along(b)
+    br = b.N.new('ShaderNodeTexBrick')
+    br.offset = 0.5
+    b.set(br.inputs['Vector'], b.comb(h, z, 0.0))
+    br.inputs['Color1'].default_value = (0.21, 0.208, 0.2, 1)
+    br.inputs['Color2'].default_value = (0.15, 0.15, 0.148, 1)
+    br.inputs['Mortar'].default_value = (0.07, 0.07, 0.07, 1)
+    br.inputs['Scale'].default_value = 1.0
+    br.inputs['Mortar Size'].default_value = 0.012
+    br.inputs['Brick Width'].default_value = 1.35
+    br.inputs['Row Height'].default_value = 0.42
+    n = b.noise(pos, 0.7, 5, 0.65)
+    k = b.maprange(n, 0.3, 0.7, 0.65, 1.2)
+    c = b.mixc(1.0, br.outputs['Color'], b.comb(k, k, k), 'MULTIPLY')
+    c = b.mixc(b.maprange(b.math('ADD', z, b.math('MULTIPLY', n, 0.8)), -2.0, -1.2, 0.6, 0.0), c, (0.05, 0.052, 0.05))
+    v = b.math('FRACT', b.math('DIVIDE', z, 0.42))
+    pack = b.maprange(b.noise(b.comb(b.math('MULTIPLY', h, 0.6), b.math('MULTIPLY', z, 1.3), 2.0), 1.0, 4, 0.66), 0.5, 0.66, 0.0, 0.9)
+    sm = b.math('MAXIMUM', b.math('MULTIPLY', b.maprange(v, 0.0, 0.16, 1.0, 0.0), pack),
+                b.maprange(b.math('SUBTRACT', b.maprange(n, 0.3, 0.7, -3.15, -2.5), z), 0.0, 0.2, 0.0, 0.95))
+    c = b.mixc(sm, c, SNOW['col'])
+    b.out(b.principled(base=c, rough=0.85, normal=b.bump(b.math('SUBTRACT', 1, br.outputs['Factor']), 0.5, 0.015)))
     return m
 
 
@@ -1449,9 +1570,11 @@ def m_ice(name):
     ns_ = b.math('GREATER_THAN', b.math('ABSOLUTE', s[0]), 380.0)          # east / west moats run north-south
     along = b.mixf(ns_, s[0], s[1])
     across = b.mixf(ns_, s[1], s[0])
-    wind = b.noise(b.comb(b.math('MULTIPLY', along, 0.04), b.math('MULTIPLY', across, 0.55), 0.0), 1.0, 4, 0.58)
-    bare = b.maprange(b.math('ADD', wind, b.math('MULTIPLY', b.math('SUBTRACT', big, 0.5), 0.5)), 0.6, 0.67, 0.0, 1.0)
-    col = b.mixc(bare, col, b.mixc(fine, (0.014, 0.018, 0.024), (0.04, 0.05, 0.06)))
+    # (a few broad clearings with feathered edges, a grey film of snow still on them: thin black
+    # streaks read from the hill as dashes painted on a road)
+    wind = b.noise(b.comb(b.math('MULTIPLY', along, 0.016), b.math('MULTIPLY', across, 0.085), 0.0), 1.0, 5, 0.62)
+    bare = b.maprange(b.math('ADD', wind, b.math('MULTIPLY', b.math('SUBTRACT', big, 0.5), 0.3)), 0.6, 0.76, 0.0, 0.8, 'SMOOTHSTEP')
+    col = b.mixc(bare, col, b.mixc(fine, (0.045, 0.06, 0.08), (0.11, 0.135, 0.165)))
     trk = b.math('ADD', across, b.math('MULTIPLY', b.noise(b.comb(b.math('MULTIPLY', along, 0.015), 0.0, 0.0), 1.0, 2, 0.5), 3.0))
     rut = b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', b.math('FRACT', b.math('DIVIDE', trk, 2.9)), 0.5)), 0.42, 0.47, 0.0, 1.0)
     rut = b.math('MULTIPLY', rut, b.maprange(b.noise(b.comb(b.math('MULTIPLY', along, 0.01), b.math('MULTIPLY', across, 0.3), 1.0), 1.0, 2, 0.5),
@@ -1734,6 +1857,14 @@ def m_black(name):
     m = new_mat(name)
     b = NB(m.node_tree)
     b.out(b.principled(base=(0.01, 0.01, 0.01), rough=0.9))
+    return m
+
+
+def m_far_hills(name):
+    """The Western Hills on the horizon (their haze is fixed: env.HAZE_FIXED)."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    b.out(b.principled(base=(0.05, 0.055, 0.065), rough=1.0))
     return m
 
 

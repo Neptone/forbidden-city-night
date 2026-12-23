@@ -1,10 +1,13 @@
 """Part of the palace under moonlight, without the city: quicker than a full build for checking how
 buildings stand and join.
 
-  python t_site.py <outdir> [spp=12] [res=960x540] [what=court,inner,side,huts,arch,que] [az=125] [el=25]
+  python t_site.py <outdir> [spp=12] [res=960x540] [what=court,inner,...] [az=125] [el=25] [like=S11]
                    view=name:cx,cy,cz:tx,ty,tz:lens [view=...]
 
-court = the three great halls, their terrace, galleries and gates (always built)."""
+what: court = the three great halls, their terrace, galleries and gates; inner, side, que, arch, huts
+(fc/ming.py); walls = the palace wall, its towers and side gates; moat = moat and ground; terrain; garden;
+wumen; south; fill = the side courts; lanterns; people; bake = the snow maps, drifts and prints.
+like=S11 lights it as that shot of the film."""
 import sys
 import os
 import time
@@ -29,11 +32,13 @@ tex.build_all()
 mats.reset()
 hall.reset()
 root = coll('T')
-H = site.build_halls(coll('Axis', root))
-site.corridors(coll('Corridors', root))
-site.santai(coll('Axis', root))
-site.hall_platforms(coll('Axis', root), H)
-H.update(ming.halls_court(root))
+H, gates = {}, {}
+if 'court' in what:
+    H = site.build_halls(coll('Axis', root))
+    site.corridors(coll('Corridors', root))
+    site.santai(coll('Axis', root))
+    site.hall_platforms(coll('Axis', root), H)
+    H.update(ming.halls_court(root))
 if 'inner' in what or 'arch' in what:
     H.update(ming.inner_court(root))
 if 'side' in what:
@@ -42,19 +47,52 @@ if 'que' in what:
     H.update(ming.que_gates(root))
 if 'huts' in what:
     ming.guard_huts(root)
+if 'huts' in what or 'walls' in what:
     site.palace_wall(coll('Walls', root))
+if 'walls' in what:
+    site.corner_towers(coll('Corner', root))
+    gates.update(site.side_gates(coll('Gates', root)))
+if 'wumen' in what:
+    H['wumen'] = gates['wumen'] = site.wumen(coll('Wumen', root))
+if 'south' in what:
+    S = site.south_axis(coll('South', root))
+    gates.update({'duan': S['duan'], 'chengtian': S['chengtian']})
+    H.update({k: v for k, v in S.items() if k.startswith(('qianbu_', 'chaofang_'))})
+if 'fill' in what:
+    site.palace_fill(coll('Fill', root))
+if 'garden' in what:
+    site.garden(coll('Garden', root))
+if 'terrain' in what:
+    site.terrain(coll('Terrain', root))
 if 'arch' in what:
     ming.lantern_arch('Paifang', 0.0, 124.8, 1.5, root)
 if 'lanterns' in what:
-    site.festival(root, H, {})
-mb = MB()
-site.paving(mb, -430, -640, 430, 560, 0.0, 0)
-mb.obj('Ground', site.M_mat(['pave']), root)
+    site.festival(root, H, gates)
+if 'people' in what:
+    from fc import people
+    people.populate(root, site.Y)
+if 'moat' in what:
+    site.moat_and_ground(coll('Ground', root))
+else:
+    mb = MB()
+    site.paving(mb, -430, -640, 430, 560, 0.0, 0)
+    mb.obj('Ground', site.M_mat(['pave']), root)
 print(f'[t_site] geometry {time.time() - t0:.1f}s')
 env.moon()
 w, h = (int(v) for v in kw.get('res', '960x540').split('x'))
 env.render_settings('CYCLES', (w, h), samples=int(kw.get('spp', 12)))
-look.apply(moon_az=float(kw.get('az', 125)), moon_el=float(kw.get('el', 25)), lantern=3.4)
+lk = {k[5:]: v for k, v in kw.items() if k.startswith('look.')}
+if 'like' in kw:
+    from fc import shots
+    az, el, gain, haze, stops = next(shots.sky_of(n) for n in shots.SKY if n.startswith(kw['like']))
+    look.apply(**{'moon_az': az, 'moon_el': el, 'moon': look.LOOK['moon'] * gain, 'haze_air': look.LOOK['haze_air'] * haze,
+                  'haze_low': look.LOOK['haze_low'] * haze, 'exposure': look.LOOK['exposure'] + stops, **lk})
+else:
+    look.apply(**{'moon_az': float(kw.get('az', 125)), 'moon_el': float(kw.get('el', 25)), **lk})
+if 'bake' in what:
+    from fc import snowmap
+    snowmap.bake()
+    env.haze_outputs()
 sc = bpy.context.scene
 cam = env.camera('TestCam', 30.0)
 sc.camera = cam

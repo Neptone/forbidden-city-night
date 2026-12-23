@@ -34,6 +34,7 @@ def main(argv=None):
     shots.setup()
     from fc import snowmap
     snowmap.bake()
+    env.haze_outputs()                          # (the drifts and boot prints brought new materials)
     n_obj = len(bpy.data.objects)
     n_v = sum(len(o.data.vertices) for o in bpy.data.objects if o.type == 'MESH')
     print(f'[build] objects {n_obj}  mesh verts {n_v:,}  time {time.time() - t0:.1f}s')

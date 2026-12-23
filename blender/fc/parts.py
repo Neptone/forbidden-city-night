@@ -207,6 +207,24 @@ def beam(mb, p0, p1, z0, z1, depth, mat, flip=False):
     mb.add(V, F, UV=UV, mat=mat)
 
 
+def from_top(mb, k0, mat, top, M=None):
+    """Mark every face of material `mat` added since chunk k0 with its height below the wall's top
+    (loop colour r: 1 at the top, 0 ten metres down): walls weather by it (mats.m_wall_red)."""
+    off = sum(len(v) for v in mb.V[:k0])
+    for i in range(k0, len(mb.V)):
+        L = mb.L[i]
+        fm = np.repeat(mb.M[i], mb.S[i])
+        if (fm == mat).any():
+            z = mb.V[i][L - off][:, 2]
+            c = mb.C[i] if mb.C[i] is not None else np.ones((len(L), 4), np.float32)
+            c = np.array(c, np.float32)
+            sel = fm == mat
+            c[sel, 0] = np.clip(1.0 - (top - z[sel]) / 10.0, 0.0, 1.0)
+            mb.C[i] = c
+            mb.has_col = True
+        off += len(mb.V[i])
+
+
 def ring_points(xs, ys):
     """Column positions along the perimeter of a grid, CCW from front-left."""
     pts = [(x, ys[0]) for x in xs] + [(xs[-1], y) for y in ys[1:]] + [(x, ys[-1]) for x in xs[-2::-1]] + [(xs[0], y) for y in ys[-2:0:-1]]
@@ -791,6 +809,7 @@ def gate_platform(mb, hx, hy, h, arches, mat_wall, mat_tunnel, mat_top, batter=0
     """Rectangular 墩台 centred at origin (|x|<=hx, |y|<=hy, 0..h) with arched tunnels through y.
     mat_base: stone base course round the foot; mat_snow: tonight's snow cushioned on the coping."""
     b = batter
+    k0 = len(mb.V)
     if mat_base is not None:
         _base_course(mb, hx, hy, b, arches, mat_base, M)
     face_with_arches(mb, -hx - b, hx + b, -hy, 0, h, arches, mat_wall, outward=-1, batter=b, M=M, square=square_front)
@@ -846,3 +865,4 @@ def gate_platform(mb, hx, hy, h, arches, mat_wall, mat_tunnel, mat_top, batter=0
                 else:
                     path = np.array([(xc, ay - ov, z_), (xc, by + ov, z_)])
                 sweep(mb, prof, path, up=(0, 0, 1), mat=mat_snow, closed=True, caps=True, smooth=True, M=M)
+    from_top(mb, k0, mat_wall, h + (0.0 if M is None else M.translation.z))

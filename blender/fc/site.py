@@ -31,10 +31,13 @@ def M_mat(names):
 
 
 # ───────────────────────────────────────────────────────────── generic pieces
-def red_wall(mb, p0, p1, h=6.5, t=1.4, coping=True, base=0.9, z=0.0):
-    """Courtyard wall: red plaster, grey base, yellow-tiled coping (slots: 0 red, 1 base, 2 coping)."""
+def red_wall(mb, p0, p1, h=6.5, t=1.4, coping=True, base=0.9, z=0.0, snow=True):
+    """Courtyard wall: red plaster on a grey brick base, under a little two-sided roof of glazed
+    tiles carrying tonight's snow (slots: 0 red, 1 base, 2 coping, 'snow' last)."""
+    k0 = len(mb.V)
     parts.beam(mb, p0, p1, z, z + base, t + 0.1, 1)
     parts.beam(mb, p0, p1, z + base, z + h, t, 0)
+    parts.from_top(mb, k0, 0, z + h)
     if coping:
         p0, p1 = np.array(p0, float), np.array(p1, float)
         d = p1 - p0
@@ -54,10 +57,50 @@ def red_wall(mb, p0, p1, h=6.5, t=1.4, coping=True, base=0.9, z=0.0):
                 UV.append((np.dot(v[:2] - a, u) * 3.0, v[2] * 3.0))
         mb.add(V, F, UV=UV, mat=2)
         parts.beam(mb, p0, p1, z + h + 0.68, z + h + 0.95, 0.3, 2)
+        if snow:
+            _coping_snow(mb, a, b, u, n, w, z + h)
 
 
-def wall_mats():
-    return M_mat(['wall_red', 'wall_base', 'ridge_y'])
+def _coping_snow(mb, a, b, u, n, w, zt):
+    """Tonight's snow along a wall's coping: a pillow over the ridge and down both slopes to a hand
+    short of the eave, its lower edge wandering and let go in places, so the glazed tiles show."""
+    L = float(np.linalg.norm(b - a))
+    k = max(2, min(400, int(L / 1.6)))
+    s = np.linspace(0.02, L - 0.02, k)
+    r = rng(int(abs(a[0]) * 7 + abs(a[1]) * 13 + L * 3) % 99991)
+    e = np.empty((2, k))
+    for q in range(2):                                      # how far down each slope it reaches (1 = the eave)
+        x = r.normal(0, 1, k + 8)
+        x = np.convolve(x, np.ones(5) / 5, 'same')[4:4 + k]
+        e[q] = np.clip(0.84 + 0.16 * x, 0.55, 0.97)
+        e[q][r.random(k) < 0.03] = 0.34
+    P = np.zeros((k, 7, 3))
+    for i, si in enumerate(s):
+        c = a + u * si
+        ep, em = e[0][i], e[1][i]
+        for j, (f, lift) in enumerate(((ep, 0.03), (ep * 0.8, 0.13), (0.2, 0.16), (0.0, 0.29), (-0.2, 0.16), (-em * 0.8, 0.13), (-em, 0.03))):
+            q = c + n * (w * f)
+            zz = zt + 0.05 + 0.7 * (1 - abs(f)) + lift
+            P[i, j] = (q[0], q[1], zz)
+    from .core import grid
+    V = P.reshape(-1, 3)
+    F = [(i * 7 + j, (i + 1) * 7 + j, (i + 1) * 7 + j + 1, i * 7 + j + 1) for i in range(k - 1) for j in range(6)]
+    # (wound to face up whichever way the wall runs)
+    A, B_, D = V[F[0][0]], V[F[0][1]], V[F[0][3]]
+    if np.cross(B_ - A, D - A)[2] < 0:
+        F = [tuple(reversed(f)) for f in F]
+    mb.add(V, F, mat=SNOW_SLOT, smooth=True)
+
+
+# the snow on the copings has its own slot in every mesh that holds walls (see wall_mats)
+SNOW_SLOT = 6
+
+
+def wall_mats(extra=(), tile='y'):
+    """Slots: 0 red plaster, 1 brick base, 2 coping, then up to three of the caller's own, 6 snow."""
+    names = ['wall_red', 'wall_base', 'ridge_y' if tile == 'y' else 'ridge_green'] + list(extra)
+    names += ['pave'] * (SNOW_SLOT - len(names)) + ['snow_cap']
+    return M_mat(names)
 
 
 def wall_loop(mb, pts, h=6.5, t=1.4, closed=True, gaps=()):
@@ -414,26 +457,32 @@ def hall_platforms(C, H):
 
 # ───────────────────────────────────────────────────────────── palace walls, gates, corner towers
 def palace_wall(C):
-    """紫禁城 wall: 10 m, battered, red; crenellated outer parapet; inner parapet."""
+    """紫禁城 wall: 9.9 m high, 8.6 m thick at the foot and 6.7 at the top, faced on both sides in
+    grey city brick (only the gate platforms are plastered red); battlements toward the moat, a low
+    tile-capped parapet toward the palace, a paved walk between."""
     mb = MB()
     hb, ht = 8.6 / 2, 6.66 / 2  # half thickness base/top
-    X, Yw = WALL_X - hb, WALL_Y - hb  # centreline
-    # loops with gate gaps: south (午門), north (玄武門), east (東華門), west (西華門)
+    X, Yw = WALL_X - hb, WALL_Y - hb                                         # centreline
+    Xe, Ye = WALL_X - BASTION - 10.6, WALL_Y - BASTION - 10.6                # where the runs meet the corner bastions
+
     def seg(p0, p1, gaps):
+        """A run of wall broken by gates: gaps in metres from its middle."""
         p0, p1 = np.array(p0, float), np.array(p1, float)
         L = np.linalg.norm(p1 - p0)
         u = (p1 - p0) / L
         s = 0
-        for g0, g1 in sorted(gaps) + [(L, L)]:
+        for g0, g1 in sorted((g0 + L / 2, g1 + L / 2) for (g0, g1) in gaps) + [(L, L)]:
             if g0 - s > 1:
                 _wall_piece(mb, p0 + u * s, p0 + u * g0, hb, ht)
             s = g1
-    # south wall: gap for 午門 platform (x ±63)
-    seg((-X, -Yw), (X, -Yw), [(X - 63, X + 63)])
-    seg((X, -Yw), (X, Yw), [(Yw - 335 - 14, Yw - 335 + 14)])  # 東華門 at y=-335
-    seg((X, Yw), (-X, Yw), [(X - 22, X + 22)])  # 玄武門 x ±22
-    seg((-X, Yw), (-X, -Yw), [(Yw + 335 - 14, Yw + 335 + 14)])
-    mb.obj('Palace_Wall', M_mat(['wall_red', 'brick_gray', 'ridge_y', 'pave']), C)
+    seg((-Xe, -Yw), (Xe, -Yw), [(-63, 63)])                                  # south: 午門 platform
+    seg((X, -Ye), (X, Ye), [(-335 - 20, -335 + 20)])                         # east: 東華門
+    seg((Xe, Yw), (-Xe, Yw), [(-22, 22)])                                    # north: 玄武門
+    seg((-X, Ye), (-X, -Ye), [(335 - 20, 335 + 20)])                         # west: 西華門
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            _bastion(mb, sx, sy, ht)
+    mb.obj('Palace_Wall', M_mat(['city_brick', 'brick_gray', 'ridge_y', 'pave', 'snow_cap', 'stone_gray']), C)
 
 
 def _wall_piece(mb, a, b, hb, ht, H=WALL_H):
@@ -446,41 +495,123 @@ def _wall_piece(mb, a, b, hb, ht, H=WALL_H):
     mid = (a + b) / 2
     if np.dot(n, mid) < 0:
         n = -n
+
     V = np.array([(*(a + n * hb), 0), (*(b + n * hb), 0), (*(b + n * ht), H), (*(a + n * ht), H),
                   (*(a - n * hb), 0), (*(b - n * hb), 0), (*(b - n * ht), H), (*(a - n * ht), H)], float)
     F = [(0, 1, 2, 3), (5, 4, 7, 6), (3, 2, 6, 7), (4, 0, 3, 7), (1, 5, 6, 2)]
     if np.cross(np.r_[u, 0], np.r_[n, 0])[2] > 0:
         F = [tuple(reversed(f)) for f in F]
-    UV = []
-    for f in F:
-        for i in f:
-            v = V[i]
-            UV.append((np.dot(v[:2] - a, u), v[2]))
-    mb.add(V, F, UV=UV, mat=0)
-    # walkway top paving
-    # outer crenellated parapet (垛口)
-    o0 = a + n * (ht - 0.3)
-    o1 = b + n * (ht - 0.3)
-    parts.beam(mb, o0, o1, H, H + 1.0, 0.6, 0)
-    k = int(L / 4.0)
+    k0 = len(mb.V)
+    for k, f in enumerate(F):
+        mb.add(V, [f], UV=[((V[i][0] + V[i][1]) if k < 2 else V[i][0], V[i][2] if k != 2 else V[i][1]) for i in f], mat=3 if k == 2 else 0)
+    # dressed stone footing, and two courses stepping out under the parapets (拔檐) for a shadow line
+    for sg in (1, -1):
+        _edge_box(mb, a, u, n, 0, L, sg * (hb - 0.4), sg * (hb + 0.12), 0.0, 0.42, 5)
+        _edge_box(mb, a, u, n, 0, L, sg * (hb - 0.4), sg * (hb + 0.02), 0.42, 0.84, 5)
+        _edge_box(mb, a, u, n, 0, L, sg * (ht - 0.5), sg * (ht + 0.16), H - 0.26, H - 0.13, 0)
+        _edge_box(mb, a, u, n, 0, L, sg * (ht - 0.5), sg * (ht + 0.28), H - 0.13, H, 0)
+    r = rng(int(abs(a[0]) + 3 * abs(a[1])))
+    _battlement(mb, a + n * ht, b + n * ht, n, H, r)
+    _low_parapet(mb, a - n * ht, b - n * ht, -n, H)
+    parts.from_top(mb, k0, 0, H)
+
+
+def _edge_box(mb, a, u, n, s0, s1, d0, d1, z0, z1, mat):
+    """Box from s0..s1 metres along an edge and d0..d1 metres outward from it (edges run with the axes)."""
+    p, q = a + u * s0 + n * d0, a + u * s1 + n * d1
+    boxz(mb, min(p[0], q[0]), min(p[1], q[1]), z0, max(p[0], q[0]), max(p[1], q[1]), z1, mat=mat)
+
+
+def _battlement(mb, a, b, n, H, r):
+    """垛口 along the outer edge a-b: a breast wall and merlons, each with a brick cap and a loaf of
+    tonight's snow; snow lies in the gaps between them too."""
+    L = float(np.linalg.norm(b - a))
+    u = (b - a) / L
+    _edge_box(mb, a, u, n, 0, L, -0.62, 0.0, H, H + 0.95, 0)
+    k = max(1, int(L / 2.05))
+    p_ = L / k
     for i in range(k):
-        s0 = (i + 0.2) / k * L
-        s1 = (i + 0.75) / k * L
-        parts.beam(mb, o0 + u * s0, o0 + u * s1, H + 1.0, H + 1.9, 0.6, 0)
-        parts.beam(mb, o0 + u * s0 - u * 0.05, o0 + u * s1 + u * 0.05, H + 1.9, H + 2.05, 0.75, 1)
-    # inner parapet (宇墙)
-    i0 = a - n * (ht - 0.25)
-    i1 = b - n * (ht - 0.25)
-    parts.beam(mb, i0, i1, H, H + 1.1, 0.5, 0)
-    parts.beam(mb, i0, i1, H + 1.1, H + 1.25, 0.65, 1)
+        s0, s1 = (i + 0.14) * p_, (i + 0.86) * p_
+        _edge_box(mb, a, u, n, s0, s1, -0.62, 0.0, H + 0.95, H + 1.82, 0)
+        _edge_box(mb, a, u, n, s0 - 0.04, s1 + 0.04, -0.68, 0.06, H + 1.82, H + 1.92, 1)
+        t = r.uniform(0.07, 0.15)
+        _snow_loaf(mb, a, u, n, s0, s1, -0.64, 0.02, H + 1.92, t, 4)
+        _snow_loaf(mb, a, u, n, s1 + 0.02, s1 + 0.28 * p_ - 0.02, -0.58, -0.04, H + 0.95, t * r.uniform(0.6, 1.2), 4)
 
 
-def gate_tower(C, name, x, y, rz, plat, tower, arches, plaque=None, plat_mat='wall_red', parapet=True):
+def _low_parapet(mb, a, b, n, H):
+    """宇牆 along the inner edge a-b: a low brick wall roofed with yellow tile, snow along it."""
+    L = float(np.linalg.norm(b - a))
+    u = (b - a) / L
+    _edge_box(mb, a, u, n, 0, L, -0.5, 0.0, H, H + 0.95, 0)
+    ph, zc = 0.45, H + 0.95
+    _edge_box(mb, a, u, n, 0, L, -0.68, 0.18, zc, zc + 0.09, 2)
+    c0, c1 = a - n * 0.25, b - n * 0.25
+    V = np.array([(*(c0 + n * ph), zc + 0.09), (*(c1 + n * ph), zc + 0.09), (*(c1 - n * ph), zc + 0.09), (*(c0 - n * ph), zc + 0.09),
+                  (*c0, zc + 0.36), (*c1, zc + 0.36)], float)
+    F = [(0, 1, 5, 4), (2, 3, 4, 5), (0, 4, 3), (1, 2, 5)]
+    if np.cross(V[1] - V[0], V[5] - V[0])[2] < 0:
+        F = [tuple(reversed(f)) for f in F]
+    mb.add(V, F, mat=2)
+    _snow_loaf(mb, a, u, n, 0.0, L, -0.58, 0.08, zc + 0.2, 0.26, 4, step=2.4)
+
+
+BASTION = 10.9          # the corner towers stand this far in from the outer faces of the wall
+
+
+def _bastion(mb, sx, sy, ht, H=WALL_H):
+    """The square brick 城台 under a corner tower, a little proud of the two walls that meet there."""
+    cx, cy = sx * (WALL_X - BASTION), sy * (WALL_Y - BASTION)
+    h1, h0 = 10.65, 11.6                                     # half side at the top, at the foot
+    k0 = len(mb.V)
+    V = np.array([(cx + ax * h, cy + ay * h, z) for (h, z) in ((h0, 0.0), (h1, H)) for (ax, ay) in ((-1, -1), (1, -1), (1, 1), (-1, 1))], float)
+    for (i, j) in ((0, 1), (1, 2), (2, 3), (3, 0)):
+        f = (i, j, 4 + j, 4 + i)
+        mb.add(V, [f], UV=[(V[q][0] if i in (0, 2) else V[q][1], V[q][2]) for q in f], mat=0)
+    mb.add(V, [(4, 5, 6, 7)], mat=3)
+    for (z0, z1, o) in ((0.0, 0.42, h0 + 0.12), (0.42, 0.84, h0 + 0.02)):
+        boxz(mb, cx - o, cy - o, z0, cx + o, cy + o, z1, mat=5)
+    for (z0, z1, o) in ((H - 0.26, H - 0.13, h1 + 0.16), (H - 0.13, H - 0.004, h1 + 0.28)):
+        boxz(mb, cx - o, cy - o, z0, cx + o, cy + o, z1, mat=0)
+    r = rng(5 + sx + 3 * sy)
+    P = lambda ax, ay: np.array([cx + sx * ax * h1, cy + sy * ay * h1])                                # noqa: E731
+    _battlement(mb, P(1, -1), P(1, 1), np.array([sx, 0.0]), H, r)
+    _battlement(mb, P(-1, 1), P(1, 1), np.array([0.0, sy]), H, r)
+    # inner edges, open where the walks along the two walls come in
+    wx, wy = abs(cx) + h1 - (WALL_X - 4.3 - ht), abs(cy) + h1 - (WALL_Y - 4.3 - ht)                    # to the walks' inner edges
+    _low_parapet(mb, P(-1, -1), P(-1, 1 - (wy + 0.3) / h1), np.array([-sx, 0.0]), H)
+    _low_parapet(mb, P(-1, -1), P(1 - (wx + 0.3) / h1, -1), np.array([0.0, -sy]), H)
+    parts.from_top(mb, k0, 0, H)
+
+
+def _snow_loaf(mb, a, u, n, s0, s1, d0, d1, z, t, mat, step=0.6):
+    """A rounded loaf of snow t thick on a flat top: s0..s1 metres along, d0..d1 metres across."""
+    k = max(2, int((s1 - s0) / step) + 1)
+    s = np.linspace(s0, s1, k)
+    prof = [(0.02, -0.01), (0.1, 0.62), (0.3, 0.95), (0.55, 1.0), (0.8, 0.86), (0.98, -0.01)]
+    m = len(prof)
+    V = []
+    for i, si in enumerate(s):
+        e = 0.55 if i in (0, k - 1) else 1.0
+        w = 1.0 + 0.14 * math.sin(si * 1.7 + d0) + 0.1 * math.sin(si * 0.61 + 2.0)
+        c = a + u * si
+        for (f, h) in prof:
+            q = c + n * (d0 + (d1 - d0) * f)
+            V.append((q[0], q[1], z + t * h * e * w))
+    V = np.array(V, float)
+    F = [(i * m + j, (i + 1) * m + j, (i + 1) * m + j + 1, i * m + j + 1) for i in range(k - 1) for j in range(m - 1)]
+    F += [tuple(range(m)), tuple((k - 1) * m + j for j in range(m - 1, -1, -1))]
+    if np.cross(V[F[2][1]] - V[F[2][0]], V[F[2][3]] - V[F[2][0]])[2] < 0:
+        F = [tuple(reversed(f)) for f in F]
+    mb.add(V, F, mat=mat, smooth=True)
+
+
+def gate_tower(C, name, x, y, rz, plat, tower, arches, plaque=None, plat_mat='wall_red', parapet=True, door_at=0.5):
     """Platform with arched tunnels + tower hall on top. plat=(hx,hy,h)."""
     hx, hy, h = plat
     mb = MB()
     M = T(x, y, 0, rz)
-    parts.gate_platform(mb, hx, hy, h, arches, 0, 1, 2, batter=0.03 * h, M=M, parapet=parapet, mat_cap=3, door_at=0.5, mat_door=4,
+    parts.gate_platform(mb, hx, hy, h, arches, 0, 1, 2, batter=0.03 * h, M=M, parapet=parapet, mat_cap=3, door_at=door_at, mat_door=4,
                         mat_base=5, mat_snow=6)
     mb.obj(name + '_platform', M_mat([plat_mat, 'brick_gray', 'pave', 'ridge_y', 'gate_door', 'marble', 'snow']), C)
     t = dict(tower)
@@ -505,7 +636,7 @@ def wumen(C):
     # central block x ±63, y -506.5..-471.5 with three arches
     # 外方内圓: square-headed on the south face, arched behind the doors
     parts.gate_platform(mb, 63, 17.5, h, [(0, 6.0, 7.0), (-13, 5.0, 6.0), (13, 5.0, 6.0)], 0, 1, 2, batter=0.35, M=T(0, yc, 0), parapet=True, mat_cap=3,
-                        square_front=True, door_at=0.4, mat_door=4, mat_base=5, mat_snow=6)
+                        square_front=True, door_at=0.22, mat_door=4, mat_base=5, mat_snow=6)
     # arms
     for sx in (-1, 1):
         cx = sx * 50.5
@@ -631,17 +762,17 @@ def south_axis(C):
     H['duan'] = gate_tower(C, 'Duan_Men', 0, Y['duan'], 0.0, (60, 15, 12.0),
                            dict(bw=[4.6, 5.4, 5.8, 6.2, 8.0, 6.2, 5.8, 5.4, 4.6], bd=[4.4, 5.2, 5.6, 5.2, 4.4], ch=6.8, roof='xieshan', double=True,
                                 gallery='around', dg=(2, 0.1), dg2=(3, 0.11), ove=2.0, ove2=2.5, beasts=9, glow=0.1, doors=5),
-                           [(0, 6.0, 7.0), (-14, 5.0, 6.0), (14, 5.0, 6.0), (-27, 4.2, 5.0), (27, 4.2, 5.0)], plaque='duan_men')
+                           [(0, 6.0, 7.0), (-14, 5.0, 6.0), (14, 5.0, 6.0), (-27, 4.2, 5.0), (27, 4.2, 5.0)], plaque='duan_men', door_at=0.25)
     # 承天門 as rebuilt by 蒯祥 in 1465 (burnt 1644; the nine-bay 天安門 is the Qing rebuild of 1651):
     # 面闊五間、進深三間, 重檐歇山, on a 13 m platform with 5 arches
     H['chengtian'] = gate_tower(C, 'Chengtian_Men', 0, Y['chengtian'], 0.0, (60, 20, 13.0),
                                 dict(bw=[7.4, 8.2, 9.4, 8.2, 7.4], bd=[6.2, 7.6, 6.2], ch=7.8, roof='xieshan',
                                      double=True, gallery='around', dg=(2, 0.11), dg2=(3, 0.12), ove=2.2, ove2=2.7, beasts=9, glow=0.12, doors=5),
-                                [(0, 6.5, 7.5), (-14, 5.5, 6.5), (14, 5.5, 6.5), (-27, 4.5, 5.5), (27, 4.5, 5.5)], plaque='chengtian_men')
+                                [(0, 6.5, 7.5), (-14, 5.5, 6.5), (14, 5.5, 6.5), (-27, 4.5, 5.5), (27, 4.5, 5.5)], plaque='chengtian_men', door_at=0.2)
     # 大明門: single-storey three-arch gate, 单檐歇山 (brick, red)
     mb = MB()
     parts.gate_platform(mb, 20, 9, 9.0, [(0, 5.0, 4.6), (-11, 4.2, 4.0), (11, 4.2, 4.0)], 0, 1, 2, batter=0.2, M=T(0, Y['daming'], 0),
-                        parapet=False, door_at=0.5, mat_door=3, mat_base=4)
+                        parapet=False, door_at=0.3, mat_door=3, mat_base=4)
     mb.obj('Daming_body', M_mat(['wall_red', 'brick_gray', 'pave', 'gate_door', 'marble']), C)
     rb = MB()
     roofm.Roof('xieshan', 23.0, 12.0, 9.4, 2.0, scale=0.9, beasts=7).build(rb, M=T(0, Y['daming'], 0))
@@ -847,7 +978,7 @@ def compound(C, name, cx, cy, w, d, front='south', hall_bays=5, side_halls=True,
     seg_idx = 0 if front == 'south' else 2
     wall_loop(mb, pts, h=5.5, t=1.2, gaps=[(seg_idx, hx - 4, hx + 4)])
     paving(mb, cx - hx + 1, cy - hy + 1, cx + hx - 1, cy + hy - 1, 0.02, 3)
-    mb.obj(name + '_walls', wall_mats() + [mats.mat('pave')], C)
+    mb.obj(name + '_walls', wall_mats(['pave'], tile=tile), C)
     r = rng(seed)
     bay = 3.6 + r.uniform(-0.2, 0.3)
     bws = [bay] * hall_bays
@@ -1010,7 +1141,6 @@ def terrain(C):
     dressing.trees('Foot_cypress', G[(k >= 0.45) & (k < 0.7)], 'cypress', C, seed=17, scale=(0.7, 1.05))
     dressing.trees('Foot_bare', G[k >= 0.7], 'bare', C, seed=18, scale=(0.8, 1.3))
     distant_hills(C)
-    moat_bounce(C)
 
 
 def distant_hills(C):
@@ -1052,29 +1182,7 @@ def distant_hills(C):
         P2[:, j, 0] = np.sin(az) * d
         P2[:, j, 1] = np.cos(az) * d
     grid(mb, P2, mat=0, smooth=True, flip=True)
-    mb.obj('Distant_hills', [mats.mat('black')], C)
-
-
-def moat_bounce(C):
-    """Moonlit ice and snow on the moat throw a faint cool light back onto the shaded north and west
-    faces of the palace wall (a stand-in for the bounce the path tracer under-samples at night)."""
-    X, Yw = WALL_X, WALL_Y
-    for nm, loc, rot, size in (('N', (0, Yw + 28.0, 1.5), (-math.pi / 2, 0, 0), (2 * X + 100, 9.0)),
-                               ('W', (-X - 28.0, 0, 1.5), (0, -math.pi / 2, 0), (9.0, 2 * Yw + 100))):
-        ld = bpy.data.lights.new('Moat_bounce_' + nm, 'AREA')
-        ld.shape = 'RECTANGLE'
-        ld.size, ld.size_y = size
-        ld.energy = 9000.0
-        ld.color = (0.62, 0.74, 1.0)
-        ob = bpy.data.objects.new('Moat_bounce_' + nm, ld)
-        ob.location = loc
-        ob.rotation_euler = rot
-        for attr in ('visible_camera', 'visible_glossy', 'visible_transmission'):
-            try:
-                setattr(ob, attr, False)
-            except Exception:
-                pass
-        C.objects.link(ob)
+    mb.obj('Distant_hills', [mats.mat('far_hills')], C)
 
 
 def hill_height(x, y):
@@ -1089,7 +1197,54 @@ def hill_height(x, y):
     return float(Z[i, j] * (1 - fx) * (1 - fy) + Z[i + 1, j] * fx * (1 - fy) + Z[i, j + 1] * (1 - fx) * fy + Z[i + 1, j + 1] * fx * fy)
 
 
+# stone bridges over the moat, before the north, east and west gates: (cx, cy, yaw, width)
+MOAT_BRIDGES = [('N', 0.0, WALL_Y + 46.0, math.pi / 2, 25.0), ('E', WALL_X + 46.0, -335.0, 0.0, 13.0), ('W', -WALL_X - 46.0, -335.0, 0.0, 13.0)]
+
+
+def moat_bridges(C):
+    """The way out of each side gate: a level stone bridge of three arches across the 52 m moat, its
+    breast walls capped with stone and carrying tonight's snow."""
+    zi, L = -3.2, 52.0
+    for (k, cx, cy, rz, W) in MOAT_BRIDGES:
+        mb = MB()
+        M = T(cx, cy, zi, rz)
+        ar = [(-14.6, 5.2, 0.12), (0.0, 5.6, 0.0), (14.6, 5.2, 0.12)]
+        h = -zi + 0.02
+        for sy in (-1, 1):
+            parts.face_with_arches(mb, -L / 2 - 0.3, L / 2 + 0.3, sy * W / 2, 0.0, h, ar, 0, outward=sy, M=M)
+        for (ax, w, hs) in ar:
+            parts.arch_tunnel(mb, ax, w, hs, -W / 2, W / 2, 0.0, 0, M=M)
+            for sy in (-1, 1):                              # a ring of voussoirs standing a little proud
+                r0, r1 = w / 2, w / 2 + 0.42
+                A = np.linspace(0, math.pi, 15)
+                V = [(ax + r_ * math.cos(t), sy * (W / 2 + o), hs + r_ * math.sin(t)) for o in (0.0, 0.07) for r_ in (r0, r1) for t in A]
+                n = len(A)
+                F = []
+                for i in range(n - 1):
+                    q = [(2 * n + i, 2 * n + i + 1, 3 * n + i + 1, 3 * n + i), (n + i, n + i + 1, 3 * n + i + 1, 3 * n + i), (i, i + 1, 2 * n + i + 1, 2 * n + i)]
+                    F += q
+                V = np.array(V)
+                F = [f if np.dot(np.cross(V[f[1]] - V[f[0]], V[f[2]] - V[f[0]]), (V[list(f)].mean(0) - np.array([ax, 0, hs])) * [1, 0.05 if j % 3 else 9, 1]) > 0
+                     else tuple(reversed(f)) for j, f in enumerate(F)]
+                mb.add(xform(V, M), F, mat=1)
+        # deck, and the breast walls with their copings and snow
+        V = np.array([(-L / 2 - 0.3, -W / 2, h), (L / 2 + 0.3, -W / 2, h), (L / 2 + 0.3, W / 2, h), (-L / 2 - 0.3, W / 2, h)], float)
+        mb.add(xform(V, M), [(0, 1, 2, 3)], mat=2)
+        for sy in (-1, 1):
+            y0, y1 = sorted((sy * (W / 2 + 0.12), sy * (W / 2 - 0.42)))
+            boxz(mb, -L / 2 - 1.4, y0 - 0.06, h - 0.12, L / 2 + 1.4, y1 + 0.06, h + 0.16, mat=1, M=M)
+            boxz(mb, -L / 2 - 1.2, y0 + 0.06, h + 0.16, L / 2 + 1.2, y1 - 0.06, h + 0.86, mat=1, M=M)
+            boxz(mb, -L / 2 - 1.3, y0 - 0.04, h + 0.86, L / 2 + 1.3, y1 + 0.04, h + 1.02, mat=1, M=M)
+            for x in np.linspace(-L / 2 - 1.2, L / 2 + 1.2, 9):           # posts
+                boxz(mb, x - 0.2, y0 - 0.05, h, x + 0.2, y1 + 0.05, h + 1.24, mat=1, M=M)
+            q = MB()
+            _snow_loaf(q, np.array([-L / 2 - 1.3, 0.0]), np.array([1.0, 0.0]), np.array([0.0, 1.0]), 0.0, L + 2.6, y0 - 0.02, y1 + 0.02, h + 1.02, 0.17, 3)
+            mb.extend(q, M)
+        mb.obj(f'Moat_bridge_{k}', M_mat(['stone_gray', 'stone_plinth', 'pave', 'snow_cap']), C)
+
+
 def moat_and_ground(C):
+    moat_bridges(C)
     mb = MB()
     # moat (筒子河): 52 m wide, 20 m outside the wall, frozen
     o0, o1 = 20.0, 72.0
@@ -1109,15 +1264,45 @@ def moat_and_ground(C):
     banks = [[(-WA, -Yw - o0), (-X - o0, -Yw - o0), (-X - o0, Yw + o0), (X + o0, Yw + o0), (X + o0, -Yw - o0), (WA, -Yw - o0)],
              [(WA, -Yw - o1), (X + o1, -Yw - o1), (X + o1, Yw + o1), (-X - o1, Yw + o1), (-X - o1, -Yw - o1), (-WA, -Yw - o1)],
              [(-WA, -Yw - o1), (-WA, -Yw - o0)], [(WA, -Yw - o0), (WA, -Yw - o1)]]
+    mid = np.array([X + (o0 + o1) / 2, Yw + (o0 + o1) / 2])          # the moat's centreline, as a box
     for pl in banks:
         for (ax, ay), (bx, by) in zip(pl[:-1], pl[1:]):
+            # one face only, turned toward the ice (two back to back shaded each other black)
             V = np.array([(ax, ay, zb), (bx, by, zb), (bx, by, zb + hb), (ax, ay, zb + hb)], float)
-            mb.add(V, [(0, 1, 2, 3), (3, 2, 1, 0)], mat=2)
+            c = V.mean(0)
+            if ax == bx and abs(ax) > WA + 1:
+                want = np.array([math.copysign(1.0, ax) * math.copysign(1.0, mid[0] - abs(ax)), 0.0])
+            elif ax == bx:
+                want = np.array([math.copysign(1.0, ax), 0.0])
+            else:
+                want = np.array([0.0, math.copysign(1.0, ay) * math.copysign(1.0, mid[1] - abs(ay))])
+            nrm = np.cross(V[1] - V[0], V[2] - V[0])
+            mb.add(V, [(0, 1, 2, 3)] if nrm[0] * want[0] + nrm[1] * want[1] > 0 else [(3, 2, 1, 0)], mat=4)
     # low parapets along both banks (a waist-high wall on the city side, a kerb on the palace
     # side), their copings carrying a line of snow: from any height the moat reads as a sunken
     # channel between two white-edged walls, not a road
-    for bi, (pl, hp, t_) in enumerate(((banks[0], 0.55, 0.45), (banks[1], 0.95, 0.55))):
+    def broken(pl):
+        """The runs of a bank, left open where a bridge lands."""
         for (ax, ay), (bx, by) in zip(pl[:-1], pl[1:]):
+            gap = None
+            for (_, cx, cy, _, W) in MOAT_BRIDGES:
+                w = W / 2 + 0.3
+                if ay == by and cx == 0.0 and ay * cy > 0 and abs(ay - cy) < 30 and min(ax, bx) < cx < max(ax, bx):
+                    gap = (cx - w, cx + w, 0)
+                elif ax == bx and cx != 0.0 and ax * cx > 0 and abs(ax - cx) < 30 and min(ay, by) < cy < max(ay, by):
+                    gap = (cy - w, cy + w, 1)
+            if gap is None:
+                yield (ax, ay), (bx, by)
+            elif gap[2] == 0:
+                lo, hi = (gap[0], gap[1]) if ax < bx else (gap[1], gap[0])
+                yield (ax, ay), (lo, ay)
+                yield (hi, by), (bx, by)
+            else:
+                lo, hi = (gap[0], gap[1]) if ay < by else (gap[1], gap[0])
+                yield (ax, ay), (ax, lo)
+                yield (bx, hi), (bx, by)
+    for bi, (pl, hp, t_) in enumerate(((banks[0], 0.55, 0.45), (banks[1], 0.95, 0.55))):
+        for (ax, ay), (bx, by) in broken(pl):
             if ay == by:                                   # an east-west run
                 ny_ = (-1.0 if ay > 0 else 1.0) * (1 if bi == 0 else -1)
                 x0, x1 = sorted((ax, bx))
@@ -1137,7 +1322,7 @@ def moat_and_ground(C):
     for (x0, y0, x1, y1) in [(-X - o0, -Yw - o0, -WA, -Yw), (WA, -Yw - o0, X + o0, -Yw), (-X - o0, Yw, X + o0, Yw + o0),
                              (-X - o0, -Yw, -X, Yw), (X, -Yw, X + o0, Yw)]:
         paving(mb, x0, y0, x1, y1, 0.0, 0)
-    mb.obj('Ground_outer', M_mat(['ground', 'ice', 'stone_gray', 'snow']), C)
+    mb.obj('Ground_outer', M_mat(['ground', 'ice', 'stone_gray', 'snow_cap', 'bank_stone']), C)
     # inside the palace: paved courtyards everywhere (one big quad), imperial path on axis
     mb = MB()
     paving(mb, -X, -Yw, X, Yw, 0.0, 0)
@@ -1243,7 +1428,7 @@ def _wobbly(poly, seg=20.0, amp=0.13, seed=0):
 def corner_towers(C):
     for sx in (1, -1):
         for sy in (1, -1):
-            corner_tower(C, sx * (WALL_X - 6), sy * (WALL_Y - 6), 0.0 if sy < 0 else math.pi)
+            corner_tower(C, sx * (WALL_X - BASTION), sy * (WALL_Y - BASTION), 0.0 if sy < 0 else math.pi)
 
 
 def side_gates(C):
@@ -1251,16 +1436,16 @@ def side_gates(C):
     out['donghua'] = gate_tower(C, 'Donghua_Men', WALL_X - 4.3, -335, math.pi / 2, (20, 9, 10.0),
                                 dict(bw=[3.8, 4.4, 5.2, 4.4, 3.8], bd=[3.6, 4.4, 3.6], ch=5.4, roof='wudian', double=True, gallery='around',
                                      dg=(2, 0.08), dg2=(2, 0.09), ove=1.6, beasts=7, glow=0.08, doors=3),
-                                [(0, 5.0, 6.0)], plaque='donghua_men')
+                                [(0, 5.0, 6.0)], plaque='donghua_men', door_at=0.2)
     out['xihua'] = gate_tower(C, 'Xihua_Men', -WALL_X + 4.3, -335, -math.pi / 2, (20, 9, 10.0),
                               dict(bw=[3.8, 4.4, 5.2, 4.4, 3.8], bd=[3.6, 4.4, 3.6], ch=5.4, roof='wudian', double=True, gallery='around',
                                    dg=(2, 0.08), dg2=(2, 0.09), ove=1.6, beasts=7, glow=0.08, doors=3),
-                              [(0, 5.0, 6.0)], plaque='xihua_men')
+                              [(0, 5.0, 6.0)], plaque='xihua_men', door_at=0.2)
     out['xuanwu'] = gate_tower(C, 'Xuanwu_Men', 0, WALL_Y - 4.3, math.pi, (22, 9, 10.0),
                                dict(bw=[4.4, 5.2, 5.6, 6.2, 5.6, 5.2, 4.4], bd=[4.2, 5.4, 4.2], ch=6.9, roof='wudian', double=True, gallery='around',
                                     dg=(2, 0.1), dg2=(3, 0.11), ove=2.0, ove2=2.4, beasts=7, glow=0.08, doors=3,
                                     slopes=(0.5, 0.65, 0.8, 0.95, 1.1)),
-                               [(0, 5.2, 6.0), (-10, 4.2, 5.0), (10, 4.2, 5.0)], plaque='xuanwu_men')
+                               [(0, 5.2, 6.0), (-10, 4.2, 5.0), (10, 4.2, 5.0)], plaque='xuanwu_men', door_at=0.17)
     return out
 
 
@@ -1362,25 +1547,31 @@ def festival(C, H, gates):
     # 3. 三台: two lantern stands at the head of the central stairs (top tier) instead of a row of dots
     st = [(-11.2, Y['santai_s'] + 10.2, 8.13), (11.6, Y['santai_s'] + 9.8, 8.13)]
     dressing.racks('Santai_stand', st, [0.0, 0.0], L, seed=74, w=2.6, h=3.6, n=1, scale=0.95)
-    # 4. torchlight deep in every gate passage, before and behind the doors (the guards' lamps,
-    #    out of sight round the passage walls), so the vermilion leaves and their gilt studs glow
-    #    dimly instead of reading as dark holes; the far gates only faintly
-    for (yd, arches, power) in ((-492.5, [(0, 6.0), (-13, 5.0), (13, 5.0)], 10.0),
-                                (Y['duan'], [(0, 6.0), (-14, 5.0), (14, 5.0), (-27, 4.2), (27, 4.2)], 22.0),
-                                (Y['chengtian'], [(0, 6.5), (-14, 5.5), (14, 5.5), (-27, 4.5), (27, 4.5)], 12.0),
-                                (Y['daming'], [(0, 5.0), (-11, 4.2), (11, 4.2)], 10.0)):
-        GP = []
-        for (cx, w) in arches:
-            for sy in (-1, 1):
-                for sx in (-1, 1):
-                    GP.append((cx + sx * (w / 2 - 0.45), yd + sy * 3.2, 1.9))
-        dressing.light_rig(f'Gate_passage_torch_{int(-yd)}', GP, L, (1.0, 0.5, 0.2), power)
-    # the 午門's doors are lit from outside by palace lanterns on dragon-armed posts standing out
-    # on the snow before each opening (not fixed to the wall): warm pools on the ground before the
-    # doors, the leaves and their gilt studs catching the light from a few metres away
-    WP = [(ax + sx * (w / 2 + 2.1), -511.0 + 0.4 * sx * (1 if ax <= 0 else -1), 0.0) for (ax, w) in ((0, 6.0), (-13, 5.0), (13, 5.0))
+    # 4. a lantern hung in the mouth of every gate passage, before the shut doors: it is seen, and
+    #    it lights the vermilion leaves, their gilt studs and the jambs
+    dressing.door_lanterns('Wumen_door_lan', [(0, -503.6, 10.0), (-13, -503.6, 8.5), (13, -503.6, 8.5)], L, 1.1, 2.3, seed=43, power=80.0)
+    for (nm, yf, arches, drop, power) in (
+            ('Duan', Y['duan'] - 11.8, [(0, 10.0), (-14, 8.5), (14, 8.5), (-27, 7.1), (27, 7.1)], 1.7, 70.0),
+            ('Chengtian', Y['chengtian'] - 16.2, [(0, 10.75), (-14, 9.25), (14, 9.25), (-27, 7.75), (27, 7.75)], 1.9, 75.0),
+            ('Daming', Y['daming'] - 7.2, [(0, 7.1), (-11, 6.1), (11, 6.1)], 0.7, 46.0),
+            ('Xuanwu', WALL_Y - 4.3 + 8.3, [(0, 8.6), (-10, 7.1), (10, 7.1)], 1.2, 46.0)):
+        dressing.door_lanterns(f'{nm}_door_lan', [(cx, yf, zc) for (cx, zc) in arches], L, 0.95, drop, seed=len(nm) + 40, power=power)
+    for sx, nm in ((1, 'Donghua'), (-1, 'Xihua')):
+        dressing.door_lanterns(f'{nm}_door_lan', [(sx * (WALL_X - 4.3 + 8.3), -335.0, 8.5)], L, 0.95, 1.2, seed=47 + sx, power=46.0)
+    # the watch's lamp posts before the side and north gates
+    dressing.lamp_posts('Xuanwu_door', [(-5.0, WALL_Y + 6.4, 0), (5.2, WALL_Y + 6.2, 0)], 0.0, L, seed=44, scale=0.8)
+    dressing.lamp_posts('Side_door', [(sx * (WALL_X + 6.4), -335.0 + dy, 0) for sx in (-1, 1) for dy in (-5.0, 5.0)],
+                        [-sx * math.pi / 2 for sx in (-1, 1) for _ in (0, 1)], L, seed=45, scale=0.8)
+    # the 午門's wall is lit by palace lanterns on dragon-armed posts standing on the snow three metres
+    # out from it, either side of each opening: a warm pool climbs the red plaster above each one,
+    # with the dark between them (the pool on the wall has its own light, from the same lantern, so
+    # the snow under it is not burnt out)
+    WP = [(ax + sx * (w / 2 + 2.3), -510.4 + 0.3 * sx * (1 if ax <= 0 else -1), 0.0) for (ax, w) in ((0, 6.0), (-13, 5.0), (13, 5.0))
           for sx in (-1, 1)]
-    dressing.lamp_posts('Wumen_door', WP, math.pi, L, seed=41, scale=0.8)
+    WP = [WP[0], WP[1], WP[2], WP[5]]                       # (one post, not two, between neighbouring openings)
+    dressing.lamp_posts('Wumen_door', WP, 0.0, L, seed=41, scale=0.8)
+    rig = dressing.light_rig('Wumen_wall_lan', [(x, y + 1.25, 2.35) for (x, y, _) in WP], L, dressing.LIGHT_COLORS['red'], 150.0)
+    dressing.only_lights(rig, ['Wumen_platform'])
     # (no lanterns on the 午門 parapets: arms fixed to the wall read as modern sconces; the wall
     # is lit from the forecourt by the dragon-post lanterns and the 鳌山)
     # 6. 鳌山 in the 午門 forecourt (south part), facing north toward the tower
