@@ -617,7 +617,9 @@ def _boarded_under(b, surf):
     over the rafters: dark, red-ochre painted timber, not the back of the glaze."""
     under = b.principled(base=(0.1, 0.038, 0.026), rough=0.72)
     mx = b.n('ShaderNodeMixShader')
-    b.link(b.geom('Backfacing'), mx.inputs[0])
+    # (told by the normal, which always turns to the viewer - not by Backfacing: the faces of
+    # some slopes are wound downward)
+    b.link(b.math('LESS_THAN', b.sep(b.geom('Normal'))[2], 0.0), mx.inputs[0])
     b.link(surf.outputs[0], mx.inputs[1])
     b.link(under.outputs[0], mx.inputs[2])
     return mx.outputs[0]
