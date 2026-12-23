@@ -350,8 +350,9 @@ def prism(mb, poly2d, z0, z1, mat=0, M=None, caps=True, col=None, sides=True):
         mb.add(V, F, mat=mat, col=col)
 
 
-def grid(mb, P, mat=0, UV=None, smooth=True, col=None, flip=False):
-    """Quad grid from points P (nu,nv,3). UV optional (nu,nv,2)."""
+def grid(mb, P, mat=0, UV=None, smooth=True, col=None, flip=False, vcol=None):
+    """Quad grid from points P (nu,nv,3). UV optional (nu,nv,2); vcol optional per-vertex
+    colours (nu,nv,4) for the mesh's Col attribute."""
     nu, nv = P.shape[0], P.shape[1]
     V = P.reshape(-1, 3)
     i = np.arange(nu - 1)[:, None] * nv + np.arange(nv - 1)[None, :]
@@ -361,6 +362,8 @@ def grid(mb, P, mat=0, UV=None, smooth=True, col=None, flip=False):
         uv = UV.reshape(-1, 2)[F.ravel()]
     else:
         uv = None
+    if vcol is not None:
+        col = np.asarray(vcol, np.float32).reshape(-1, 4)[F.ravel()]
     mb.add(V, F, UV=uv, mat=mat, smooth=smooth, col=col)
 
 

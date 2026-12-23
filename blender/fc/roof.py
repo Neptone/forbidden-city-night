@@ -385,6 +385,7 @@ class Roof:
             f = np.clip((N[..., 2] - 0.5) / 0.22, 0.0, 1.0)            # full below ~44 deg, gone by ~60 deg
             f = f * f * (3 - 2 * f)
             ph = 1.7 * face + 0.37 * self.A + 0.23 * self.z0
+            vc = None
             if t1 > 0.99:
                 # near the ridge the layer breaks up: wind-scoured, and slid off the steep top
                 # courses, so the rows show bare with snow lodged only in their channels
@@ -400,15 +401,20 @@ class Roof:
                 if rg.random() < 0.5:
                     uc, wd = rg.uniform(-0.6, 0.6) * span / 2, rg.uniform(1.5, 4.5)
                     edge = edge - rg.uniform(0.08, 0.2) * np.exp(-((U - uc) / wd) ** 2)
-                g = np.clip((edge - Tm) / 0.17, 0.0, 1.0)       # the roll crests surface first, then the channels
+                # (the sheet runs on a little past the edge; the shader tears it off there course by
+                # course - Col.r = distance inside the edge, .g = 1 where it applies, .b = face seed)
+                g = np.clip((edge + 0.08 - Tm) / 0.17, 0.0, 1.0)       # the roll crests surface first, then the channels
                 f = f * g * g * (3 - 2 * g)
+                vc = np.ones(Tm.shape + (4,), np.float32)
+                vc[..., 0] = np.clip(0.5 + (edge - Tm) * 4.0, 0.0, 1.0)
+                vc[..., 2] = rg.random()
             wob = 0.5 * np.sin(U * 0.83 + ph) * np.sin(Tm * self.B * 0.61 + 0.5 * ph) + 0.3 * np.sin(U * 2.9 - Tm * self.B * 1.7 + ph)
             off = r * (-0.8 + 2.4 * f + 0.4 * wob * f)
             Pp = P0 + N * off[..., None]
             # u in rib pitches (a roll's crest at every whole number) for the blanket's ribbing
             uv = np.stack([U / self.pitch, Tm * self.B], -1)
             grid(mb, Pp if M is None else xform(Pp.reshape(-1, 3), M).reshape(Pp.shape), mat=S_BLANKET, UV=uv, smooth=True,
-                 flip=not (face in (0, 3)))
+                 flip=not (face in (0, 3)), vcol=vc)
 
     def _snow_lip(self, mb, M):
         """Tonight's snow lying thickest on the flat of the eave and curling a hand's breadth over

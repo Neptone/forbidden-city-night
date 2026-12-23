@@ -1,5 +1,5 @@
 import sys, os, math, time
-sys.path.insert(0, '/home/user/blender')
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import bpy, addon_utils
 addon_utils.enable('cycles', default_set=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)

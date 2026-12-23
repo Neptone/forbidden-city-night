@@ -1,7 +1,7 @@
 """Build one dressing piece in isolation and render it at night.
 python t_piece.py <out.png> <piece> [cam=x,y,z tgt=x,y,z lens=28 spp=16 look.k=v]"""
 import sys, os, math, time
-sys.path.insert(0, '/home/user/blender')
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import bpy, addon_utils
 args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
 out, piece = args[:2]

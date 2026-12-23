@@ -1,5 +1,6 @@
 """Code-generated textures (PIL + numpy). Every image is drawn here; nothing is
 downloaded. Images are cached in blender/cache/tex and loaded by fc.mats."""
+import zlib
 import os
 import math
 import numpy as np
@@ -808,7 +809,7 @@ def build_all(force=False):
         save(c, 'leaf_win_col.png'); save(e, 'leaf_win_emit.png'); save(h, 'leaf_win_hgt.png')
     for nm, st, sw in [('hexi_a', 'hexi', False), ('hexi_b', 'hexi', True), ('xuanzi_a', 'xuanzi', False), ('xuanzi_b', 'xuanzi', True)]:
         if need(nm + '.png'):
-            c, g = beam_texture(st, sw, seed=hash(nm) % 100)
+            c, g = beam_texture(st, sw, seed=zlib.crc32(nm.encode()) % 100)
             save(c, nm + '.png'); save(g, nm + '_gold.png')
     if need('pingban.png'):
         save(pingban_texture(), 'pingban.png')

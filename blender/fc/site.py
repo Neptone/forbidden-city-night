@@ -4,6 +4,7 @@ Metres, palace centre = origin, +y north, z = 0 at courtyard level.
 Ming names: 皇極殿 (Qing 太和殿, rebuilt 1627), 中極殿 (中和殿), 建極殿 (保和殿),
 皇極門 (太和門), 玄武門 (神武門), 承天門 (天安門), 大明門, 萬歲山 (景山).
 """
+import zlib
 import math
 import numpy as np
 import bpy
@@ -1344,7 +1345,7 @@ def festival(C, H, gates):
     P = np.array(P)
     cols = r.choice(['red', 'red', 'red', 'yellow', 'yellow', 'white', 'green'], len(P))
     for c in ('red', 'yellow', 'white', 'green'):
-        dressing.hang(f'Dengshi_{c}', P[cols == c], L, 'shadeng', c, 0.75, seed=hash(c) % 99, power=40.0)
+        dressing.hang(f'Dengshi_{c}', P[cols == c], L, 'shadeng', c, 0.75, seed=zlib.crc32(c.encode()) % 99, power=40.0)
     return L
 
 

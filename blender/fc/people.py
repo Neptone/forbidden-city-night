@@ -826,7 +826,7 @@ def populate(root, Y):
     for (x, y, t) in ((-3.9, -508.6, 0.0), (4.4, -509.6, 0.35), (-15.6, -508.4, -0.2), (9.8, -508.9, 0.15)):
         G.append((x, y, 0.0))
         Gy.append(t)
-    for (x, y, bx, by) in ((-6.3, -514.4, -7.4, -515.5), (8.9, -513.0, 8.1, -514.2)):
+    for (x, y, bx, by) in ((-7.3, -516.2, -8.6, -517.0), (10.6, -515.2, 9.6, -516.4)):     # (clear of the door lanterns)
         G.append((x, y, 0.0))
         Gy.append(math.atan2(bx - x, -(by - y)))
     for (yf, arches, facing) in ((-882.8, [(0, 6.0), (-14, 5.0), (14, 5.0)], math.pi),

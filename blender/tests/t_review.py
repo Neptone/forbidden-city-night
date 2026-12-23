@@ -1,6 +1,6 @@
 """Render the fixed review views: python t_review.py <blend> <outdir> [w h spp] [views=a,b] [expo=x]"""
 import sys, os, time
-sys.path.insert(0, '/home/user/blender')
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import bpy, addon_utils
 from mathutils import Vector
 args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
@@ -15,7 +15,7 @@ VIEWS = {
     'v4_aerial': ((430, -720, 230), (0, -120, 0), 35),
     'v5_roofs': ((46, -66, 21), (0, -22, 15), 30),
     'v6_wansui': ((40, 700, 100), (-4, 120, -20), 32),
-    'v7_aoshan': ((-14, -730, 4), (0, -560, 20), 24),
+    'v7_aoshan': ((-16, -702, 3.4), (-1, -622, 10.5), 28),
     'v8_qianbu': ((-6, -1760, 3.2), (0, -1400, 6), 60),
 }
 if 'cam' in kw:                                   # a one-off view: cam=x,y,z tgt=x,y,z lens=.. name=..

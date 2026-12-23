@@ -1,6 +1,6 @@
 """Render a still from the built blend: python t_view.py <blend> <out.png> <engine> <w> <h> <spp> cam=x,y,z tgt=x,y,z lens=35 [ortho=scale] [frame=N]"""
 import sys, os, math, time
-sys.path.insert(0, '/home/user/blender')
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import bpy, addon_utils
 args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
 blend, out, eng, w, h, spp = args[:6]

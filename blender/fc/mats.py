@@ -521,7 +521,19 @@ def _roof_snow(name, glaze):
     h = b.math('ADD', b.math('MULTIPLY', ridge_s, 1.0), b.math('ADD', b.math('MULTIPLY', n1, 1.2), b.math('MULTIPLY', n2, 0.05)))
     nrm = b.bump(h, 0.32, 0.035)
     cw, cn = _sparkle(b, b.math('SUBTRACT', 1.0, bare))
-    b.out(b.principled(base=c, rough=b.mixf(bare, 0.62, 0.25), normal=nrm, coat=cw, coat_rough=0.03, **{'Coat Normal': cn}))
+    bs = b.principled(base=c, rough=b.mixf(bare, 0.62, 0.25), normal=nrm, coat=cw, coat_rough=0.03, **{'Coat Normal': cn})
+    # below the ridge the sheet ends in a torn edge: each channel's snow lets go at its own
+    # height, the crests of the rolls a little sooner - a ragged comb, not a smooth wavy line
+    ca = b.sep(b.attr('Col'))
+    jit = b.math('SUBTRACT', b.white(b.comb(b.math('FLOOR', uv[0]), b.math('MULTIPLY', ca[2], 137.0), 0.0)), 0.5)
+    e = b.math('ADD', b.math('SUBTRACT', ca[0], 0.5), b.math('MULTIPLY', jit, 0.34))
+    e = b.math('SUBTRACT', e, b.math('MULTIPLY', b.math('POWER', ridge, 2.0), 0.16))
+    keep = b.mixf(ca[1], 1.0, b.maprange(e, -0.015, 0.015, 0.0, 1.0))
+    mx = b.n('ShaderNodeMixShader')
+    b.link(keep, mx.inputs[0])
+    b.link(b.n('ShaderNodeBsdfTransparent').outputs[0], mx.inputs[1])
+    b.link(bs.outputs[0], mx.inputs[2])
+    b.out(mx.outputs[0])
     return m
 
 
@@ -670,7 +682,7 @@ def m_ridge_y(name):
     b = NB(m.node_tree)
     # old amber-ochre glaze on fired clay - a soft sheen, never the mirror of polished brass (an
     # olive-yellow reads as metal under the blue moon: keep it on the orange side)
-    col, big = _glaze_color(b, (0.46, 0.24, 0.04), (0.30, 0.15, 0.028), 0.15)
+    col, big = _glaze_color(b, (0.36, 0.19, 0.034), (0.24, 0.12, 0.022), 0.15)
     # built of 脊筒 sections: a dark mortar joint every 0.72 m along the ridge (UV v = metres along
     # the sweep; the beasts, with no UVs, sit at fract 0 and stay unjointed)
     fr = b.math('FRACT', b.math('DIVIDE', b.sep(b.coord('UV'))[1], 0.72))
@@ -679,7 +691,7 @@ def m_ridge_y(name):
     # tonight's fall rides the rounded ridge tiles as a thick cap, the glaze showing only on the
     # flanks below it
     col, rough, sm = _fresh(b, col, b.maprange(big, 0.2, 0.8, 0.4, 0.62), up=(0.3, 0.56), holes=0.02, scale=0.35, sheltered=False)
-    b.out(b.principled(base=col, rough=rough, coat=0.12 if sm is None else b.mixf(sm, 0.12, 0.0), coat_rough=0.36, spec=0.32,
+    b.out(b.principled(base=col, rough=rough, coat=0.12 if sm is None else b.mixf(sm, 0.12, 0.0), coat_rough=0.36, spec=0.26,
                        normal=b.bump(b.math('SUBTRACT', 1.0, jt), 0.5, 0.012)))
     return m
 
@@ -1511,11 +1523,13 @@ def m_aoshan_silk(name):
     wv.inputs['Detail'].default_value = 3.0
     cun = b.math('MULTIPLY', b.maprange(wv.outputs['Fac'], 0.8, 1.0, 0.0, 0.55), b.maprange(b.noise(pos, 0.7, 2, 0.5), 0.45, 0.62, 0.0, 1.0))
     # ink outline round every panel; gold along the head of most cliffs
-    outline = b.maprange(ed, 0.0, 0.03, 1.0, 0.0)
+    outline = b.maprange(ed, 0.0, 0.055, 1.0, 0.0)
+    frame_ = b.maprange(ed, 0.0, 0.045, 1.0, 0.0)               # the panel's red-brown timber frame
     ink = b.math('MAXIMUM', cun, outline)
     gold = b.math('MULTIPLY', b.math('MULTIPLY', b.maprange(uv[1], 0.86, 0.9, 0.0, 1.0), b.maprange(uv[1], 0.95, 0.97, 1.0, 0.0)),
                   b.math('MULTIPLY', b.math('SUBTRACT', 1.0, ledge), b.math('GREATER_THAN', prnd, 0.28)))
-    c = b.mixc(ink, paint, (0.015, 0.016, 0.014))
+    c = b.mixc(cun, paint, (0.015, 0.016, 0.014))
+    c = b.mixc(frame_, c, (0.11, 0.025, 0.014))
     c = b.mixc(gold, c, (0.8, 0.56, 0.2))
     # the lamp behind each panel: three in four lit, each at its own spot in the panel
     cu = b.maprange(b.math('FRACT', b.math('MULTIPLY', prnd, 7.13)), 0.0, 1.0, 0.3, 0.7)

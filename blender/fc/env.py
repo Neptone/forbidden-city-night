@@ -13,7 +13,9 @@ from .core import coll
 # the full moon of 元宵 two or three hours after dusk: it rose a little north of east (opposite a
 # February sun that set south of west) and now stands low in the east, so it lights both slopes
 # of every east-west roof and lays long, hard shadows westward across the courts
-MOON_AZ = 100.0   # degrees from north, clockwise
+# (set round to the east-south-east: a raking key across every south front, with long shadows
+# running back to the north-west, where due east left the facades to flat sky fill)
+MOON_AZ = 125.0   # degrees from north, clockwise
 MOON_EL = 25.0
 
 

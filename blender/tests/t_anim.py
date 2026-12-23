@@ -3,7 +3,7 @@
 python t_anim.py <blend> <outdir> <engine> <w> <h> <spp> <start> <end> [step=1] [persist=1] [expo=0]
 """
 import sys, os, time
-sys.path.insert(0, '/home/user/blender')
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import bpy, addon_utils
 args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
 blend, outdir, eng, w, h, spp, start, end = args[:8]
