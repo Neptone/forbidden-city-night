@@ -68,15 +68,15 @@ SHOTS = [
 # would leave every roof dark.
 SKY = {
     'S01_zhengyang_aerial': (93.0, 15.0, 1.6),
-    'S02_qianbulang': (96.0, 17.0, 1.1),
-    'S03_chengtian': (99.0, 19.0, 1.05),
-    'S04_duanmen_aoshan': (102.0, 21.0, 1.0),
-    'S05_wumen_over': (105.0, 22.0, 1.0),
-    'S06_huangji_plaza': (107.0, 23.0, 1.0),
-    'S07_yulu_porch': (110.0, 24.0, 1.0),
+    'S02_qianbulang': (96.0, 17.0, 1.5),
+    'S03_chengtian': (99.0, 19.0, 1.4),
+    'S04_duanmen_aoshan': (102.0, 21.0, 1.2),
+    'S05_wumen_over': (105.0, 22.0, 1.35),
+    'S06_huangji_plaza': (107.0, 22.0, 1.35),
+    'S07_yulu_porch': (110.0, 24.0, 1.2),
     'S08_over_three_halls': (150.0, 32.0, 1.3),       # (seen from the air a view is exposed for the snow)
-    'S09_qianqing': (232.0, 27.0, 1.0),
-    'S10_garden': (248.0, 24.0, 1.05),
+    'S09_qianqing': (232.0, 27.0, 1.15),
+    'S10_garden': (248.0, 24.0, 1.3),
     'S11_wansui_finale': (281.0, 18.0, 2.0),
 }
 

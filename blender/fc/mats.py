@@ -319,6 +319,10 @@ def _trample(b):
         acc = t if acc is None else b.math('MAXIMUM', acc, t)
     _snow_field(b)
     acc = b.math('MAXIMUM', b.math('MULTIPLY', acc, 0.55), b._foot)
+    # a lane walked by a few is broken and ragged - clumps of prints and scuffs, never a soft even
+    # band (which reads as a shadow); only where many stood does the ground close up
+    rag = b.maprange(b.noise(b.geom('Position'), 1.5, 3, 0.65), 0.38, 0.6, 0.16, 1.0)
+    acc = b.math('MULTIPLY', acc, b.mixf(b.maprange(acc, 0.5, 0.8, 0.0, 1.0), rag, 1.0))
     b._tr = b.math('MULTIPLY', acc, b.maprange(n, 0.3, 0.6, 0.75, 1.0))
     return b._tr
 
@@ -461,7 +465,7 @@ def _fresh(b, col, rough, up=(0.7, 0.9), holes=0.0, scale=0.3, joint=None, joint
         # (greyest where crowds stood a long while; a lane walked once only dulls the crust)
         # (packed snow stays snow: a dulled, dimpled white, greying only a little - never the dark
         # smudge of bare wet paving except in a few churned spots)
-        k2 = b.maprange(b.math('POWER', trc, 1.15), 0.02, 0.8, 1.0, 0.52)
+        k2 = b.maprange(b.math('POWER', trc, 1.3), 0.02, 0.85, 1.0, 0.62)
         sc = b.mixc(1.0, sc, b.comb(k2, k2, k2), 'MULTIPLY')
         # packed down it greys and cools - a duller, bluer white than the fresh crust beside it
         sc = b.mixc(b.maprange(trc, 0.2, 0.9, 0.0, 0.3), sc, (0.56, 0.58, 0.62))

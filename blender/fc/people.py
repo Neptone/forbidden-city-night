@@ -8,6 +8,7 @@ with a per-figure 'pcol' attribute that picks the robe colour by rank (緋 red f
 upper ranks, 青 blue for the middle, 綠 green for the lower); the processions are real
 objects with keyframed walks and a point light in each lantern."""
 import math
+import zlib
 import numpy as np
 import bpy
 from mathutils import Matrix
@@ -1044,7 +1045,16 @@ def populate(root, Y):
     way = [(sx * 7.5, y, 0.0) for y in np.arange(-440, -330, 9.0) if not -378 < y < -346 for sx in (-1, 1)]
     G += way
     Gy += [math.pi / 2 if x < 0 else 1.5 * math.pi for (x, _, _) in way]      # facing the imperial way
+    # and before the 皇極殿: a pair at the foot of the great stair, a pair by the steps up to the porch
+    for (x, y, z, t) in ((-7.9, -156.4, 0.0, 0.1), (7.7, -156.0, 0.0, -0.15), (-5.3, -120.5, 8.13, 0.05), (5.4, -120.2, 8.13, -0.1)):
+        G.append((x, y, z))
+        Gy.append(t)
     guards(C, 'Guards', G, Gy)
+    # a few officials still on their way down from the 午門 to the lantern mountain
+    P2 = knots([(-24, -12, -566, -532, 2), (11, 25, -560, -526, 2), (-9, 9, -600, -588, 1)], r, size=(2, 5), sigma=1.0, min_d=0.8,
+               src=[(-13.0, -508.0), (13.0, -508.0)])
+    crowd(C, 'Officials_forecourt', P2, (0, -628), 17)
+    attendants(C, L, 'Attendants_forecourt', [(-16.4, -544.5, 0.0), (15.2, -552.0, 0.0), (20.6, -531.0, 0.0)], (0, -628), 18)
     # 3. lantern processions: north along the 千步廊 street (shot S02), and across the
     #    乾清宮 courtyard (shot S09)
     # beside the 御路 (the axial way itself is the emperor's), on its west side
@@ -1052,5 +1062,27 @@ def populate(root, Y):
                power=14.0, seed=3)
     procession(C, L, 'Bearers_qianqing', (0, Y['qianqing_men'] + 16, 0.0), 0.0, 4, (3217, 4500), speed=0.9,
                files=(-1.4, 1.4), z=1.5, power=14.0, seed=4)
-    print(f'[people] officials {len(P)}, guards {len(G)}')
+    night_watch(C, L)
+    print(f'[people] officials {len(P) + len(P2)}, guards {len(G)}')
     return C
+
+
+def night_watch(C, L):
+    """The watch on its rounds with lanterns (每更官軍提銅鈴巡之): in the great court, behind the
+    three halls, down the long lanes, and outside the wall between the guard huts and the moat.
+    Each party walks through the shots that see it (frames as in fc.shots)."""
+    from .shots import shot_frames
+    F = {n[:3]: (f, f + k) for (n, f, k) in shot_frames()}
+    s6, s7, s8, s9, s11 = F['S06'][0], F['S07'][1], F['S08'], F['S09'], F['S11']
+    for (name, start, heading, n, fr, files) in (
+            ('Watch_court', (17.5, -208.0, 0.0), 0.0, 2, (s6, s7), (-0.5, 0.5)),
+            ('Watch_wenlou', (-62.0, -205.0, 0.0), math.pi / 2, 3, (s6, s7), (0.0,)),
+            ('Watch_rear_e', (90.0, -46.0, 0.0), 0.0, 2, s8, (-0.5, 0.5)),
+            ('Watch_rear_w', (-90.0, -20.0, 0.0), math.pi, 2, s8, (-0.5, 0.5)),
+            ('Watch_lane_e', (72.0, 214.0, 0.0), 0.0, 2, (s9[0], s11[1]), (0.0,)),
+            ('Watch_lane_w', (-128.0, 262.0, 0.0), math.pi, 2, (s9[0], s11[1]), (0.0,)),
+            ('Watch_moat_n1', (-92.0, 486.6, 0.0), -math.pi / 2, 3, s11, (0.0,)),
+            ('Watch_moat_n2', (196.0, 486.8, 0.0), math.pi / 2, 2, s11, (0.0,)),
+            ('Watch_moat_s', (150.0, -486.8, 0.0), -math.pi / 2, 3, (1, F['S05'][1]), (0.0,)),
+            ('Watch_moat_e', (382.8, -240.0, 0.0), 0.0, 3, (1, s8[1]), (0.0,))):
+        procession(C, L, name, start, heading, n, fr, speed=0.95, spacing=2.6, files=files, power=16.0, seed=zlib.crc32(name.encode()) % 1000)

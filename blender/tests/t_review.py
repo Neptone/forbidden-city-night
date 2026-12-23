@@ -24,8 +24,8 @@ if 'cam' in kw:                                   # a one-off view: cam=x,y,z tg
     kw['views'] = kw.get('name', 'custom')
 # (azimuth, elevation, gain) where a view is not lit as the first shots are: the high view from the
 # south-east side-lit from the south-west, the view south from 萬歲山 as in the last shot
-SKY = {'v1_wumen': (105.0, 22.0, 1.0), 'v2_plaza': (107.0, 22.0, 1.0), 'v3_porch': (110.0, 24.0, 1.0), 'v4_aerial': (236.0, 26.0, 1.6),
-       'v6_wansui': (281.0, 18.0, 2.0), 'v7_aoshan': (102.0, 21.0, 1.0), 'v8_qianbu': (96.0, 17.0, 1.1)}
+SKY = {'v1_wumen': (105.0, 22.0, 1.35), 'v2_plaza': (107.0, 22.0, 1.35), 'v3_porch': (110.0, 24.0, 1.2), 'v4_aerial': (236.0, 26.0, 1.6),
+       'v6_wansui': (281.0, 18.0, 2.0), 'v7_aoshan': (102.0, 21.0, 1.2), 'v8_qianbu': (96.0, 17.0, 1.5)}
 sel = kw['views'].split(',') if 'views' in kw else list(VIEWS)
 addon_utils.enable('cycles', default_set=True)
 bpy.ops.wm.open_mainfile(filepath=blend)

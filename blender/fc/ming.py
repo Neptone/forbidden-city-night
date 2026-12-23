@@ -311,7 +311,8 @@ def footpaths():
     r = rng(17)
     out = []
 
-    def way(P, hw=0.8, w=0.42, wander=0.6, step=9.0):
+    def way(P, hw=0.8, w=0.42, wander=0.6, step=5.0):
+        hw, wander = 0.62 * hw, 0.75 * wander
         P = np.asarray(P, float)
         q = [P[0]]
         for a, b in zip(P[:-1], P[1:]):

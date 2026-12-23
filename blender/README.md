@@ -19,6 +19,11 @@ were modelled, and the list of assumptions.
   - 太廟 and 社稷壇.
   - The palace courtyard compounds.
   - About 20 000 instanced courtyard houses of the inner city.
+- **Ming buildings that no longer stand** (`fc/ming.py`, after an eyewitness memoir; see RESEARCH.md)
+  - Sloping galleries beside 皇極殿 down to 中左門 / 中右門; 後左門 / 後右門; 雲臺門 on the terrace
+    behind 建極殿; closed passages joining the halls; corner towers of the gallery court.
+  - 日精門 / 月華門, 昭仁殿 / 弘德殿; 文華殿 and 武英殿 in walled courts of their own.
+  - 闕左門 / 闕右門, and the 36 guard huts between the wall and the moat.
 - **Details**
   - Hall generator (`fc/hall.py`): bay grids, columns, 斗栱 rings, lattice doors.
   - Painted beams: 和璽-type dragon painting and Ming 旋子 painting.
@@ -33,12 +38,17 @@ were modelled, and the list of assumptions.
   - The 鳌山 lantern mountain in the 午門 forecourt: peaks of pine-dressed timber frames,
     about 800 lanterns of three sizes hung from poles in colour patches, a dragon lantern,
     silk banners, and the glow it throws on the plaza and the haze.
-  - Officials in Ming 常服 (robe colours by rank, wide sleeves, three poses) standing in loose
-    ranks, eunuch attendants, 大漢將軍 guards, lantern processions.
+  - A seven-storey archway of painted silk lanterns before 乾清宮.
+  - Officials in Ming 常服 (robe colours by rank, wide sleeves, several poses) standing in loose
+    ranks, eunuch attendants, 大漢將軍 guards, lantern processions, the night watch on its rounds.
+- **Snow**
+  - A day's fresh fall: draped roofs, drifts, banks along the swept ways, loaded trees, and
+    trails and boot prints where people have walked.
 - **Light**
-  - Full moon at 21:30 on 22 February 1644.
+  - One night under the full moon of 22 February 1644. The moon is keyed for each shot: in the
+    east on the way up the axis, south-west by the inner court, low in the west at the end.
   - Stars and cirrus; lantern light that actually lights the buildings.
-  - AgX grade, mist, bloom.
+  - Hue-preserving tone curve, mist, bloom.
 
 ## Building the scene
 
@@ -90,10 +100,12 @@ The 4K master is therefore a GPU job. This repository includes everything needed
 | `fc/site.py` | Plan of the palace and the southern approach, all buildings placed |
 | `fc/hall.py`, `fc/roof.py`, `fc/parts.py` | Timber halls, roofs, terraces, railings, stairs, gate platforms |
 | `fc/mats.py`, `fc/tex.py` | Shader materials and procedurally drawn textures (beam painting, lattices, plaques, moon) |
+| `fc/ming.py` | Ming buildings that no longer stand, the lantern archway, the trodden paths |
 | `fc/dressing.py` | Lanterns, lights, lamp stands, trees, the 鳌山 |
+| `fc/snowmap.py` | Sun, shelter and footfall maps that shape the snow, and its drifts |
 | `fc/people.py` | Officials, guards, lantern processions |
 | `fc/city.py` | Inner-city courtyard houses, the Imperial City wall, palace compounds |
 | `fc/env.py`, `fc/look.py` | Sky, moon, render settings, compositor, look parameters |
 | `fc/shots.py` | The 11-shot camera tour |
 | `render/` | Film render, edit/encode and soundtrack scripts |
-| `tests/` | Isolated piece renders, review cameras, timing |
+| `tests/` | `t_piece.py` one object, `t_site.py` part of the palace, `t_review.py` the eight review angles, `t_film.py` stills from the tour |
