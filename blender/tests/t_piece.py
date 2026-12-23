@@ -43,11 +43,19 @@ if piece == 'figures':                        # a line-up at close range: offici
     def show(ob, x, y, yaw, pc=0.1):
         from fc.core import instance, quat_z
         instance(f'show_{x}_{y}', ob, [(x, y, 0.0)], quat_z(np.array([yaw])), None, C, attrs={'pcol': np.array([pc])})
-    for i_, (v_, c_) in enumerate(((0, 0), (1, 1), (2, 0), (3, 1), (4, 0), (5, 1), (6, 0), (7, 0), (8, 1))):
-        show(people.proto_official(v_, c_), -5.2 + i_ * 0.95, -629.0 - 0.25 * (i_ % 2), 0.35 * math.sin(i_ * 2.1), (0.1, 0.55, 0.85)[i_ % 3])
-    show(people.proto_eunuch(), 3.5, -629.2, -0.3, 0.55)
-    show(people.proto_guard(), 4.7, -629.0, -0.15, 0.05)
-    people.procession(C, C, 'Walk', (-3.4, -631.6, 0), -math.pi / 2, 4, (1, 100), files=(0.0,), seed=1, spacing=2.1, power=20.0)
+    from fc import figures
+    row_ = kw.get('row', 'a')
+    if row_ == 'a':
+        for i_, nm_ in enumerate(kw.get('who', 'gong,cold,point,behind,talk,beard,old,gaze,ear,stout,cloaked,cloaked2').split(',')):
+            show(figures.official(nm_, i_ % 2), -5.4 + i_ * 0.98, -629.0 - 0.25 * (i_ % 2), 0.35 * math.sin(i_ * 2.1) + float(kw.get('turn', 0)), (0.1, 0.55, 0.85)[i_ % 3])
+    else:
+        for i_, (nm_, rk_) in enumerate((('eunuch', 0), ('reach', 0), ('tray', 1), ('eunuch', 1))):
+            show(figures.eunuch(nm_, rk_), -5.0 + i_ * 1.15, -629.0, 0.3 * math.sin(i_ * 2.1) + float(kw.get('turn', 0)), 0.8 if rk_ else 0.2)
+        show(figures.guard(), 0.2, -629.0, -0.15 + float(kw.get('turn', 0)), 0.05)
+        for i_ in range(3):
+            ob_ = bpy.data.objects.new(f'b{i_}', figures.bearer(i_).data); C.objects.link(ob_); ob_['pcol'] = 0.2; ob_.location = (2.0 + 1.5 * i_, -628.8, 0); ob_.rotation_euler = (0, 0, float(kw.get('turn', 0)))
+    if row_ == 'w':
+        people.procession(C, C, 'Walk', (-3.4, -631.6, 0), -math.pi / 2, 4, (1, 100), files=(0.0,), seed=1, spacing=2.1, power=20.0)
     for x in (-4, 3):
         lt = bpy.data.lights.new('l', 'POINT'); lt.energy = 160; lt.color = (1, 0.5, 0.25); lt.shadow_soft_size = 0.15
         o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (x, -634.5, 3.2)

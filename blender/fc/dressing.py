@@ -304,9 +304,14 @@ def proto_lamp_post():
             mb.add([(-0.008, y0, z0 + rr * 0.9), (0.008, y0, z0 + rr * 0.9), (0.008, y1, z1 + rr * 0.85), (-0.008, y1, z1 + rr * 0.85), (0.0, y0 - 0.01, z0 + mz)],
                    [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], mat=2)
         parts.dragon_head(mb, T(0, 0.79, 3.6) @ Matrix.Rotation(-0.42, 4, 'X') @ Matrix.Scale(0.165, 4), 2, gape=0.3)
-        for (dz, w, l) in ((0.0, 0.17, 0.2), (0.11, 0.13, 0.15), (-0.12, 0.13, 0.13)):         # the cloud it springs from
-            lathe(mb, [(0.0, -1.0), (0.6, -0.8), (1.0, 0.0), (0.6, 0.8), (0.0, 1.0)], n=10, mat=2, M=T(0, 0.06, 3.32 + dz) @ Matrix.Diagonal((w, l * 0.7, 0.07, 1.0)))
-        sweep(mb, [(-0.03, -0.022), (0.03, -0.022), (0.03, 0.022), (-0.03, 0.022)], [(0, 0.05, 2.98), (0, 0.2, 3.1), (0, 0.34, 3.32), (0, 0.42, 3.55)], mat=2, caps=True)
+        # the clouds it springs from, wrapped round the pole, and a cloud-scroll brace under the neck
+        for (x, y, z, w) in ((0.0, 0.05, 3.33, 0.15), (0.085, 0.03, 3.28, 0.1), (-0.085, 0.03, 3.28, 0.1), (0.06, 0.0, 3.4, 0.09), (-0.06, 0.0, 3.4, 0.09),
+                             (0.0, -0.075, 3.35, 0.1), (0.045, 0.1, 3.23, 0.075), (-0.045, 0.1, 3.23, 0.075), (0.0, -0.06, 3.26, 0.085)):
+            parts._ball(mb, (x, y, z), (w, w, w * 0.62), 2)
+        parts._loft(mb, [(0.06, 2.95, 0.026, 0.085), (0.13, 2.99, 0.03, 0.075), (0.2, 3.07, 0.027, 0.085), (0.28, 3.2, 0.024, 0.11), (0.35, 3.36, 0.022, 0.12), (0.41, 3.52, 0.018, 0.09)],
+                    2, n=10)
+        for (y, z, w) in ((0.17, 2.93, 0.05), (0.3, 3.1, 0.042), (0.1, 3.08, 0.04)):
+            parts._ball(mb, (0, y, z), (0.034, w, w), 2, n=10, m=6)
         return mb.obj('proto_lamppost', [mats.mat('verm'), mats.mat('stone_gray'), mats.mat('gold')], proto_coll())
     return _p('lamppost', make)
 
@@ -1810,7 +1815,7 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
             instance(f'{name}_pines_{v}', proto_pine(v), pine_pts[sel], quat_z(r.uniform(0, 2 * math.pi, int(sel.sum()))),
                      r.uniform(0.15, 0.24, int(sel.sum())), C)
     # immortals (仙人) on the ledges: painted figures, larger than life, facing out
-    from .people import proto_official
+    from .figures import official
     imm, iyaw = [], []
     for k in range(200):
         if len(imm) >= 26:
@@ -1839,7 +1844,7 @@ def aoshan(name, x, y, coll_, w=44.0, d=18.0, h=24.0, seed=11):
     for v in range(3):
         sel = var == v
         if sel.any():
-            instance(f'{name}_immortals_{v}', proto_official(v), imm[sel], quat_z(np.array(iyaw)[sel]), np.full(int(sel.sum()), 1.35), C,
+            instance(f'{name}_immortals_{v}', official(('gong', 'behind', 'point')[v]), imm[sel], quat_z(np.array(iyaw)[sel]), np.full(int(sel.sum()), 1.35), C,
                      attrs={'pcol': r.choice([0.1, 0.3, 0.55, 0.7, 0.85], int(sel.sum()))})
     _aoshan_extras(name, x, y, w, d, h, C, r)
     # light: the candle in every other lantern, so each warms its own patch of the painted cliff

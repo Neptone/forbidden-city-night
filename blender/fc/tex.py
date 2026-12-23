@@ -837,6 +837,74 @@ def lantern_panel_texture(W=256, H=384, char='福'):
     return a
 
 
+def badge_texture(S=512):
+    """補子, the embroidered squares on breast and back.  Left: two cranes among clouds over the sea (civil
+    officials of the first rank; at the distances of the film every bird reads alike).  Right: the lantern
+    badge (燈景補子) worn in the palace on the fifteenth of the first month."""
+    pt = _Paint(2 * S, S, 2, (22, 36, 62))
+    rg = np.random.default_rng(31)
+    G, W_, K = (214, 168, 84), (240, 236, 222), (26, 28, 36)
+    for i, g in ((0, (22, 38, 66)), (1, (96, 16, 14))):
+        pt.rect(i, 0, i + 1, 1, G)
+        pt.rect(i + 0.018, 0.018, i + 0.982, 0.982, g)
+        pt.rect(i + 0.03, 0.03, i + 0.97, 0.97, G)
+        pt.rect(i + 0.038, 0.038, i + 0.962, 0.962, g)
+        # clouds of five colours, close packed
+        for k in range(26):
+            x, y, R = i + rg.uniform(0.08, 0.92), rg.uniform(0.07, 0.72), rg.uniform(0.028, 0.05)
+            c = [(196, 74, 60), (70, 132, 120), (86, 118, 168), (206, 178, 110), (214, 206, 188)][k % 5]
+            for dx, dy, rr in ((-1.1, 0.15, 0.62), (0, -0.3, 0.85), (1.1, 0.15, 0.62), (0, 0.3, 0.7), (1.9, 0.5, 0.35), (-1.9, 0.5, 0.35)):
+                pt.disc(x + dx * R, y + dy * R, rr * R * 1.2, G)
+            for dx, dy, rr in ((-1.1, 0.15, 0.62), (0, -0.3, 0.85), (1.1, 0.15, 0.62), (0, 0.3, 0.7), (1.9, 0.5, 0.35), (-1.9, 0.5, 0.35)):
+                pt.disc(x + dx * R, y + dy * R, rr * R, c)
+        # the sea: rows of scale waves, a rock standing in it
+        for r_ in range(5):
+            for q in range(13):
+                x, y = i + (q + 0.5 * (r_ % 2)) / 12, 0.8 + r_ * 0.045
+                for rr, c in ((0.05, G), (0.045, (40, 92, 110)), (0.032, (120, 170, 164)), (0.02, (40, 92, 110)), (0.009, W_)):
+                    if i + 0.04 < x < i + 0.96:
+                        pt.disc(x, y + 0.02, rr, c)
+        pt.rect(i, 0.982, i + 1, 1.0, G)
+        dragon._blob(pt, [(i + 0.4, 0.96), (i + 0.43, 0.8), (i + 0.47, 0.84), (i + 0.5, 0.71), (i + 0.54, 0.83), (i + 0.58, 0.79), (i + 0.61, 0.96)], (60, 128, 96), (214, 168, 84), 0.007, gold=False)
+
+    def crane(x, y, s, fl):
+        def q(u, v):
+            return x + fl * u * s, y + v * s
+        for a, L in [(-2.55 + 0.17 * k, 0.36 - 0.012 * k) for k in range(7)] + [(-0.55 - 0.17 * k, 0.36 - 0.012 * k) for k in range(7)]:
+            e = (0.02 + math.cos(a) * L, 0.02 + math.sin(a) * L * 0.8)
+            for w, c in ((0.036, G), (0.027, W_)):
+                pt.line([q(0.02, 0.02), q(*e)], w * s, c)
+            pt.line([q(0.02 + (e[0] - 0.02) * 0.74, 0.02 + (e[1] - 0.02) * 0.74), q(*e)], 0.022 * s, K)
+        neck = [q(-0.04, 0.03), q(-0.14, 0.0), q(-0.21, 0.07), q(-0.3, 0.09)]
+        for w, c in ((0.05, G), (0.036, W_)):
+            pt.line(_catmull(neck, 14), w * s, c)
+            pt.line([q(-0.05, 0.02), q(0.12, 0.05)], w * 2.6 * s, c)
+        pt.line([q(0.14, 0.05), q(0.24, 0.09)], 0.05 * s, K)
+        for dy in (0.0, 0.03):
+            pt.line([q(0.2, 0.08 + dy), q(0.38, 0.13 + dy)], 0.01 * s, G)
+        pt.disc(*q(-0.29, 0.075), 0.026 * s, (196, 40, 30))
+        pt.line([q(-0.31, 0.09), q(-0.4, 0.11)], 0.012 * s, G)
+    crane(0.36, 0.3, 0.78, 1)
+    crane(0.66, 0.56, 0.78, -1)
+    pt.disc(0.84, 0.15, 0.05, (214, 60, 40))
+    for (x, y, s) in ((1.5, 0.4, 1.0), (1.22, 0.42, 0.62), (1.78, 0.42, 0.62)):
+        for w, c in ((1.12, G), (1.0, (232, 96, 44))):
+            pt.poly([(x - 0.1 * s * w, y - 0.09 * s), (x + 0.1 * s * w, y - 0.09 * s), (x + 0.12 * s * w, y), (x + 0.1 * s * w, y + 0.12 * s), (x - 0.1 * s * w, y + 0.12 * s), (x - 0.12 * s * w, y)], c)
+        for dx in (-0.05, 0.0, 0.05):
+            pt.line([(x + dx * s, y - 0.09 * s), (x + dx * s, y + 0.12 * s)], 0.006 * s, G)
+        pt.disc(x, y + 0.02 * s, 0.045 * s, (255, 214, 130))
+        for dy, w in ((-0.1, 0.14), (0.13, 0.12)):
+            pt.line([(x - w * s, y + dy * s), (x + w * s, y + dy * s)], 0.022 * s, G)
+        pt.line([(x, y - 0.1 * s), (x, y - 0.2 * s)], 0.012 * s, G)
+        for dx in (-0.13, 0.0, 0.13):
+            pt.line([(x + dx * s, y + 0.13 * s), (x + dx * s, y + (0.3 if dx == 0 else 0.22) * s)], 0.018 * s, (240, 190, 90))
+    img = np.asarray(pt.to_np()[0], float)
+    img = np.asarray(Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), 'RGB').resize((2 * S, S), Image.LANCZOS)).astype(float)
+    # laid in stitches: short slanting ribs of thread
+    yy, xx = np.mgrid[0:S, 0:2 * S]
+    return img * (0.93 + 0.07 * np.sin(xx * 1.1 + yy * 0.7))[..., None]
+
+
 def lantern_silks(W=960, H=560, seed=5):
     """Three tall paintings for the palace lanterns' silk, ink and thin colour on pale silk: a plum branch,
     bamboo by a rock, hills in mist.  White = lets all the light through."""
@@ -989,6 +1057,8 @@ def build_all(force=False):
         save(c, 'shanhua.png'); save(g, 'shanhua_gold.png')
     if need('silk_panels.png'):
         save(silk_panels_texture(), 'silk_panels.png')
+    if need('badges.png'):
+        save(badge_texture(), 'badges.png')
     if need('lan_silks.png'):
         save(lantern_silks(), 'lan_silks.png')
     if need('moon.png'):

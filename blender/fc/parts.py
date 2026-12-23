@@ -333,6 +333,14 @@ def _loft(mb, secs, mat, M=None, n=10, caps=(True, True), smooth=True, square=2.
     mb.add(V if M is None else xform(V, M), [f[::-1] for f in F], mat=mat, smooth=smooth)
 
 
+def _ball(mb, c, r, mat=0, n=12, m=7, M=None):
+    """A smooth ellipsoid: centre c, radii r = (rx, ry, rz)."""
+    prof = [(math.sin(math.pi * k / m), -math.cos(math.pi * k / m)) for k in range(m + 1)]
+    prof[0], prof[-1] = (0.0, -1.0), (0.0, 1.0)
+    Q = Matrix.Translation(c) @ Matrix.Diagonal((*r, 1.0))
+    lathe(mb, prof, n=n, mat=mat, M=Q if M is None else M @ Q)
+
+
 def dragon_head(mb, M=None, mat=0, horns=True, mane=True, gape=0.16):
     """A carved dragon's head looking along +y, about 1.6 long from the back of the skull to the nose and 1.1
     wide over the jaws (scale it with M): bossed brow, turned-up muzzle, open jaws with fangs, horns laid
@@ -383,21 +391,35 @@ def _carved_post(s=1.0, snow=True, sm=1):
     for k in range(4):                                                   # a raised border on each face
         M = T(0, 0, 0, k * math.pi / 2)
         f = w / 2 + 0.004
-        for (cx, cz, sx, sz) in ((-0.088, 0.57, 0.034, 0.74), (0.088, 0.57, 0.034, 0.74), (0.0, 0.923, 0.21, 0.034), (0.0, 0.217, 0.21, 0.034)):
+        for (cx, cz, sx, sz) in ((-0.088, 0.57, 0.034, 0.672), (0.088, 0.57, 0.034, 0.672), (0.0, 0.923, 0.21, 0.034), (0.0, 0.217, 0.21, 0.034)):
             box(mb, (cx * s, -f * s, cz * s), (sx * s, 0.018 * s, sz * s), M=M)
     lathe(mb, [(0.115 * s, h * s), (0.142 * s, (h + 0.03) * s), (0.118 * s, (h + 0.065) * s), (0.086 * s, (h + 0.08) * s), (0.084 * s, (h + 0.105) * s),
                (0.118 * s, (h + 0.125) * s), (0.138 * s, (h + 0.155) * s), (0.13 * s, (h + 0.185) * s), (0.1 * s, (h + 0.195) * s)], n=16)
-    # the head: bands of cloud scrolls winding up a slightly swelling drum
-    nz, na = 15, 26
-    P = np.zeros((nz, na + 1, 3))
+    # the head (雲龍望柱頭): a drum with a rounded crown, a dragon winding twice round it among cloud scrolls
+    nz, na = 32, 52
     t = np.linspace(0, 1, nz)
-    r0 = np.interp(t, [0, 0.06, 0.35, 0.72, 0.86, 0.94, 0.985, 1.0], [0.1, 0.116, 0.126, 0.122, 0.105, 0.075, 0.035, 0.0])
-    for i in range(nz):
-        for j in range(na + 1):
-            a = 2 * math.pi * (j % na) / na
-            q = math.sin(2 * a + 7.5 * t[i]) * math.sin(3 * a - 8.5 * t[i] + 0.8) + 0.45 * math.sin(5 * a + 12 * t[i])
-            rr = r0[i] + 0.017 * max(-0.6, min(q, 0.75)) * min(1.0, 9 * t[i] * (1 - t[i]) ** 0.7)
-            P[i, j] = (rr * math.cos(a) * s, rr * math.sin(a) * s, (h + 0.195 + 0.36 * t[i]) * s)
+    a = np.linspace(0, 2 * math.pi, na + 1)
+    A, Tt = np.meshgrid(a, t)
+    r0 = np.interp(t, [0, 0.04, 0.1, 0.5, 0.78, 0.88, 0.95, 0.985, 1.0], [0.1, 0.114, 0.119, 0.123, 0.118, 0.103, 0.072, 0.036, 0.0])
+    q = np.linspace(0, 1, 160)
+    bx, bz = 2 * math.pi * 1.3 * q, 0.16 + 0.56 * q + 0.13 * np.sin(2 * math.pi * 3.2 * q)              # its body, once round and a third, in deep coils
+    wid = 0.05 * np.interp(q, [0, 0.12, 0.6, 0.93, 1], [0.35, 0.8, 1.0, 0.9, 1.25])
+    R = np.zeros_like(A)
+    U = A * 0.123 / 0.36                                              # both directions in the same unit (drum heights)
+    P2 = 2 * math.pi * 0.123 / 0.36
+    for x_, z_, w_, q_ in zip(bx * 0.123 / 0.36, bz, wid, q):
+        du = (U - x_ + P2 / 2) % P2 - P2 / 2
+        d2 = (du ** 2 + (Tt - z_) ** 2) / w_ ** 2
+        R = np.maximum(R, np.sqrt(np.maximum(0.0, 1 - d2)) * (0.9 + 0.1 * math.cos(q_ * 260)))
+    rs = np.random.default_rng(7)
+    for _ in range(60):                                                # curls of cloud in the gaps
+        x_, z_, w_ = rs.uniform(0, P2), rs.uniform(0.05, 0.9), rs.uniform(0.035, 0.065)
+        du = (U - x_ + P2 / 2) % P2 - P2 / 2
+        d = np.sqrt(du ** 2 + (Tt - z_) ** 2) / w_
+        R = np.maximum(R, 0.62 * np.sqrt(np.maximum(0.0, 1 - d ** 2)) * (0.75 + 0.25 * np.cos(d * 7)))
+    rr = r0[:, None] + 0.0125 * (R - 0.3) * np.minimum(1.0, 9 * Tt * (1 - Tt) ** 0.7)
+    rr[:, -1] = rr[:, 0]
+    P = np.stack([rr * np.cos(A) * s, rr * np.sin(A) * s, (h + 0.195 + 0.36 * Tt) * s], -1)
     grid(mb, P, smooth=True, flip=True)
     if snow:
         zt = h + 0.195 + 0.36
@@ -415,12 +437,18 @@ def _carved_panel(s=1.0, snow=True, sm=1, nom=1.32):
     box(mb, (0, 0, 0.36 * s), (1.0, 0.09 * s, 0.46 * s))
     for sy in (-1, 1):
         y = sy * 0.052 * s
-        for (cx, cz, sx, sz) in ((0, 0.565, 1.0, 0.05), (0, 0.165, 1.0, 0.05), (-0.472, 0.365, 0.056, 0.36), (0.472, 0.365, 0.056, 0.36),
-                                 (0.0, 0.365, 0.05, 0.36)):
+        for (cx, cz, sx, sz) in ((0, 0.565, 1.0, 0.05), (0, 0.165, 1.0, 0.05), (-0.472, 0.365, 0.056, 0.35), (0.472, 0.365, 0.056, 0.35),
+                                 (0.0, 0.365, 0.05, 0.35)):
             box(mb, (cx, y, cz * s), (sx, 0.026 * s, sz * s))
-        for cx in (-0.24, 0.24):                                         # a carved boss of clouds in each cartouche
-            lathe(mb, [(0.0, 0.0), (0.17, 0.0), (0.155, 0.35), (0.1, 0.8), (0.0, 1.0)], n=12,
-                  M=T(cx, sy * 0.044 * s, 0.365 * s) @ Matrix.Rotation(sy * -math.pi / 2, 4, 'X') @ Matrix.Diagonal((X, 0.55 * s, 0.026 * s, 1.0)))
+        for cx in (-0.24, 0.24):                                         # a knot of 如意 clouds carved in each cartouche
+            gu, gv = np.meshgrid(np.linspace(-1, 1, 23), np.linspace(-1, 1, 15))
+            H = np.zeros_like(gu)
+            for (lx, lz, lr) in ((0, 0, 0.36), (-0.4, 0.05, 0.3), (0.4, 0.05, 0.3), (0, 0.52, 0.32), (-0.2, -0.45, 0.28), (0.2, -0.45, 0.28), (-0.7, -0.12, 0.2),
+                                 (0.7, -0.12, 0.2), (-0.88, 0.08, 0.12), (0.88, 0.08, 0.12), (-0.42, 0.5, 0.2), (0.42, 0.5, 0.2)):
+                d = np.hypot((gu - lx) * 1.35, gv - lz) / (lr * 1.25)
+                H = np.maximum(H, np.sqrt(np.maximum(0.0, 1 - d ** 2)) * (0.8 + 0.2 * np.cos(d * 8.5)))
+            G = np.stack([cx + gu * 0.185 * X * sy, np.full_like(gu, sy * 0.0435 * s) + sy * 0.03 * s * H, 0.365 * s + gv * 0.145 * s], -1)
+            grid(mb, G, smooth=True, flip=True)
     box(mb, (0, 0, 0.612 * s), (1.0, 0.15 * s, 0.045 * s))
     for cx, half in ((0.0, 0), (-0.5, 1), (0.5, -1)):                    # a vase in mid-span, half a vase at each post
         S = Matrix.Diagonal((X, 1.0, 1.0, 1.0))
