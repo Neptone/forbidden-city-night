@@ -266,9 +266,11 @@ def compound_protos(seed=3):
 
 
 # ─────────────────────────────────────────────────────────── layout
-IMPERIAL = dict(x0=-1500.0, x1=850.0, y0=-1110.0, y1=1560.0)   # 皇城 (approximate)
-AVENUES_X = [(-2400, 30), (-1600, 32), (-1000, 18), (0, 0), (850, 22), (1600, 32), (2400, 30)]
-AVENUES_Y = [(-1205, 40), (-330, 22), (420, 16), (1560, 30), (2300, 24)]
+# 皇城, about 2.4 by 2.9 km: from the 承天門 line north to the 北安門, 地安門's place, 1.3 km beyond the
+# palace's north gate and 0.8 km short of the drum tower
+IMPERIAL = dict(x0=-1500.0, x1=850.0, y0=-1110.0, y1=1800.0)
+AVENUES_X = [(-2400, 30), (-1600, 32), (0, 28), (892, 22), (1700, 24), (2230, 32)]
+AVENUES_Y = [(-1205, 40), (-330, 22), (420, 16), (1842, 30), (2560, 26)]
 
 
 def _in_zones(x, y, zones):
@@ -307,12 +309,14 @@ def _streets(r, a, b, avenues, lo, hi):
 def layout(zones, lakes, extent=(-2600, 2600, -2700, 2800), seed=17):
     """Blocks between the streets, and in each block its own lanes: no two blocks start their rows at
     the same line, keep the same depth of plot, or lie quite as square as the next.
-    Returns (points, kind, yaw, depth scale)."""
+    Returns (points, kind, yaw, depth scale, lanes [(x0, y0, x1, y1, half width)])."""
     r = rng(seed)
     P, K, A, S = [], [], [], []
+    lanes = []
     xs = _streets(r, extent[0], extent[1], AVENUES_X, 210, 340)
     ys = _streets(r, extent[2], extent[3], AVENUES_Y, 330, 560)
     nw = len(SIZES)
+    lanes += [(x, extent[2], x, extent[3], w * 0.27) for (x, w) in xs if w > 0] + [(extent[0], y, extent[1], y, w * 0.27) for (y, w) in ys if w > 0]
     for (xa, wa), (xb, wb) in zip(xs[:-1], xs[1:]):
         for (ya, va), (yb, vb) in zip(ys[:-1], ys[1:]):
             x0, x1, y0, y1 = xa + wa / 2, xb - wb / 2, ya + va / 2, yb - vb / 2
@@ -350,9 +354,13 @@ def layout(zones, lakes, extent=(-2600, 2600, -2700, 2800), seed=17):
                     S.append(d / (70.0 if deep else 34.0))
                 y += d
                 if not back:
-                    y += r.uniform(4.5, 8.5)
+                    g = r.uniform(4.5, 8.5)
+                    if y + g < y1:
+                        q = [(cx + px * c - (y + g / 2 - cy) * s_, cy + px * s_ + (y + g / 2 - cy) * c) for px in (x0 - cx - 2, x1 - cx + 2)]
+                        lanes.append((*q[0], *q[1], g * 0.3))
+                    y += g
                 back = not back
-    return np.array(P), np.array(K), np.array(A), np.array(S)
+    return np.array(P), np.array(K), np.array(A), np.array(S), lanes
 
 
 def imperial_wall(C, gaps_extra=()):
@@ -363,7 +371,7 @@ def imperial_wall(C, gaps_extra=()):
     gw = 26.0
     # (start, end, gaps along the run)
     runs = [((I['x1'], I['y0']), (I['x1'], I['y1']), [(-330.0, gw)]),          # east: 東安門 at y -330
-            ((I['x0'], I['y0']), (I['x0'], I['y1']), [(420.0, gw)]),           # west: 西安門 at y 420
+            ((I['x0'], I['y0']), (I['x0'], I['y1']), [(420.0, gw)]),           # west: 西安門 at y 420, in line with the bridge
             ((I['x0'], I['y1']), (I['x1'], I['y1']), [(0.0, gw)]),             # north: 北安門
             ((I['x0'], I['y0']), (-232.0 - 12, I['y0']), []),                  # south-west to 長安右門 enclosure
             ((232.0 + 12, I['y0']), (I['x1'], I['y0']), [])]
@@ -389,6 +397,59 @@ def imperial_wall(C, gaps_extra=()):
                          ('Beianmen', 0.0, I['y1'], math.pi)):
         Hall(nm, x, y, 0.6, rz, bw=[4.2, 5.0, 5.6, 5.0, 4.2], bd=[4.6, 4.6], ch=5.6, roof='xieshan', gallery='none',
              gate=True, doors=3, dg=(2, 0.08), ove=1.7, beasts=5, glow=0.0).build(C)
+
+
+def drum_tower(C):
+    """鼓樓, at the north end of the axis: a hall of two storeys on a masonry base, 46 m to its ridge.  (The
+    bell tower behind it had burnt early in the dynasty and was not rebuilt until 1745, so it is left out.)"""
+    from .site import gate_tower
+    gate_tower(C, 'Gulou', 0.0, IMPERIAL['y1'] + 805.0, 0.0, (25.0, 13.5, 15.5),
+               dict(bw=[3.4, 7.0, 7.6, 8.8, 7.6, 7.0, 3.4], bd=[3.0, 6.4, 7.0, 6.4, 3.0], ch=7.4, roof='xieshan', double=True, gallery='around', tile='green', dg=(2, 0.09),
+                    dg2=(3, 0.085), ove=2.2, beasts=7, tm=(0.8, 1.4), lod=1), [(0.0, 5.6, 4.4), (-13.0, 4.6, 3.6), (13.0, 4.6, 3.6)])
+
+
+def m_town_way(name):
+    """Lanes and streets by the evening of a snowfall: trodden and wheeled grey-brown along the middle,
+    white at the walls.  Col.r = 1 in the middle, 0 at the edges."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.geom('Position')
+    n, f = b.noise(pos, 0.07, 4, 0.6), b.noise(pos, 0.9, 4, 0.65)
+    e = b.sep(b.attr('Col'))[0]
+    w = b.maprange(b.math('ADD', e, b.math('ADD', b.math('MULTIPLY', b.math('SUBTRACT', n, 0.5), 1.0), b.math('MULTIPLY', b.math('SUBTRACT', f, 0.5), 0.8))), 0.3, 0.9, 0.0, 0.85, 'SMOOTHSTEP')
+    b.out(b.principled(base=b.mixc(w, mats.SNOW['col'], b.mixc(f, (0.17, 0.165, 0.165), (0.36, 0.36, 0.375))), rough=0.85))
+    return m
+
+
+mats.m_town_way = m_town_way
+
+
+def worn_ways(C, name, lanes, zones, lakes, z=0.012, step=16.0):
+    """Strips of trodden snow along the lanes [(x0, y0, x1, y1, half width)], left out where `zones` or the
+    lakes have the ground."""
+    mb = MB()
+    n = 0
+    for (x0, y0, x1, y1, hw) in lanes:
+        a, d = np.array((x0, y0), float), np.array((x1 - x0, y1 - y0), float)
+        L = float(np.linalg.norm(d))
+        if L < 6 or hw <= 0:
+            continue
+        k = max(1, int(L / step))
+        nrm = np.array([-d[1], d[0]]) / L * hw
+        Q = a + d * np.linspace(0, 1, k + 1)[:, None]
+        mid = (Q[:-1] + Q[1:]) / 2
+        ok = [not _in_zones(x, y, zones) and not any(_in_poly(x, y, lk) for lk in lakes) for (x, y) in mid]
+        if not any(ok):
+            continue
+        V = np.concatenate([np.c_[Q + nrm * o, np.full(k + 1, z + 0.004 * (n % 5))] for o in (-1.5, 0.0, 1.5)])
+        m = k + 1
+        F = [(i + j * m, i + 1 + j * m, i + 1 + (j + 1) * m, i + (j + 1) * m) for i in range(k) if ok[i] for j in range(2)]
+        c = np.zeros((3 * m, 4), np.float32)
+        c[:, 3] = 1
+        c[m:2 * m, 0] = 1
+        mb.add(V, F, col=c[np.array(F).ravel()])
+        n += 1
+    mb.obj(name, [mats.mat('town_way')], C)
 
 
 def proto_tree_lite(seed=0):
@@ -430,7 +491,8 @@ def build(C, zones, lakes, seed=17):
     I = IMPERIAL
     G = imperial_city(C, zones, lakes)
     protos = compound_protos()
-    P, K, A, D = layout(zones + [(I['x0'], I['x1'], I['y0'], I['y1'])], lakes, seed=seed)
+    P, K, A, D, lanes = layout(zones + [(I['x0'], I['x1'], I['y0'], I['y1'])], lakes, seed=seed)
+    worn_ways(C, 'City_lanes', lanes, zones + [(I['x0'], I['x1'], I['y0'], I['y1'])], lakes)
     r = rng(seed + 5)
     n = len(P)
     for k, (ob, W, _) in enumerate(protos):
@@ -522,17 +584,22 @@ def _tint(mb, k0, col):
     mb.has_col = True
 
 
-def _split(r, x0, y0, x1, y1, area):
-    """Cut a block into yards, the way they were granted: unevenly."""
+def _split(r, x0, y0, x1, y1, area, lanes=None):
+    """Cut a block into yards, the way they were granted: unevenly.  The lanes left between them are
+    added to `lanes`."""
     w, h = x1 - x0, y1 - y0
     if w * h < area * r.uniform(0.6, 1.9) and max(w, h) < 2.6 * min(w, h) or min(w, h) < 34:
         return [(x0, y0, x1, y1)]
     q, g = r.uniform(0.34, 0.66), float(r.choice([0.4, 5.0, 7.0], p=[0.3, 0.4, 0.3])) / 2
     if w > h * r.uniform(0.8, 1.2):
         m = x0 + w * q
-        return _split(r, x0, y0, m - g, y1, area) + _split(r, m + g, y0, x1, y1, area)
+        if lanes is not None and g > 1:
+            lanes.append((m, y0 - 3, m, y1 + 3, g * 0.55))
+        return _split(r, x0, y0, m - g, y1, area, lanes) + _split(r, m + g, y0, x1, y1, area, lanes)
     m = y0 + h * q
-    return _split(r, x0, y0, x1, m - g, area) + _split(r, x0, m + g, x1, y1, area)
+    if lanes is not None and g > 1:
+        lanes.append((x0 - 3, m, x1 + 3, m, g * 0.55))
+    return _split(r, x0, y0, x1, m - g, area, lanes) + _split(r, x0, m + g, x1, y1, area, lanes)
 
 
 def _yard_plan(mb, r, W, D, kind, green, bare):
@@ -628,33 +695,50 @@ def _yard_plan(mb, r, W, D, kind, green, bare):
 def imperial_city(C, zones, lakes):
     """Within the Imperial City wall, round the moat: the storehouses, workshops, stables, offices and
     temples of the twenty-four directorates, in big walled yards of every size, with orchards between."""
+    from .xiyuan import shore_gap
     r = rng(1420)
     I = IMPERIAL
     mb = MB()
-    green, bare = [], []
+    green, bare, lanes = [], [], []
     n = 0
-    xs = [(I['x0'] + 8, 0.0), (-1240, 9.0), (-905, 9.0), (-520, 7.0), (-448, 0.0), (0, 0.0), (330, 9.0), (448, 7.0), (640, 9.0), (I['x1'] - 8, 0.0)]
-    ys = [(I['y0'] + 8, 0.0), (-820, 9.0), (-560, 11.0), (-335, 14.0), (-60, 8.0), (180, 9.0), (420, 13.0), (560, 9.0), (770, 8.0), (990, 9.0), (1230, 9.0), (I['y1'] - 8, 0.0)]
-    for (xa, wa), (xb, wb) in zip(xs[:-1], xs[1:]):
-        for (ya, va), (yb, vb) in zip(ys[:-1], ys[1:]):
-            j = r.uniform(-14, 14, 2)                       # the lanes of one block do not run on into the next
-            for (x0, y0, x1, y1) in _split(r, xa + wa / 2, ya + va / 2 + (j[0] if ya > I['y0'] + 20 else 0), xb - wb / 2, yb - vb / 2 + (j[1] if yb < I['y1'] - 20 else 0) - 3, 3900):
-                W, D = x1 - x0, y1 - y0
-                cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-                pts = [(cx, cy)] + [(cx + a * W / 2, cy + b * D / 2) for a in (-1, 0, 1) for b in (-1, 0, 1)]
-                if W < 18 or D < 24 or any(_in_zones(px, py, zones) or any(_in_poly(px, py, lk) for lk in lakes) for (px, py) in pts):
-                    continue
-                kind = str(r.choice(['stores', 'office', 'works', 'temple', 'houses', 'garden'], p=[0.26, 0.24, 0.14, 0.07, 0.18, 0.11]))
-                sub, g_, b_ = MB(), [], []
-                _yard_plan(sub, r, W - 0.8, D - 0.8, kind, g_, b_)
-                yaw = math.pi if r.random() < 0.18 else 0.0
-                mb.extend(sub, T(cx, cy, 0.0, yaw))
-                sg = -1.0 if yaw else 1.0
-                green += [(cx + sg * x, cy + sg * y, 0.0) for (x, y) in g_]
-                bare += [(cx + sg * x, cy + sg * y, 0.0) for (x, y) in b_]
-                n += 1
+    X0, X1 = I['x0'] + 8, I['x1'] - 8
+    # four bands, each with its own streets: south of the moat, beside the palace, beside the hill, and
+    # north of it either side of the street to the 北安門: ([(y, width)], [(x, width)])
+    bands = [([(I['y0'] + 8, 0.0), (-955, 8.0), (-790, 9.0), (-577, 9.0)], [(X0, 0.0), (-1246, 9.0), (-640, 0.0), (-405, 8.0), (0, 0.0), (405, 8.0), (628, 9.0), (X1, 0.0)]),
+             ([(-577, 9.0), (-335, 14.0), (-60, 8.0), (180, 9.0), (420, 13.0), (577, 9.0)], [(X0, 0.0), (-1262, 9.0), (-1050, 7.0), (-524, 7.0), (-474, 9.0), (0, 0.0), (474, 9.0), (655, 9.0), (X1, 0.0)]),
+             ([(577, 9.0), (770, 8.0), (975, 9.0), (1175, 9.0)], [(X0, 0.0), (-1270, 9.0), (-1062, 7.0), (-381, 0.0), (-330, 9.0), (0, 0.0), (330, 9.0), (520, 8.0), (690, 9.0), (X1, 0.0)]),
+             ([(1175, 9.0), (1340, 8.0), (1490, 9.0), (1660, 8.0), (I['y1'] - 8, 0.0)], [(X0, 0.0), (-1262, 9.0), (-1055, 7.0), (-780, 8.0), (-560, 8.0), (-381, 9.0), (-185, 8.0), (0, 22.0), (190, 8.0), (400, 9.0),
+                                                                                         (640, 8.0), (X1, 0.0)])]
+    for ys, xs in bands:
+        lanes += [(xs[0][0], y, xs[-1][0], y, w * 0.28) for (y, w) in ys if w > 0]
+        lanes += [(x, ys[0][0], x, ys[-1][0], w * 0.28) for (x, w) in xs if w > 0]
+        for (xa, wa), (xb, wb) in zip(xs[:-1], xs[1:]):
+            for (ya, va), (yb, vb) in zip(ys[:-1], ys[1:]):
+                for (x0, y0, x1, y1) in _split(r, xa + wa / 2, ya + va / 2, xb - wb / 2, yb - vb / 2, 3900, lanes):
+                    W, D = x1 - x0, y1 - y0
+                    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+                    pts = [(cx, cy)] + [(cx + a * W / 2, cy + b * D / 2) for a in (-1, 0, 1) for b in (-1, 0, 1)]
+                    if any(_in_zones(px, py, zones) for (px, py) in pts):
+                        continue
+                    if cx < -300 and min(shore_gap(px, py, lakes) for (px, py) in pts) < 34:
+                        # the park's own ground, along the water: trees
+                        for _ in range(int(W * D / 230)):
+                            q = (r.uniform(x0, x1), r.uniform(y0, y1))
+                            if shore_gap(*q, lakes) > 8:
+                                (green if r.random() < 0.5 else bare).append((*q, 0.0))
+                        continue
+                    if W < 18 or D < 24:
+                        continue
+                    kind = str(r.choice(['stores', 'office', 'works', 'temple', 'houses', 'garden'], p=[0.26, 0.24, 0.14, 0.07, 0.18, 0.11]))
+                    sub, g_, b_ = MB(), [], []
+                    _yard_plan(sub, r, W - 0.8, D - 0.8, kind, g_, b_)
+                    yaw = math.pi if r.random() < 0.18 else 0.0
+                    mb.extend(sub, T(cx, cy, 0.0, yaw))
+                    sg = -1.0 if yaw else 1.0
+                    green += [(cx + sg * x, cy + sg * y, 0.0) for (x, y) in g_]
+                    bare += [(cx + sg * x, cy + sg * y, 0.0) for (x, y) in b_]
+                    n += 1
     mb.obj('Imperial_yards', [mats.mat(m) for m in ('house_wall', 'tile_town', 'ridge_gray', 'window_town', 'wood_dark', 'pave', 'lantern_town')], C)
+    worn_ways(C, 'Imperial_lanes', lanes, zones, lakes)
     print(f'[imperial city] yards {n}, trees {len(green)} + {len(bare)}')
     return dict(green=np.array(green).reshape(-1, 3), bare=np.array(bare).reshape(-1, 3))
-
-

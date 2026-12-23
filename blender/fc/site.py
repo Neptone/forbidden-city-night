@@ -1070,7 +1070,7 @@ def terrain(C):
     # the 萬歲山 enclosure: red wall with the 萬歲門 on the axis, the 北上門 facing the
     # 玄武門 across the moat, and the groves at the foot of the hill
     mb = MB()
-    wall_loop(mb, [(-300, 620), (300, 620), (300, 960), (-300, 960)], h=6.0, gaps=[(0, 292, 308)])
+    wall_loop(mb, [(-300, 620), (300, 620), (300, 1160), (-300, 1160)], h=6.0, gaps=[(0, 292, 308)])
     wall_loop(mb, [(-70, 572), (-12, 572)], h=5.5, closed=False)
     wall_loop(mb, [(12, 572), (70, 572)], h=5.5, closed=False)
     mb.obj('Wansui_walls', wall_mats(), C)
@@ -1271,8 +1271,10 @@ def moat_and_ground(C):
             boxz(mb, x0 + 0.04, y0 + 0.04, hp, x1 - 0.04, y1 - 0.04, hp + 0.07, mat=3)
     # ground: big plane with a hole is complex — use pieces around the moat + inside walls
     big = 40000.0                       # out to the fogged horizon
-    for (x0, y0, x1, y1) in [(-big, -big, -WA, -Yw - o1), (WA, -big, big, -Yw - o1), (-WA, -big, WA, -578.5),
-                             (-big, Yw + o1, big, big), (-big, -Yw - o1, -X - o1, Yw + o1), (X + o1, -Yw - o1, big, Yw + o1)]:
+    from . import xiyuan
+    xw, ys_, yn = xiyuan.RECT                              # (the park west of the moat, with its lakes cut out: fc/xiyuan.py)
+    for (x0, y0, x1, y1) in [(-big, -big, -WA, ys_), (-big, ys_, xw, yn), (-X - o1, ys_, -WA, -Yw - o1), (WA, -big, big, -Yw - o1),
+                             (-WA, -big, WA, -578.5), (-X - o1, Yw + o1, big, yn), (-big, yn, big, big), (X + o1, -Yw - o1, big, Yw + o1)]:
         paving(mb, x0, y0, x1, y1, 0.0, 0)
     # strip between wall and moat
     for (x0, y0, x1, y1) in [(-X - o0, -Yw - o0, -WA, -Yw), (WA, -Yw - o0, X + o0, -Yw), (-X - o0, Yw, X + o0, Yw + o0),
@@ -1299,64 +1301,10 @@ def moat_and_ground(C):
         paving(mb, -3.6, y0, 3.6, y1, 0.04, 1)
         snow_banks(mb, 3.6, y0, y1, 0.04, 2, seed=10 + k, skip=[(Y['wai_jinshui'] - 10, Y['wai_jinshui'] + 10), (-650, -606)])
     mb.obj('Ground_south', M_mat(['pave', 'imperial_path', 'snow']), C)
-    # 西苑 lakes (frozen): 北海/中海/南海 as rough polygons
-    mb = MB()
-    lakes = [[(-560, 200), (-700, 120), (-820, 300), (-860, 700), (-760, 1250), (-620, 1300), (-560, 900), (-600, 500)],
-             [(-560, -500), (-720, -520), (-800, -200), (-760, 120), (-640, 160), (-580, -100)],
-             [(-560, -980), (-760, -960), (-800, -700), (-700, -560), (-580, -600)]]
-    # natural shores, not ruler lines: every edge broken into bays and points
-    lakes = [_wobbly(lk, seed=31 + i) for i, lk in enumerate(lakes)]
-    for lk in lakes:
-        parts.poly_cap(mb, lk, -1.2, 0)
-        parts.poly_profile(mb, lk, [(0, 0), (0, 1)], -1.6, 1.6, 1)
-    mb.obj('Xiyuan_lakes', M_mat(['ice', 'stone_gray']), C)
+    # 西苑: the three lakes, their islands, bridges and shores
+    lakes = xiyuan.ground(None, C, -X - o1)
     _world['lakes'] = lakes
-    # islands: the 瓊華島 in the north lake (a wooded hill) and the 南臺 in the south lake
-    r = rng(33)
-    im = MB()
-    TP = []
-    for (cx, cy, rad, hh, nt) in ((-680, 360, 62.0, 26.0, 160), (-690, -790, 30.0, 5.0, 40)):
-        nr_, na_ = 14, 48
-        ph = r.uniform(0, 6.28, 3)
-        V = []
-        for i in range(nr_):
-            t = i / (nr_ - 1)
-            for j in range(na_):
-                a = 2 * math.pi * j / na_
-                rr = rad * (1 + 0.16 * math.sin(3 * a + ph[0]) + 0.08 * math.sin(7 * a + ph[1])) * t
-                z = -1.2 + (hh + 1.2) * (1 - t ** 2) ** 1.3 * (1 + 0.1 * math.sin(5 * a + ph[2]))
-                V.append((cx + rr * math.cos(a), cy + rr * math.sin(a), z))
-        F = [(i * na_ + j, i * na_ + (j + 1) % na_, (i + 1) * na_ + (j + 1) % na_, (i + 1) * na_ + j) for i in range(nr_ - 1) for j in range(na_)]
-        im.add(np.array(V, float), F, mat=0, smooth=True)
-        for _ in range(nt):
-            a, t = r.uniform(0, 2 * math.pi), math.sqrt(r.uniform(0.0, 0.8))
-            rr = rad * t * (1 + 0.16 * math.sin(3 * a + ph[0]) + 0.08 * math.sin(7 * a + ph[1]))
-            z = -1.2 + (hh + 1.2) * (1 - t ** 2) ** 1.3 * (1 + 0.1 * math.sin(5 * a + ph[2]))
-            TP.append((cx + rr * math.cos(a), cy + rr * math.sin(a), z - 0.3))
-    im.obj('Xiyuan_islands', [mats.mat('ground')], C)
-    TP = np.array(TP)
-    k = r.random(len(TP))
-    dressing.trees('Island_pine', TP[k < 0.55], 'pine', C, seed=34, scale=(0.7, 1.1))
-    dressing.trees('Island_bare', TP[k >= 0.55], 'bare', C, seed=35, scale=(0.8, 1.2))
-    # bare willows leaning over the shores
-    from . import city as citym
-    W = []
-    for lk in lakes:
-        P_ = np.asarray(lk, float)
-        for i in range(len(P_)):
-            a_, b_ = P_[i], P_[(i + 1) % len(P_)]
-            L_ = float(np.linalg.norm(b_ - a_))
-            for t in np.arange(0.0, L_, 16.0):
-                if r.random() < 0.55:
-                    q = a_ + (b_ - a_) * (t / L_)
-                    nrm = np.array([-(b_ - a_)[1], (b_ - a_)[0]]) / L_
-                    dd = r.uniform(3, 9)
-                    w_ = q + nrm * dd
-                    if citym._in_poly(w_[0], w_[1], lk):          # on the bank, never out on the ice
-                        w_ = q - nrm * dd
-                    if not any(citym._in_poly(w_[0], w_[1], lk2) for lk2 in lakes):
-                        W.append((w_[0], w_[1], 0.0))
-    dressing.trees('Lake_willows', np.array(W), 'bare', C, seed=36, scale=(0.9, 1.3))
+    xiyuan.build(C, lakes)
 
 
 def _wobbly(poly, seg=20.0, amp=0.13, seed=0):
@@ -1409,17 +1357,20 @@ def side_gates(C):
 def city(C, seed=17):
     """Inner city: courtyard compounds in hutong blocks + the Imperial City wall (see city.py)."""
     from . import city as citym
+    from . import xiyuan
+    I = citym.IMPERIAL
     lakes = _world.get('lakes', [])
     zones = [(-WALL_X - 95, WALL_X + 95, -WALL_Y - 95, WALL_Y + 95),       # palace + moat
              (-405, 405, -1115, -555), (-75, 75, -2010, -1100), (-265, 265, -1245, -1145),  # southern imperial zone
-             (-330, 330, 550, 990),                                        # 萬歲山
-             (-905, -515, -1005, 1355),                                    # 西苑
+             (-330, 330, 550, 1175),                                       # 萬歲山
              (-3400, 3400, -2060, -1925),                                  # inner-city south wall + moat
              (-80, 80, -2200, -1900),                                      # 正陽門 / 箭樓
-             (citym.IMPERIAL['x1'] - 14, citym.IMPERIAL['x1'] + 14, -1110, 1560), (citym.IMPERIAL['x0'] - 14, citym.IMPERIAL['x0'] + 14, -1110, 1560),
-             (-1500, 850, citym.IMPERIAL['y1'] - 14, citym.IMPERIAL['y1'] + 14), (-1500, -244, -1124, -1096), (244, 850, -1124, -1096)]
+             (-70, 70, I['y1'] + 760, I['y1'] + 850),                      # 鼓樓
+             (I['x1'] - 14, I['x1'] + 14, I['y0'], I['y1']), (I['x0'] - 14, I['x0'] + 14, I['y0'], I['y1']),
+             (I['x0'], I['x1'], I['y1'] - 14, I['y1'] + 14), (I['x0'], -244, I['y0'] - 14, I['y0'] + 14), (244, I['x1'], I['y0'] - 14, I['y0'] + 14)]
     citym.imperial_wall(C)
-    P = citym.build(C, zones, lakes, seed=seed)
+    citym.drum_tower(C)
+    P = citym.build(C, zones + xiyuan.ZONES, lakes, seed=seed)
     _world['houses'] = P
     return P
 
