@@ -1751,9 +1751,11 @@ def m_ice(name):
     pos = b.geom('Position')
     vor = b.N.new('ShaderNodeTexVoronoi')
     vor.feature = 'DISTANCE_TO_EDGE'
-    b.set(vor.inputs['Vector'], pos)
-    vor.inputs['Scale'].default_value = 0.08
-    ridge = b.maprange(vor.outputs['Distance'], 0.0, 0.06, 1, 0, 'SMOOTHSTEP')
+    # (bent and broken by noise: left straight, the plates' edges read from the hill as lines ruled on the snow)
+    bent = b.vmath('ADD', pos, b.vmath('MULTIPLY', b.vmath('SUBTRACT', b.noise(pos, 0.11, 3, 0.6, out='Color'), (0.5, 0.5, 0.5)), (16.0, 16.0, 0.0)))
+    b.set(vor.inputs['Vector'], bent)
+    vor.inputs['Scale'].default_value = 0.06
+    ridge = b.math('MULTIPLY', b.maprange(vor.outputs['Distance'], 0.0, 0.07, 1, 0, 'SMOOTHSTEP'), b.maprange(b.noise(pos, 0.05, 2, 0.5), 0.45, 0.65, 0.0, 0.7))
     big = b.noise(pos, 0.03, 3, 0.5)
     fine = b.noise(pos, 1.7, 3, 0.55)
     k = b.math('MULTIPLY', b.maprange(big, 0.3, 0.7, 0.88, 1.0), b.maprange(fine, 0.2, 0.8, 0.94, 1.0))

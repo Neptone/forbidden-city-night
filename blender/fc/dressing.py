@@ -885,8 +885,21 @@ def _tufts(mb, C, R, N, snow, tone, r, mat=0, k=13, inner=(0.13, 0.24), droop=0.
 def _snow_load(mb, c, sx, sy, sz, r, mat=2, reach=(0.6, 1.0), lift=0.07, flat=False):
     """Snow lodged on a crown: a lumpy pillow over the top of the clump, its rim wandering in and
     out so that sprays of needles stand through and past it.  flat: a pine's plate rather than a
-    round clump."""
-    nu, nv = 6, 18
+    round clump.  A big load is laid as a scatter of smaller lumps with the needles showing between them:
+    in one piece it read from below as a plate balanced on the branch."""
+    if max(sx, sy) * reach[1] > 0.5:
+        n = int(np.clip(sx * sy * reach[1] ** 2 * 11.0, 5, 24))
+        for i in range(n):
+            a, rho = r.uniform(0, 2 * math.pi), math.sqrt((i + r.random()) / n) * (0.35 * reach[0] + 0.65 * reach[1])
+            if flat:
+                x, y, z = math.cos(a) * rho * sx, math.sin(a) * rho * sy, sz * 0.5 * (1 - rho * rho) + lift * 0.3
+            else:
+                t = rho * 1.25
+                x, y, z = math.cos(a) * math.sin(t) * sx, math.sin(a) * math.sin(t) * sy, sz * math.cos(t) + lift * 0.3
+            k = r.uniform(0.14, 0.4) * (1.15 - 0.5 * rho)
+            _snow_load(mb, (c[0] + x, c[1] + y, c[2] + z), k * r.uniform(0.9, 1.6), k, 0.28 * k, r, mat=mat, reach=(0.3, 1.1), lift=0.24 * k, flat=True)
+        return
+    nu, nv = (6, 18) if max(sx, sy) > 0.4 else (4, 13)
     v = np.linspace(0, 2 * math.pi, nv, endpoint=False)
     ph = r.uniform(0, 2 * math.pi, 4)
     rim = 0.5 * (reach[0] + reach[1]) + 0.5 * (reach[1] - reach[0]) * (0.55 * np.sin(3 * v + ph[0]) + 0.3 * np.sin(5 * v + ph[1]) + 0.3 * np.sin(8 * v + ph[2]))
@@ -902,8 +915,8 @@ def _snow_load(mb, c, sx, sy, sz, r, mat=2, reach=(0.6, 1.0), lift=0.07, flat=Fa
             a = rho * 1.25                                           # angle down from the crown of the clump
             z = sz * np.cos(a)
             x, y = np.cos(v) * np.sin(a) * sx, np.sin(v) * np.sin(a) * sy
-        th = lift * math.sqrt(max(0.0, 1 - q ** 3)) - (0.09 if i == nu else 0.0)
-        V += list(zip(c[0] + x, c[1] + y, c[2] + z + th + lump * (1 - q) + (0 if i < nu else -0.02)))
+        th = lift * math.sqrt(max(0.0, 1 - q ** 3)) - (min(0.09, 0.16 * max(sx, sy)) if i == nu else 0.0)
+        V += list(zip(c[0] + x, c[1] + y, c[2] + z + th + lump * (1 - q) + (0 if i < nu else -min(0.02, 0.05 * sx))))
     F = [(0, 1 + j, 1 + (j + 1) % nv) for j in range(nv)]
     F += [(1 + (i - 1) * nv + j, 1 + i * nv + j, 1 + i * nv + (j + 1) % nv, 1 + (i - 1) * nv + (j + 1) % nv) for i in range(1, nu) for j in range(nv)]
     mb.add(np.array(V, float), F, mat=mat, smooth=True, col=(1.0, 1.0, 1.0, 1.0))

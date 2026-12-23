@@ -621,6 +621,12 @@ def populate(root, Y):
             FOOTFALL.append(('line', xa, ya, xb, yb, 1.5, 0.5))
         for (xa, ya, xb, yb) in ((sx * 13.0, -530.0, sx * 30.0, -600.0), (sx * 14.0, -560.0, sx * 6.0, -604.0)):
             FOOTFALL.append(('line', xa, ya, xb, yb, 0.7, 0.3))
+    # the lanes trodden up from the side openings of the 端門, thinning as people leave them
+    UP = [(14.0, -849.0), (13.4, -826.0), (11.4, -801.0), (12.6, -776.0), (10.8, -750.0), (12.2, -724.0), (10.6, -700.0)]
+    for sx in (-1, 1):
+        for i, ((xa, ya), (xb, yb)) in enumerate(zip(UP[:-1], UP[1:])):
+            FOOTFALL.append(('line', sx * xa, ya, sx * xb, yb, 1.35 - 0.1 * i, 0.72 - 0.07 * i))
+        FOOTFALL.append(('line', sx * 14.0, -852.0, sx * 5.0, -842.0, 0.8, 0.4))
     # the court come to view the 鳌山: not drawn up in ranks but standing about in twos, threes and fours, thick
     # before the mountain and on either flank, thinner behind; everyone has his own patch of trodden snow
     items, spots, A = [], [], []
@@ -634,9 +640,14 @@ def populate(root, Y):
         n_ = len(PARTIES[kind])
         spots.append((x, y))
         FOOTFALL.append(('spot', x, y, 1.1 + 0.45 * n_, 0.75))
-        # and the way they came: from the galleries on either side or up from the 端門
+        # and the way they came: from the galleries on either side, or up one of the two lanes trodden from the 端門,
+        # leaving it wherever they saw their friends
         sx = 1.0 if x > 0 else -1.0
-        e = (sx * 49.0, y + r.normal(0, 6.0)) if abs(x) > 24 or r.random() < 0.35 else (sx * r.uniform(4.5, 9.0), -790.0)
+        if abs(x) > 24 or r.random() < 0.35:
+            e = (sx * 49.0, y + r.normal(0, 6.0))
+        else:
+            yl = max(-838.0, min(-700.0, y - r.uniform(12.0, 75.0)))
+            e = (sx * float(np.interp(yl, [q[1] for q in UP], [q[0] for q in UP])) + r.normal(0, 0.7), yl)
         m = ((x + e[0]) / 2 + r.normal(0, 2.0), (y + e[1]) / 2 + r.normal(0, 2.0))
         FOOTFALL.append(('line', e[0], e[1], m[0], m[1], 0.55, 0.6))
         FOOTFALL.append(('line', m[0], m[1], x, y, 0.55, 0.7))
