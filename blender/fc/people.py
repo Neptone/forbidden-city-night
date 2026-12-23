@@ -799,8 +799,8 @@ def night_watch(C, L):
             # (and those that are seen over the wall from the hill, before dawn)
             ('Watch_garden_e', (40.6, 351.0, 0.0), 0.0, 2, s11, (0.0,)),
             ('Watch_garden_w', (-40.4, 371.0, 0.0), math.pi, 2, s11, (0.0,)),
-            ('Watch_rear_e2', (92.0, 14.0, 0.0), math.pi, 2, s11, (-0.5, 0.5)),
-            ('Watch_rear_w2', (-88.0, -34.0, 0.0), 0.0, 3, s11, (0.0,)),
+            ('Watch_yard_nw', (-101.0, 349.0, 0.0), -math.pi / 2, 2, s11, (-0.5, 0.5)),         # (the open ground north of the six palaces on either side:
+            ('Watch_yard_ne', (112.0, 343.0, 0.0), math.pi / 2, 3, s11, (0.0,)),                # of all inside the walls the hill sees only this)
             ('Watch_moat_n1', (-92.0, 486.6, 0.0), -math.pi / 2, 3, s11, (0.0,)),
             ('Watch_moat_n2', (196.0, 486.8, 0.0), math.pi / 2, 2, s11, (0.0,)),
             ('Watch_bridge_n', (-1.6, 511.0, 0.0), 0.0, 4, s11, (-0.6, 0.65)),

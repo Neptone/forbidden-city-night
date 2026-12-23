@@ -172,7 +172,7 @@ def _proto_clod(v):
         mb = MB()
         mb.add(V, [tuple(w.index for w in f.verts) for f in bm.faces], mat=0, smooth=True)
         bm.free()
-        return mb.obj(f'proto_clod_{v}', [mats.mat('snow_bank')], proto_coll())
+        return mb.obj(f'proto_clod_{v}', [mats.mat('snow_clod')], proto_coll())
     return dressing._p(('clod', v), make)
 
 

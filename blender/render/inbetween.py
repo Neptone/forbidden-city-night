@@ -18,7 +18,6 @@ and a shots.json for render/assemble.py.
 import argparse
 import json
 import os
-import struct
 import sys
 import time
 from multiprocessing import Pool
@@ -26,31 +25,12 @@ from multiprocessing import Pool
 import cv2
 import numpy as np
 
-SENSOR = 36.0                       # mm, the width of the film (fc/env.py camera)
+from keyframes import camera, nearness, project, read_exr
+
 SHARP = 0.92                        # sharpness of every frame, of that of a key frame
 cv2.setNumThreads(1)
 box = lambda n: np.ones((n, n), np.uint8)
 soft = lambda a, s: cv2.GaussianBlur(a.astype(np.float32), (0, 0), s)
-
-
-def read_exr(path):
-    """The one channel of an uncompressed float EXR."""
-    b = open(path, 'rb').read()
-    assert struct.unpack_from('<i', b)[0] == 20000630, path
-    p, at = 8, {}
-    while b[p]:
-        e = b.index(b'\0', p)
-        name, p = b[p:e].decode(), e + 1
-        p = b.index(b'\0', p) + 1
-        n, = struct.unpack_from('<i', b, p)
-        at[name], p = b[p + 4:p + 4 + n], p + 4 + n
-    assert at['compression'] == b'\0', 'EXR must be uncompressed'
-    x0, y0, x1, y1 = struct.unpack('<4i', at['dataWindow'])
-    w, h = x1 - x0 + 1, y1 - y0 + 1
-    first, = struct.unpack_from('<q', b, p + 1)
-    assert struct.unpack_from('<i', b, first + 4)[0] == 4 * w, 'one 32-bit channel expected'
-    a = np.frombuffer(b, np.uint8, h * (4 * w + 8), first).reshape(h, 4 * w + 8)[:, 8:]
-    return a.reshape(-1).view('<f4').reshape(h, w)
 
 
 class Key:
@@ -59,8 +39,7 @@ class Key:
     def __init__(self, folder, f, cam):
         im = cv2.imread(os.path.join(folder, f'f_{f:04d}.png'), cv2.IMREAD_UNCHANGED)
         self.im = im[:, :, :3].astype(np.float32) / (65535.0 if im.dtype == np.uint16 else 255.0)
-        z = np.nan_to_num(read_exr(os.path.join(folder, f'z_{f:04d}.exr')), nan=1e10, posinf=1e10)
-        w = np.where(z < 1e6, 1.0 / np.maximum(z, 1e-3), 0.0).astype(np.float32)
+        w = nearness(folder, f)
         p = os.path.join(folder, f'i_{f:04d}.exr')
         who = np.rint(read_exr(p)).astype(np.int32) if os.path.exists(p) else np.zeros(w.shape, np.int32)
         # a pixel on an edge is a mixture; let it go with the nearer of the things in it
@@ -71,28 +50,6 @@ class Key:
         self.who = np.where(edge, np.where(own >= n, cv2.dilate(who.astype(np.float32), box(3)).astype(np.int32), 0), who)
         self.f, self.cam = f, cam
         self.edge = cv2.Laplacian(cv2.cvtColor(self.im, cv2.COLOR_BGR2GRAY), cv2.CV_32F).std()
-
-
-def project(a, b, u, v, w, shift, W, H):
-    """Pixels (u, v) of camera `a` show points of nearness w.  Once they have moved by `shift` (metres in the world; None: they
-    stay), where does camera `b` see them, and how much farther?  (x, y, depth in b / depth in a)."""
-    Ra, Ca, fa = a
-    Rb, Cb, fb = b
-    cx, cy = (W - 1) / 2.0, (H - 1) / 2.0
-    # a point at p = z (x, y, -1) of a lies at z (R (x, y, -1) + w t) of b
-    q = np.stack([(u - cx) / fa, (cy - v) / fa, -np.ones_like(w)], -1) @ (Rb.T @ Ra).T.astype(np.float32)
-    q += w[..., None] * (Rb.T @ (Ca - Cb)).astype(np.float32)
-    if shift is not None:
-        q += w[..., None] * (shift @ Rb.astype(np.float32))
-    s = -q[..., 2]
-    d = np.where(s > 0.02, s, 1.0)
-    return (fb * q[..., 0] / d + cx).astype(np.float32), (cy - fb * q[..., 1] / d).astype(np.float32), s
-
-
-def camera(c, W):
-    """(rotation world <- camera, position, focal length in pixels) from three rows of the matrix and the lens."""
-    M = np.array(c[:3], float)
-    return M[:, :3], M[:, 3], c[3] / SENSOR * W
 
 
 class Between:

@@ -284,7 +284,7 @@ def set_haze(air, low, top):
 
 
 def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignette=0.35, grade=True, shadow_desat=0.0,
-               desat_lo=0.02, desat_hi=0.2, desat_tint=(0.93, 0.98, 1.08), pale=0.0, amber=0.0, lacquer=0.0, snow_cool=0.0):
+               desat_lo=0.02, desat_hi=0.2, desat_tint=(0.93, 0.98, 1.08), pale=0.0, amber=0.0, lacquer=0.0, snow_cool=0.0, snow_pale=0.0):
     sc = bpy.context.scene
     ng = bpy.data.node_groups.get('FC_Comp')
     if ng:
@@ -373,7 +373,7 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
         bw = N.new('CompositorNodeRGBToBW')
         L.new(img, bw.inputs['Image'])
         fac = mth('MULTIPLY', ramp(bw.outputs['Val'], 0.12, 0.8, 0.0, pale), mth('SUBTRACT', 1.0, red))
-        fac = mth('MAXIMUM', fac, mth('MULTIPLY', white, ramp(bw.outputs['Val'], 0.05, 0.3, 0.0, pale)))      # (snow sooner)
+        fac = mth('MAXIMUM', fac, mth('MULTIPLY', white, ramp(bw.outputs['Val'], 0.05, 0.3, 0.0, max(pale, snow_pale))))      # (snow sooner, and more: tan is sand)
         img = blend(fac, img, bw.outputs['Val'])
     if lacquer > 0:
         # vermilion close to a lamp goes toward orange: its red is held under a shoulder before the view transform can bleach

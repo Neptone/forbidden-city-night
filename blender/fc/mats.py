@@ -532,17 +532,39 @@ def m_snow_bank(name):
     up = b.maprange(s[2], 0.05, 0.16, 0.0, 1.0, 'SMOOTHSTEP')
     clod = b.noise(pos, 7.0, 4, 0.62)
     grit = b.math('MULTIPLY', b.maprange(b.noise(pos, 1.1, 4, 0.65), 0.45, 0.72, 0.0, 1.0), up)
-    c = b.mixc(b.math('MULTIPLY', grit, 0.34), c, (0.42, 0.42, 0.43))
+    c = b.mixc(b.math('MULTIPLY', grit, 0.2), c, (0.46, 0.46, 0.47))
     c = b.mixc(b.math('MULTIPLY', b.maprange(b.noise(pos, 26.0, 2, 0.6), 0.68, 0.76, 0.0, 0.55), up), c, (0.14, 0.14, 0.145))      # specks
     # the cut face: scraped flat by the spade, a little ice in it
     face = b.maprange(nz, 0.8, 0.55, 0.0, 1.0)
-    c = b.mixc(b.math('MULTIPLY', face, 0.35), c, (0.62, 0.68, 0.78))
+    c = b.mixc(b.math('MULTIPLY', face, 0.3), c, (0.68, 0.73, 0.8))
     # the spade's own marks down it, and the layers of the fall across
     scr = b.math('ADD', b.noise(b.vmath('MULTIPLY', pos, (2.0, 15.0, 1.2)), 1.0, 3, 0.55), b.math('MULTIPLY', b.noise(b.vmath('MULTIPLY', pos, (0.6, 0.6, 26.0)), 1.0, 2, 0.5), 0.8))
     h = b.math('ADD', b.math('MULTIPLY', clod, 0.8), b.math('MULTIPLY', b.noise(pos, 2.4, 3, 0.6), 1.0))
     h = b.math('ADD', b.math('MULTIPLY', h, up), b.math('MULTIPLY', face, b.math('MULTIPLY', scr, 1.3)))
     cw, cn = _sparkle(b, 1.0, 0.1)
     b.out(b.principled(base=c, rough=0.66, normal=b.bump(h, 0.75, 0.055), coat=cw, coat_rough=0.03, **{'Coat Normal': cn}))
+    return m
+
+
+def m_snow_clod(name):
+    """A loose lump off the shovel: clean snow right through, and the light comes through it - a clod with a dark side is a stone."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.geom('Position')
+    n = b.noise(pos, 9.0, 3, 0.6)
+    k = b.maprange(n, 0.25, 0.8, 0.92, 1.0)
+    c = b.mixc(1.0, SNOW['col'], b.comb(k, k, k), 'MULTIPLY')
+    nrm = b.bump(b.math('ADD', n, b.math('MULTIPLY', b.noise(pos, 40.0, 2, 0.6), 0.3)), 0.6, 0.02)
+    cw, cn = _sparkle(b, 1.0, 0.1)
+    bs = b.principled(base=c, rough=0.7, normal=nrm, coat=cw, coat_rough=0.03, **{'Coat Normal': cn})
+    tr = b.n('ShaderNodeBsdfTranslucent')
+    b.link(c, tr.inputs['Color'])
+    b.link(nrm, tr.inputs['Normal'])
+    mx = b.n('ShaderNodeMixShader')
+    mx.inputs[0].default_value = 0.42
+    b.link(bs.outputs[0], mx.inputs[1])
+    b.link(tr.outputs[0], mx.inputs[2])
+    b.out(mx)
     return m
 
 

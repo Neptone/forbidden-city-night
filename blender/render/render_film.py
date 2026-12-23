@@ -14,6 +14,8 @@ Options
   --step N         render every Nth frame
   --keys N         render only every Nth frame of each shot, and its last, with their depth: render/inbetween.py makes
                    the frames between from them, the paths of the camera and of everyone who walks being known
+  --unseen X       with --keys: where one key frame shows more than this share of the picture that the one before could not see
+                   (default 0.12; the camera passing close over a roof), render another half way, and so on down to every other frame
   --format PNG|EXR 16-bit PNG (default) or half-float EXR
 
 Each shot is rendered from its own copy of the scene in memory, stripped of everything it cannot see (fc/cull.py; --whole
@@ -31,7 +33,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-sys.path.insert(0, ROOT)
+sys.path[:0] = [ROOT, HERE]
 import bpy
 import addon_utils
 
@@ -48,6 +50,7 @@ def args_():
     ap.add_argument('--frames', default='')
     ap.add_argument('--step', type=int, default=1)
     ap.add_argument('--keys', type=int, default=0)
+    ap.add_argument('--unseen', type=float, default=0.12)
     ap.add_argument('--format', default='PNG')
     ap.add_argument('--whole', action='store_true')
     return ap.parse_args(argv)
@@ -113,6 +116,20 @@ def key_frame(sc, fo, f, ext='png'):
         os.replace(os.path.join(fo.directory, f'k_{f:04d}_{c}.exr'), os.path.join(fo.directory, f'{c}_{f:04d}.exr'))
 
 
+def between_keys(a, span):
+    """Frames half way between two key frames of a shot that have too little in common."""
+    from keyframes import nearness, unseen
+    from fc.shots import camera_path
+    done = [f for f in span if os.path.exists(os.path.join(a.out, f'z_{f:04d}.exr'))]
+    cams, out = camera_path(), []
+    for p, q in zip(done, done[1:]):
+        if q - p > 2:
+            wp, wq = nearness(a.out, p), nearness(a.out, q)
+            if max(unseen(wp, cams[p], wq, cams[q]), unseen(wq, cams[q], wp, cams[p])) > a.unseen:
+                out.append((p + q) // 2)
+    return out
+
+
 def load(blend, a):
     """A fresh copy of the scene with this run's settings."""
     from fc import env
@@ -169,6 +186,8 @@ def main():
             f0 += (1 - f0) % a.step                     # on the step grid, so --step 2 picks the same frames in every run
             todo = list(range(f0, f1 + 1, a.step))
         todo = [f for f in todo if not os.path.exists(os.path.join(a.out, f'f_{f:04d}.{ext}'))]
+        if a.keys and not todo:
+            todo = [f for f in between_keys(a, range(e['first'], e['first'] + e['n'])) if f0 <= f <= f1]
         if not todo:
             continue
         sc = load(blend, a)
@@ -183,15 +202,23 @@ def main():
         fo = data_out(sc, a.out)
         m = number_walkers(sc, os.path.join(a.out, f"walk_{e['name'].split('_')[0]}.npz"), e['first'], e['n'])
         print(f'[render] {m} walkers', flush=True)
-        for f in todo:
-            p = os.path.join(os.path.abspath(a.out), f'f_{f:04d}.{ext}')
-            if os.path.exists(p):                       # (another machine has taken it)
-                continue
-            open(p, 'wb').close()
-            sc.frame_set(f)
-            t1 = time.time()
-            key_frame(sc, fo, f, ext)
-            print(f'[render] key {f} {time.time() - t1:.1f}s', flush=True)
+        while todo:
+            made = 0
+            for f in todo:
+                p = os.path.join(os.path.abspath(a.out), f'f_{f:04d}.{ext}')
+                if os.path.exists(p):                   # (another machine has taken it)
+                    continue
+                open(p, 'wb').close()
+                sc.frame_set(f)
+                t1 = time.time()
+                key_frame(sc, fo, f, ext)
+                made += 1
+                print(f'[render] key {f} {time.time() - t1:.1f}s', flush=True)
+            if not made:                                # (the rest is being rendered elsewhere)
+                break
+            todo = [f for f in between_keys(a, range(e['first'], e['first'] + e['n'])) if f0 <= f <= f1]
+            if todo:
+                print(f'[render] {len(todo)} more where the camera sees much that is new: {todo}', flush=True)
     print(f'[render] done in {time.time() - t0:.0f}s')
 
 
