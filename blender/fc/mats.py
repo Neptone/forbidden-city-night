@@ -211,7 +211,7 @@ def mat(name):
 
 
 NO_EMISSION_SAMPLING = {'palace_silk', 'lantern_silk', 'lantern_yellow', 'lantern_white', 'lantern_green', 'lantern_panel', 'candle',
-                        'window_warm', 'moon', 'window_city', 'lantern_city', 'leaf_door', 'leaf_win', 'aoshan_silk', 'gate_silk', 'lantern_cap'}
+                        'window_warm', 'moon', 'window_city', 'lantern_city', 'leaf_door', 'leaf_win', 'gate_silk', 'scroll_silk', 'puppet', 'lantern_cap'}
 
 
 def reset():
@@ -1873,88 +1873,6 @@ def m_house_wall(name):
     return m
 
 
-def m_aoshan_silk(name):
-    """鳌山 skin: every facet a panel of painted silk on its timber frame, lit from behind by its own
-    lamp - 金碧青绿山水: ochre rock feet, malachite faces, azurite crowns, the ledges washed in pale
-    ochre with white (粉) highlights; each panel outlined in ink (勾勒) and the cliff heads edged in
-    gold.  Lit from inside, the whole mountain glows in the colours of its painting, brightest at
-    each panel's lamp, the frames dark between them.
-    Mesh: UV 0..1 per panel; corner colour = (panel random, height 0..1, ledge flag)."""
-    m = new_mat(name)
-    b = NB(m.node_tree)
-    pos = b.geom('Position')
-    uv = b.sep(b.coord('UV'))
-    pc = b.sep(b.attr('Col'))
-    prnd, hgt, ledge = pc[0], pc[1], pc[2]
-    ed = b.math('MINIMUM', b.math('MINIMUM', uv[0], b.math('SUBTRACT', 1.0, uv[0])), b.math('MINIMUM', uv[1], b.math('SUBTRACT', 1.0, uv[1])))
-    n1 = b.noise(pos, 0.55, 3, 0.55)
-    n2 = b.noise(pos, 2.2, 4, 0.6)
-    key = b.math('ADD', b.math('ADD', b.math('MULTIPLY', hgt, 0.78), b.math('MULTIPLY', prnd, 0.3)), b.math('MULTIPLY', b.math('SUBTRACT', n1, 0.5), 0.3))
-    # dense mineral pigments - malachite and azurite laid on thick, never pastel
-    # (rock first: ochre and umber cliffs through the lower half, the green and blue laid on the
-    # upper faces and crowns, so the massif reads as painted crags, not as green cones)
-    paint = b.ramp(key, [(0.0, (0.2, 0.09, 0.025)), (0.2, (0.3, 0.16, 0.05)), (0.34, (0.2, 0.14, 0.06)), (0.48, (0.05, 0.15, 0.07)),
-                         (0.62, (0.02, 0.12, 0.11)), (0.76, (0.02, 0.06, 0.2)), (0.9, (0.01, 0.035, 0.17)), (1.0, (0.02, 0.08, 0.17))])
-    # within a panel the wash is laid on in graded layers: deeper toward the panel's foot
-    paint = b.mixc(1.0, paint, b.comb(*(b.maprange(uv[1], 0.0, 1.0, 0.72, 1.08),) * 3), 'MULTIPLY')
-    ledge_col = b.mixc(b.maprange(n1, 0.4, 0.7, 0.0, 1.0), (0.11, 0.07, 0.03), (0.2, 0.14, 0.06))
-    paint = b.mixc(ledge, paint, ledge_col)
-    # 粉 highlights: pale strokes catching the upper third of the cliff panels
-    hi = b.math('MULTIPLY', b.math('MULTIPLY', b.maprange(uv[1], 0.62, 0.86, 0.0, 1.0), b.maprange(n2, 0.56, 0.68, 0.0, 0.55)),
-                b.math('SUBTRACT', 1.0, ledge))
-    paint = b.mixc(b.math('MULTIPLY', hi, 0.2), paint, (0.34, 0.38, 0.3))
-    # 皴 brush strokes across the cliff faces
-    wv = b.N.new('ShaderNodeTexWave')
-    wv.wave_type = 'BANDS'
-    wv.bands_direction = 'Z'
-    b.set(wv.inputs['Vector'], pos)
-    wv.inputs['Scale'].default_value = 1.6
-    wv.inputs['Distortion'].default_value = 6.0
-    wv.inputs['Detail'].default_value = 3.0
-    cun = b.math('MULTIPLY', b.maprange(wv.outputs['Fac'], 0.8, 1.0, 0.0, 0.55), b.maprange(b.noise(pos, 0.7, 2, 0.5), 0.45, 0.62, 0.0, 1.0))
-    # ink outline round every panel; gold along the head of most cliffs
-    outline = b.maprange(ed, 0.0, 0.055, 1.0, 0.0)
-    frame_ = b.maprange(ed, 0.0, 0.045, 1.0, 0.0)               # the panel's red-brown timber frame
-    ink = b.math('MAXIMUM', cun, outline)
-    gold = b.math('MULTIPLY', b.math('MULTIPLY', b.maprange(uv[1], 0.86, 0.9, 0.0, 1.0), b.maprange(uv[1], 0.95, 0.97, 1.0, 0.0)),
-                  b.math('MULTIPLY', b.math('SUBTRACT', 1.0, ledge), b.math('GREATER_THAN', prnd, 0.28)))
-    c = b.mixc(cun, paint, (0.015, 0.016, 0.014))
-    c = b.mixc(frame_, c, (0.11, 0.025, 0.014))
-    c = b.mixc(gold, c, (0.8, 0.56, 0.2))
-    # the lamp behind each panel: three in four lit, each at its own spot in the panel
-    cu = b.maprange(b.math('FRACT', b.math('MULTIPLY', prnd, 7.13)), 0.0, 1.0, 0.3, 0.7)
-    cv = b.maprange(b.math('FRACT', b.math('MULTIPLY', prnd, 3.71)), 0.0, 1.0, 0.22, 0.55)
-    dx = b.math('DIVIDE', b.math('SUBTRACT', uv[0], cu), 0.42)
-    dv = b.math('DIVIDE', b.math('SUBTRACT', uv[1], cv), 0.5)
-    hot = b.math('EXPONENT', b.math('MULTIPLY', b.math('ADD', b.math('MULTIPLY', dx, dx), b.math('MULTIPLY', dv, dv)), -1.0))
-    lit = b.math('GREATER_THAN', b.math('FRACT', b.math('MULTIPLY', prnd, 13.7)), 0.24)
-    lamp = b.maprange(b.math('FRACT', b.math('MULTIPLY', prnd, 29.3)), 0.0, 1.0, 0.6, 1.3)
-    glow = b.math('MULTIPLY', b.math('MULTIPLY', lit, lamp), b.math('ADD', 0.1, hot))
-    glow = b.math('MULTIPLY', glow, b.math('MULTIPLY', b.maprange(outline, 0, 1, 1.0, 0.04), b.maprange(cun, 0, 0.55, 1.0, 0.55)))
-    glow = b.math('MULTIPLY', glow, b.mixf(ledge, 1.0, 0.06))
-    glow = b.math('MULTIPLY', glow, flicker(b, 0.08, 0.15))
-    # candlelight through the painted silk takes the pigment's hue, lifted (light passes through it)
-    # (a candle behind green silk reads olive-amber, not LED green)
-    warm = b.mixc(1.0, b.vmath('POWER', b.mixc(b.math('MAXIMUM', gold, 0.35), paint, (0.9, 0.62, 0.22)), (0.9, 0.9, 0.9)), (1.0, 0.8, 0.52), 'MULTIPLY')
-    hs = b.n('ShaderNodeHueSaturation')
-    hs.inputs["Saturation"].default_value = 1.05
-    b.link(warm, hs.inputs['Color'])
-    warm = hs.outputs['Color']
-    e = b.n('ShaderNodeEmission')
-    b.link(warm, e.inputs['Color'])
-    b.link(b.math('MULTIPLY', glow, AOSHAN_GLOW[0]), e.inputs['Strength'])
-    diff = b.principled(base=b.vmath('MULTIPLY', c, (0.95, 0.95, 0.95)), rough=b.mixf(gold, 0.62, 0.22), metal=b.math('MULTIPLY', gold, 0.9),
-                        sheen=0.2, coat=0.12, coat_rough=0.35, normal=b.bump(ink, 0.3, 0.01))
-    add = b.n('ShaderNodeAddShader')
-    b.link(e.outputs[0], add.inputs[0])
-    b.link(diff.outputs[0], add.inputs[1])
-    b.out(add)
-    return m
-
-
-AOSHAN_GLOW = [0.8]
-
-
 def m_wood_dark(name):
     m = new_mat(name)
     b = NB(m.node_tree)
@@ -1993,20 +1911,6 @@ def m_lantern_tassel(name):
     b.link(col, e.inputs['Color'])
     b.link(b.math('MULTIPLY', b.maprange(lw.outputs['Facing'], 0.0, 1.0, 0.07, 0.2), b.maprange(n, 0.3, 0.7, 0.75, 1.2)), e.inputs['Strength'])
     b.out(e)
-    return m
-
-
-def m_aoshan_pine(name):
-    """Pine and cypress boughs lashed over the 鳌山 frames: dark needles, coarse relief."""
-    m = new_mat(name)
-    b = NB(m.node_tree)
-    pos = b.geom('Position')
-    n = b.noise(pos, 2.6, 8, 0.72)
-    n2 = b.noise(pos, 0.25, 3, 0.5)
-    col = b.mixc(n2, (0.018, 0.055, 0.024), (0.045, 0.10, 0.038))
-    col = b.mixc(b.maprange(n, 0.58, 0.8, 0, 0.6), col, (0.10, 0.14, 0.05))
-    col = b.mixc(b.maprange(n, 0.2, 0.36, 0.7, 0), col, (0.004, 0.008, 0.004))
-    b.out(b.principled(base=col, rough=0.88, normal=b.bump(n, 1.0, 0.12)))
     return m
 
 

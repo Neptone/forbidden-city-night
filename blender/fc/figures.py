@@ -21,6 +21,8 @@ EYE = 1.612                                             # height at which the fa
 
 
 def slots(robe='robe', gold='gold'):
+    from . import people                                    # (registers the cloth and skin materials)
+    assert people
     return [mats.mat(robe), mats.mat('skin'), mats.mat('hat_black'), mats.mat(gold), mats.mat('wood_dark'), mats.mat('lantern_silk'),
             mats.mat('buzi'), mats.mat('cloak'), mats.mat('linen'), mats.mat('sash'), mats.mat('fur')]
 
@@ -772,5 +774,40 @@ def walker(look=0):
         kb = ob.shape_key_add(name=f'w{k}', from_mix=False)
         kb.data.foreach_set('co', co.astype(np.float32).ravel())
         kb.value = 0.0                                      # (5.x adds keys switched on)
+    _PROTOS[key] = ob
+    return ob
+
+
+def immortal(v=0, halo=False):
+    """神仙: a life-size image of painted silk and paper for the lantern mountain - the draped robes in bright colours,
+    hair in a topknot under a gilt crown, long whiskers on some; halo: the round glory of the higher deities."""
+    key = ('imm', v, halo)
+    if key in _PROTOS:
+        return _PROTOS[key]
+    name = ('gong', 'beard', 'old', 'talk', 'point', 'gaze', 'behind', 'stout')[v]
+    bd, white = ((2, False), (2, True), (2, True), (1, False), (0, False), (0, False), (2, False), (3, False))[v]
+    fig, d, p, V, F, pat = _dressed(name, 0)
+    f = Fig()
+    gown(f, V, F, pat)
+    J = cloth.joints(p)
+    M = _M(J['Rh'], J['head'])
+    head(f, M, seed=300 + v, gaunt=0.6 if white else 0.0, jowl=float(v == 7))
+    if bd:
+        beard(f, M, bd, seed=300 + v, white=white)
+    _shell(f.mb, [(0.03, 0.079, -0.094, 0.104), (0.06, 0.08, -0.092, 0.107), (0.09, 0.07, -0.07, 0.1), (0.112, 0.045, -0.035, 0.075), (0.12, 0.02, 0.0, 0.05)], S_HAT, M)
+    lathe(f.mb, [(math.sin(t), -math.cos(t)) for t in np.linspace(0, math.pi, 7)], n=10, mat=S_HAT, M=M @ Matrix.Translation((0, 0.02, 0.15)) @ Matrix.Diagonal((0.036, 0.036, 0.042, 1.0)))
+    lathe(f.mb, [(0.046, 0.0), (0.052, 0.02), (0.045, 0.045), (0.05, 0.07), (0.03, 0.05)], n=10, mat=S_GOLD, M=M @ Matrix.Translation((0, 0.02, 0.115)))
+    f.mark((0.0, 0.0, 2.0))
+    collar(f, J, 'robe')
+    boots(f, p, J)
+    if fig['belt']:
+        tie(f, p, fig['belt'], seed=v)
+    for s, kind, th in LOOKS[name][3]:
+        hand(f, J['wr' + s], J['wr' + s] - J['el' + s], th, kind, 1.0 if s == 'L' else -1.0)
+    if halo:
+        H = M @ Matrix.Translation((0, 0.15, 0.03)) @ Matrix.Rotation(math.pi / 2, 4, 'X')
+        lathe(f.mb, [(0.0, 0.0), (0.27, 0.0), (0.285, 0.012), (0.3, 0.0), (0.285, -0.012), (0.27, -0.004), (0.0, -0.004)], n=32, mat=S_GOLD, M=H)
+        f.mark()
+    ob = f.obj(f'proto_immortal_{v}_{int(halo)}', slots('puppet'))
     _PROTOS[key] = ob
     return ob

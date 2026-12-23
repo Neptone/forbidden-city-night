@@ -1085,9 +1085,9 @@ PLAQUES = {
     'zhongzuo_men': '中左門', 'zhongyou_men': '中右門', 'houzuo_men': '後左門', 'houyou_men': '後右門', 'yuntai_men': '雲臺門',
     'rijing_men': '日精門', 'yuehua_men': '月華門', 'zhaoren_dian': '昭仁殿', 'hongde_dian': '弘德殿', 'wenhua_men': '文華門',
     'wuying_men': '武英門', 'quezuo_men': '闕左門', 'queyou_men': '闕右門',
-    'rack_yumin': '與民同樂',
+    'rack_yumin': '與民同樂', 'aoshan': '鰲山', 'aoshan_r': '皇圖鞏固', 'aoshan_l': '帝道遐昌',
 }
-PLAQUE_SIZE = {'rack_yumin': (1152, 400)}       # 橫匾 on the festival archways
+PLAQUE_SIZE = {'rack_yumin': (1152, 400), 'aoshan': (1152, 428), 'aoshan_r': (300, 1790), 'aoshan_l': (300, 1790)}       # 橫匾 on the festival archways
 
 
 def plaque(key):

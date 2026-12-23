@@ -94,6 +94,35 @@ def m_robe_dark(name):
     return m
 
 
+def m_puppet(name):
+    """Painted silk and paper over a bamboo frame: the images of immortals on the lantern mountain.  'pcol' picks the
+    robe's colour; borders and cloud figures in gold; a lamp's glow comes through the silk."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    uv = b.sep(b.coord('UV'))
+    back = b.math('GREATER_THAN', uv[0], 55.0)
+    x = b.math('SUBTRACT', uv[0], b.mixf(back, figures.FRONT_UV, figures.BACK_UV))
+    z = uv[1]
+    pc = b.attr('pcol', 'INSTANCER', 'Fac')
+    base = b.ramp(pc, [(0.0, (0.5, 0.035, 0.02)), (0.12, (0.5, 0.035, 0.02)), (0.13, (0.62, 0.55, 0.4)), (0.25, (0.62, 0.55, 0.4)), (0.26, (0.04, 0.24, 0.15)), (0.37, (0.04, 0.24, 0.15)),
+                       (0.38, (0.05, 0.12, 0.36)), (0.5, (0.05, 0.12, 0.36)), (0.51, (0.68, 0.4, 0.06)), (0.62, (0.68, 0.4, 0.06)), (0.63, (0.25, 0.07, 0.26)), (0.75, (0.25, 0.07, 0.26)),
+                       (0.76, (0.55, 0.16, 0.14)), (0.87, (0.55, 0.16, 0.14)), (0.88, (0.1, 0.3, 0.33)), (1.0, (0.1, 0.3, 0.33))])
+    v = b.math('DIVIDE', z, 0.24)
+    u = b.math('ADD', b.math('DIVIDE', x, 0.22), b.math('MULTIPLY', b.math('MODULO', b.math('FLOOR', v), 2.0), 0.5))
+    du, dv = b.math('SUBTRACT', b.math('FRACT', b.math('ADD', u, 40.0)), 0.5), b.math('SUBTRACT', b.math('FRACT', v), 0.5)
+    rad = b.math('SQRT', b.math('ADD', b.math('MULTIPLY', du, du), b.math('MULTIPLY', dv, dv)))
+    lob = b.math('MULTIPLY', b.math('COSINE', b.math('MULTIPLY', b.math('ARCTAN2', dv, du), 4.0)), 0.07)
+    fig = b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', b.math('ADD', rad, lob), 0.25)), 0.03, 0.05, 1.0, 0.0)
+    hem = b.math('MULTIPLY', b.math('LESS_THAN', z, 0.3), b.math('GREATER_THAN', z, 0.02))
+    mid = b.math('LESS_THAN', b.math('ABSOLUTE', x), 0.055)
+    gold = b.math('MAXIMUM', b.math('MULTIPLY', fig, 0.8), b.math('MAXIMUM', hem, b.math('MULTIPLY', mid, b.math('SUBTRACT', 1.0, back))))
+    col = b.mixc(gold, base, (0.62, 0.38, 0.09))
+    k = b.maprange(b.noise(b.coord('Object'), 9.0, 3, 0.6), 0.3, 0.7, 0.8, 1.1)
+    col = b.mixc(1.0, col, b.comb(k, k, k), 'MULTIPLY')
+    b.out(b.principled(base=col, rough=b.mixf(gold, 0.6, 0.38), metal=b.math('MULTIPLY', gold, 0.5), emit=b.mixc(1.0, col, (1.0, 0.7, 0.4), 'MULTIPLY'), emit_s=0.08))
+    return m
+
+
 def _dust(b, col, rough, thr=0.6, cover=0.5, scale=40.0):
     """A patchy dusting of the evening's snow on whatever faces up - hat crowns, shoulders - on
     people who stood out through the fall: each person a different scatter (object random)."""
@@ -245,7 +274,7 @@ def m_linen(name):
     return m
 
 
-for _f in (m_robe, m_robe_dark, m_skin, m_hat_black, m_armor, m_buzi, m_cloak, m_linen, m_sash, m_fur):
+for _f in (m_puppet, m_robe, m_robe_dark, m_skin, m_hat_black, m_armor, m_buzi, m_cloak, m_linen, m_sash, m_fur):
     setattr(mats, _f.__name__, _f)
 
 
@@ -581,7 +610,7 @@ def populate(root, Y):
     for q in (FOOTFALL, WALKED, PRINTS):
         q.clear()
     # everyone has walked round the lantern mountain to see it: a trodden ring about its foot
-    ring = [(26.0 * math.cos(t), -628 + 15.0 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 41)]
+    ring = [(20.0 * math.cos(t), -628 + 10.5 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 41)]
     for (xa, ya), (xb, yb) in zip(ring[:-1], ring[1:]):
         FOOTFALL.append(('line', xa, ya, xb, yb, 2.4, 0.5))
     # and they came out through the side openings of the 午門: two trodden lanes down to it,
@@ -620,13 +649,13 @@ def populate(root, Y):
                          (12.6, -686.5, 1), (8.4, -676.0, 5), (19.5, -682.0, 3), (15.0, -670.5, 9), (24.8, -674.5, 0), (11.0, -663.0, 4), (28.0, -689.5, 6), (6.6, -694.6, 4)):
         stand(x, y, kind)
     # the rest wherever there is room
-    for (x0, x1, y0, y1, n_, gap) in ((-34, -6, -664, -646, 7, 3.4), (6, 34, -664, -646, 7, 3.4), (27, 45, -652, -600, 26, 2.7), (-45, -27, -652, -600, 26, 2.7),
+    for (x0, x1, y0, y1, n_, gap) in ((-32, -5.5, -662, -642, 11, 3.3), (5.5, 32, -662, -642, 11, 3.3), (20, 45, -652, -602, 26, 2.8), (-45, -20, -652, -602, 26, 2.8),
                                       (-44, -26, -712, -664, 7, 4.5), (26, 44, -712, -664, 7, 4.5), (-24, -10, -735, -698, 4, 5.0), (10, 24, -735, -698, 4, 5.0)):
         for _ in range(n_):
             for _t in range(40):
                 # drawn toward the mountain: of two places the nearer to it is taken
                 q = min(((r.uniform(x0, x1), r.uniform(y0, y1)) for _ in range(2)), key=lambda q: math.hypot(q[0], (q[1] + 628) * 1.3))
-                if not near(*q, spots, gap) and not near(*q, keep, 2.2) and math.hypot(q[0] / 26.0, (q[1] + 628) / 15.5) > 1.0:
+                if not near(*q, spots, gap) and not near(*q, keep, 2.2) and math.hypot(q[0] / 20.0, (q[1] + 628) / 11.5) > 1.0:
                     stand(*q, int(r.choice(len(PARTIES), p=[0.08, 0.17, 0.05, 0.12, 0.13, 0.12, 0.13, 0.06, 0.09, 0.05])))
                     break
     _place(C, 'Officials', items, r)
@@ -634,7 +663,7 @@ def populate(root, Y):
     # attendants with lanterns beside them
     for (x, y) in ((-13.6, -690.2), (-21.4, -683.6), (-17.2, -671.6), (13.8, -684.0), (21.2, -679.6), (10.4, -673.4)):
         A.append((x, y, 0.0))
-    for (x0, x1, y0, y1, n_) in ((28, 44, -650, -604, 5), (-44, -28, -650, -604, 5), (12, 34, -664, -648, 2), (-34, -12, -664, -648, 2), (-34, -14, -716, -696, 2), (14, 34, -716, -696, 2)):
+    for (x0, x1, y0, y1, n_) in ((21, 44, -650, -604, 5), (-44, -21, -650, -604, 5), (8, 32, -662, -643, 3), (-32, -8, -662, -643, 3), (-34, -14, -716, -696, 2), (14, 34, -716, -696, 2)):
         for _ in range(n_):
             for _t in range(40):
                 q = (r.uniform(x0, x1), r.uniform(y0, y1))
@@ -644,9 +673,9 @@ def populate(root, Y):
     attendants(C, L, 'Attendants_aoshan', A, (0, -628), 13)
     # eunuchs tending the 鳌山's lanterns along its foot
     E = []
-    for cx_, cy_ in ((-9, -650.5), (8.5, -650), (-19.5, -646.5), (19, -647), (-28.5, -633), (28.5, -632), (-28, -621), (28, -620)):
-        for _ in range(r.integers(1, 4)):
-            E.append((cx_ + r.normal(0, 1.4), cy_ + r.normal(0, 0.6), 0.0))
+    for cx_, cy_ in ((-5.1, -635.9), (5.6, -636.0), (-11.8, -635.8), (12.7, -636.1), (-17.4, -630.5), (17.6, -626.0), (-6.5, -620.0), (11.0, -619.8)):
+        for _ in range(r.integers(1, 3)):
+            E.append((cx_ + r.normal(0, 0.9), cy_ + r.normal(0, 0.25), 0.0))
     crowd(C, 'Eunuchs_aoshan', E, (0, -628), 12, kind='eunuch', talk=0.0)
     # 2. guards flanking the gate openings: 午門 (south face y -506.5), 端門 (-881/-851), 承天門 (-1130)
     G, Gy = [], []
@@ -693,7 +722,7 @@ def populate(root, Y):
     # 3. lantern processions: north along the 千步廊 street (shot S02), and across the
     #    乾清宮 courtyard (shot S09)
     # beside the 御路 (the axial way itself is the emperor's), on its west side
-    procession(C, L, 'Bearers_qianbu', (-7.2, Y['daming'] + 150, 0.0), 0.0, 9, (1, F['S03'][0]), speed=1.0, spacing=3.4, files=(-1.3, 1.3),
+    procession(C, L, 'Bearers_qianbu', (-7.2, Y['daming'] + 118, 0.0), 0.0, 9, (1, F['S03'][0]), speed=1.0, spacing=3.4, files=(-1.3, 1.3),
                power=24.0, seed=3)
     procession(C, L, 'Bearers_qianqing', (0, Y['qianqing_men'] + 16, 0.0), 0.0, 4, (F['S09'][0] - 23, F['S09'][1] + 40), speed=0.9,
                files=(-1.4, 1.4), z=1.5, power=24.0, seed=4, rank=1)

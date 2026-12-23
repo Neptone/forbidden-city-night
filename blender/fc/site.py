@@ -1248,7 +1248,7 @@ def moat_and_ground(C):
     paving(mb, -52, Y['daming'] + 9, 52, Y['tianjie'] - 22, 0.02, 0)
     for k, (y0, y1) in enumerate([(-WALL_Y, Y['duan'] + 15), (Y['duan'] - 15, Y['chengtian'] + 20), (Y['chengtian'] - 20, Y['daming'] + 9)]):
         paving(mb, -3.6, y0, 3.6, y1, 0.03, 1)
-        bankm.bank(mb, 3.6, y0, y1, 0.02, 2, seed=10 + k, skip=[(Y['wai_jinshui'] - 10, Y['wai_jinshui'] + 10), (-650, -606)], lumps=loose)
+        bankm.bank(mb, 3.6, y0, y1, 0.02, 2, seed=10 + k, skip=[(Y['wai_jinshui'] - 10, Y['wai_jinshui'] + 10), (-641, -615)], lumps=loose)
     mb.obj('Ground_south', M_mat(['pave', 'imperial_path', 'snow_bank']), C)
     print('[banks] clods', bankm.clods('Clods', loose, C))
     # 西苑: the three lakes, their islands, bridges and shores
@@ -1397,8 +1397,10 @@ def festival(C, H, gates):
     court = [(-31.0, -268.0, 0.0), (30.0, -271.0, 0.0), (-30.0, -177.0, 0.0), (31.5, -174.0, 0.0)]
     dressing.tiandeng('Tiandeng', court, L, seed=76)
     rack_pts, rack_yaw = [], []
-    for (y, x) in ((Y['daming'] + 140, 11.0), (Y['daming'] + 404, 11.5), (Y['chengtian'] + 52, 13.0), (Y['duan'] - 40, 12.5),
-                   (-454, 14.0)):
+    # one archway stands astride the walking lane west of the 御路, square to it: the lantern bearers of the
+    # 千步廊 go in under it (people.populate); the others stand in pairs beside the way
+    dressing.racks('Racks_lane', [(-7.2, Y['daming'] + 147.0, 0.0)], [0.0], L, seed=75, w=7.4, h=6.6, n=4, strings=False)
+    for (y, x) in ((Y['daming'] + 404, 11.5), (Y['chengtian'] + 52, 13.0), (Y['duan'] - 40, 12.5), (-454, 14.0)):
         for sx in (-1, 1):
             rack_pts.append((sx * x, y + r.uniform(-3, 3), 0.0))
             rack_yaw.append(-sx * math.pi / 4)              # front (local -y) turned toward the axis and the approach,
@@ -1434,8 +1436,9 @@ def festival(C, H, gates):
     dressing.only_lights(rig, ['Wumen_platform'])
     # (no lanterns on the 午門 parapets: arms fixed to the wall read as modern sconces; the wall
     # is lit from the forecourt by the dragon-post lanterns and the 鳌山)
-    # 6. 鳌山 in the 午門 forecourt (south part), facing north toward the tower
-    dressing.aoshan('Aoshan', 0, -628, L, w=40, d=16, h=21)
+    # 6. the 鰲山 in the 午門 forecourt, astride the way
+    from . import aoshan
+    aoshan.build('Aoshan', 0, -628, L)
     # 7. lantern market street east of 東華門 (燈市), and lit hutong lanes
     P = []
     r = rng(33)

@@ -18,7 +18,8 @@ mb = core.MB()
 core.boxz(mb, -300, -900, -0.1, 300, -300, 0.0)
 mb.obj('ground', [mats.mat('pave')], C)
 if piece == 'aoshan':
-    dressing.aoshan('Aoshan', 0, -628, C, w=40, d=16, h=21)
+    from fc import aoshan
+    aoshan.build('Aoshan', 0, -628, C)
 if piece == 'arch':
     from fc import ming
     ming.lantern_arch('Paifang', 0.0, -628.0, 0.0, C)
