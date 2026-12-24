@@ -1,7 +1,7 @@
 """Make the frames between rendered key frames, so that a film of 4 440 frames costs one render in eight.
 
   python render/render_film.py --blend cache/fc_full.blend --out keys --res 1280x720 --spp 12 --keys 8
-  python render/inbetween.py keys frames [--jobs 4] [--shots S04,S05] [--frames A-B]
+  python render/inbetween.py keys frames [--jobs 4] [--shots S04,S05] [--frames A-B] [--shutter 0.5]
   python render/assemble.py frames film.mp4
 
 The scene hardly moves; the camera does, and its path is known.  So every key frame is carried over to the wanted
@@ -10,7 +10,8 @@ it is seen from there.  What one key frame could not see (behind a column, say) 
 are mixed for each frame of the film, with weights that change smoothly, which also evens out the grain of a render
 with few samples.  People who walk are cut out of the key frames first, soft edges and all.  Of each of their pixels it
 is known which point of whose body it shows, and so where that point is at any other moment of his stride: they are
-carried there by themselves and laid over the rest again, behind whatever stands before them.
+carried there by themselves and laid over the rest again, behind whatever stands before them.  Last, everything is blurred
+along its way across the picture for as long as the shutter of a film camera is open: half of the time.
 
 Needs numpy and OpenCV (pip install opencv-python-headless).  Reads what render_film.py --keys has written: f_####.png,
 z_####.exr (depth), i_####, a_####, r_####.exr (the walkers), walk_S##.npz, shots.json and camera.json; writes f_####.png for every
@@ -188,8 +189,8 @@ class Key:
 class Between:
     """One shot, ready to be asked for any of its frames."""
 
-    def __init__(self, folder, name, first, keyed, cams):
-        self.folder, self.keyed, self.cams, self.have = folder, keyed, cams, {}
+    def __init__(self, folder, name, first, keyed, cams, shutter=0.5):
+        self.folder, self.keyed, self.cams, self.have, self.shutter = folder, keyed, cams, {}, shutter
         p = os.path.join(folder, f'walk_{name.split("_")[0]}.npz')
         self.walks = Walks(p, first) if os.path.exists(p) else None
         if self.walks is not None and not len(self.walks.mesh):
@@ -245,7 +246,7 @@ class Between:
         """Where the pixels of the walkers of key frame k are seen at frame f: (x, y, nearness)."""
         key, men = self.key(k), self.key(k).men
         if f not in men.at:
-            if len(men.at) > 3:
+            if len(men.at) > 4:
                 men.at.clear()
             H, W = key.w.shape
             if men.home is None:
@@ -269,7 +270,7 @@ class Between:
 
     def people(self, k, other, f):
         """The walkers of key frame k as they are at frame f: (colour times cover, cover, trust, nearness, does the other key frame see
-        this too), the last two 0 where there are none."""
+        this too, how far it moves in one frame), the last three 0 where there are none."""
         key, men = self.key(k), self.key(k).men
         H, W = key.w.shape
         if men is None or not len(men.u):
@@ -295,6 +296,10 @@ class Between:
         mx[on], my[on] = x[s] - men.u[s], y[s] - men.v[s]
         see = np.zeros((H, W), np.float32)
         see[on] = too[s]
+        g = f + 1 if f < self.keyed[-1] else f - 1
+        x1, y1, _ = self.goes(k, g)
+        way = np.zeros((H, W, 2), np.float32)
+        way[on] = np.stack([x1 - x, y1 - y], -1)[s] * (g - f)
         near = np.where(on, near, 0)
         n = cv2.blur(on.astype(np.float32), (3, 3)) * 9
         gap = ~on & (n > 4.5)                              # cracks, where he comes nearer or turns
@@ -305,14 +310,14 @@ class Between:
         mx, my = np.where(on, u - mx, -9), np.where(on, v - my, -9)
         p = cv2.remap(men.pic, mx, my, cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
         sure = cv2.remap(men.sure, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=1)
-        return np.clip(p[..., :3], 0, 1), np.clip(p[..., 3], 0, 1), sure, near, see
+        return np.clip(p[..., :3], 0, 1), np.clip(p[..., 3], 0, 1), sure, near, see, way
 
     def walkers(self, a, b, wa, wb, f):
-        """Everybody who walks, at frame f, from the key frames before and after: (colour times cover, cover, nearness) or None."""
+        """Everybody who walks, at frame f, from the key frames before and after: (colour times cover, cover, nearness, motion) or None."""
         A, B = self.people(a, b, f), self.people(b, a, f)
         if A is None or B is None:
             P = A or B
-            return P and (P[0], P[1], P[3])
+            return P and (P[0], P[1], P[3], P[5])
         on = [P[3] > 0 for P in (A, B)]
         g = []
         for p, P, Q, i in ((wa, A, B, 0), (wb, B, A, 1)):
@@ -321,7 +326,7 @@ class Between:
             g.append(p * np.where(on[i], P[2], 1.0) * (1 - blind) + 1e-5)
         tot = g[0] + g[1]
         im = (A[0] * g[0][..., None] + B[0] * g[1][..., None]) / tot[..., None]
-        return im, (A[1] * g[0] + B[1] * g[1]) / tot, np.maximum(A[3], B[3])
+        return im, (A[1] * g[0] + B[1] * g[1]) / tot, np.maximum(A[3], B[3]), np.where(on[0][..., None], A[5], B[5])
 
     def frame(self, f):
         ks = self.keyed
@@ -371,11 +376,12 @@ class Between:
             out += np.clip(C[0], lo, hi) * p[..., None]
             tot += p
         im = out / tot[..., None]
+        near = np.where(A[1] | B[1], np.maximum(A[2] * A[1], B[2] * B[1]), 0).astype(np.float32)
+        men = None
         if self.walks is not None:
             # (halfway between two key frames both have the same say; on one of them, it alone)
             men = self.walkers(a, b, 1 - t * t * (3 - 2 * t), t * t * (3 - 2 * t), f)
             if men:
-                near = np.where(A[1] | B[1], np.maximum(A[2] * A[1], B[2] * B[1]), 0)
                 see = soft((near < 1.02 * men[2]).astype(np.float32), 0.5)
                 im = im * (1 - men[1] * see)[..., None] + men[0] * see[..., None]
         # carrying a picture over by fractions of a pixel softens it, and only the key frames themselves would be crisp: a pulse, three
@@ -387,7 +393,35 @@ class Between:
         e1 = edge(im + 0.5 * fine)
         if e1 > 1.01 * e:
             k = float(np.clip(0.5 * (goal - e) / (e1 - e), -0.9, 1.2))
-        return np.clip(im + k * fine, 0, 1)
+        im = np.clip(im + k * fine, 0, 1)
+        return self.blur(im, f, near, men and (men[3], men[1] * see)) if self.shutter else im
+
+    def blur(self, im, f, near, men):
+        """The picture as the open shutter smears it."""
+        H, W = near.shape
+        g = f + 1 if f < self.keyed[-1] else f - 1
+        a, b, (u, v) = camera(self.cams[f], W), camera(self.cams[g], W), grid(W, H)
+
+        def way(w):
+            x, y, s = project(a, b, u, v, w, None, W, H)
+            return np.stack([x - u, y - v], -1) * ((g - f) * self.shutter) * (s > 0.02)[..., None]
+        m = way(near)
+        far = np.percentile(np.hypot(m[..., 0], m[..., 1]), 99.5)
+        if far > 1:                                       # what is near sweeps over the edge of what is behind it
+            m = way(cv2.dilate(near, box(2 * int(min(far / 2, 12)) + 1)))
+        if men is not None:
+            m += (men[0] * self.shutter - m) * np.clip(men[1], 0, 1)[..., None]
+        size = np.hypot(m[..., 0], m[..., 1])
+        m *= np.minimum(1, 0.06 * W / np.maximum(size, 1e-6))[..., None]
+        n = int(np.clip(np.ceil(min(float(size.max()), 0.06 * W) / 1.5), 1, 32))
+        if n < 2:
+            return im
+        lin, out = im.astype(np.float32) ** 2, 0
+        for t in (np.arange(n) + 0.5) / n - 0.5:
+            x, y = (u + t * m[..., 0]).astype(np.float32), (v + t * m[..., 1]).astype(np.float32)
+            out = out + cv2.remap(lin, x, y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        k = smooth(size, 0.4, 1.2)[..., None]             # (below a pixel there is nothing to smear, only sharpness to lose)
+        return np.sqrt(np.clip(lin + (out / n - lin) * k, 0, 1))
 
 
 def smooth(a, lo, hi):
@@ -396,8 +430,8 @@ def smooth(a, lo, hi):
 
 
 def work(job):
-    src, dst, name, first, frames, keyed, cams = job
-    shot, n = Between(src, name, first, keyed, cams), 0
+    src, dst, name, first, frames, keyed, cams, shutter = job
+    shot, n = Between(src, name, first, keyed, cams, shutter), 0
     for f in frames:
         p = os.path.join(dst, f'f_{f:04d}.png')
         if os.path.exists(p):
@@ -418,6 +452,7 @@ def main():
     ap.add_argument('--jobs', type=int, default=os.cpu_count())
     ap.add_argument('--shots', default='')
     ap.add_argument('--frames', default='')
+    ap.add_argument('--shutter', type=float, default=0.5, help='part of the time between two frames that the shutter is open (0: no blur)')
     a = ap.parse_args()
     meta = json.load(open(os.path.join(a.keys, 'shots.json')))
     cams = {int(k): v for k, v in json.load(open(os.path.join(a.keys, 'camera.json'))).items()}
@@ -438,7 +473,7 @@ def main():
         if len(fs) < s['n'] and not a.frames:
             print(s['name'], f'covered from {keyed[0]} to {keyed[-1]} of {span[0]}-{span[-1]}')
         for k in range(0, len(fs), 32):
-            jobs.append((a.keys, a.out, s['name'], s['first'], fs[k:k + 32], keyed, cams))
+            jobs.append((a.keys, a.out, s['name'], s['first'], fs[k:k + 32], keyed, cams, a.shutter))
     meta.update(step=1, keys=0)
     with open(os.path.join(a.out, 'shots.json'), 'w') as fh:
         json.dump(meta, fh, indent=1)

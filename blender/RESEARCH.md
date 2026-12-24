@@ -20,7 +20,8 @@ was the last Lantern Festival before the palace burned.
 The film is one night, dusk to before dawn, under the full moon of the fifteenth. Each shot has a clock
 time, and **the moon stands where it stood at that time**: its path for 22–23 February 1644 at Beijing was
 computed (local mean time), and it was exactly full at about 23:00. The brightness of the moon in each shot
-is still chosen for the picture.
+is still chosen for the picture. In the last shot a pale band stands low in the east: at 05:20 the first light of
+astronomical twilight was only just beginning, so it is drawn stronger than anyone would have seen it.
 
 | Shot | Local time | Moon: azimuth / height |
 |---|---|---|
@@ -54,6 +55,8 @@ is still chosen for the picture.
 | Element | Ming 1644 (as modelled) | Today |
 |---|---|---|
 | 三大殿 | Ming names, 1627 rebuild. 皇極殿 is nine bays, double-eave 庑殿, on the 8.13 m three-tier 三台 (土-shaped plan). | 太和殿 is the 1695–97 Qing rebuild (11 bays × 5, 64 × 37 m). |
+| 中極殿 | Doors on all four sides: twelve leaves to the south, four on each other side; three flights of steps to the south and north, one to the east and west. This is how 中和殿 stands today, and the model takes it over. | Same building, renamed 中和殿 in 1645. |
+| 午門 | Five openings: three in the face, and the 左掖門 / 右掖門 beside them, whose passages turn a corner; the court used these two for the great audiences. The platform is 12 m high. That the two open in the inner faces of the wings, close to the corner, is from general knowledge. | Rebuilt in 1647 on the same platform; the plan is the Ming one. |
 | 坤寧宮 | Empress's residence with a central door, symmetrical. | Converted by the Qing to a shamanic hall with an off-centre door. |
 | 欽安殿 | Five bays by three, double eaves under a flat top (重檐盝頂) with a finial in its middle, no porch in front. That the finial was gilt is assumed. | Stands since 1420; a porch (抱廈) was added under Qianlong, removed in 1970 and put back in 2005. |
 | 承天門 / 大明門 / 千步廊 | Present, in their Ming forms. The 千步廊 is the long double gallery lining the T-shaped 天街 square. | 天安門 rebuilt in 1651; 大明門 and the 千步廊 are gone. |
@@ -141,6 +144,10 @@ From 《酌中志》 chapters 19 and 20, on the dress of the eunuchs and the fes
   the second month, so they are still worn on this night.
 - **Ordinary eunuchs** wear a dark blue 貼裏 without a badge and the 平巾, a black gauze cap with a strip of
   gauze "over a foot long" hanging behind. They may not wear fur, only a small felt neck wrap (圍脖).
+- **The round cap** (圓帽): inside the Imperial City the eunuchs wore it whenever they had neither the official hat nor
+  the 平巾 on, in winter made of gauze or ramie silk (「皇城內，內臣除官帽、平巾之外，即戴圓帽，冬則以羅或紵為之」). Some of the
+  men about the lanterns wear it.
+- **The hoods** (風帽) of the men in cloaks are not in this text. They rest on what Ming snow paintings generally show.
 - **In rain or snow** they tie the robe up with a flat woven band, eight or nine inches clear of the ground.
   The lantern bearers do so here.
 - **Those near the throne** wear red with a badge, on this day a badge of lanterns (燈景補子).
@@ -189,6 +196,7 @@ are the model's own.
 - On the 斜廊 and the fire of 1679: [The Paper](https://m.thepaper.cn/newsDetail_forward_8106202); on the rebuilding of 1695: [The Paper](https://m.thepaper.cn/baijiahao_16234598).
 - On the size and spacing of the 1627 halls: [Sina](https://finance.sina.com.cn/tech/2020-12-11/doc-iiznezxs6285938.shtml).
 - On the lantern mountain in the two scrolls and later copies: [ifeng / The Paper](https://i.ifeng.com/c/8N9V8YnYrGx); on the 午門 displays and their move to the western park: [Chinawriter](https://www.chinawriter.com.cn/n1/2024/0225/c442005-40182890.html); on their suspension under Wanli: [The Paper](https://www.thepaper.cn/newsDetail_forward_32684610).
+- On the doors and steps of 中和殿: [Palace Museum](https://www.dpm.org.cn/explore/building/236464.html), [Wikipedia, 中和殿](https://zh.wikipedia.org/wiki/中和殿); on the five openings, the use of the 掖門 and the platform of the 午門: [Wikipedia, 午門](https://zh.wikipedia.org/wiki/午門_(北京)); on the height of the terrace: [Wikipedia, 太和殿](https://zh.wikipedia.org/wiki/太和殿).
 - On the dates and the roof of 欽安殿: [Wikipedia, 御花園](https://zh.wikipedia.org/wiki/御花園_(北京故宮)).
 - On the bases of the lamp masts before 乾清宮: [Chinese Social Sciences Net](https://www.cssn.cn/kgxc/kgxc_kgsb/202207/t20220728_5431502.shtml).
 - On the 紅鋪 as Ming guard lodges between wall and moat (abstract only): [Journal of Architectural History](https://www.jgcm.ac.cn/jah/article/doi/10.12329/20969368.2025.03006).
@@ -204,7 +212,7 @@ are the model's own.
 1. **Ming dimensions.** Exact Ming dimensions of most halls are not recorded. Where no Ming figure is known, bay widths and heights come from the surviving Qing buildings, adjusted for documented Ming differences (bay counts, roof types).
 2. **The lantern mountain.** Its form follows two Ming paintings; its place before the 午門 in 1644 is a staging choice (see its section above).
 3. **The city.** The inner city (hutong courtyard blocks) is procedural. It gives correct density and scale for aerial shots; it is not a lot-by-lot reconstruction. The 皇城 wall, its gates, 太廟, 社稷壇 and 正陽門 are placed at their approximate real positions. The palace's side quarters follow the memoir's order with fitted sizes.
-4. **Lighting.** Lantern counts and colours are a festival dressing, not an inventory. Windows are lit warmly but unevenly, and the outer court is kept dark: it was not inhabited at night.
+4. **Lighting.** Lantern counts and colours are a festival dressing, not an inventory. The archways of timber, silk and pine across the southern avenue and beside the way, and the pairs of lanterns on posts before the gates, are designed for the film after the general custom (彩坊, 燈棚). Windows are lit warmly but unevenly, and the outer court is kept dark: it was not inhabited at night.
 5. **People.** Officials in 常服 with winter hats, 大漢將軍 guards and lantern-carrying eunuchs, placed to give scale and life. Their number and grouping are invented. The silk streamers on the lamp masts are a plausible design, not documented.
 6. **Weather.** A clear, still night after a day's snowfall, the moat frozen over and partly blown clear. (The memoir describes the winter ice and the sledges on it: 「凡有冰處，拉拖床以糊口」.) Snow is an artistic choice: late February in Beijing can bring it, but no source was found for the weather of that night.
 7. **Trodden snow.** The paths through the courts follow the gates and halls people would have used, and the watch's round outside the wall. They are invented to fit the plan: from every door by the shortest walk to its gate, widest where most people would have gone.

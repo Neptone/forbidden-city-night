@@ -97,16 +97,23 @@ python render/inbetween.py keys frames            # needs opencv-python-headless
 python render/assemble.py frames film.mp4 --audio render/soundtrack.wav
 ```
 
-`inbetween.py` does not blur one picture into the next. Each key frame is saved with its depth, the path of the camera
-and the path of everyone who walks, so every pixel can be put where it belongs at the moments between; what one key
-frame could not see comes from the next. `tests/t_between.py` compares such frames with really rendered ones.
+`inbetween.py` does not blur one picture into the next. Each key frame is saved with its depth and the path of the
+camera, so every pixel can be put where it belongs at the moments between; what one key frame could not see comes from
+the next, and where the camera uncovers much at once `render_film.py` adds key frames by itself (`--unseen`). People who
+walk are cut out with soft edges; for each of their pixels it is known which point of the body it shows and how the
+stride moves it, so legs and hems swing as they would in a rendered frame. Last, everything is smeared along its way for
+as long as a film camera's shutter is open (`--shutter 0.5`; 0 for none). `tests/t_between.py` compares such frames with
+really rendered ones: 39.6 dB in its small court, where a plain cross-fade reaches 24.3.
 
-`--shots S04,S05` renders single shots; `--frames 1200-1300` renders a range.
+`--shots S04,S05` renders single shots; `--frames 1200-1300` renders a range. A run that was cut short can be started
+again with the same command: finished frames are kept, and empty ones it left behind are rendered again after an hour
+(`--stale 0`: at once, when nobody else works in the folder). After a change to the camera, light or grade in
+`fc/shots.py` or `fc/look.py`, `--rebake` uses it without building the scene again.
 
 Every shot is rendered from its own copy of the scene, stripped of what it cannot see (`fc/cull.py`): about 7 GB
 of memory instead of more than 14. `--whole` keeps everything. `assemble.py` adds a title and an end card and, at
 the start of each shot, a small caption with the place and the hour; `--no-titles` and `--no-captions` leave
-them out.
+them out. `--grain 2.2` sets the film grain, `--size 3840x2160` scales the cut.
 
 ### Render cost (measured on this machine, estimated for GPUs)
 
@@ -135,6 +142,7 @@ The 4K master is therefore a GPU job. This repository includes everything needed
 | `fc/yards.py` | The palace quarters east and west of the axis, after the memoir |
 | `fc/xiyuan.py` | The western park: lakes, island, round fort, bridges |
 | `fc/dressing.py` | Lanterns, lights, lamp stands, masts, braziers, trees, smoke |
+| `fc/caifang.py` | Festival archways of timber, silk and pine, and the seven-row lantern stand before 乾清宮 |
 | `fc/aoshan.py` | The lantern mountain |
 | `fc/snowmap.py` | Sun, shelter and footfall maps that shape the snow, and its drifts |
 | `fc/banks.py` | Shovelled snow banks and loose lumps along the swept ways |
@@ -150,4 +158,4 @@ The 4K master is therefore a GPU job. This repository includes everything needed
 | `fc/shots.py` | The 11-shot camera tour: paths, the moon and light of each shot, captions |
 | `fc/cull.py` | What a shot can see: strips the scene for it before rendering, and gives far roofs a light mesh |
 | `render/` | `render_film.py` the frames, `inbetween.py` the frames between key frames, `assemble.py` cut and encoding, `soundtrack.py` the sound |
-| `tests/` | `t_piece.py` one object (`aoshan`, `figures row=a`, `mast`, `lantern`, `carving` …), `t_cloth.py` a draped robe in clay, `t_site.py` part of the palace (`what=wumen,moat,people …`), `t_review.py` the eight review angles, each at the moment of the shot it stands for (`whole=view` keeps what the stripping would remove, to compare), `t_film.py` stills from the tour, `t_between.py` made frames against rendered ones |
+| `tests/` | `t_piece.py` one object (`aoshan`, `figures row=a`, `mast`, `lantern`, `carving` …), `t_cloth.py` a draped robe in clay, `t_site.py` part of the palace (`what=wumen,moat,people …`), `t_review.py` the eight review angles, each a moment of the film (`raw=1` saves the layers before the grade, `whole=view` keeps what the stripping would remove), `t_grade.py` tries grades on such layers in a second, `t_film.py` stills from the tour, `t_between.py` made frames against rendered ones |

@@ -1332,7 +1332,7 @@ def moat_and_ground(C):
     # southern approach paving
     mb = MB()
     paving(mb, -WA, -578.5, WA, -WALL_Y, 0.02, 0)          # 午門 forecourt between the arms
-    paving(mb, -60, -578, 60, Y['duan'] + 15, 0.02, 0)
+    paving(mb, -60, Y['duan'] + 15, 60, -578.5, 0.02, 0)
     paving(mb, -60, Y['duan'] - 15, 60, Y['chengtian'] + 20, 0.02, 0)
     for r_ in ((-232, Y['tianjie'] - 22, 232, Y['chengtian'] - 20), (-232, Y['chengtian'] - 20, -60, Y['chengtian']), (60, Y['chengtian'] - 20, 232, Y['chengtian'])):
         for q in _cut([r_], river):

@@ -129,7 +129,7 @@ else:
     import numpy as np
     made = os.path.join(out, 'made')
     shutil.rmtree(made, ignore_errors=True)
-    subprocess.run([sys.executable, os.path.join(ROOT, 'render', 'inbetween.py'), KEYS, made, '--jobs', kw.get('jobs', '2')], check=True)
+    subprocess.run([sys.executable, os.path.join(ROOT, 'render', 'inbetween.py'), KEYS, made, '--jobs', kw.get('jobs', '2'), '--shutter', kw.get('shutter', '0')], check=True)
     rd = lambda p: cv2.imread(p, cv2.IMREAD_UNCHANGED)[:, :, :3].astype(np.float32) / 65535
     ks = sorted(int(f[2:6]) for f in os.listdir(KEYS) if f.startswith('f_'))
     n = ks[-1]
