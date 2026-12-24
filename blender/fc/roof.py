@@ -464,7 +464,7 @@ class Roof:
         # or two wide in the middle, the tiles bare in them, most of them in the lower half of the slope.
         torn = []
         if not self.lod and run > 2.6 and self.shelter <= 0.4:
-            for _ in range(min(6, rg.poisson(0.03 * uh * min(run, 9.0) ** 0.5 + 0.35))):
+            for _ in range(min(4, rg.poisson(0.02 * uh * min(run, 9.0) ** 0.5 + 0.2))):
                 wd = rg.uniform(0.9, 3.4) * min(1.0, run / 5.0 + 0.3)
                 uc, dc = rg.uniform(-0.86, 0.86) * uh, run * float(rg.choice([rg.uniform(0.1, 0.4), rg.uniform(0.1, 0.4), rg.uniform(0.5, 0.82)]))
                 t = np.clip(1 - ((U - uc) / wd) ** 2, 0.0, 1.0)
@@ -525,7 +525,7 @@ class Roof:
                 x = D - line[:, None]
                 # (the lower lip has crept off and is rounded; the upper one stands as it tore)
                 f = np.maximum(np.interp(-x, [0.0, 0.03, 0.09], [0.0, 0.7, 1.0]), np.interp(x - gap[:, None], [0.0, 0.02, 0.07], [0.0, 0.88, 1.0]))
-                hold = np.where(chan, np.clip(0.6 * r / thick.mean(1), 0.0, 1.0), 0.0)[:, None]                  # (and in the channels a little is left)
+                hold = np.where(chan, np.clip(0.1 * r / thick.mean(1), 0.0, 1.0), 0.0)[:, None]                  # (in the channels a film: full, they made a zip fastener of it)
                 h = np.where((gap > 0.02)[:, None], np.minimum(h, np.maximum(f, hold)), h)
         else:
             h[:, :hb.shape[1]] *= hb
