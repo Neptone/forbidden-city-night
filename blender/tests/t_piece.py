@@ -50,7 +50,20 @@ if piece == 'figures':                        # a line-up at close range: offici
         instance(f'show_{x}_{y}', ob, [(x, y, 0.0)], quat_z(np.array([yaw])), None, C, attrs={'pcol': np.array([pc])})
     from fc import figures
     row_ = kw.get('row', 'a')
-    if row_ == 'a':
+    def show_men(x0):
+        """The carriers of the lanterns, `poles` 0-5, those of `ranks` 1 in red, each lit by his own lantern."""
+        rk_ = [int(q) for q in kw.get('ranks', '0').split(',')]
+        for i_, v_ in enumerate(int(q) for q in kw.get('poles', '0,1,2,3,4,5').split(',')):
+            r1 = rk_[i_ % len(rk_)]
+            ob_ = bpy.data.objects.new(f'b{i_}', figures.bearer(v_, r1).data); C.objects.link(ob_); ob_['pcol'] = 0.8 if r1 else 0.2; ob_.location = (x0 + 1.25 * i_, -628.8 + 0.7 * (i_ % 2), 0); ob_.rotation_euler = (0, 0, float(kw.get('turn', 0)))
+            if 'ph' in kw:
+                k_ = ob_.data = ob_.data.copy()
+                k_.shape_keys.key_blocks[f"w{(int(kw['ph']) + 3 * i_) % 8}"].value = 1.0
+            lt = bpy.data.lights.new('l', 'POINT'); lt.energy = float(kw.get('power', 11)); lt.color = dressing.LIGHT_COLORS['red']; lt.shadow_soft_size = 0
+            o = bpy.data.objects.new('l', lt); C.objects.link(o); o.parent = ob_; o.location = figures.lantern_pos(v_)
+    if row_ == 'c':
+        show_men(-2.0)
+    elif row_ == 'a':
         for i_, nm_ in enumerate(kw.get('who', 'gong,cold,point,behind,talk,beard,old,gaze,ear,stout,cloaked,cloaked2').split(',')):
             show(figures.official(nm_, i_ % 2), -5.4 + i_ * 0.98, -629.0 - 0.25 * (i_ % 2), 0.35 * math.sin(i_ * 2.1) + float(kw.get('turn', 0)), (0.1, 0.55, 0.85)[i_ % 3])
     else:
@@ -58,11 +71,10 @@ if piece == 'figures':                        # a line-up at close range: offici
             show(figures.eunuch(nm_, rk_), -5.0 + i_ * 1.15, -629.0, 0.3 * math.sin(i_ * 2.1) + float(kw.get('turn', 0)), 0.8 if rk_ else 0.2)
         show(figures.guard(), 0.2, -629.0, -0.15 + float(kw.get('turn', 0)), 0.05)
         show(figures.guard(1), -1.0, -629.3, -0.15 + float(kw.get('turn', 0)), 0.05)
-        for i_ in range(len(figures.POLES)):
-            ob_ = bpy.data.objects.new(f'b{i_}', figures.bearer(i_).data); C.objects.link(ob_); ob_['pcol'] = 0.2; ob_.location = (1.7 + 1.25 * i_, -628.8, 0); ob_.rotation_euler = (0, 0, float(kw.get('turn', 0)))
+        show_men(1.7)
     if row_ == 'w':
         people.procession(C, C, 'Walk', (-3.4, -631.6, 0), -math.pi / 2, 4, (1, 100), files=(0.0,), seed=1, spacing=2.1, power=20.0)
-    for x in (-4, 3):
+    for x in (-4, 3) if row_ != 'c' else ():
         lt = bpy.data.lights.new('l', 'POINT'); lt.energy = 160; lt.color = (1, 0.5, 0.25); lt.shadow_soft_size = 0.15
         o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (x, -634.5, 3.2)
     if 'frame' in kw:

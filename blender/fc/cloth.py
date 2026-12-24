@@ -215,16 +215,28 @@ def gait(p, ph, amp=1.0):
 
 
 # ─────────────────────────────────────────────────────────── the patterns
-def robe(hem=0.46, z0=0.075, chest=0.275, cuff=0.98, bag=0.48, wrist=0.25, nz=48, na=16, nx=30, ks=32, neck=0.08):
+def robe(hem=0.46, z0=0.075, chest=0.275, cuff=0.98, bag=0.48, wrist=0.25, nz=48, na=16, nx=30, ks=32, neck=0.08, skirt=None, tuck=None):
     """The flat pattern of a round-collared robe with 琵琶袖 sleeves, laid round the outstretched body.
     hem: half the width of the skirt at its edge; bag: greatest depth of the sleeve; wrist: depth of its
     mouth; cuff: how far out the sleeve reaches (well past the hand: 袖長過手).
-    Returns V, F, pat (x, z on the pattern, 0 front / 1 back) and the vertices to be held at either wrist."""
+    skirt: a 貼裏 instead - from the waist seam (height, half its width) down a skirt of many pleats, `hem` half its width at the
+    edge; the rows below it are laid out already pleated, four columns to a pleat.  tuck: (0 front / 1 back, where between the side
+    seams, -1 to 1) of the corner of the skirt that is tucked into the band.
+    Returns V, F, pat (x, z on the pattern, 0 front / 1 back) and the vertices to be held: at either wrist, L and R; with a
+    skirt also W, the waist, as (vertex, side, u), and T, the corner tucked up."""
     ztop, zarm = 1.475, 1.135
-    zs = np.concatenate([np.linspace(z0, zarm, nz, endpoint=False), np.linspace(zarm, ztop, na + 1)])
+    if skirt:
+        zw, ww = skirt
+        nu = int(round((zarm - zw) / 0.026))
+        zs = np.concatenate([np.linspace(z0, zw, nz - nu, endpoint=False), np.linspace(zw, zarm, nu, endpoint=False), np.linspace(zarm, ztop, na + 1)])
+        iw = nz - nu
+    else:
+        zs = np.concatenate([np.linspace(z0, zarm, nz, endpoint=False), np.linspace(zarm, ztop, na + 1)])
     ia, iN = nz, nz + na
 
     def hw(z):
+        if skirt:
+            return ww + (hem - ww) * (zw - z) / (zw - z0) if z < zw else np.interp(z, [zw, zarm, ztop], [ww, chest, chest - 0.01])
         return np.interp(z, [z0, 0.45, 0.8, 1.0, zarm, ztop], [hem, hem * 0.88, hem * 0.76, 0.318 if hem > 0.4 else 0.3, chest, chest - 0.01])
 
     def low(x):                                                 # lower edge of the sleeve
@@ -262,6 +274,18 @@ def robe(hem=0.46, z0=0.075, chest=0.275, cuff=0.98, bag=0.48, wrist=0.25, nz=48
                     elif i > iN - 5:
                         dp = max(dp, 0.095 * c)
                 y = 0.0 if seam else sg * dp
+                if skirt and z < zw + 0.08:
+                    # round the legs in an ever wider oval, the cloth that is too much for it standing in pleats
+                    t = (zw - z) / (zw - z0)
+                    W, D = np.interp(t, [0, 1], [ww * 0.98, 0.4]), np.interp(t, [0, 1], [0.2, 0.34])
+                    cell, step = 2 * w / nx, math.pi * (W + D) / 2 / nx
+                    a = math.sqrt(max(cell ** 2 - step ** 2, 0.0)) * (0.0, 1.0, 0.0, -1.0)[(j + side * nx) % 4]
+                    th = u * math.pi / 2
+                    k = _s((zw + 0.08 - z) / 0.08)
+                    x_, y_ = (W + a) * math.sin(th), sg * (D + a) * math.cos(th) * (0.0 if seam else 1.0)
+                    put((side, i, j), x + (x_ - x) * k, y + (y_ - y) * k, z, side)
+                    pat[-1] = (x, z, side)
+                    continue
                 put((side, i, j), x, y, zz if not seam else z, side)
         for i in range(iN):
             for j in range(nx):
@@ -291,7 +315,34 @@ def robe(hem=0.46, z0=0.075, chest=0.275, cuff=0.98, bag=0.48, wrist=0.25, nz=48
     for k_, s in ((0, 'L'), (1, 'R')):
         k = ks - 3
         held[s] = sorted({idx[(side, 's', k_, i, k)] for side in (0, 1) for i in range(iN - 4, iN + 1)})
+    if skirt:
+        held['W'] = sorted({idx[(side, iw, j)]: (side, -1 + 2 * j / nx, (0.0, 1.0, 0.0, -1.0)[(j + side * nx) % 4]) for side in (0, 1) for j in range(nx + 1)}.items())
+        if tuck:
+            j0 = int(round((tuck[1] + 1) / 2 * nx))
+            held['T'] = [idx[(tuck[0], i, j)] for i in range(2) for j in range(j0 - 3, j0 + 4)]
     return V, F, np.array(pat, float), held
+
+
+def girded(p, spec, V, held, t=1.0, tuck=None):
+    """Where the waist of a skirt belongs in pose p: gathered under the band `spec` (t 0..1: from where the pattern has it to
+    there); and the corner of the skirt that is tucked into the band."""
+    w, d, z, tilt = spec
+    q, R = joints(p)['spine'](z - 0.925)
+    out = {}
+    for k, (side, u, c) in held['W']:
+        th = u * math.pi / 2
+        x, y = (w - 0.018 + 0.003 * c) * math.sin(th), (1.0 if side else -1.0) * (d - 0.018 + 0.003 * c) * math.cos(th)
+        out[k] = V[k] + (q + R @ np.array([x, y, tilt * y / d]) - V[k]) * _s(t / 0.62)
+    if tuck and held.get('T'):
+        T = V[held['T']]
+        th, sg = tuck[1] * math.pi / 2, 1.0 if tuck[0] else -1.0
+        n = np.array([math.sin(th), sg * math.cos(th), 0.0])
+        c = q + R @ np.array([(w + 0.02) * n[0], (d + 0.02) * n[1], 0.012])
+        m = T.mean(0)
+        e = _s((t - 0.25) / 0.75)
+        for k, v in zip(held['T'], T):
+            out[k] = v + (c + (v - m) * np.array([0.35, 0.35, 0.35]) - v) * e + n * 0.3 * math.sin(math.pi * e)
+    return out
 
 
 def cuffs(p, V, held):
@@ -327,14 +378,14 @@ def cloak(z0=0.36, flare=0.72, nz=34, nu=62):
     return np.array(V, float), F, np.array(pat, float)
 
 
-def hoop(p, w, d, z, tilt, r=0.013, n=44, m=6):
+def hoop(p, w, d, z, tilt, r=0.013, n=44, m=6, tall=2.4):
     """The belt: a stiff ring round the waist, following the lean of the back."""
     J = joints(p)
     q, R = J['spine'](z - 0.925)
     a = np.linspace(0, 2 * math.pi, n, endpoint=False)
     b = np.linspace(0, 2 * math.pi, m, endpoint=False)
     A, B = np.meshgrid(a, b, indexing='ij')
-    P = np.stack([(w + r * np.cos(B)) * np.cos(A), (d + r * np.cos(B)) * np.sin(A), 2.4 * r * np.sin(B) + tilt * np.sin(A)], -1).reshape(-1, 3)
+    P = np.stack([(w + r * np.cos(B)) * np.cos(A), (d + r * np.cos(B)) * np.sin(A), tall * r * np.sin(B) + tilt * np.sin(A)], -1).reshape(-1, 3)
     F = [(i * m + j, ((i + 1) % n) * m + j, ((i + 1) % n) * m + (j + 1) % m, i * m + (j + 1) % m) for i in range(n) for j in range(m)]
     return q + P @ R.T, F
 
@@ -355,8 +406,17 @@ def _girdle(p, mw, md, z, tilt=0.0):
 
 
 OFF = dict(kind='robe', cut={}, belt=(0.045, 0.04, 0.985, 0.03))                                    # officials: a loose stiff belt
-# 貼裏 of the palace eunuchs: a full pleated skirt, tied in at the waist and tied up clear of the snow
-EUN = dict(kind='robe', cut=dict(hem=0.56, z0=0.3, chest=0.262, cuff=0.86, bag=0.32, wrist=0.17, nz=42), belt=(0.014, 0.012, 1.03, 0.0))
+# 貼裏 of the palace eunuchs: wide sleeves, a skirt of twenty-seven deep pleats, the top pulled up through a broad woven band and
+# falling over it, so that the hem swings "eight or nine inches" clear of the snow
+SKIRT = dict(z0=0.2, hem=0.76, skirt=(0.93, 0.27))
+EUN = dict(kind='robe', cut=dict(SKIRT, chest=0.268, cuff=0.88, bag=0.43, wrist=0.2, nz=38, nx=54), belt=(0.034, 0.032, 0.985, 0.0))
+
+
+def eun(_like=EUN, **k):
+    """The cut of EUN with some of its measures changed."""
+    return dict(_like, cut=dict(_like['cut'], **k))
+
+
 FIGURES = {
     # hands joined in the sleeves before the breast
     'gong': dict(OFF, pose=_p(handL=(0.045, -0.27, 1.13), handR=(-0.045, -0.27, 1.13), elbL=(1.0, 0.25, -0.5), elbR=(-1.0, 0.25, -0.5), head=(0.0, -0.05, 0.0))),
@@ -400,20 +460,20 @@ FIGURES = {
     'reach': dict(EUN, pose=_p(cuffL=-0.12, cuffR=-0.12, handR=(-0.16, -0.3, 1.86), handL=(0.1, -0.33, 1.62), elbR=(-1.0, -0.2, -0.3), elbL=(1.0, -0.2, -0.4), lean=-0.05, head=(0.0, -0.42, 0.0),
                               footL=(0.1, -0.12, 0, 0), footR=(-0.12, 0.1, 0, 0))),
     'tray': dict(EUN, pose=_p(cuffL=-0.12, cuffR=-0.12, handL=(0.17, -0.36, 1.12), handR=(-0.17, -0.36, 1.12), elbL=(0.8, 0.5, -0.6), elbR=(-0.8, 0.5, -0.6), lean=0.0)),
-    'bearer': dict(EUN, walk=True, pose=_p(cuffL=-0.12, cuffR=-0.12, handL=(0.17, -0.33, 1.42), handR=(0.03, -0.27, 1.08), elbL=(1.0, 0.1, -0.5), elbR=(-1.0, 0.4, -0.5), lean=0.05, twist=0.12)),
+    'bearer': dict(eun(tuck=(1, -0.66)), walk=True, pose=_p(cuffL=-0.12, cuffR=-0.12, handL=(0.17, -0.33, 1.42), handR=(0.03, -0.27, 1.08), elbL=(1.0, 0.1, -0.5), elbR=(-1.0, 0.4, -0.5), lean=0.05, twist=0.12)),
     # the same man standing with his pole
-    'holder': dict(EUN, pose=_p(cuffL=-0.12, cuffR=-0.12, handL=(0.17, -0.33, 1.42), handR=(0.03, -0.27, 1.08), elbL=(1.0, 0.1, -0.5), elbR=(-1.0, 0.4, -0.5), lean=0.03, twist=0.1, head=(0.1, -0.15, 0.0),
+    'holder': dict(eun(tuck=(1, -0.66)), pose=_p(cuffL=-0.12, cuffR=-0.12, handL=(0.17, -0.33, 1.42), handR=(0.03, -0.27, 1.08), elbL=(1.0, 0.1, -0.5), elbR=(-1.0, 0.4, -0.5), lean=0.03, twist=0.1, head=(0.1, -0.15, 0.0),
                                footL=(0.1, -0.05, 0, 0), footR=(-0.13, 0.04, 0, 0))),
 }
 # others of the lantern party.  One carries his lantern low on a short stick, the other hand up his sleeve, hunched against the
 # cold and turned to the man beside him; one, stouter, has his pole over the shoulder, the lantern swaying behind him
 _low = dict(cuffR=-0.12, handR=(-0.25, -0.33, 1.0), handL=(0.03, -0.25, 1.08), elbR=(-1.0, 0.5, -0.3), elbL=(1.0, 0.4, -0.4))
 _sho = dict(cuffL=-0.12, cuffR=-0.12, handR=(-0.15, -0.31, 1.24), handL=(-0.05, -0.36, 1.04), elbR=(-1.0, 0.3, -0.5), elbL=(0.9, 0.1, -0.6))
-FIGURES['low_w'] = dict(EUN, cut=dict(EUN['cut'], hem=0.5, z0=0.19), walk=True, pose=_p(**_low, lean=0.12, shrug=0.02, head=(0.38, 0.1, 0.04), stride=0.27))
-FIGURES['low_s'] = dict(EUN, cut=dict(EUN['cut'], hem=0.5, z0=0.19), pose=_p(**_low, lean=0.09, shrug=0.02, side=0.04, hip=(0.03, 0.0, -0.01), head=(0.3, 0.1, 0.05), footL=(0.1, 0.0, 0, 0),
+FIGURES['low_w'] = dict(eun(z0=0.17, hem=0.7), walk=True, pose=_p(**_low, lean=0.12, shrug=0.02, head=(0.38, 0.1, 0.04), stride=0.27))
+FIGURES['low_s'] = dict(eun(z0=0.17, hem=0.7), pose=_p(**_low, lean=0.09, shrug=0.02, side=0.04, hip=(0.03, 0.0, -0.01), head=(0.3, 0.1, 0.05), footL=(0.1, 0.0, 0, 0),
                                                                           footR=(-0.15, -0.09, 0, 0), turnR=-0.5))
-FIGURES['shoulder_w'] = dict(EUN, cut=dict(EUN['cut'], hem=0.6, z0=0.36, chest=0.285), walk=True, pose=_p(**_sho, girth=1.16, lean=0.07, head=(-0.22, 0.02, -0.05), stride=0.32))
-FIGURES['shoulder_s'] = dict(EUN, cut=dict(EUN['cut'], hem=0.6, z0=0.36, chest=0.285), pose=_p(**_sho, girth=1.16, lean=-0.02, head=(-0.3, -0.12, 0.0), footL=(0.14, -0.05, 0, 0),
+FIGURES['shoulder_w'] = dict(eun(z0=0.24, hem=0.8, chest=0.29, skirt=(0.93, 0.3), tuck=(0, 0.6)), walk=True, pose=_p(**_sho, girth=1.16, lean=0.07, head=(-0.22, 0.02, -0.05), stride=0.32))
+FIGURES['shoulder_s'] = dict(eun(z0=0.24, hem=0.8, chest=0.29, skirt=(0.93, 0.3), tuck=(0, 0.6)), pose=_p(**_sho, girth=1.16, lean=-0.02, head=(-0.3, -0.12, 0.0), footL=(0.14, -0.05, 0, 0),
                                                                                          footR=(-0.12, 0.03, 0, 0), turnL=0.4, turnR=-0.3))
 
 
@@ -591,9 +651,10 @@ def run(name):
     man = _mesh(bpy, 'man', keys[0], F0)
     _animate(man, keys, fr)
     _collider(man)
+    skirt, tall = fig['cut'].get('skirt'), 4.0 if fig['cut'].get('skirt') else 2.4
     if fig['belt']:
         w, d, z, tilt = fig['belt']
-        ks = [hoop(p, w * f, d * f, z, tilt) for f in np.interp(np.linspace(0, 1, 8), [0, 1], [1.95, 1.0])]
+        ks = [hoop(p, w * f, d * f, z, tilt, tall=tall) for f in np.interp(np.linspace(0, 1, 8), [0, 1], [2.3 if skirt else 1.95, 1.0])]
         bf = [1] + [int(8 + 26 * k / 6) for k in range(7)]
         bk = [ks[0][0]] + [k[0] for k in ks[1:]]
         bk[1] = ks[0][0]
@@ -601,7 +662,7 @@ def run(name):
         if walk:
             for c in range(3 * CYCLE // 2 + 1):
                 bf.append(base + 2 * c)
-                bk.append(hoop(step(c - 1), w, d, z, tilt)[0])
+                bk.append(hoop(step(c - 1), w, d, z, tilt, tall=tall)[0])
         _animate(belt, bk, bf)
         _collider(belt, friction=30.0, thick=0.006)
     V, F, pat, held = robe(**fig['cut'])
@@ -615,9 +676,13 @@ def run(name):
         W, c = V.copy(), cuffs(q, V, held)
         for s in 'LR':
             W[held[s]] += (c[s] - W[held[s]]) * _s(i / 5)
+        if skirt:
+            for k, v in girded(q, fig['belt'], V, held, min(i / 10, 1.0), fig['cut'].get('tuck')).items():
+                W[k] = v
         rk.append(W)
     _animate(ob, rk, fr)
-    _cloth(bpy, ob, end, pins=held['L'] + held['R'])
+    pins = held['L'] + held['R'] + [k for k, _ in held.get('W', [])] + held.get('T', [])
+    _cloth(bpy, ob, end, pins=pins, **fig.get('cloth', {}))
     out, shots = None, []
     take = {base + 2 * CYCLE + int(round(CYCLE * k / PHASES)): k for k in range(PHASES)} if walk else {}
     for f in range(1, end + 1):

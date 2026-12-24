@@ -54,7 +54,7 @@ def fill(im, ok, least=1.0):
 
 class Stride:
     """The points of one walker's mesh at rest, and how far each pose of the stride takes the points about any place."""
-    CELL = 0.03
+    CELL = 0.012
 
     def __init__(self, rest, pose):
         self.n = len(pose)
@@ -82,13 +82,18 @@ class Stride:
             d2 = ((r - self.mid[i]) ** 2).sum(-1)
             cells.append((i, np.where(self.keys[i] == k, d2, np.inf)))
         near = np.min([d2 for _, d2 in cells], axis=0)
+        far = np.nonzero(~np.isfinite(near))[0]              # in the middle of a large face: the nearest point there is
+        for a in range(0, len(far), 512):
+            j = far[a:a + 512]
+            d2 = ((r[j][:, None] - self.mid[None]) ** 2).sum(-1)
+            out[j] = self.move[np.argmin(d2, 1)]
         tot = np.zeros(len(r), np.float32)
         for i, d2 in cells:                              # (the nearest points say most: a robe and what is worn under it do not move alike)
             m = np.isfinite(d2)
-            g = np.exp(-(d2[m] - near[m]) / (2 * 0.008 ** 2)).astype(np.float32)
+            g = np.exp(-(d2[m] - near[m]) / (2 * 0.006 ** 2)).astype(np.float32)
             out[m] += self.move[i[m]] * g[:, None, None]
             tot[m] += g
-        return out / np.maximum(tot, 1e-6)[:, None, None]
+        return np.where((tot > 0)[:, None, None], out / np.maximum(tot, 1e-6)[:, None, None], out)
 
 
 class Walks:

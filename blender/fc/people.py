@@ -19,10 +19,11 @@ from .tex import p as T_
 
 
 # ─────────────────────────────────────────────────────────── materials
-def _gown(b, base, badge):
+def _gown(b, base, badge, skirt=False):
     """Heavy silk cut from the pattern of fc.cloth (UV: x and height on the pattern, front +50, back +60):
     a damask of cloud roundels showing only as a change of sheen, fine creases, the hem dark with wet and
-    crusted with the snow it has swept.  badge: 0 or 1 = which embroidered square sits on breast and back."""
+    crusted with the snow it has swept.  badge: 0 or 1 = which embroidered square sits on breast and back.
+    skirt: a 貼裏 - crossed at the breast with a white collar, close pleats pressed in below the waist seam, a paler lining."""
     uv = b.sep(b.coord('UV'))
     back = b.math('GREATER_THAN', uv[0], 55.0)
     x = b.math('SUBTRACT', uv[0], b.mixf(back, figures.FRONT_UV, figures.BACK_UV))
@@ -46,6 +47,31 @@ def _gown(b, base, badge):
     col = b.mixc(1.0, base, b.comb(f, f, f), 'MULTIPLY')
     rough = b.mixf(fig, 0.8, 0.6)
     metal = None
+    relief = crease
+    if skirt:
+        sk = cloth.EUN['cut']
+        (zw, ww), z0, hem = sk['skirt'], sk['z0'], sk['hem']
+        below = b.math('SUBTRACT', zw, z)
+        hw_ = b.math('ADD', ww, b.math('MULTIPLY', below, (hem - ww) / (zw - z0)))
+        pl = b.math('FRACT', b.math('ADD', b.math('MULTIPLY', b.math('DIVIDE', x, hw_), 27.0), 60.0))      # folded all one way, two to each deep fold
+        fold = b.math('MULTIPLY', b.math('POWER', pl, 0.6), b.maprange(below, 0.0, 0.5, 1.0, 0.25))
+        fold = b.math('MULTIPLY', fold, b.math('GREATER_THAN', below, 0.0))
+        relief = b.math('ADD', b.math('MULTIPLY', crease, 0.8), b.math('MULTIPLY', fold, 1.5))
+        lap = b.maprange(pl, 0.0, 0.16, 0.22, 1.0)                                # dark where one fold goes under the next
+        dk = b.mixf(b.math('MULTIPLY', b.math('GREATER_THAN', below, 0.0), b.maprange(below, 0.0, 0.6, 0.95, 0.45)), 1.0, lap)
+        col = b.mixc(1.0, col, b.comb(dk, dk, dk), 'MULTIPLY')
+        # 交領: the left side crosses over the right; a collar of white silk is tacked over the band's upper part
+        front = b.math('SUBTRACT', 1.0, back)
+        for (x0, zt), (x1, zb), end in (((-0.07, 1.47), (0.05, 1.345), 1.0), ((0.07, 1.47), (-0.262, 1.125), 0.52)):
+            dx, dz = x1 - x0, zb - zt
+            ln = math.hypot(dx, dz)
+            tt = b.math('DIVIDE', b.math('ADD', b.math('MULTIPLY', b.math('SUBTRACT', x, x0), dx / ln), b.math('MULTIPLY', b.math('SUBTRACT', z, zt), dz / ln)), ln)
+            ss = b.math('ABSOLUTE', b.math('ADD', b.math('MULTIPLY', b.math('SUBTRACT', x, x0), dz / ln), b.math('MULTIPLY', b.math('SUBTRACT', z, zt), -dx / ln)))
+            on = b.math('MULTIPLY', b.math('MULTIPLY', front, b.math('LESS_THAN', b.math('ABSOLUTE', b.math('SUBTRACT', tt, 0.5)), 0.5)), b.maprange(ss, 0.024, 0.027, 1.0, 0.0))
+            edge = b.math('MULTIPLY', b.math('MULTIPLY', front, b.math('LESS_THAN', b.math('ABSOLUTE', b.math('SUBTRACT', tt, 0.5)), 0.5)), b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', ss, 0.027)), 0.0, 0.004, 0.75, 0.0))
+            white = b.math('MULTIPLY', on, b.math('LESS_THAN', tt, end))
+            col = b.mixc(white, b.mixc(edge, col, (0.002, 0.004, 0.01)), (0.42, 0.4, 0.36))
+        col = b.mixc(b.geom('Backfacing'), col, b.mixc(1.0, (0.12, 0.17, 0.26), b.comb(k, k, k), 'MULTIPLY'))
     if badge is not None:
         hw = 0.178
         zc = b.mixf(back, 1.175, 1.215)
@@ -71,8 +97,9 @@ def _gown(b, base, badge):
         crust = b.maprange(b.math('ADD', b.math('MULTIPLY', oz, -7.0), b.noise(o, 70.0, 4, 0.7)), -0.02, 0.5, 0.0, 0.62)
         col = b.mixc(crust, col, tuple(c * 0.9 for c in mats.SNOW['col']))
         col, rough = _dust(b, col, rough, thr=0.62, cover=0.2, scale=55.0)
-    p = b.principled(base=col, rough=rough, normal=b.bump(crease, 0.55, 0.014), **({'metal': metal} if metal is not None else {}))
-    for nm, v_ in (('Sheen Weight', 0.25), ('Sheen Roughness', 0.5), ('Specular IOR Level', 0.28)):
+    p = b.principled(base=col, rough=rough, normal=b.bump(relief, 0.55, 0.014), **({'metal': metal} if metal is not None else {}))
+    # (a white sheen turned the blue robes grey under the lanterns)
+    for nm, v_ in (('Sheen Weight', 0.1 if skirt else 0.25), ('Sheen Roughness', 0.5), ('Specular IOR Level', 0.16 if skirt else 0.28), *((('Sheen Tint', (0.16, 0.34, 1.0, 1.0)),) if skirt else ())):
         if nm in p.inputs:
             p.inputs[nm].default_value = v_
     b.out(p)
@@ -95,8 +122,9 @@ def m_robe_dark(name):
     b = NB(m.node_tree)
     pc = b.attr('pcol', 'INSTANCER', 'Fac')
     rnd = b.n('ShaderNodeObjectInfo').outputs['Random']
-    blue = b.ramp(rnd, [(0.0, (0.028, 0.045, 0.11)), (0.4, (0.04, 0.062, 0.14)), (0.7, (0.034, 0.066, 0.115)), (1.0, (0.052, 0.08, 0.155))])
-    _gown(b, b.mixc(b.math('GREATER_THAN', pc, 0.5), blue, (0.33, 0.03, 0.022)), 1)
+    # indigo dyed many times over: almost no red in it, or an amber lamp makes it grey
+    blue = b.ramp(rnd, [(0.0, (0.006, 0.026, 0.14)), (0.4, (0.009, 0.038, 0.185)), (0.7, (0.007, 0.044, 0.165)), (1.0, (0.013, 0.05, 0.215))])
+    _gown(b, b.mixc(b.math('GREATER_THAN', pc, 0.5), blue, (0.27, 0.02, 0.014)), 1, skirt=True)
     return m
 
 
@@ -212,9 +240,39 @@ def m_sash(name):
     rnd = b.n('ShaderNodeObjectInfo').outputs['Random']
     o = b.coord('Object')
     w = b.noise(b.vmath('MULTIPLY', o, (1.0, 1.0, 1.6)), 90.0, 2, 0.6)
-    col = b.mixc(b.math('GREATER_THAN', rnd, 0.55), (0.1, 0.022, 0.07), (0.02, 0.08, 0.075))
+    col = b.mixc(b.math('GREATER_THAN', rnd, 0.55), (0.05, 0.014, 0.045), (0.014, 0.055, 0.055))
     k = b.maprange(w, 0.3, 0.7, 0.7, 1.15)
-    b.out(b.principled(base=b.mixc(1.0, col, b.comb(k, k, k), 'MULTIPLY'), rough=0.9, sheen=0.5, normal=b.bump(w, 0.5, 0.004)))
+    b.out(b.principled(base=b.mixc(1.0, col, b.comb(k, k, k), 'MULTIPLY'), rough=0.9, sheen=0.12, normal=b.bump(w, 0.5, 0.004)))
+    return m
+
+
+def m_band(name):
+    """扁辮, the broad flat band a man ties his robe up with: plaited of undyed, madder-red or green yarn (UV in metres)."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    rnd = b.math('FRACT', b.math('MULTIPLY', b.n('ShaderNodeObjectInfo').outputs['Random'], 7.3))
+    u, v, _ = b.sep(b.coord('UV'))
+    col = b.ramp(rnd, [(0.0, (0.3, 0.2, 0.085)), (0.5, (0.26, 0.17, 0.075)), (0.52, (0.2, 0.024, 0.014)), (0.8, (0.2, 0.024, 0.014)), (0.82, (0.05, 0.13, 0.085)), (1.0, (0.05, 0.13, 0.085))])
+    # a plait: strands slanting in toward the middle line from either edge
+    s = b.math('SUBTRACT', b.math('ADD', b.math('DIVIDE', u, 0.011), b.math('MULTIPLY', b.math('ABSOLUTE', b.math('SUBTRACT', v, 0.032)), 95.0)), 0.0)
+    st = b.math('ABSOLUTE', b.math('SUBTRACT', b.math('FRACT', b.math('ADD', s, 50.0)), 0.5))
+    g = b.maprange(st, 0.3, 0.5, 1.0, 0.45)
+    n = b.maprange(b.noise(b.coord('Object'), 60.0, 3, 0.6), 0.3, 0.7, 0.75, 1.12)
+    k = b.math('MULTIPLY', g, n)
+    b.out(b.principled(base=b.mixc(1.0, col, b.comb(k, k, k), 'MULTIPLY'), rough=0.88, sheen=0.05, normal=b.bump(g, 0.6, 0.003)))
+    return m
+
+
+def m_hemp(name):
+    """Padded breeches of undyed hemp cloth, quilted in rows, grey with wear and wet below the knee."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    o = b.coord('Object')
+    z = b.sep(o)[2]
+    n = b.noise(o, 22.0, 4, 0.6)
+    q = b.math('ABSOLUTE', b.math('SUBTRACT', b.math('FRACT', b.math('MULTIPLY', z, 21.0)), 0.5))
+    k = b.math('MULTIPLY', b.maprange(n, 0.3, 0.7, 0.75, 1.1), b.math('MULTIPLY', b.maprange(q, 0.42, 0.5, 1.0, 0.7), b.maprange(z, 0.3, 0.5, 0.6, 1.0)))
+    b.out(b.principled(base=b.mixc(1.0, (0.2, 0.175, 0.14), b.comb(k, k, k), 'MULTIPLY'), rough=0.92, normal=b.bump(b.math('ADD', n, b.math('MULTIPLY', q, -1.2)), 0.5, 0.012)))
     return m
 
 
@@ -238,11 +296,11 @@ def m_hat_black(name):
     dusted with the evening's snow."""
     m = new_mat(name)
     b = NB(m.node_tree)
-    dusted, rough = _dust(b, (0.012, 0.012, 0.014), 0.32, thr=0.55, cover=0.6, scale=30.0)
+    dusted, rough = _dust(b, (0.012, 0.012, 0.014), 0.46, thr=0.55, cover=0.6, scale=30.0)
     # (hats only: on the boots, which share this black, the flecks looked like a cow's hide)
     hat = b.math('GREATER_THAN', b.sep(b.attr('rest', 'GEOMETRY', 'Vector'))[2], 1.0)
     col = b.mixc(hat, (0.012, 0.012, 0.014), dusted)
-    b.out(b.principled(base=col, rough=rough))
+    b.out(b.principled(base=col, rough=b.mixf(hat, 0.78, rough)))           # (boots of black felt and greased hide, not lacquer)
     return m
 
 
@@ -251,8 +309,13 @@ def m_hat_gauze(name):
     lamp beyond it to show a little through."""
     m = new_mat(name)
     b = NB(m.node_tree)
-    p = b.principled(base=(0.010, 0.012, 0.022), rough=0.85, sheen=0.25, spec=0.12)
-    t = b.n('ShaderNodeBsdfTranslucent', Color=(0.02, 0.022, 0.035))
+    # a ribbon, not hair: a shade lighter than the cap, bound along its edges and hemmed below (UV: across, and along from the cap)
+    u, v, _ = b.sep(b.coord('UV'))
+    rim = b.math('MAXIMUM', b.math('GREATER_THAN', b.math('ABSOLUTE', b.math('SUBTRACT', u, 0.5)), 0.42), b.math('LESS_THAN', b.math('ABSOLUTE', b.math('SUBTRACT', v, 0.93)), 0.012))
+    weave = b.maprange(b.noise(b.comb(b.math('MULTIPLY', u, 6.0), b.math('MULTIPLY', v, 150.0), 0.0), 1.0, 2, 0.6), 0.3, 0.7, 0.75, 1.15)
+    base = b.mixc(1.0, b.mixc(rim, (0.05, 0.066, 0.115), (0.01, 0.012, 0.02)), b.comb(weave, weave, weave), 'MULTIPLY')
+    p = b.principled(base=base, rough=0.8, sheen=0.05, spec=0.12)
+    t = b.n('ShaderNodeBsdfTranslucent', Color=(0.03, 0.036, 0.055, 1.0))
     mx = b.n('ShaderNodeMixShader')
     mx.inputs[0].default_value = 0.3
     b.link(p.outputs[0], mx.inputs[1])
@@ -295,7 +358,7 @@ def m_linen(name):
     return m
 
 
-for _f in (m_puppet, m_robe, m_robe_dark, m_skin, m_hat_black, m_hat_gauze, m_armor, m_buzi, m_cloak, m_linen, m_sash, m_fur):
+for _f in (m_puppet, m_robe, m_robe_dark, m_skin, m_hat_black, m_hat_gauze, m_armor, m_buzi, m_cloak, m_linen, m_sash, m_band, m_hemp, m_fur):
     setattr(mats, _f.__name__, _f)
 
 
@@ -462,10 +525,11 @@ def block(x0, x1, y0, y1, dx, dy, r, jitter=0.45, keep=1.0):
     return pts
 
 
-def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, files=(-1.6, 1.6), z=0.0, power=11.0, seed=0, rank=0, who='bearer', bow=0.0):
+def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, files=(-1.6, 1.6), z=0.0, power=11.0, seed=0, rank=0, who='bearer', bow=0.0, poles=None):
     """Files of lantern bearers (or, who='official', of officials in twos) walking from `start` along `heading` (radians, 0 = +y) over the frame range,
     each at his own pace and with his own pole; each lantern carries a small warm point light.
-    bow: how far to the right of their line the trail behind them lies sixty metres back - nobody crosses a court as if by a ruler."""
+    bow: how far to the right of their line the trail behind them lies sixty metres back - nobody crosses a court as if by a ruler.
+    poles: which of the ways to carry a lantern (figures.POLES) are to be seen among them, if not all."""
     from . import dressing
     r = rng(seed)
     turn = rng(seed + 77).uniform(0, 2 * math.pi)
@@ -482,7 +546,7 @@ def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, fi
     last = []
     for i in range(n):
         for fx in files:
-            v = int(r.choice([k for k in range(len(figures.POLES)) if k not in last[-3:]]))        # no two alike near each other
+            v = int(r.choice([k for k in poles or range(len(figures.POLES)) if k not in last[-3:] or poles]))        # no two alike near each other
             last.append(v)
             proto = figures.bearer(v, rank) if who == 'bearer' else figures.walker(v % 3)
             ob = bpy.data.objects.new(f'{name}_{i}_{"L" if fx < 0 else "R"}', proto.data.copy())    # (his own shape keys)
@@ -779,7 +843,7 @@ def populate(root, Y):
         procession(C, L, nm, start, hd, 1, fr, speed=0.85, spacing=1.6, files=(-0.42, 0.45), seed=sd, who='official')
     # and as the camera lifts over the lantern mountain, two parties crossing the lamplight before the gate, dark against the lit wall
     procession(C, L, 'Cross_gate_w', (-13.5, -512.8, 0.0), -math.pi / 2, 2, (s5[0], s5[1]), speed=0.8, spacing=1.9, files=(-0.45, 0.5), seed=36, who='official')
-    procession(C, L, 'Cross_gate_lamp', (-9.2, -513.0, 0.0), -math.pi / 2, 1, (s5[0], s5[1]), speed=0.8, files=(0.0,), power=20.0, seed=39)
+    procession(C, L, 'Cross_gate_lamp', (-9.2, -513.0, 0.0), -math.pi / 2, 1, (s5[0], s5[1]), speed=0.8, files=(0.0,), power=10.0, seed=39, poles=(3,))
     procession(C, L, 'Cross_gate_e', (12.0, -514.6, 0.0), math.pi / 2, 1, (s5[0], s5[1]), speed=0.7, files=(-0.4, 0.5), seed=35, who='official')
     # 3. lantern processions: north along the 千步廊 street (shot S02), and across the
     #    乾清宮 courtyard (shot S09)
@@ -794,7 +858,9 @@ def populate(root, Y):
         procession(C, L, f'Walk_ao_{nm}', (x, y, 0.0), hd, n_, s4, speed=sp_, spacing=1.9, files=files, seed=sd + 10, who='official')
     # beside the 御路 (the axial way itself is the emperor's), on its west side
     procession(C, L, 'Bearers_qianbu', (-7.3, Y['daming'] + 127, 0.0), 0.0, 9, (1, F['S03'][0]), speed=1.0, spacing=3.4, files=(-1.2, 1.2),
-               power=24.0, seed=3)
+               power=22.0, seed=3)
+    # (two of rank at their head, in red)
+    procession(C, L, 'Leaders_qianbu', (-7.3, Y['daming'] + 131.2, 0.0), 0.0, 1, (1, F['S03'][0]), speed=1.0, files=(-0.8, 0.9), power=20.0, seed=41, rank=1, poles=(0, 1, 3))
     # and on the east side a few officials on their way in to see the lanterns, a servant lighting them along
     procession(C, L, 'Bearers_qianbu_e', (7.1, Y['daming'] + 123.5, 0.0), 0.0, 1, (1, F['S03'][0]), speed=0.8, files=(0.0,), power=24.0, seed=37)
     procession(C, L, 'Walk_qianbu_e', (7.5, Y['daming'] + 120.5, 0.0), 0.0, 2, (1, F['S03'][0]), speed=0.8, spacing=1.9, files=(-0.5, 0.5), seed=38, who='official')
@@ -845,5 +911,5 @@ def night_watch(C, L):
             ('Watch_moat_e', (382.8, -240.0, 0.0), 0.0, 3, (1, s8[1]), (0.0,))):
         bow = {'Watch_court': -5.0, 'Watch_wenlou': -20.0, 'Watch_rear_e': 4.0, 'Watch_yard_nw': -8.0, 'Watch_yard_ne': 8.0, 'Watch_yard_e': 5.0,
                'Watch_yard_w': -6.0}.get(name, 0.0)
-        procession(C, L, name, start, heading, n, fr, speed=0.95, spacing=2.6, files=files, power=28.0, seed=zlib.crc32(name.encode()) % 1000,
+        procession(C, L, name, start, heading, n, fr, speed=0.95, spacing=2.6, files=files, power=12.0, seed=zlib.crc32(name.encode()) % 1000,
                    z=8.13 if 'terrace' in name else 0.0, bow=bow)

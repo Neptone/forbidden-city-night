@@ -149,7 +149,9 @@ From 《酌中志》 chapters 19 and 20, on the dress of the eunuchs and the fes
   men about the lanterns wear it.
 - **The hoods** (風帽) of the men in cloaks are not in this text. They rest on what Ming snow paintings generally show.
 - **In rain or snow** they tie the robe up with a flat woven band, eight or nine inches clear of the ground.
-  The lantern bearers do so here.
+  The lantern bearers do so here: the top is pulled up through the band and falls over it. The cut of the 貼裏
+  (crossed collar, waist seam, pleated skirt) follows surviving Ming robes in general. The corner of the skirt tucked
+  into the band, the colours of the bands and the undyed breeches are plausible, not documented.
 - **Those near the throne** wear red with a badge, on this day a badge of lanterns (燈景補子).
 
 The robes are cut from the flat Ming pattern and draped by cloth simulation. Faces, hands and the

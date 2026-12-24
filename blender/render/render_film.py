@@ -130,7 +130,7 @@ def number_walkers(sc, path, first, n):
                 co = np.empty_like(rest)
                 k.data.foreach_get('co', co)
                 P.append((co - rest).reshape(-1, 3))
-            meshes.append((rest.reshape(-1, 3), np.array(P, np.float32).reshape(-1, len(rest) // 3, 3)))
+            meshes.append(closer(me, rest.reshape(-1, 3), np.array(P, np.float32).reshape(-1, len(rest) // 3, 3)))
         which.append(names[kind])
         w = np.zeros((n, 8), np.float32)
         act = len(kb) and me.shape_keys.animation_data and me.shape_keys.animation_data.action
@@ -152,6 +152,22 @@ def number_walkers(sc, path, first, n):
     np.savez_compressed(path, mat=np.array(mats, np.float64).reshape(-1, n, 3, 4), weight=np.array(wts, np.float32).reshape(-1, n, 8), mesh=np.array(which, np.int32),
                         **{f'rest{i}': r for i, (r, _) in enumerate(meshes)}, **{f'pose{i}': q.astype(np.float16) for i, (_, q) in enumerate(meshes)})
     return len(mats)
+
+
+def closer(me, rest, pose, step=0.012):
+    """The points of a mesh and, between the ends of every edge longer than `step`, some more: a boot has no points of its own from
+    its ankle to its top, and render/inbetween.py wants to know how each place on it moves."""
+    e = np.empty(2 * len(me.edges), np.int32)
+    me.edges.foreach_get('vertices', e)
+    a, b = e.reshape(-1, 2).T
+    n = np.minimum(np.ceil(np.linalg.norm(rest[a] - rest[b], axis=1) / step).astype(int), 40)
+    R, P = [rest], [pose]
+    for k in np.unique(n[n > 1]):
+        m = n == k
+        for t in np.arange(1, k) / k:
+            R.append(((1 - t) * rest[a[m]] + t * rest[b[m]]).astype(np.float32))
+            P.append(((1 - t) * pose[:, a[m]] + t * pose[:, b[m]]).astype(np.float32))
+    return np.concatenate(R), np.concatenate(P, 1)
 
 
 def _walk_pass(m):

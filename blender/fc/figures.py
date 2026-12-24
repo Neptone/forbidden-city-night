@@ -16,7 +16,7 @@ from mathutils import Matrix
 from .core import MB, lathe, sweep, box, cyl, grid, proto_coll, rng
 from . import mats, cloth
 
-S_ROBE, S_SKIN, S_HAT, S_GOLD, S_WOOD, S_LAN, S_BUZI, S_CLOAK, S_LIN, S_SASH, S_FUR, S_GAUZE = range(12)
+S_ROBE, S_SKIN, S_HAT, S_GOLD, S_WOOD, S_LAN, S_BUZI, S_CLOAK, S_LIN, S_SASH, S_FUR, S_GAUZE, S_BAND, S_HEMP = range(14)
 FRONT_UV, BACK_UV = 50.0, 60.0                          # robes carry their pattern coordinates as UVs, x shifted by these
 EYE = 1.612                                             # height at which the face is painted (m_skin)
 
@@ -25,7 +25,7 @@ def slots(robe='robe', gold='gold'):
     from . import people                                    # (registers the cloth and skin materials)
     assert people
     return [mats.mat(robe), mats.mat('skin'), mats.mat('hat_black'), mats.mat(gold), mats.mat('wood_dark'), mats.mat('lantern_silk'),
-            mats.mat('buzi'), mats.mat('cloak'), mats.mat('linen'), mats.mat('sash'), mats.mat('fur'), mats.mat('hat_gauze')]
+            mats.mat('buzi'), mats.mat('cloak'), mats.mat('linen'), mats.mat('sash'), mats.mat('fur'), mats.mat('hat_gauze'), mats.mat('band'), mats.mat('hemp')]
 
 
 def _M(R, t, s=1.0):
@@ -300,28 +300,28 @@ def _flaps(mb, M, low, high, hairs=700):
 def pingjin(f, M, sway=0.0, tuck=0.0):
     """平巾: the cap of ordinary eunuchs - "made like the official hat but without the back crown", with a breadth
     of gauze "over a foot long" hanging behind.  tuck: how much of that is stuffed into the wrap out of the wind."""
-    _shell(f.mb, [(0.034, 0.08, -0.101, 0.105), (0.055, 0.084, -0.106, 0.109), (0.08, 0.084, -0.105, 0.109), (0.1, 0.08, -0.096, 0.107), (0.118, 0.07, -0.074, 0.1),
-                  (0.128, 0.052, -0.045, 0.082), (0.132, 0.024, -0.01, 0.05)], S_HAT, M, square=2.6)
-    _shell(f.mb, [(0.03, 0.0825, -0.104, 0.108), (0.032, 0.0865, -0.109, 0.112), (0.056, 0.0865, -0.11, 0.112), (0.058, 0.083, -0.106, 0.109)], S_HAT, M, cap=(False, False))
-    # gathered under the band, falling in soft folds over the nape and the collar and lying on the back
+    _shell(f.mb, [(0.034, 0.08, -0.101, 0.105), (0.052, 0.0835, -0.105, 0.108), (0.074, 0.083, -0.102, 0.108), (0.092, 0.078, -0.09, 0.106), (0.106, 0.066, -0.066, 0.099),
+                  (0.114, 0.047, -0.037, 0.082), (0.117, 0.022, -0.006, 0.05)], S_HAT, M, square=2.35)
+    _shell(f.mb, [(0.03, 0.0825, -0.104, 0.108), (0.032, 0.0865, -0.109, 0.112), (0.05, 0.0865, -0.11, 0.112), (0.052, 0.083, -0.106, 0.109)], S_HAT, M, cap=(False, False))
+    # a stiff flat ribbon no wider than the neck, sewn under the band behind; it falls clear of the nape and lies on the back
     t = np.linspace(0, 1, 20)[:, None]
-    x = np.linspace(-1, 1, 25)[None, :]
-    w = np.interp(t, [0, 0.1, 0.35, 1], [0.05, 0.056, 0.066, 0.083])
-    fold = np.cos(9.5 * x + 1.3 * np.sin(2.2 * t + sway)) * np.interp(t, [0, 0.12, 1], [0.0025, 0.0055, 0.0115])
-    G = np.zeros((20, 25, 3))
-    G[..., 0] = w * x * (1 - 0.05 * np.cos(9.5 * x)) + (0.014 + 0.05 * sway) * t ** 2 + 0.006 * np.sin(5.0 * t)
-    G[..., 1] = np.interp(t, [0, 0.1, 0.28, 0.5, 0.75, 1], [0.108, 0.116, 0.119, 0.126, 0.143, 0.152]) + fold - np.interp(t, [0, 0.3, 1], [0.034, 0.018, 0.008]) * x ** 2
-    G[..., 2] = 0.05 - 0.36 * (1 - tuck) * t + 0.012 * t * x + 0.007 * np.cos(9.5 * x) * t ** 3
-    G[..., 1] -= 0.075 * tuck * t ** 2
+    x = np.linspace(-1, 1, 9)[None, :]
+    ln = 0.37 * (1 - 0.6 * tuck)
+    G = np.zeros((20, 9, 3))
+    G[..., 0] = np.interp(t, [0, 0.25, 1], [0.054, 0.056, 0.066]) * x + (0.012 + 0.03 * sway) * t ** 2
+    G[..., 1] = np.interp(t, [0, 0.1, 0.28, 0.5, 0.75, 1], [0.109, 0.119, 0.127, 0.136, 0.151, 0.161]) - 0.006 * x ** 2 * (1 - t) - 0.004 * np.abs(x) * np.sin(5 * t + sway)
+    G[..., 2] = 0.046 - ln * t
     A = np.array(M)
-    grid(f.mb, G @ A[:3, :3].T + A[:3, 3], mat=S_GAUZE, smooth=True)
+    UV = np.stack(np.broadcast_arrays(0.5 + 0.5 * x, t * ln / 0.37), -1)
+    grid(f.mb, G @ A[:3, :3].T + A[:3, 3], mat=S_GAUZE, UV=UV, smooth=True)
     f.mark((0.0, 0.0, 2.0))
 
 
 def yuanmao(f, M):
     """圓帽: "besides the official hat and the 平巾 the palace eunuchs wear a round cap, in winter of gauze or ramie"."""
-    _shell(f.mb, [(0.032, 0.082, -0.103, 0.107), (0.036, 0.0885, -0.111, 0.115), (0.066, 0.0885, -0.111, 0.115), (0.07, 0.0835, -0.105, 0.109), (0.1, 0.08, -0.098, 0.106), (0.125, 0.067, -0.078, 0.094),
-                  (0.14, 0.044, -0.045, 0.066), (0.145, 0.012, -0.004, 0.024), (0.152, 0.01, -0.002, 0.022), (0.156, 0.004, 0.004, 0.014)], S_HAT, M, square=2.05)
+    _shell(f.mb, [(0.026, 0.0815, -0.103, 0.107), (0.03, 0.0875, -0.11, 0.114), (0.048, 0.088, -0.1105, 0.1145), (0.053, 0.0845, -0.106, 0.11), (0.072, 0.0815, -0.1, 0.107), (0.091, 0.0735, -0.088, 0.099),
+                  (0.106, 0.06, -0.068, 0.085), (0.1165, 0.041, -0.042, 0.063), (0.122, 0.02, -0.014, 0.036), (0.1235, 0.0085, 0.0025, 0.0195), (0.131, 0.0095, 0.0015, 0.0205), (0.136, 0.005, 0.006, 0.016)],
+           S_HAT, M, square=2.05)
     f.mark((0.0, 0.0, 2.0))
 
 
@@ -423,28 +423,48 @@ def belt(f, p, spec):
     f.mark()
 
 
-def tie(f, p, spec, seed=0):
-    """扁辮: the flat woven band, "three or four inches wide", that ties the robe up out of the snow; its ends hang."""
+def tie(f, p, spec, seed=0, V=None, at=-1.2):
+    """扁辮: the flat woven band, "three or four inches wide", that ties the robe up out of the snow; its ends hang.
+    at: where round the waist it is knotted (-pi/2 before the belly, pi/2 behind); V: the draped robe, for the ends to lie on."""
     w, d, z, tilt = spec
     q, R = cloth.joints(p)['spine'](z - 0.925)
     M = _M(R, q)
-    a = np.linspace(0, 2 * math.pi, 41)
+    a = np.linspace(0, 2 * math.pi, 57)
     A = np.array(M)
-    for k, (dz, dr) in enumerate(((-0.022, 0.012), (0.024, 0.016))):                       # wound twice
-        pr = [(dr - 0.012, -0.032), (dr, -0.03), (dr + 0.005, 0.0), (dr, 0.03), (dr - 0.012, 0.032)]
-        wob = 0.008 * np.sin(2 * a + k * 1.7 + seed)
+    L = None if V is None else (np.asarray(V, float) - q) @ R
+    if L is not None:
+        La, Lr = np.arctan2(L[:, 1], L[:, 0]), np.hypot(L[:, 0], L[:, 1])
+    for k, (dz, dr) in enumerate(((-0.02, 0.003), (0.022, 0.008))):                       # wound twice
+        pr = [(dr - 0.016, -0.034), (dr, -0.032), (dr + 0.004, 0.0), (dr, 0.032), (dr - 0.016, 0.034)]
+        wob = 0.007 * np.sin(2 * a + k * 1.7 + seed)
         G = np.stack([np.stack([(w + e) * np.cos(a), (d + e) * np.sin(a), dz + h + wob], 1) for e, h in pr], 1)
-        grid(f.mb, G @ A[:3, :3].T + A[:3, 3], mat=S_SASH, smooth=True, flip=True)
-    lathe(f.mb, [(math.sin(t), -math.cos(t)) for t in np.linspace(0, math.pi, 6)], n=9, mat=S_SASH,
-          M=M @ Matrix.Translation((0.075, -(d * 0.94 + 0.026), 0.0)) @ Matrix.Diagonal((0.034, 0.022, 0.034, 1.0)))
-    for j, (x0, ln) in enumerate(((0.06, 0.4), (0.1, 0.33))):
-        t = np.linspace(0, 1, 9)
-        G = np.zeros((9, 3, 3))
-        for c in range(3):
-            G[:, c, 0] = x0 + (c - 1) * 0.026 + 0.02 * np.sin(t * 3 + j) * t
-            G[:, c, 1] = -(d * 0.94 + 0.03) - 0.05 * t ** 1.3 - 0.006 * (c == 1)
-            G[:, c, 2] = -0.02 - ln * t
-        grid(f.mb, G @ A[:3, :3].T + A[:3, 3], mat=S_SASH, smooth=True)
+        UV = np.stack(np.broadcast_arrays((a * 0.2)[:, None], np.linspace(0, 0.064, 5)[None]), -1)
+        grid(f.mb, G @ A[:3, :3].T + A[:3, 3], mat=S_BAND, UV=UV, smooth=True, flip=True)
+    c, s_ = math.cos(at), math.sin(at)
+    out = np.array([c, s_, 0.0])
+    r0 = 1.0 / math.hypot(c / w, s_ / d)
+    lathe(f.mb, [(math.sin(t), -math.cos(t)) for t in np.linspace(0, math.pi, 7)], n=10, mat=S_BAND,
+          M=M @ Matrix.Translation(tuple(out * (r0 + 0.016))) @ Matrix.Rotation(at - math.pi / 2, 4, 'Z') @ Matrix.Diagonal((0.036, 0.02, 0.036, 1.0)))
+    n = 13
+    for j, (da, ln) in enumerate(((-0.13, 0.46), (0.12, 0.37))):
+        t = np.linspace(0, 1, n)
+        zz = -0.025 - ln * t
+        rr = np.full(n, r0 + 0.02)
+        if L is not None:
+            for i in range(n):
+                on = (np.abs(np.angle(np.exp(1j * (La - at - da)))) < 0.16) & (np.abs(L[:, 2] - zz[i]) < 0.04)
+                rr[i] = max(rr[max(i - 1, 0)] - 0.01 if i else 0.0, (Lr[on].max() + 0.012) if on.any() else rr[max(i - 1, 0)])
+            rr[1:-1] = (rr[:-2] + 2 * rr[1:-1] + rr[2:]) / 4
+        else:
+            rr = rr + 0.05 * t ** 1.3
+        sd = np.array([-s_, c, 0.0])
+        G = np.zeros((n, 5, 3))
+        for k in range(5):
+            u = (k - 2) / 2
+            G[:, k] = (np.array([math.cos(at + da), math.sin(at + da), 0.0])[None] * (rr + 0.004 * np.cos(u * 2.5))[:, None]
+                       + sd[None] * (u * 0.034 + (0.012 * np.sin(3 * t + j + seed) + 0.02 * (j - 0.5)) * t)[:, None] + np.array([0, 0, 1.0])[None] * zz[:, None])
+        UV = np.stack(np.broadcast_arrays((ln * t)[:, None], np.linspace(0, 0.064, 5)[None]), -1)
+        grid(f.mb, G @ A[:3, :3].T + A[:3, 3], mat=S_BAND, UV=UV, smooth=True)
     f.mark()
 
 
@@ -459,9 +479,15 @@ def boots(f, p, J, tall=0.3, sole=True, full=False):
         lathe(f.mb, ball, n=14, mat=S_LIN if sole else S_HAT, M=M @ Matrix.Translation((0, -0.012, 0.018)) @ Matrix.Diagonal((0.05, 0.143, 0.02, 1.0)))
         u = cloth._unit(J['kn' + s] - an)
         R = _frame(u, (1.0, 0.0, 0.0))
-        lathe(f.mb, [(0.05, -0.03), (0.053, 0.05), (0.06, tall * 0.6), (0.069, tall), (0.063, tall + 0.004)], n=16, mat=S_HAT, M=_M(R, an))
-        if full:                                            # padded breeches tucked into them, seen where the robe is tied up
-            lathe(f.mb, [(0.055, tall - 0.02), (0.078, tall + 0.03), (0.084, tall + 0.1), (0.08, tall + 0.18)], n=14, mat=S_CLOAK, M=_M(R, an))
+        if not full:
+            lathe(f.mb, [(0.05, -0.03), (0.053, 0.05), (0.06, tall * 0.6), (0.069, tall), (0.063, tall + 0.004)], n=16, mat=S_HAT, M=_M(R, an))
+            continue
+        # soft wide boots, and over them padded breeches of undyed hemp, seen where the skirt is tucked up
+        lathe(f.mb, [(0.053, -0.03), (0.057, 0.03), (0.0555, 0.075), (0.064, tall * 0.5), (0.0655, tall * 0.62), (0.0765, tall), (0.07, tall + 0.004)], n=18, mat=S_HAT, M=_M(R, an))
+        L = float(np.linalg.norm(J['kn' + s] - an))
+        lathe(f.mb, [(0.064, tall - 0.02), (0.079, tall + 0.015), (0.0835, tall + 0.05), (0.081, L), (0.06, L + 0.055)], n=16, mat=S_HEMP, M=_M(R, an))
+        v = J['hp' + s] - J['kn' + s]
+        lathe(f.mb, [(0.05, -0.05), (0.08, -0.015), (0.0835, 0.06), (0.09, 0.2), (0.098, float(np.linalg.norm(v)))], n=16, mat=S_HEMP, M=_M(_frame(v, (1.0, 0.0, 0.0)), J['kn' + s]))
     f.mark()
 
 
@@ -586,8 +612,8 @@ def eunuch(name='eunuch', rank=0):
     head(f, M, seed=70 + len(name) + 9 * rank)
     (guanmao if rank else yuanmao if name == 'reach' else pingjin)(f, M)
     collar(f, J, 'wrap')
-    boots(f, p, J, sole=False, full=True)
-    tie(f, p, fig['belt'], seed=len(name))
+    boots(f, p, J, tall=0.32, full=True)
+    tie(f, p, fig['belt'], seed=len(name), V=V)
     if name in ('reach', 'tray'):
         for s in 'LR':
             hand(f, J['wr' + s], J['wr' + s] - J['el' + s], (0.0, 0.0, 1.0) if name == 'reach' else (1.0 if s == 'L' else -1.0, 0.0, 0.2), 'grip' if name == 'reach' else 'open', 1.0 if s == 'L' else -1.0)
@@ -693,7 +719,7 @@ def guard(v=0):
 POLES = {0: ((0.55, -0.85, 2.45), 0.10), 1: ((0.66, -1.1, 2.2), 0.16), 2: ((0.46, -0.72, 2.7), 0.06), 3: ((0.72, -1.0, 2.32), 0.2),
          4: ((-0.3, -0.93, 0.93), 0.02), 5: ((-0.21, 0.92, 2.02), 0.07)}
 BODY = {4: ('low_w', 'low_s'), 5: ('shoulder_w', 'shoulder_s')}
-CAP = {0: (0.55, 0), 1: (1.0, 1), 2: (None, 0), 3: (0.75, 1), 4: (1.0, 1), 5: (None, 0)}         # how far the gauze is tucked away (None: a round cap), fur over the ears (of those in the emperor's red alone: the others may not wear it)
+CAP = {0: (0.0, 0), 1: (None, 0), 2: (None, 0), 3: (0.1, 1), 4: (0.45, 1), 5: (None, 0)}         # how far the gauze is tucked away (None: a round cap), fur over the ears (of those in the emperor's red alone: the others may not wear it)
 SIZE = {4: (0.15, 0.33)}
 
 
@@ -754,8 +780,8 @@ def _bearer(v, rank, name, phase):
         _flaps(f.mb, M, -0.062, 0.05, hairs=200)
         f.mark((0.0, 0.0, 2.0))
     collar(f, J, 'wrap')
-    boots(f, p, J, tall=0.32, sole=False)
-    tie(f, p, fig['belt'], seed=v)
+    boots(f, p, J, tall=0.32, full=True)
+    tie(f, p, fig['belt'], seed=v, V=V, at=(1.95, 2.35, 1.15, 0.7, -0.35, 2.2)[v])
     hi, lo = (J[k] + cloth._unit(J[k] - J[e]) * 0.07 for k, e in (('wrL', 'elL'), ('wrR', 'elR')))
     c, bend = POLES[v]
     c = np.array(c)
