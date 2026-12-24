@@ -6,7 +6,7 @@ buildings stand and join.
 
 what: court = the three great halls, their terrace, galleries and gates; inner, side, que, arch, huts
 (fc/ming.py); walls = the palace wall, its towers and side gates; moat = moat and ground; terrain; garden;
-wumen; south; fill = the side courts; lanterns; people; bake = the snow maps, drifts and prints.
+wumen; south; jinshui = the stream before the 皇極門 (with moat, whose ground is cut for it); fill = the side courts; lanterns; people; bake = the snow maps, drifts and prints.
 view=name:S01@0.4 takes the film's own camera at that point of the shot.  like=S11 lights it as that shot of the film; frame=N puts the people where they are on that frame."""
 import sys
 import os
@@ -40,6 +40,8 @@ if 'court' in what:
     site.santai(coll('Axis', root))
     site.hall_platforms(coll('Axis', root), H)
     H.update(ming.halls_court(root))
+if 'jinshui' in what:
+    site.jinshui_inner(coll('Axis', root))
 if 'inner' in what or 'arch' in what:
     H.update(ming.inner_court(root))
 if 'side' in what:

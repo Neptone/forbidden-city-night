@@ -21,6 +21,7 @@ from .mats import NB, new_mat
 
 NVAR = 10
 STEP = 0.55                   # metres between one boot and the next at an easy walk
+BEATEN = 0.62                 # from this weight on a track is beaten: no single print can be made out down its middle
 
 
 def m_snow_print(name):
@@ -36,7 +37,7 @@ def m_snow_print(name):
     # darker than this and a track across a white court is a smear of soot)
     # (and from the air, where no single print is made out, a trail is only a duller white: as dark as its deepest dents it would be a crack)
     far = b.maprange(b.N.new('ShaderNodeCameraData').outputs['View Distance'], 30.0, 110.0, 0.0, 1.0)
-    k = b.mixf(deep, 1.0, b.mixf(far, 0.74, 0.93))
+    k = b.mixf(deep, 1.0, b.mixf(far, 0.82, 0.93))
     c = b.mixc(1.0, c, b.comb(b.math('MULTIPLY', k, b.mixf(deep, 1.0, 0.94)), k, b.math('MULTIPLY', k, b.mixf(deep, 1.0, 1.07))), 'MULTIPLY')
     rough = b.mixf(deep, rough, 0.5)
     cw, cn = mats._sparkle(b, sm)
@@ -84,13 +85,13 @@ def _proto(k):
     # the boot cannot go below the paving, so the snow round it stands up instead: a soft swell a
     # hand's breadth wide and two centimetres high at the lip, sloping away to nothing - from
     # standing height a hollow pressed into a level crust
-    wall = np.clip((d + 0.014) / 0.024, 0, 1)
+    wall = np.clip((d + 0.016) / 0.03, 0, 1)
     wall = wall * wall * (3 - 2 * wall)
     out = np.clip(d - 0.01, 0, None)
     reach = 0.2 * (1 + 0.18 * n1)
     fall = np.clip(1 - out / reach, 0, 1)
     fall = fall * fall * (3 - 2 * fall)
-    lip = 0.021 * (1 + 0.18 * n1 + 0.1 * math.sin(k)) * fall + 0.006 * np.exp(-(out / 0.03) ** 2) * (1 + 0.8 * n1)
+    lip = 0.018 * (1 + 0.18 * n1 + 0.1 * math.sin(k)) * fall + 0.004 * np.exp(-(out / 0.03) ** 2) * (1 + 0.8 * n1)
     z = 0.002 + 0.0015 * n2 + (lip + 0.0012 * n2) * wall
     # a few crumbs dragged out ahead of the toe
     kick = np.exp(-((x - 0.01) / 0.045) ** 2 - ((y - 0.2) / 0.05) ** 2) * np.clip(0.2 + n2, 0, 1)
@@ -110,6 +111,27 @@ def _proto(k):
 NCHURN = 7
 
 
+def _soft(v):
+    v = np.clip(v, 0, 1)
+    return v * v * (3 - 2 * v)
+
+
+def _blur(z, n=1):
+    """Snow has no corners: the height field smoothed over its neighbours n times."""
+    for _ in range(n):
+        for ax in (0, 1):
+            p = np.pad(z, [(1, 1) if q == ax else (0, 0) for q in (0, 1)], mode='edge')
+            z = (0.5 * p + 0.25 * np.roll(p, 1, ax) + 0.25 * np.roll(p, -1, ax))[tuple(slice(1, -1) if q == ax else slice(None) for q in (0, 1))]
+    return z
+
+
+def _press(z, deep, d, floor, rim, tilt=0.0):
+    """A boot set down on snow of height z: a shallow trough with walls as wide as a hand, a low swell round it."""
+    w = _soft((d + 0.022) / 0.046)
+    z = np.where(w < 1, np.minimum(z, floor + tilt) * (1 - w) + (z + rim) * w, z + rim)
+    return z, np.maximum(deep * np.clip(w + 0.62, 0, 1), 1 - w)
+
+
 def _sole(x, y, cx, cy, a):
     """Signed distance (m) to a boot sole at (cx, cy), toes along angle a from +y."""
     c, s_ = math.cos(a), math.sin(a)
@@ -121,8 +143,9 @@ def _sole(x, y, cx, cy, a):
 
 
 def _churn(k):
-    """Two square metres that a party has stood and shuffled about on: print over print, what is left of the crust between
-    them broken to lumps, the floor packed; its rim runs out under the untouched snow."""
+    """Two square metres that a party has stood and shuffled about on: print over print, soft and shallow, what is left of the
+    snow between them pressed to low rounded ridges, the floor packed; its rim runs out under the untouched snow.  (All of it lies
+    within a finger's height: the lamps stand low, and the shadow of anything higher makes rubble of it.)"""
     name = f'P_churn_{k}'
     ob = bpy.data.objects.get(name)
     if ob is not None:
@@ -130,27 +153,23 @@ def _churn(k):
     r = rng(760 + k)
     n = 88
     x, y = np.meshgrid(np.linspace(-0.95, 0.95, n), np.linspace(-0.95, 0.95, n), indexing='ij')
-    n1, n2, n3 = _value_noise(x + 7, y + 7, r, 0.4), _value_noise(x + 7, y + 7, r, 0.085), _value_noise(x + 7, y + 7, r, 0.036)
+    n1, n2, n3 = _value_noise(x + 7, y + 7, r, 0.4), _value_noise(x + 7, y + 7, r, 0.14), _value_noise(x + 7, y + 7, r, 0.05)
     rho = np.hypot(x, y * r.uniform(1.0, 1.25)) + 0.12 * n1
-    m = np.clip((0.86 - rho) / 0.34, 0, 1)
-    m = m * m * (3 - 2 * m)
-    # (where they stood longest it is trodden nearly flat; the lumps are toward the edge)
+    m = _soft((0.86 - rho) / 0.4)
+    # (where they stood longest it is trodden nearly flat)
     mid = np.clip((0.62 - rho) / 0.45, 0, 1)
-    z = m * (0.03 + 0.008 * n1) * (1 - 0.5 * mid) + 0.006 * n2 * m
+    z = m * (0.018 + 0.006 * n1) * (1 - 0.4 * mid) + 0.0035 * n2 * m
     deep = np.zeros_like(z)
     heads = r.uniform(0, 2 * math.pi, 5)                          # (they stood mostly facing a few ways)
     for i in range(58):
         q, a = 0.84 * r.random() ** 0.62, r.uniform(0, 2 * math.pi)
-        d = _sole(x, y, q * math.cos(a), q * math.sin(a), heads[int(r.integers(0, 5))] + r.normal(0, 0.35)) + 0.005 * n3
-        w = np.clip((d + 0.008) / 0.02, 0, 1)
-        w = w * w * (3 - 2 * w)
-        floor = 0.004 + 0.012 * r.random() ** 2 + 0.002 * n3             # some went in less deep, on snow already packed
-        rim = 0.0085 * (1 - 0.4 * mid) * np.exp(-(np.clip(d - 0.012, 0, None) / 0.028) ** 2) * (1 + 0.7 * n2) * np.clip(m * 2, 0, 1)
-        z = np.where(w < 1, np.minimum(z, floor) * (1 - w) + (z + rim) * w, z + rim)
-        deep = np.maximum(deep * np.clip(w + 0.55, 0, 1), 1 - w)
-    z = np.minimum(z, 0.06) + 0.0045 * n3 * np.clip(m * 1.6, 0, 1) * (1 - deep)
+        d = _sole(x, y, q * math.cos(a), q * math.sin(a), heads[int(r.integers(0, 5))] + r.normal(0, 0.35)) + 0.004 * n3
+        floor = 0.003 + 0.011 * r.random() ** 1.5                        # some went in less deep, on snow already packed
+        rim = 0.0028 * (1 - 0.4 * mid) * np.exp(-(np.clip(d - 0.02, 0, None) / 0.04) ** 2) * (1 + 0.5 * n2) * np.clip(m * 2, 0, 1)
+        z, deep = _press(z, deep, d, floor, rim)
+    z = _blur(np.minimum(z, 0.034) + 0.0012 * n3 * np.clip(m * 1.6, 0, 1) * (1 - deep), 1)
     z = np.where(rho > 0.84, z - 0.004 - 0.05 * np.clip(rho - 0.84, 0, 1), z)
-    deep = np.clip(0.62 * deep * np.clip(m * 2.2, 0, 1) + 0.2 * m + 0.2 * mid, 0, 1)
+    deep = np.clip(0.55 * _blur(deep, 1) * np.clip(m * 2.2, 0, 1) + 0.18 * m + 0.16 * mid, 0, 1)
     level = np.clip(1.0 - 1.1 * m, 0.42, 1.0)                     # (the rim of the trodden patch must not show as a step)
     mb = MB()
     grid(mb, np.stack([x, y, z], -1), UV=np.stack([x, y], -1), vcol=np.stack([deep, level, deep, np.ones_like(deep)], -1))
@@ -171,33 +190,28 @@ def _strip(k):
     r = rng(820 + k)
     heavy = k >= NSTRIP // 2
     x, y = np.meshgrid(np.linspace(-0.8, 0.8, 70), np.linspace(-1.3, 1.3, 118), indexing='ij')
-    n1, n2, n3 = _value_noise(x + 7, y + 7, r, 0.42), _value_noise(x + 7, y + 7, r, 0.085), _value_noise(x + 7, y + 7, r, 0.036)
+    n1, n2, n3 = _value_noise(x + 7, y + 7, r, 0.42), _value_noise(x + 7, y + 7, r, 0.14), _value_noise(x + 7, y + 7, r, 0.05)
     rho = np.abs(x + 0.05 * math.sin(k) * np.cos(y * 2.4)) + 0.12 * n1
-
-    def soft(v):
-        v = np.clip(v, 0, 1)
-        return v * v * (3 - 2 * v)
-    end = soft((1.26 - np.abs(y) + 0.08 * n1) / 0.36)
-    m = soft(((0.66 if heavy else 0.56) - rho) / 0.3) * end
-    mid = soft((0.36 - rho) / 0.3) * end * (1.0 if heavy else 0.35)
-    z = m * (0.027 + 0.008 * n1) * (1 - 0.5 * mid) + 0.006 * n2 * m
+    end = _soft((1.26 - np.abs(y) + 0.08 * n1) / 0.36)
+    m = _soft(((0.68 if heavy else 0.58) - rho) / 0.36) * end
+    mid = _soft((0.36 - rho) / 0.3) * end * (1.0 if heavy else 0.35)
+    z = m * (0.018 + 0.006 * n1) * (1 - 0.45 * mid) + 0.0035 * n2 * m
     deep = np.zeros_like(z)
     for _ in range(8 if heavy else 4):
         off, way = r.normal(0, 0.19 if heavy else 0.17), float(r.choice([0.0, math.pi]))
         step, q = r.uniform(0.5, 0.6), r.uniform(0, 0.55)
         foot = float(r.choice([-1.0, 1.0]))
         while q < 2.6:
-            d = _sole(x, y, off + foot * r.uniform(0.07, 0.1) + r.normal(0, 0.025), q - 1.3, way + foot * r.uniform(0.04, 0.2) + r.normal(0, 0.09)) + 0.005 * n3
-            w = soft((d + 0.008) / 0.02)
-            floor = 0.004 + 0.011 * r.random() ** 2 + 0.002 * n3
-            rim = 0.0095 * (1 - 0.4 * mid) * np.exp(-(np.clip(d - 0.012, 0, None) / 0.03) ** 2) * (1 + 0.7 * n2) * np.clip(m * 2, 0, 1)
-            z = np.where(w < 1, np.minimum(z, floor) * (1 - w) + (z + rim) * w, z + rim)
-            deep = np.maximum(deep * np.clip(w + 0.55, 0, 1), (1 - w) * np.clip(end * 3, 0, 1))
+            d = _sole(x, y, off + foot * r.uniform(0.07, 0.1) + r.normal(0, 0.025), q - 1.3, way + foot * r.uniform(0.04, 0.2) + r.normal(0, 0.09)) + 0.004 * n3
+            floor = 0.003 + 0.01 * r.random() ** 1.5
+            rim = 0.003 * (1 - 0.4 * mid) * np.exp(-(np.clip(d - 0.02, 0, None) / 0.04) ** 2) * (1 + 0.5 * n2) * np.clip(m * 2, 0, 1)
+            z, deep = _press(z, deep, d, floor, rim)
             q, foot = q + step * (1 + r.normal(0, 0.09)), -foot
-    z = np.minimum(z, 0.058) + 0.004 * n3 * np.clip(m * 1.6, 0, 1) * (1 - deep)
+    deep = deep * np.clip(end * 3, 0, 1)
+    z = _blur(np.minimum(z, 0.034) + 0.0012 * n3 * np.clip(m * 1.6, 0, 1) * (1 - deep), 1)
     edge = np.clip((0.12 - m) / 0.12, 0, 1)                      # (sides and ends slip under the untouched snow)
     z = z - 0.006 * edge - 0.05 * np.clip(rho - 0.74, 0, 1) - 0.05 * np.clip(np.abs(y) - 1.2, 0, 1)
-    deep = np.clip(0.62 * deep * np.clip(m * 2.4, 0, 1) + 0.18 * m + 0.18 * mid, 0, 1)
+    deep = np.clip(0.55 * _blur(deep, 1) * np.clip(m * 2.4, 0, 1) + 0.16 * m + 0.16 * mid, 0, 1)
     level = np.clip(1.0 - 1.1 * m, 0.42, 1.0)
     mb = MB()
     grid(mb, np.stack([x, y, z], -1), UV=np.stack([x, y], -1), vcol=np.stack([deep, level, deep, np.ones_like(deep)], -1))
@@ -222,7 +236,7 @@ def churned(r):
         else:
             _, xa, ya, xb, yb, hw, w = f
             L = math.hypot(xb - xa, yb - ya)
-            if w < 0.5 or hw < 0.5 or L < 0.5:
+            if w < BEATEN or hw < 0.5 or L < 0.5:
                 continue
             # a beaten track is unbroken: length upon length along it, as many abreast as it is wide
             m, wide = max(1, int(math.ceil(L / SPAN))), max(1, int(round((hw - 0.1) / 0.55)))
@@ -260,46 +274,88 @@ def _timed_group(proto):
     return ng
 
 
-def walker(xa, ya, xb, yb, off, r, step=STEP, amp=0.1):
-    """Prints of one walker from a to b, `off` metres to the side: (x, y, yaw, depth) rows.  His stride lengthens and
-    shortens, now and then he stops and shifts his feet; and the older his line, the more the last flurry has filled it."""
-    L = math.hypot(xb - xa, yb - ya)
+def runs():
+    """The tracks of FOOTFALL that are still to be printed, lengths that join put together: [(points (k, 2), half-width, weight)]."""
+    from . import people
+    own = set(people.WALKED)
+    out, last = [], None
+    for f in people.FOOTFALL:
+        if f[0] != 'line' or f in own:
+            last = None
+            continue
+        if last is not None and last[3:5] == f[1:3] and last[5:] == f[5:]:
+            out[-1][0].append(f[3:5])
+        else:
+            out.append(([f[1:3], f[3:5]], f[5], f[6]))
+        last = f
+    return [(np.array(P, float), hw, w) for P, hw, w in out]
+
+
+def along(P, off, r, step=STEP, amp=0.1, home=False, back=False):
+    """Prints of one walker along the points P, `off` metres to the side: (x, y, yaw, depth) rows.  His stride lengthens and
+    shortens, now and then he stops and shifts his feet; and the older his line, the more the last flurry has filled it.
+    home: he ends on the last point, whatever his place in the party was on the way.  back: he walked from the end to the beginning."""
+    P = np.asarray(P, float)
+    d = np.hypot(*np.diff(P, axis=0).T)
+    P = P[np.r_[True, d > 1e-3]]
+    if len(P) < 2:
+        return np.zeros((0, 4))
+    # nobody turns on his heel at a point: the line is drawn round its corners
+    for _ in range(2 if len(P) > 2 else 0):
+        q = np.empty((2 * len(P) - 2, 2))
+        q[0::2], q[1::2] = 0.78 * P[:-1] + 0.22 * P[1:], 0.22 * P[:-1] + 0.78 * P[1:]
+        P = np.vstack([P[:1], q, P[-1:]])
+    if back:
+        P = P[::-1]
+    t = np.r_[0.0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]
+    L = t[-1]
     if L < 0.3:
         return np.zeros((0, 4))
-    ux, uy = (xb - xa) / L, (yb - ya) / L
     n = int(L / step * 1.4) + 3
     s = r.uniform(0, step) + np.cumsum(step * (1 + 0.14 * np.sin(np.arange(n) * r.uniform(0.12, 0.3) + r.uniform(0, 6.28)) + r.normal(0, 0.07, n)))
     s = s[s < L]
+    if not len(s):
+        return np.zeros((0, 4))
     foot = np.where((np.arange(len(s)) + r.integers(0, 2)) % 2 == 0, 1.0, -1.0)
-    lat = off + amp * np.sin(s * r.uniform(0.35, 0.7) + r.uniform(0, 6.28)) + foot * r.uniform(0.07, 0.11) + r.normal(0, 0.02, len(s))
-    x, y = xa + ux * s - uy * lat, ya + uy * s + ux * lat
+    lat = off + amp * np.sin(s * r.uniform(0.35, 0.7) + r.uniform(0, 6.28))
+    if home:
+        lat = lat * np.clip((L - s) / 3.0, 0, 1)
+    lat = lat + foot * r.uniform(0.07, 0.11) + r.normal(0, 0.02, len(s))
+    i = np.clip(np.searchsorted(t, s) - 1, 0, len(t) - 2)
+    u = np.diff(P, axis=0)[i] / np.diff(t)[i][:, None]
+    xy = P[i] + u * (s - t[i])[:, None] + np.stack([-u[:, 1], u[:, 0]], 1) * lat[:, None]
     # +y of the print looks along the walk; the toes turn out a little
-    yaw = math.atan2(-ux, uy) + foot * r.uniform(0.05, 0.2) + r.normal(0, 0.07, len(s))
+    yaw = np.arctan2(-u[:, 0], u[:, 1]) + foot * r.uniform(0.05, 0.2) + r.normal(0, 0.07, len(s))
     age = float(r.choice([1.0, 0.78, 0.52, 0.36], p=[0.35, 0.25, 0.22, 0.18]))
-    P = np.c_[x, y, yaw, age * r.uniform(0.85, 1.12, len(s))][r.random(len(s)) > 0.03]
-    if len(P) > 8 and r.random() < 0.3:
-        i = int(r.integers(2, len(P) - 2))
+    Q = np.c_[xy, yaw, age * r.uniform(0.85, 1.12, len(s))][r.random(len(s)) > 0.03]
+    if len(Q) > 8 and r.random() < 0.3:
+        i = int(r.integers(2, len(Q) - 2))
         m = int(r.integers(3, 7))
-        P = np.vstack([P, np.c_[P[i, 0] + r.normal(0, 0.24, m), P[i, 1] + r.normal(0, 0.24, m), P[i, 2] + r.normal(0, 0.9, m), np.full(m, age)]])
-    return P
+        Q = np.vstack([Q, np.c_[Q[i, 0] + r.normal(0, 0.24, m), Q[i, 1] + r.normal(0, 0.24, m), Q[i, 2] + r.normal(0, 0.9, m), np.full(m, age)]])
+    return Q
 
 
 def footfall_prints(r):
     """Prints for everything in FOOTFALL that is not already printed man by man."""
     from . import people
-    own = set(people.WALKED)
     out = []
+    for P, hw, w in runs():
+        # (every walker keeps his own line from one end to the other: laid length by length, the prints were a grey smear)
+        beaten = w >= BEATEN and hw >= 0.5
+        n = int(np.clip(round((3.2 if beaten else 6.5) * w * hw + r.uniform(-0.3, 0.3)), 1, 8))
+        t = np.r_[0.0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]
+        for _ in range(n):
+            off = r.normal(0, (0.62 if n > 1 else 0.2) * hw)
+            Q = P
+            if n > 2 and t[-1] > 25 and r.random() < 0.35:              # one who joined the others or left them on the way
+                a, b_ = sorted(r.uniform(0, t[-1], 2))
+                a, b_ = (0.0, max(b_, 8.0)) if r.random() < 0.5 else (min(a, t[-1] - 8.0), t[-1])
+                k = np.unique(np.r_[a, t[(t > a) & (t < b_)], b_])
+                Q = np.stack([np.interp(k, t, P[:, 0]), np.interp(k, t, P[:, 1])], 1)
+            out.append(along(Q, off, r, step=r.uniform(0.5, 0.6), back=r.random() > 0.6))
+    own = set(people.WALKED)
     for f in people.FOOTFALL:
-        if f in own:
-            continue
-        if f[0] == 'line':
-            _, xa, ya, xb, yb, hw, w = f
-            n = int(np.clip(round((3.2 if w >= 0.5 and hw >= 0.5 else 5.0) * w * hw + r.uniform(-0.3, 0.3)), 1, 8))
-            for _ in range(n):
-                off = r.normal(0, (0.62 if n > 1 else 0.2) * hw)
-                a, b_ = ((xa, ya), (xb, yb)) if r.random() < 0.6 else ((xb, yb), (xa, ya))
-                out.append(walker(*a, *b_, off, r, step=r.uniform(0.5, 0.6)))
-        else:
+        if f[0] == 'spot' and f not in own:
             _, x, y, rad, w = f
             n = int(min(math.pi * rad * rad * w * (0.9 if w >= 0.5 else 1.5), 260))
             a, q = r.uniform(0, 2 * math.pi, n), rad * np.sqrt(r.random(n) * (0.75 if w >= 0.5 else 1.0) + (0.25 if w >= 0.5 else 0.0)) * (1.25 if w >= 0.5 else 1.05)
@@ -319,8 +375,8 @@ def place(H, G):
     A = footfall_prints(r)
     A = np.c_[A, np.full(len(A), -1e6)]
     if people.PRINTS:
-        B = np.concatenate(people.PRINTS)
-        A = np.concatenate([A, np.c_[B[:, :3], np.ones(len(B)), B[:, 3]]])
+        B = np.concatenate([q if q.shape[1] == 5 else np.c_[q, np.ones(len(q))] for q in people.PRINTS])       # (x, y, yaw, frame, depth)
+        A = np.concatenate([A, B[:, [0, 1, 2, 4, 3]]])
     h_, w_ = H.shape
     i = np.floor((A[:, 0] - sm.X0) / sm.RES).astype(int)
     j = np.floor((A[:, 1] - sm.Y0) / sm.RES).astype(int)
@@ -367,7 +423,7 @@ def place(H, G):
             instance(f'Churned_{k}', _churn(k), np.c_[B[q], zb[q]], quat_z(r.uniform(0, 2 * math.pi, m)), S, C)
     W, zw = lie(W, 5.2)
     half = NSTRIP // 2
-    var = r.integers(0, half, len(W)) + half * (r.random(len(W)) < np.interp(W[:, 3], (0.5, 0.64), (0.1, 0.95)))
+    var = r.integers(0, half, len(W)) + half * (r.random(len(W)) < np.interp(W[:, 3], (BEATEN, 0.76), (0.15, 0.95)))
     for k in range(NSTRIP):
         q = var == k
         if q.any():

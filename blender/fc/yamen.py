@@ -95,11 +95,15 @@ def office(mb, r, W, D, grand, bureaus, green, bare, lanes, night=0.0):
                 l_ = (d - 11.0) * r.uniform(0.55, 0.95)
                 if l_ > 5.5 and w > 22 and r.random() < 0.82:
                     add(x + q * (w / 2 - 3.1), ya + 1.6 + (d - 11.0) / 2, l_, r.uniform(4.6, 5.4), 3.3, -q * math.pi / 2, lit=on * float(r.random() < 0.5))
-            if r.random() < 0.55:
-                bare.append((x + r.uniform(-0.2, 0.2) * w, ya + r.uniform(0.25, 0.5) * d))
+            for _ in range(int(r.choice([0, 1, 2], p=[0.25, 0.5, 0.25]))):
+                bare.append((x + r.uniform(-0.3, 0.3) * w, ya + r.uniform(0.22, 0.6) * d))
             lanes.append((sx * c * 0.8, ya + d * 0.35, x, ya + d * 0.35 + r.uniform(-1, 1), 0.6))
     # old cypresses in pairs before the hall, and the way people walk
-    n = int(r.integers(1, 4))
+    n = int(r.integers(2, 5))
+    for sx in (-1, 1):                                    # (and 槐 that have grown over the roofs, in the forecourt and behind the great hall)
+        for (v, p) in (((y0 + 9 + ym) / 2 + 2.0, 0.7), (yh + 14.0, 0.6)):
+            if r.random() < p:
+                bare.append((sx * r.uniform(6.0, c - 8.0), v + r.normal(0, 1.5)))
     for k in range(n):
         for sx in (-1, 1):
             if r.random() < 0.85:

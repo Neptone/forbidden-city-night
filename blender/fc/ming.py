@@ -275,15 +275,15 @@ def footpaths():
         # galleries (a crossing square to the axis would read as a ruled line from the gate)
         if sx > 0:
             # (few and plain: seen from the air a court full of wandering lines is a cracked plate)
-            way([(20, -285), (21.5, -240), (20.5, -190), (21, -146)], 1.1, 0.6, 0.6, loose=1.5)
-            way([(23, -181), (54, -152), (90, -106)], 0.7, 0.42, 0.7, loose=2.0)
+            way([(18.5, -273), (22.5, -240), (27.0, -196), (31.6, -155)], 1.15, 0.43, 0.6, loose=1.5)
+            way([(27, -190), (56, -152), (90, -106)], 0.7, 0.36, 0.7, loose=2.0)
         else:
-            way([(-24, -285), (-19, -240), (-20, -196), (-21, -146)], 0.9, 0.55, 0.7, loose=1.5)
-            way([(-21, -205), (-58, -164), (-92, -106)], 0.7, 0.42, 0.8, loose=2.0)
+            way([(-18.5, -273), (-20, -240), (-27.5, -200), (-30.4, -155)], 1.15, 0.43, 0.7, loose=1.5)
+            way([(-25, -213), (-58, -164), (-92, -106)], 0.7, 0.36, 0.8, loose=2.0)
         # round the great halls on the terrace: from the porch down the side of each and off by the north stairs
         way([(sx * 24, -114), (sx * 38, -108), (sx * 37.5, -72), (sx * 28, -54), (sx * 27.5, -8), (sx * 31, 16), (sx * 9, 21.5)], 0.7, 0.42, 0.5)
         # along the front of the porch, from the head of the side stairs to the swept apron, and the guards' beat
-        way([(sx * 21, -129), (sx * 16.5, -125.5), (sx * 10.5, -122.8), (sx * 6.0, -121.9)], 0.62, 0.42, 0.35)
+        way([(sx * 31, -129.6), (sx * 23.0, -126.0), (sx * 10.5, -122.8), (sx * 6.0, -121.9)], 0.62, 0.42, 0.35)
         way([(sx * 24, -121.6), (sx * 15, -122.3), (sx * 8.6, -121.4)], 0.4, 0.3, 0.2)
         # the great court: flank gate - 文樓 - 中左門, along the gallery, and on to the rear gates
         way([(sx * 72, -289), (sx * 78, -262), (sx * 94, -226), (sx * 97, -190), (sx * 93, -120), (sx * 92, -104)], 0.8, 0.42, loose=2.0)

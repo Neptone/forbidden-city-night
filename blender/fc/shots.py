@@ -45,8 +45,8 @@ SHOTS = [
     ('S07_yulu_porch', 16.0, 30, [             # up the great stair by its west lane and along under the porch
         (0.00, (-10.0, -186, 1.9), (0, Y['huangji'], 18)),
         (0.45, (-5.4, -155, 3.4), (0, Y['huangji'], 17)),
-        (0.74, (-5.8, -137, 9.2), (0.5, Y['huangji'] - 8, 16)),
-        (1.00, (-16.5, -130, 10.7), (2, Y['huangji'] - 15, 13.9))], 1.0),
+        (0.74, (-5.8, -137, 10.6), (0.5, Y['huangji'] - 8, 15.6)),          # (over the heads of the stair's posts, not among them)
+        (1.00, (-16.5, -130, 10.9), (2, Y['huangji'] - 15, 13.9))], 1.0),
     ('S08_over_three_halls', 16.0, 30, [       # past the three halls on the moon's side
         (0.00, (64, Y['huangji'] - 52, 42.0), (0, Y['zhongji'] - 6, 13)),
         (0.50, (50, Y['zhongji'] - 22, 27.0), (2, Y['zhongji'] + 32, 13)),

@@ -649,7 +649,8 @@ def jinshui_inner(C):
     R = np.stack([xs, yc - w / 2], 1)
     for side, line in ((1, L), (-1, R)):
         for a, b in zip(line[:-1], line[1:]):
-            parts.beam(mb, a, b, -depth, 0.0, 0.6, 0)
+            parts.beam(mb, a, b, -depth, -0.32, 0.6, 5)
+            parts.beam(mb, a, b, -0.32, 0.0, 0.72, 0)           # (a marble edge under the balustrade)
     # ice surface
     V = []
     for (x, y) in zip(xs, yc):
@@ -657,7 +658,7 @@ def jinshui_inner(C):
     V = np.array(V)
     n = len(xs)
     F = [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(n - 1)]
-    mb.add(V, F, UV=[(V[j][0], V[j][1]) for f in F for j in f], mat=1)
+    mb.add(V, F, UV=[(V[j][0], 1.0 if j % 2 else -1.0) for f in F for j in f], mat=1)
     # marble railings along both banks with gaps at bridges
     # five bridges: the emperor's in the middle is the widest, the longest and the highest, and they grow less to either side
     bridges = [0.0, -12.6, 12.6, -23.6, 23.6]
@@ -673,7 +674,7 @@ def jinshui_inner(C):
         _bridge(mb, C, bx, y0, wd, span, rise, f'JSB_{int(bx)}', -depth + 0.6, [(0.0, 7.0, -depth + 0.7)], way=6.0 if bx == 0 else 0.0)
     for sx in (-1, 1):
         _culvert(mb, sx * 92.0, yc[0] - w / 2, yc[0] + w / 2, -depth + 0.6, -sx)
-    mb.obj('Jinshui_inner', M_mat(['marble', 'ice', 'black', 'imperial_path']), C)
+    mb.obj('Jinshui_inner', M_mat(['marble', 'stream_ice', 'black', 'imperial_path', 'marble', 'stream_stone']), C)
 
 
 def _bridge(mb, C, x, y, wd, span, rise, name, bed, arches, way=0.0):
@@ -794,8 +795,11 @@ def south_axis(C):
     w = 14.0
     for side in (1, -1):
         for a, b in zip(xs[:-1], xs[1:]):
-            parts.beam(mb, (a, Y['wai_jinshui'] + side * w / 2), (b, Y['wai_jinshui'] + side * w / 2), -3.0, 0.0, 0.6, 0)
-    paving(mb, -232, Y['wai_jinshui'] - w / 2 + 0.3, 232, Y['wai_jinshui'] + w / 2 - 0.3, -2.4, 1)
+            parts.beam(mb, (a, Y['wai_jinshui'] + side * w / 2), (b, Y['wai_jinshui'] + side * w / 2), -3.0, -0.32, 0.6, 5)
+            parts.beam(mb, (a, Y['wai_jinshui'] + side * w / 2), (b, Y['wai_jinshui'] + side * w / 2), -0.32, 0.0, 0.72, 0)
+    V = [(x, Y['wai_jinshui'] + e * (w / 2 - 0.3), -2.4) for x in xs for e in (-1, 1)]
+    F = [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(len(xs) - 1)]
+    mb.add(V, F, UV=[(V[j][0], 1.0 if j % 2 else -1.0) for f in F for j in f], mat=1)
     # seven bridges: the emperor's in the middle, two and two for the court either side of it, and one farther out on
     # either hand for the offices
     bxs = [0, -11.6, 11.6, -22, 22, -74, 74]
@@ -809,7 +813,7 @@ def south_axis(C):
     for side in (1, -1):
         parts.railing(f'WJ_rail_{side}', [(-232, Y['wai_jinshui'] + side * (w / 2 + 0.3)), (232, Y['wai_jinshui'] + side * (w / 2 + 0.3))], 0.0, C,
                       closed=False, chishou=False, gaps=gaps, scale=0.85)
-    mb.obj('Jinshui_outer', M_mat(['marble', 'ice', 'black', 'imperial_path']), C)
+    mb.obj('Jinshui_outer', M_mat(['marble', 'stream_ice', 'black', 'imperial_path', 'marble', 'stream_stone']), C)
     dressing.objects('Huabiao_S', 'huabiao', [(-34, Y['chengtian'] - 62, 0), (34, Y['chengtian'] - 62, 0)], 0.0, C)
     dressing.objects('Huabiao_N', 'huabiao', [(-34, Y['chengtian'] + 40, 0), (34, Y['chengtian'] + 40, 0)], math.pi, C)
     sculpt.lions('Lions_CT', 'stone_lion', 16.0, Y['chengtian'] - 52, C)

@@ -134,6 +134,8 @@ def spec(kind, n, tile='y'):
         g.update(bw=[3.0] * n, bd=[4.4], ch=3.4, roof='yingshan', ove=0.8, tm=(0.4, 0.5))
     elif kind == 'room':
         g.update(bw=[3.3] * n, bd=[4.6], ch=3.2, roof='yingshan', ove=0.8, tm=(0.3, 0.5), steps='f')
+    elif kind == 'shed':                                     # 披屋, a low lean-to against the yard's wall: tools, coal, a hen-house
+        g.update(bw=[2.7] * n, bd=[3.0], ch=2.35, roof='yingshan', ove=0.55, tm=(0.15, 0.3), steps='f')
     elif kind == 'row':
         g.update(bw=[3.4] * n, bd=[5.0], ch=3.4, roof='yingshan', ove=0.9, tm=(0.35, 0.5), steps='f', doors=3 if n >= 9 else 1)
     elif kind == 'store':                                    # 庫: thick walls, plank doors, no windows
@@ -319,6 +321,7 @@ class Yard:
         s.W, s.D = (x1 - x0, y1 - y0) if face in 'SN' else (y1 - y0, x1 - x0)
         s.o = {'S': ((x0 + x1) / 2, y0), 'N': ((x0 + x1) / 2, y1), 'W': (x0, (y0 + y1) / 2), 'E': (x1, (y0 + y1) / 2)}[face]
         s.gu, s.gate = gu, gate
+        s.swept = False
         K.Y.append(s)
         gw = {'gate': 9.4, 'gate5': 20.4, 'gate1': 3.2, None: 0.0}[gate]
         hw = s.W / 2 - t / 2
@@ -371,6 +374,7 @@ class Yard:
             s.put(gate, 3 if gate == 'gate' else 1, u, v)
 
     def way(s, P, hw=0.9):
+        s.swept = True
         s.K.way([s.pt(*p) for p in P], hw)
 
     def walk(s, P, **kw):
@@ -1038,7 +1042,7 @@ def cining(K, r):
 # ───────────────────────────────────────────────────────────── a day's coming and going
 # how much each kind of building is gone in and out of, on an ordinary winter evening
 USE = dict(kitchen=2.4, row=1.1, room=0.9, hall=0.9, rear=0.7, side=0.6, main=1.2, grand=1.0, hip=0.0, double=0.4, double_hip=0.1, store=0.3, well=0.8,
-           tower=0.5, ear=0.25, mainhip=0.7, ting=0.1, zan=0.15)
+           tower=0.5, ear=0.25, mainhip=0.7, ting=0.1, zan=0.15, shed=0.35)
 
 
 def _blocked(A, B, E):
@@ -1072,6 +1076,33 @@ def live(K):
     for Y in K.Y:
         x0, y0, x1, y1 = Y.x0, Y.y0, Y.x1, Y.y1
         H = [h for h in K.H if x0 < h['x'] < x1 and y0 < h['y'] < y1]
+        # what the years have added: a lean-to or two against the side walls, a screen wall inside the gate so that nobody sees in
+        lived = H and all(h['kind'] not in ('store', 'double', 'double_hip', 'grand', 'zan', 'ting') for h in H)
+
+        def room(u, v, a, b_):
+            """Whether a thing a x b_ (across, along the yard) at (u, v) stands clear of the buildings."""
+            q = Y.pt(u, v)
+            for h in H:
+                turn = abs(math.cos(h['rz'] - Y.rz)) > 0.5
+                hw, hd = (h['w'] / 2, h['d'] / 2 + h['ext']) if turn else (h['d'] / 2 + h['ext'], h['w'] / 2)
+                o = np.array([h['x'] - q[0], h['y'] - q[1]])
+                c, k = math.cos(Y.rz), math.sin(Y.rz)
+                if abs(o[0] * c + o[1] * k) < hw + a / 2 + 1.2 and abs(-o[0] * k + o[1] * c) < hd + b_ / 2 + 1.2:
+                    return False
+            return True
+        screen = False
+        if lived and Y.gate in ('gate1', 'gate') and Y.W > 15 and Y.D > 24 and not Y.swept and room(Y.gu, 5.6, 4.6, 1.0) and r.random() < 0.6:
+            K.wall(Y.pt(Y.gu - 1.9, 5.6), Y.pt(Y.gu + 1.9, 5.6), 'gray' if Y.wt == 'gray' else Y.tile, 2.9, 0.5)
+            screen = True
+        for sg in (-1, 1):
+            if lived and Y.W > 15 and r.random() < 0.62:
+                m = int(r.integers(2, 6))
+                for _ in range(8):
+                    u, v = sg * (Y.W / 2 - Y.t - 1.75), r.uniform(4.0 + 1.35 * m, max(4.1 + 1.35 * m, Y.D - 3.5 - 1.35 * m))
+                    if v + 1.35 * m < Y.D - 1.5 and room(u, v, 3.0, 2.7 * m):
+                        Y.put('shed', m, u, v, sg * -math.pi / 2, 0.0, tile='gray')
+                        H.append(K.H[-1])
+                        break
         solid = [h for h in H if not h['kind'].startswith('gate')]
         E = [s_ for s_ in K.S if x0 - 1 < min(s_[0], s_[2]) and max(s_[0], s_[2]) < x1 + 1 and y0 - 1 < min(s_[1], s_[3]) and max(s_[1], s_[3]) < y1 + 1]
         for h in solid:
@@ -1094,7 +1125,7 @@ def live(K):
             N += [tuple(q) for q in _box(h, h['ext'] * 0.6 + 1.3)]
         # everyone comes in along the same few metres before they part: way-points in from the gate, cheaper to walk between
         hub = [0] + list(range(len(N), len(N) + 4))
-        N += [Y.pt(Y.gu * (1 - 0.18 * i) + r.normal(0, 0.5), v) for i, v in enumerate((5.4, 8.6, 12.6, 18.0))]
+        N += [Y.pt(Y.gu * (1 - 0.18 * i) + r.normal(0, 0.5) + (float(r.choice([-3.1, 3.1])) if screen and i == 0 else 0.0), v) for i, v in enumerate((5.4, 8.6, 12.6, 18.0))]
         N = np.array(N)
         ok = (N[:, 0] > x0 + 0.9) & (N[:, 0] < x1 - 0.9) & (N[:, 1] > y0 + 0.9) & (N[:, 1] < y1 - 0.9)
         n = len(N)
@@ -1130,7 +1161,11 @@ def live(K):
                 T_[e] = T_.get(e, 0.0) + use[k]
                 a = int(prev[a])
         # (people cut in behind one another: a walked line draws the next man onto it)
+        # where somebody has charge of the yard the way most of them go has been swept down to the brick
+        sweep = not Y.swept and tot > 1.0 and r.random() < 0.6
         for (a, b), t in T_.items():
+            if sweep and t > 0.42 * max(T_.values()):
+                K.way([N[a], N[b]], hw=0.5 + 0.12 * min(t, 2.0))
             K.walk([N[a], N[b]], hw=min(1.05, 0.32 + 0.3 * t ** 0.6), w=min(0.9, 0.3 + 0.32 * t ** 0.6), wander=0.3, step=4.0)
         if Y.gate and tot > 0:
             K.walk([Y.pt(Y.gu, 2.8), Y.pt(Y.gu, -3.2)], hw=min(1.2, 0.4 + 0.3 * tot ** 0.5), w=min(0.92, 0.38 + 0.3 * tot ** 0.5), wander=0.1, step=3.0)
@@ -1156,7 +1191,7 @@ def live(K):
         # an old tree or two in most of the wider yards, no two yards alike
         if not any(x0 < t[0] < x1 and y0 < t[1] < y1 for P in K.T.values() for t in P) and Y.W > 14 and r.random() < 0.85:
             got = []
-            many = int(r.integers(1, 5 if Y.W * Y.D > 700 else 3))
+            many = int(r.integers(1, 6 if Y.W * Y.D > 700 else 3))
             for _ in range(60):
                 if len(got) >= many:
                     break
@@ -1164,7 +1199,7 @@ def live(K):
                 if clear(q) and all(math.dist(q[0], g_) > 5.0 for g_ in got):
                     got.append(q[0])
                     kind = str(r.choice(['bare', 'cypress', 'juniper'], p=[0.62, 0.22, 0.16]))
-                    K.T[kind].append((*q[0], float(r.uniform(0.5, 1.0) if kind == 'bare' else r.uniform(0.4, 0.75))))
+                    K.T[kind].append((*q[0], float(r.uniform(0.6, 1.3) if kind == 'bare' else r.uniform(0.45, 0.95))))
         # and what stands about in a yard that is lived in: a rick of firewood or charcoal baskets along a side wall, a shed's worth of gear under mats
         for _ in range(int(r.integers(1, 4)) if tot > 0.8 and Y.W > 12 else 0):
             u, v = float(r.choice([-1, 1])) * (Y.W / 2 - r.uniform(1.5, 2.1)), r.uniform(4.0, max(4.5, Y.D - 4.0))

@@ -1087,13 +1087,13 @@ def m_marble(name):
     """汉白玉 long out in the weather: a warm grey stone a full stop darker than the snow, rain-streaked down its
     faces, soot and lichen in every hollow, edges chipped; snow lies only on what is truly level, and is swept off
     the lanes that are walked (SWEPT)."""
-    return _marble(name, (0.66, 0.63, 0.57), (0.5, 0.475, 0.43), 1.0)
+    return _marble(name, (0.53, 0.5, 0.445), (0.385, 0.362, 0.32), 1.0)
 
 
 def m_marble_rail(name):
     """The balustrades of the same stone: cut new for the halls of 1627, and rubbed clean by hands and sleeves since -
-    white by moonlight against the stained bases under them."""
-    return _marble(name, (0.86, 0.84, 0.79), (0.76, 0.735, 0.68), 0.42, heads='post_rel.png')
+    paler than the stained bases under them, but stone: what is white on them is the snow on rails and posts."""
+    return _marble(name, (0.67, 0.645, 0.59), (0.55, 0.525, 0.475), 0.5, heads='post_rel.png')
 
 
 def m_marble_shaft(name):
@@ -1209,13 +1209,13 @@ def m_stone_gray(name):
     return m
 
 
-def m_bank_stone(name):
+def m_bank_stone(name, foot=0.0):
     """The moat's banks: long courses of dressed grey stone, stained by the water line, snow lodged on
-    the edges and drifted against the foot."""
+    the edges and drifted against the foot.  foot: how much higher than the moat's the ice lies."""
     m = new_mat(name)
     b = NB(m.node_tree)
     pos = b.geom('Position')
-    z = b.sep(pos)[2]
+    z = b.math('SUBTRACT', b.sep(pos)[2], foot)
     h = _along(b)
     br = b.N.new('ShaderNodeTexBrick')
     br.offset = 0.5
@@ -1283,9 +1283,12 @@ def m_pave(name):
     h = b.math('ADD', b.math('MULTIPLY', b.math('SUBTRACT', 1.0, br.outputs['Factor']), 1.0), b.math('MULTIPLY', lum, 2.0))
     jt = br.outputs['Factor']
     on_ground = b.maprange(s[2], 0.6, 0.3, 0.0, 1.0)        # ground courts only (terrace tops keep less)
-    # a few centimetres of fresh snow hide the joints completely; they show again only where the
-    # crowd has trodden the layer through (trample)
-    c, rough, sm = _fresh(b, c, rough, up=(0.7, 0.9), scale=0.06, trample=True, swept=_swept(b), dust=0.92)
+    # a few centimetres of fresh snow hide the joints completely; they show again where the crowd has trodden the layer
+    # through (trample), and where the night wind out of the north-west has worn it thin, in long ragged streaks across the open
+    # courts (from the air a wide court under an even sheet was a blank)
+    al, ac = b.math('SUBTRACT', b.math('MULTIPLY', s[0], 0.011), b.math('MULTIPLY', s[1], 0.011)), b.math('ADD', b.math('MULTIPLY', s[0], 0.05), b.math('MULTIPLY', s[1], 0.05))
+    worn = b.math('ADD', b.noise(b.comb(al, ac, 0.0), 1.0, 6, 0.62), b.math('MULTIPLY', b.math('SUBTRACT', b.noise(pos, 0.8, 4, 0.65), 0.5), 0.2))
+    c, rough, sm = _fresh(b, c, rough, up=(0.7, 0.9), scale=0.06, trample=True, swept=_swept(b), dust=0.92, extra=b.maprange(worn, 0.55, 0.7, 1.0, 0.36, 'SMOOTHSTEP'))
     if sm is not None:
         sw = _swept(b)
         jn = b.math('MULTIPLY', b.maprange(jt, 0.25, 0.7, 0.0, 1.0), b.maprange(b.noise(pos, 1.4, 4, 0.62), 0.36, 0.56, 0.0, 0.9))
@@ -2058,6 +2061,39 @@ def m_ice(name):
     h = b.math('ADD', h, b.math('MULTIPLY', b.math('SUBTRACT', 1.0, bare), 0.9))
     b.out(b.principled(base=col, rough=b.mixf(bare, b.mixf(thin, 0.88, 0.45), b.maprange(b.math('MAXIMUM', film, frost), 0.0, 0.5, 0.06, 0.3)), spec=b.mixf(bare, 0.4, 0.6),
                        normal=b.bump(h, 0.4, 0.12)))
+    return m
+
+
+def m_stream_stone(name):
+    """The banks of the 金水河 within the walls, darker than the snow and the marble above them: the cut must read from afar."""
+    return m_bank_stone(name, foot=1.75)
+
+
+def m_stream_ice(name):
+    """Ice of the 金水河: swept black by the wind down the middle, tonight's snow drifted against both banks, deeper under the
+    northern one, and lying across it here and there in tongues.  UV: metres along the stream; -1..1 across it."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.geom('Position')
+    uv = b.sep(b.coord('UV'))
+    slow = b.noise(b.comb(b.math('MULTIPLY', uv[0], 0.045), b.math('MULTIPLY', uv[1], 0.35), 0.0), 1.0, 4, 0.6)
+    fine = b.noise(b.comb(b.math('MULTIPLY', uv[0], 0.42), b.math('MULTIPLY', uv[1], 2.6), 4.0), 1.0, 4, 0.62)
+    # how far in from either bank the drift reaches (in half-widths), and the ice left between
+    e = b.math('SUBTRACT', b.math('SUBTRACT', 0.74, b.math('ABSOLUTE', b.math('ADD', uv[1], 0.13))),
+               b.math('ADD', b.math('MULTIPLY', b.math('SUBTRACT', slow, 0.42), 1.1), b.math('MULTIPLY', b.math('SUBTRACT', fine, 0.5), 0.32)))
+    bare = b.maprange(e, 0.0, 0.05, 0.0, 1.0, 'SMOOTHSTEP')
+    film = b.math('MAXIMUM', b.maprange(e, 0.05, 0.32, 0.55, 0.0), b.maprange(fine, 0.56, 0.8, 0.0, 0.4))
+    crk = b.N.new('ShaderNodeTexVoronoi')
+    crk.feature = 'DISTANCE_TO_EDGE'
+    b.set(crk.inputs['Vector'], b.vmath('ADD', pos, b.vmath('MULTIPLY', b.noise(pos, 0.3, 3, 0.6, out='Color'), (3.0, 3.0, 0.0))))
+    crk.inputs['Scale'].default_value = 0.16
+    ice = b.mixc(fine, (0.012, 0.022, 0.028), (0.028, 0.042, 0.05))
+    ice = b.mixc(film, ice, (0.17, 0.195, 0.22))
+    ice = b.mixc(b.maprange(crk.outputs['Distance'], 0.0, 0.012, 0.55, 0.0), ice, (0.3, 0.33, 0.36))
+    k = b.maprange(b.noise(pos, 1.3, 4, 0.6), 0.25, 0.75, 0.88, 1.0)
+    c = b.mixc(bare, b.mixc(1.0, SNOW['col'], b.comb(k, k, k), 'MULTIPLY'), ice)
+    lie = b.math('MULTIPLY', b.math('SUBTRACT', 1.0, bare), b.math('ADD', 0.12, b.math('MULTIPLY', b.math('SUBTRACT', slow, 0.5), 0.3)))
+    b.out(b.principled(base=c, rough=b.mixf(bare, 0.7, b.maprange(film, 0.0, 0.5, 0.07, 0.35)), spec=b.mixf(bare, 0.4, 0.6), normal=b.bump(lie, 0.8, 1.0)))
     return m
 
 

@@ -394,7 +394,7 @@ for _f in (m_puppet, m_robe, m_robe_plain, m_robe_dark, m_skin, m_hat_black, m_h
 # ('line', x0, y0, x1, y1, half_width, weight) where they walked.
 FOOTFALL = []
 WALKED = []           # those of them whose prints are laid man by man (see PRINTS), not scattered by fc.tracks
-PRINTS = []           # (n, 4) arrays: x, y, yaw, frame on which the print is made
+PRINTS = []           # (n, 4) arrays: x, y, yaw, frame on which the print is made; or with a fifth column, its depth
 
 
 def _spots(P, rad=0.75, w=1.0):
@@ -548,6 +548,20 @@ def round_fire(x, y, r, who, gap=None):
         out.append((figures.official(nm, int(r.random() < 0.5)), px, py, 0.0, a - math.pi / 2 + da, int(r.random() < 0.5)))
         FOOTFALL.append(('spot', px, py, 0.7, 0.9))
     return out
+
+
+def came(P, places, r, spread=0.42):
+    """The tracks of a party that walked together along the points P, each man to the place where he stands: laid boot by boot
+    and unbroken, from the beaten way they turned off to under his feet."""
+    from . import tracks
+    P, k = np.asarray(P, float), len(places)
+    for i, (x, y) in enumerate(places):
+        q = tracks.along(np.vstack([P, [(x, y)]]), (i - (k - 1) / 2) * spread + r.normal(0, 0.12), r, step=r.uniform(0.5, 0.6), home=True)
+        PRINTS.append(np.c_[q[:, :3], np.full(len(q), -1e6), np.maximum(q[:, 3], 0.6)])
+    end = np.mean(np.asarray(places, float), 0)
+    for a, b in zip(P, np.vstack([P[1:], end])):
+        FOOTFALL.append(('line', float(a[0]), float(a[1]), float(b[0]), float(b[1]), 0.3 + 0.16 * k, 0.26))
+        WALKED.append(FOOTFALL[-1])
 
 
 def party(x, y, target, kind, r, z=0.0, turn=0.0):
@@ -817,10 +831,11 @@ def populate(root, Y):
         for (xa, ya, xb, yb) in ((sx * 13.0, -530.0, sx * 30.0, -600.0), (sx * 14.0, -560.0, sx * 6.0, -604.0)):
             FOOTFALL.append(('line', xa, ya, xb, yb, 0.7, 0.3))
     # the lanes trodden up from the side openings of the 端門, thinning as people leave them
-    UP = [(14.0, -849.0), (13.4, -826.0), (11.4, -801.0), (12.6, -776.0), (10.8, -750.0), (12.2, -724.0), (10.6, -700.0)]
+    # (beaten all the way to the crescent under the mountain: a track that gives out half way was a row of patches)
+    UP = [(14.0, -849.0), (13.4, -826.0), (11.4, -801.0), (12.6, -776.0), (10.8, -750.0), (12.2, -724.0), (10.4, -700.0), (11.6, -680.0), (9.8, -660.0), (8.4, -646.0)]
     for sx in (-1, 1):
         for i, ((xa, ya), (xb, yb)) in enumerate(zip(UP[:-1], UP[1:])):
-            FOOTFALL.append(('line', sx * xa, ya, sx * xb, yb, 1.35 - 0.1 * i, 0.72 - 0.07 * i))
+            FOOTFALL.append(('line', sx * xa, ya, sx * xb, yb, 1.35 - 0.07 * i, 0.74 - 0.01 * i))
         FOOTFALL.append(('line', sx * 14.0, -852.0, sx * 5.0, -842.0, 0.8, 0.4))
     # the court come to view the 鳌山: not drawn up in ranks but standing about in twos, threes and fours, thick
     # before the mountain and on either flank, thinner behind; everyone has his own patch of trodden snow
@@ -829,11 +844,13 @@ def populate(root, Y):
     def near(x, y, L, d):
         return any((x - a) ** 2 + (y - b) ** 2 < d * d for a, b in L)
     keep = [(-7.2, -702.4), (8.5, -703.5), (-30.0, -687.0), (30.5, -684.5), (-9.0, -690.0), (9.0, -690.0)]        # braziers, posts
+    rp = rng(4077)                                                                                              # (for their tracks)
     from .shots import low_path
     lane_ = [tuple(p[:2]) for p in low_path(5.0, 6) if -800 < p[1] < -640]                                           # and the way the camera comes
 
     def stand(x, y, kind, turn=0.0):
-        items.extend(party(x, y, (r.normal(0, 5.0), -628.0), kind, r, turn=turn))
+        own = party(x, y, (r.normal(0, 5.0), -628.0), kind, r, turn=turn)
+        items.extend(own)
         n_ = len(PARTIES[kind])
         spots.append((x, y))
         FOOTFALL.append(('spot', x, y, 1.1 + 0.45 * n_, 0.75))
@@ -842,12 +859,16 @@ def populate(root, Y):
         sx = 1.0 if x > 0 else -1.0
         if abs(x) > 24 or r.random() < 0.35:
             e = (sx * 49.0, y + r.normal(0, 6.0))
+            m = ((x + e[0]) / 2 + r.normal(0, 2.0), (y + e[1]) / 2 + r.normal(0, 2.0))
+            way = [e, m]
         else:
-            yl = max(-838.0, min(-700.0, y - r.uniform(12.0, 75.0)))
-            e = (sx * float(np.interp(yl, [q[1] for q in UP], [q[0] for q in UP])) + r.normal(0, 0.7), yl)
-        m = ((x + e[0]) / 2 + r.normal(0, 2.0), (y + e[1]) / 2 + r.normal(0, 2.0))
-        FOOTFALL.append(('line', e[0], e[1], m[0], m[1], 0.55, 0.6))
-        FOOTFALL.append(('line', m[0], m[1], x, y, 0.55, 0.7))
+            # (they keep to the lane as long as it goes their way, and bend off it: no corner)
+            yl = max(-838.0, min(-660.0, y - 7.0 - 0.45 * r.uniform(12.0, 75.0)))
+            lane = lambda v: sx * float(np.interp(v, [q[1] for q in UP], [q[0] for q in UP]))                          # noqa: E731
+            r.normal(0, 0.7), r.normal(0, 2.0), r.normal(0, 2.0)
+            y1, y2 = yl + 0.3 * (y - yl), yl + 0.62 * (y - yl)
+            way = [(lane(yl), yl), (0.86 * lane(y1) + 0.14 * x, y1), (0.45 * lane(y2) + 0.55 * x, y2)]
+        came(way, [(it[1], it[2]) for it in own], rp)
         if len(spots) > 1:
             o = min(spots[:-1], key=lambda q: (q[0] - x) ** 2 + (q[1] - y) ** 2)
             if (o[0] - x) ** 2 + (o[1] - y) ** 2 < 90:
