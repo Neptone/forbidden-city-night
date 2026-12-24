@@ -72,15 +72,16 @@ def bank(mb, hw, y0, y1, z, mat, seed=0, skip=(), lumps=None, height=1.0, close=
             for yc in np.arange(a + r.uniform(3, 12), b - 3, 21.0):
                 yc += r.uniform(-7, 7)
                 crest = crest * (1 - r.uniform(0.7, 0.92) * np.exp(-((ys - yc) / r.uniform(0.6, 1.1)) ** 2))
-            # the cut: a wandering line, facets one spade wide, each set in or out and askew, the face leaning back
-            edges = a - 0.4 + np.cumsum(r.uniform(0.26, 0.4, int((b - a) / 0.26) + 4))
+            # the cut: a wandering line, a few strokes of the spade run into one another and the next set in or out and askew (all of
+            # one width they read as a kerb of dressed stones)
+            edges = a - 0.4 + np.cumsum(np.clip(r.gamma(1.7, 0.4, int((b - a) / 0.3) + 6), 0.17, 2.2))
             k = np.searchsorted(edges, ys)
             mid = np.r_[a - 0.2, 0.5 * (edges[1:] + edges[:-1]), b + 0.2][np.clip(k, 0, len(edges))]
-            facet = r.uniform(-0.075, 0.075, len(edges) + 1)[np.clip(k, 0, len(edges))] + \
-                r.uniform(-0.3, 0.3, len(edges) + 1)[np.clip(k, 0, len(edges))] * (ys - mid)
+            facet = r.normal(0, 0.035, len(edges) + 1)[np.clip(k, 0, len(edges))] + \
+                r.uniform(-0.16, 0.16, len(edges) + 1)[np.clip(k, 0, len(edges))] * (ys - mid)
             cut = -0.02 + 0.2 * noise1(r, ys, 9.0) ** 2 + 0.12 * noise1(r, ys, 1.9) + facet
             # cut nearly upright by most strokes, slumped where the next one broke it down
-            face = 0.07 + 0.3 * smoothstep(0.45, 0.8, noise1(r, ys, 1.1))
+            face = 0.09 + 0.55 * smoothstep(0.3, 0.8, noise1(r, ys, 1.9)) + 0.08 * noise1(r, ys, 0.35)
             top = 0.08 + 0.4 * noise1(r, ys, 2.6)
             out = 0.4 + 2.4 * crest
             d = D[None, :] - cut[:, None]
@@ -120,13 +121,13 @@ def bank(mb, hw, y0, y1, z, mat, seed=0, skip=(), lumps=None, height=1.0, close=
             i = at(yy)
             kind = r.random(n)
             dd = np.where(kind < 0.3, cut[i] + r.normal(-0.05, 0.12, n), cut[i] + face[i] * r.uniform(0.3, 1.0, n) + r.random(n) ** 1.7 * (top[i] + out[i] * 1.25))
-            rr = np.where(kind < 0.3, r.uniform(0.01, 0.036, n), np.clip(0.045 * np.exp(r.normal(0, 0.62, n)), 0.014, 0.17) * (0.6 + 2.6 * crest[i]))
+            rr = np.where(kind < 0.3, r.uniform(0.01, 0.036, n), np.clip(0.038 * np.exp(r.normal(0, 0.58, n)), 0.012, 0.115) * (0.6 + 2.6 * crest[i]))
             for (yh, dc, R, ry) in piles:                                    # and heaped on the heaps
                 m = int(r.integers(26, 44))
                 t, q = r.uniform(0, 2 * math.pi, m), r.random(m) ** 0.7 * 1.3
                 yy = np.r_[yy, yh + ry * q * np.cos(t)]
                 dd = np.r_[dd, dc + R * q * np.sin(t)]
-                rr = np.r_[rr, np.clip(0.085 * np.exp(r.normal(0, 0.45, m)), 0.03, 0.2)]
+                rr = np.r_[rr, np.clip(0.06 * np.exp(r.normal(0, 0.5, m)), 0.02, 0.14)]
             i = at(yy)
             dd = np.clip(dd, -0.32, 3.3)
             j = np.clip(np.searchsorted(D, dd), 0, len(D) - 1)
@@ -135,7 +136,8 @@ def bank(mb, hw, y0, y1, z, mat, seed=0, skip=(), lumps=None, height=1.0, close=
             for (c0, c1) in close:
                 near |= (yy > c0) & (yy < c1)
             keep = near | (r.random(len(yy)) < 0.2)
-            lumps += [(sx * (hw + q), y_, z + float(g) + 0.12 * float(rad), float(rad)) for q, y_, g, rad in zip(dd[keep], yy[keep], hz[keep], rr[keep])]
+            # (the big ones lie half buried in what fell with them)
+            lumps += [(sx * (hw + q), y_, z + float(g) + (0.12 - min(0.45, 5.0 * float(rad))) * float(rad), float(rad)) for q, y_, g, rad in zip(dd[keep], yy[keep], hz[keep], rr[keep])]
 
 
 def _proto_clod(v):

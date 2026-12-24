@@ -41,7 +41,7 @@ def _f(v):
 
 
 # judged on the film's views with the light of each kind of lamp laid in by itself (tests/t_grade.py g_hall=1.7 ...)
-LEVELS = {'market': 0.7, 'row': 1.8, 'fire': 2.2, 'hall': 1.7, 'door': 1.8, 'post': 1.8, 'mast': 1.4, 'glow': 1.6}
+LEVELS = {'market': 1.4, 'row': 1.8, 'fire': 2.2, 'hall': 1.7, 'door': 1.8, 'post': 1.8, 'mast': 1.4, 'glow': 1.6}
 
 
 def apply(**over):

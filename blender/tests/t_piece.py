@@ -89,8 +89,17 @@ if piece == 'prints':                         # a walking party and the boot pri
                         ('line', 57.0, -470.0, 63.0, -410.0, 0.6, 0.52), ('line', 45.0, -470.0, 38.0, -410.0, 1.3, 0.68)]      # and two beaten tracks
     sh = (int((sm.Y1 - sm.Y0) / sm.RES), int((sm.X1 - sm.X0) / sm.RES))
     tracks.place(np.zeros(sh, np.float32), np.ones(sh, np.float32))
+    if 'lamp' in kw:                          # a low warm light from behind the camera, as from the lantern mountain
+        lt = bpy.data.lights.new('l', 'POINT'); lt.energy = float(kw['lamp']); lt.color = (1.0, 0.5, 0.2); lt.shadow_soft_size = 2.5
+        o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (64.0, -492.0, 7.0)
     if 'frame' in kw:
         bpy.context.scene.frame_set(int(kw['frame']))
+if piece == 'bank':                           # the shovelled banks along a swept way
+    from fc import banks
+    mb, L = core.MB(), []
+    banks.bank(mb, 3.5, -648.0, -600.0, 0.0, 0, seed=int(kw.get('seed', 4)), lumps=L, close=[(-646.0, -615.0)])
+    mb.obj('T_bank', [mats.mat('snow_clod')], C)
+    banks.clods('T_clods', L, C)
 if piece == 'carving':                        # a lantern post, a length of balustrade with its spouts
     from fc import parts, site
     dressing.lamp_posts('Lp', [(-1.6, -628.0, 0.0)], [-math.pi / 2 - 0.5], C, seed=3, scale=0.85)

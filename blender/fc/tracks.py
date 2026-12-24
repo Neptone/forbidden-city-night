@@ -28,7 +28,10 @@ def m_snow_print(name):
     m = new_mat(name)
     b = NB(m.node_tree)
     c, rough, sm = mats._fresh(b, (0.3, 0.3, 0.3), 0.6, up=(-0.9, -0.5), scale=0.06, trample=True)
-    deep = b.sep(b.attr('Col'))[0]
+    deep, level = b.sep(b.attr('Col'))[:2]
+    # The court is a plane with nothing below it, so a print stands on it as a hole in a low swell.  The swell must not show (a
+    # low lamp picked out every rim, and they read as pebbles): its slopes are lit as if they lay level, the walls of the hole half so
+    lie = b.vmath('NORMALIZE', b.mixc(level, b.geom('Normal'), (0.0, 0.0, 1.0)))
     # (a hole some 10 cm deep in truth: less sky reaches its floor, and what does has gone through snow and is bluer.  Any
     # darker than this and a track across a white court is a smear of soot)
     k = b.mixf(deep, 1.0, 0.74)
@@ -36,7 +39,7 @@ def m_snow_print(name):
     rough = b.mixf(deep, rough, 0.5)
     cw, cn = mats._sparkle(b, sm)
     kw = {} if cn is None else {'Coat Normal': cn}
-    b.out(b.principled(base=c, rough=rough, normal=mats._snow_normal(b, sm, None, trample=False), coat=cw, coat_rough=0.03, **kw))
+    b.out(b.principled(base=c, rough=rough, normal=mats._snow_normal(b, sm, None, trample=False, base=lie), coat=cw, coat_rough=0.03, **kw))
     return m
 
 
@@ -93,9 +96,10 @@ def _proto(k):
     if k % 4 == 1:                                            # a tired foot: the toe trails a groove toward the next step
         z = z + 0.0075 * np.exp(-((np.abs(x - 0.006 * np.sin(y * 14 + k)) - 0.034) / 0.014) ** 2) * np.clip((y - 0.15) / 0.05, 0, 1) * np.clip((0.42 - y) / 0.12, 0, 1) * (0.7 + 0.6 * n1)
     z = np.where(d < 0, z, z - 0.0035 * np.clip(out / 0.08, 0, 1))            # (its edge slips under the crust at a grazing angle)
-    deep = np.clip(-d / 0.02, 0, 1)
+    deep = np.clip((0.012 - d) / 0.03, 0, 1)
+    level = np.where(d > 0.012, 1.0, 0.5 * np.clip((d + 0.03) / 0.03, 0, 1) + 0.5 * np.clip(d / 0.012, 0, 1))
     P = np.stack([x, y, z], -1)
-    col = np.stack([deep, deep, deep, np.ones_like(deep)], -1)
+    col = np.stack([deep, level, deep, np.ones_like(deep)], -1)
     mb = MB()
     grid(mb, P, UV=np.stack([x, y], -1), vcol=col)
     return mb.obj(name, [mats.mat('snow_print')], proto_coll())
@@ -145,8 +149,9 @@ def _churn(k):
     z = np.minimum(z, 0.06) + 0.0045 * n3 * np.clip(m * 1.6, 0, 1) * (1 - deep)
     z = np.where(rho > 0.84, z - 0.004 - 0.05 * np.clip(rho - 0.84, 0, 1), z)
     deep = np.clip(0.62 * deep * np.clip(m * 2.2, 0, 1) + 0.2 * m + 0.2 * mid, 0, 1)
+    level = np.clip(1.0 - 1.1 * m, 0.42, 1.0)                     # (the rim of the trodden patch must not show as a step)
     mb = MB()
-    grid(mb, np.stack([x, y, z], -1), UV=np.stack([x, y], -1), vcol=np.stack([deep, deep, deep, np.ones_like(deep)], -1))
+    grid(mb, np.stack([x, y, z], -1), UV=np.stack([x, y], -1), vcol=np.stack([deep, level, deep, np.ones_like(deep)], -1))
     return mb.obj(name, [mats.mat('snow_print')], proto_coll())
 
 
@@ -191,8 +196,9 @@ def _strip(k):
     edge = np.clip((0.12 - m) / 0.12, 0, 1)                      # (sides and ends slip under the untouched snow)
     z = z - 0.006 * edge - 0.05 * np.clip(rho - 0.74, 0, 1) - 0.05 * np.clip(np.abs(y) - 1.2, 0, 1)
     deep = np.clip(0.62 * deep * np.clip(m * 2.4, 0, 1) + 0.18 * m + 0.18 * mid, 0, 1)
+    level = np.clip(1.0 - 1.1 * m, 0.42, 1.0)
     mb = MB()
-    grid(mb, np.stack([x, y, z], -1), UV=np.stack([x, y], -1), vcol=np.stack([deep, deep, deep, np.ones_like(deep)], -1))
+    grid(mb, np.stack([x, y, z], -1), UV=np.stack([x, y], -1), vcol=np.stack([deep, level, deep, np.ones_like(deep)], -1))
     return mb.obj(name, [mats.mat('snow_print')], proto_coll())
 
 

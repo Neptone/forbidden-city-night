@@ -386,9 +386,10 @@ def _sparkle(b, sm, density=0.16):
     return b.math('MULTIPLY', sm, on), gn
 
 
-def _snow_normal(b, m, nrm=None, amp=1.0, joint=None, trample=False):
+def _snow_normal(b, m, nrm=None, amp=1.0, joint=None, trample=False, base=None):
     """Normal for snow-covered parts: a gentle swell and a fine crust instead of the surface below;
-    the layer sags a little into the joints beneath, and boot prints dent it where trodden."""
+    the layer sags a little into the joints beneath, and boot prints dent it where trodden.
+    `base`: what to take for the lie of the surface itself, in place of the mesh's own normal."""
     pos = b.geom('Position')
     h = b.math('ADD', b.math('MULTIPLY', b.noise(pos, 0.3, 2, 0.5), 0.6), b.math('MULTIPLY', b.noise(pos, 5.0, 3, 0.55), 0.1))
     h = b.math('ADD', h, b.math('MULTIPLY', b.noise(b.vmath('MULTIPLY', pos, (1.0, 0.45, 1.0)), 0.07, 3, 0.5), 2.6))
@@ -399,11 +400,11 @@ def _snow_normal(b, m, nrm=None, amp=1.0, joint=None, trample=False):
     h = b.math('ADD', h, b.math('MULTIPLY', b.maprange(rip, 0.33, 0.67, 0.0, 1.0, 'SMOOTHSTEP'), 0.34))
     if joint is not None:
         h = b.math('SUBTRACT', h, b.math('MULTIPLY', joint, 0.022))
-    sn = b.bump(h, 0.55 * amp, 0.16)
+    sn = b.bump(h, 0.55 * amp, 0.16, **({} if base is None else {'normal': base}))
     if trample:
         sn = b.bump(b.math('SUBTRACT', 1.0, _footprints(b)), 0.4, 0.03, normal=sn)
     if nrm is None:
-        nrm = b.geom('Normal')
+        nrm = b.geom('Normal') if base is None else base
     return b.vmath('NORMALIZE', b.mixc(m, nrm, sn))
 
 
@@ -1159,13 +1160,14 @@ def m_yulu(name):
     h = b.img(T('yulu_hgt.png'), b.coord('UV'), colorspace='Non-Color', ext='EXTEND')
     n = b.noise(pos, 0.8, 6, 0.6)
     n2 = b.noise(pos, 7.0, 4, 0.6)
-    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.6, 0.58, 0.535), (0.49, 0.47, 0.43))
-    # grime settles in the carved ground; raised relief stays polished by hands and feet
-    c = b.mixc(b.maprange(h, 0.25, 0.6, 0.8, 0.0), c, (0.24, 0.226, 0.195))
-    c = b.mixc(b.maprange(n2, 0.55, 0.8, 0, 0.25), c, (0.5, 0.5, 0.48))
-    # and tonight powder snow lies in it, blown off what stands proud
-    lie = b.math('MULTIPLY', b.maprange(h, 0.22, 0.46, 1.0, 0.0), b.maprange(b.math('ADD', n, b.math('MULTIPLY', n2, 0.35)), 0.55, 0.72, 0.15, 0.95))
-    c = b.mixc(b.math('MULTIPLY', lie, 0.8), c, (0.8, 0.83, 0.88))
+    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.44, 0.425, 0.39), (0.34, 0.325, 0.295))
+    c = b.mixc(b.maprange(n2, 0.55, 0.8, 0, 0.3), c, (0.29, 0.28, 0.255))
+    # grime settles in the carved ground and in every groove of the relief
+    c = b.mixc(b.maprange(h, 0.36, 0.62, 0.75, 0.0), c, (0.17, 0.16, 0.14))
+    # it was swept with the steps: what stands proud is bare, and the broom left the snow in the ground between, so that the dragon
+    # and his clouds lie dark in white
+    lie = b.math('MULTIPLY', b.maprange(h, 0.36, 0.5, 1.0, 0.0), b.maprange(b.math('ADD', n, b.math('MULTIPLY', n2, 0.35)), 0.5, 0.68, 0.3, 1.0))
+    c = b.mixc(b.math('MULTIPLY', lie, 0.92), c, (0.8, 0.83, 0.88))
     nm = b.bump(h, 1.0, 0.05, normal=b.bump(n2, 0.1, 0.01))
     b.out(b.principled(base=c, rough=b.maprange(h, 0.3, 0.9, 0.62, 0.42), normal=nm))
     return m

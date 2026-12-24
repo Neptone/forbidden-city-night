@@ -6,10 +6,16 @@ import sys
 import os
 import time
 import argparse
+import resource
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 import addon_utils
+
+
+def peak():
+    """The most memory the build has needed so far (it has to fit beside the system into 16 GB)."""
+    return f'peak {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1048576:.2f} GB'
 
 
 def main(argv=None):
@@ -26,16 +32,17 @@ def main(argv=None):
     tex.build_all()
     mats.reset()
     root, H = site.build_all(lod=a.lod)
-    print(f'[build] geometry {time.time() - t0:.1f}s')
+    print(f'[build] geometry {time.time() - t0:.1f}s, {peak()}', flush=True)
     from fc import look
     env.moon()
     env.render_settings(a.engine, (3840, 2160), samples=128)
     look.apply()
     shots.setup()
-    from fc import snowmap
+    from fc import core, snowmap
+    print(f'[build] unused mesh data dropped: {core.slim_meshes():.0f} MB, {peak()}', flush=True)     # (before the snow map: it needs the room)
     snowmap.bake()
+    print(f'[build] snow map, {peak()}', flush=True)
     env.haze_outputs()                          # (the drifts and boot prints brought new materials)
-    from fc import core
     print(f'[build] unused mesh data dropped: {core.slim_meshes():.0f} MB')
     n_obj = len(bpy.data.objects)
     n_v = sum(len(o.data.vertices) for o in bpy.data.objects if o.type == 'MESH')
@@ -48,7 +55,7 @@ def main(argv=None):
             except Exception:
                 pass
     bpy.ops.wm.save_as_mainfile(filepath=a.out, compress=True)
-    print('[build] saved', a.out)
+    print(f'[build] saved {a.out}, {peak()}')
 
 
 if __name__ == '__main__':

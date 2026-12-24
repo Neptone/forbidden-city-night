@@ -423,7 +423,8 @@ class Roof:
             g = np.exp(-0.5 * (np.arange(-m, m + 1) * half / reach) ** 2)
             return am * np.convolve(rg.normal(0, 1, len(U) + 2 * m), g / math.sqrt((g * g).sum()), 'valid')
         chan = kk % 2 != 0
-        soft = rg.uniform(0.75, 1.35) * small                       # over how long a stretch it thins out
+        cosy = float(np.clip((run - 1.6) / 3.4, 0.3, 1.0))           # (a low roof between walls: the wind hardly got at it, and what it bared is narrow)
+        soft = rg.uniform(0.75, 1.35) * small * cosy                # over how long a stretch it thins out
         # (the channels hold it farther up than the rolls beside them, a few of them much farther,
         # and of the rolls some come through much sooner than others)
         far = rg.gamma(1.5, 0.34, len(U)) * (0.75 + 0.5 * np.clip(stray(1.0, 2.5), -1, 1))
@@ -433,12 +434,12 @@ class Roof:
         q = rg.random()
         if self.shelter > 0.4:
             top = run - self.shelter * (rg.uniform(0.3, 0.75) if lee > 0 else rg.uniform(0.12, 0.45)) + wave(0.05 * self.shelter, 12.0, 60.0)
-        elif q < (0.6 if lee > 0.3 else 0.2) or run < 1.2:
+        elif q < (0.6 if lee > 0.3 else 0.2) + 0.45 * (1 - cosy) or run < 1.2:
             top = np.full(len(U), run + 9.0)                        # whole to the ridge
         elif q < 0.8:
             top = run * (1 - rg.uniform(0.05, 0.13)) + wave(min(0.02 * run, 0.22), 14.0, 70.0)
         else:                                                       # scoured from a broad band under the ridge
-            top = run * (1 - rg.uniform(0.13, 0.27)) + wave(min(0.03 * run, 0.34), 18.0, 90.0)
+            top = run * (1 - rg.uniform(0.13, 0.27) * (0.45 + 0.55 * cosy)) + wave(min(0.03 * run, 0.34), 18.0, 90.0)
         hi = top + jit + thin
         lo = np.zeros(len(U))
         # short lengths of the overhanging lip that broke away

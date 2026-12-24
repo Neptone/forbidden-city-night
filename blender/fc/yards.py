@@ -1121,6 +1121,9 @@ def live(K):
             if use[k] <= 0.12 or not np.isfinite(far[k]):
                 continue
             tot += use[k]
+            # the snow before a door that is used is trodden wide: they stand there, shake out mats, throw out ash
+            if use[k] > 0.45:
+                K.foot.append(('spot', float(N[k][0]), float(N[k][1]), float(r.uniform(1.5, 2.2) + 1.1 * min(use[k], 1.6)), float(min(0.9, 0.4 + 0.3 * use[k]))))
             a = k
             while prev[a] >= 0:
                 e = (min(a, int(prev[a])), max(a, int(prev[a])))
@@ -1151,10 +1154,11 @@ def live(K):
             return len(H) == 0 or (np.abs(c - q) > np.array([(h['w'] / 2 + 2.6 - m, h['d'] / 2 + 3.4 - m) if abs(math.cos(h['rz'])) > 0.5 else (h['d'] / 2 + 3.4 - m, h['w'] / 2 + 2.6 - m)
                                                               for h in H])).any(1).all()
         # an old tree or two in most of the wider yards, no two yards alike
-        if not any(x0 < t[0] < x1 and y0 < t[1] < y1 for P in K.T.values() for t in P) and Y.W > 17 and r.random() < 0.72:
+        if not any(x0 < t[0] < x1 and y0 < t[1] < y1 for P in K.T.values() for t in P) and Y.W > 14 and r.random() < 0.85:
             got = []
-            for _ in range(40):
-                if len(got) >= int(r.integers(1, 4)):
+            many = int(r.integers(1, 5 if Y.W * Y.D > 700 else 3))
+            for _ in range(60):
+                if len(got) >= many:
                     break
                 q = np.array([(r.uniform(x0 + 3, x1 - 3), r.uniform(y0 + 3, y1 - 3))])
                 if clear(q) and all(math.dist(q[0], g_) > 5.0 for g_ in got):

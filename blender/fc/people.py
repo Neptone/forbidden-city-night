@@ -954,7 +954,7 @@ def night_watch(C, L):
             ('Watch_wenlou', (-60.0, -199.0, 0.0), math.pi / 2 - 0.2, 3, (s6, s7), (0.0,)),
             ('Watch_rear_e', (90.0, -46.0, 0.0), 0.0, 2, s8, (-0.5, 0.5)),
             ('Watch_rear_w', (-90.0, -20.0, 0.0), math.pi, 2, s8, (-0.5, 0.5)),
-            ('Watch_terrace_e', (24.0, -58.0, 0.0), 0.05, 2, s8, (-0.5, 0.5)),
+            ('Watch_terrace_e', (24.0, -44.0, 0.0), 0.05, 2, s8, (-0.5, 0.5)),                 # (whole in the picture as we come over the terrace)
             ('Watch_terrace_w', (-31.0, 6.0, 0.0), math.pi, 2, s8, (0.0,)),
             ('Watch_lane_e', (72.0, 214.0, 0.0), 0.0, 2, (s9[0], s11[1]), (0.0,)),
             ('Watch_lane_w', (-128.0, 262.0, 0.0), math.pi, 2, (s9[0], s11[1]), (0.0,)),
