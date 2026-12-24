@@ -292,9 +292,6 @@ def hang(name, P, coll_, kind='gongdeng', color='red', scale=1.0, seed=0, yaw=No
     S = np.full(len(P), scale) * r.uniform(0.95, 1.05, len(P))
     ob = instance(name, proto, P, quat_z(ang), S, coll_, attrs={'lan_rnd': r.random(len(P)), 'lan_gain': np.broadcast_to(np.asarray(gain, float), (len(P),)).copy(),
                                                                       **({'lan_pale': np.full(len(P), 1.0)} if pale else {})})
-    import os
-    if not os.environ.get('OLDSH'):
-        proto.visible_shadow = False
     ob.visible_shadow = False                    # (its candle is a light inside it: the frame and the next lantern threw dark blots on the doors)
     if power is None:
         power = 90.0 * scale ** 2
@@ -463,7 +460,8 @@ def masts(name, P, coll_, seed=5, h=11.0, n=3, scale=0.85, color='red', yaw=None
     proto = proto_shadeng(color)
     ang = r.uniform(0, math.pi, len(hooks))
     S = np.full(len(hooks), scale) * r.uniform(0.94, 1.06, len(hooks))
-    instance(name + '_lan', proto, hooks, quat_z(ang), S, coll_, attrs={'lan_rnd': r.random(len(hooks))})
+    # (the string's light is one lamp in its middle: the lantern under it must not take that light from the ground)
+    instance(name + '_lan', proto, hooks, quat_z(ang), S, coll_, attrs={'lan_rnd': r.random(len(hooks))}).visible_shadow = False
     light_rig(name + '_lan', np.array(mids), coll_, LIGHT_COLORS.get(color, (1, 0.4, 0.18)), 90.0 * scale ** 2 * n * 0.8, 0.3)
     return len(hooks)
 
@@ -1444,14 +1442,29 @@ def _seg_M(p0, d):
 
 
 def proto_brazier_smoke():
-    """A faint plume of charcoal smoke rising from a brazier and drifting south-east on the
-    night air: a soft-edged leaning shell, seen by the camera only."""
+    """A thin plume of charcoal smoke rising from a brazier and leaning south-east on the night air: a tube like the plumes of
+    the chimneys (UV, fc_axis: see there), seen by the camera only."""
     def make():
+        n, k = 22, 16
+        t = np.linspace(0, 1, n)
+        z = 1.0 + 5.4 * t
+        P = np.c_[0.2 * (z - 1.0) + 0.16 * np.sin(5 * t + 1) * t, -0.27 * (z - 1.0) + 0.14 * np.sin(6 * t) * t, z]
+        R = 0.13 + 0.75 * t ** 0.8
+        d = np.gradient(P, axis=0)
+        d /= np.linalg.norm(d, axis=1)[:, None]
+        A = np.cross(d, (0.0, 1.0, 0.1))
+        A /= np.linalg.norm(A, axis=1)[:, None]
+        B = np.cross(d, A)
+        th = np.linspace(0, 2 * math.pi, k, endpoint=False)
+        V = P[:, None] + (np.cos(th)[None, :, None] * A[:, None] + np.sin(th)[None, :, None] * B[:, None]) * R[:, None, None]
+        F = [(i * k + j, i * k + (j + 1) % k, (i + 1) * k + (j + 1) % k, (i + 1) * k + j) for i in range(n - 1) for j in range(k)]
+        u = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1) / (0.5 * (R[1:] + R[:-1])))]
         mb = MB()
-        prof = [(0.0, 1.02), (0.16, 1.05), (0.24, 1.4), (0.36, 2.2), (0.55, 3.2), (0.8, 4.4), (1.05, 5.6), (0.0, 5.8)]
-        Msh = Matrix(((1, 0, 0.22, 0), (0, 1, -0.3, 0), (0, 0, 1, 0), (0, 0, 0, 1)))   # drift
-        lathe(mb, prof, n=20, mat=0, M=Msh)
-        return mb.obj('proto_brazier_smoke', [mats.mat('brazier_smoke')], proto_coll())
+        mb.add(V.reshape(-1, 3), F, UV=[(u[q // k], t[q // k]) for f in F for q in f], mat=0, smooth=True)
+        ob = mb.obj('proto_brazier_smoke', [mats.mat('brazier_smoke')], proto_coll())
+        ax = ob.data.attributes.new('fc_axis', 'FLOAT_VECTOR', 'POINT')
+        ax.data.foreach_set('vector', np.repeat(d, k, 0).astype(np.float32).ravel())
+        return ob
     return _p('brazier_smoke', make)
 
 
@@ -1672,48 +1685,12 @@ def m_brazier_flame(name):
     return m
 
 
-def m_brazier_smoke(name):
-    """Thin charcoal smoke: grey wisps, densest along the plume's core and fading as it rises
-    and spreads, warmed from below by the fire."""
-    m = mats.new_mat(name)
-    b = mats.NB(m.node_tree)
-    pos = b.coord('Object')
-    z = b.sep(pos)[2]
-    t = b.maprange(z, 1.05, 5.8, 0.0, 1.0)
-    sq = b.n('ShaderNodeVectorMath', props={'operation': 'MULTIPLY'})
-    b.link(pos, sq.inputs[0])
-    sq.inputs[1].default_value = (1.0, 1.0, 0.45)
-    n = b.noise(sq.outputs[0], 1.6, 3.0, 0.62, dist=0.6)
-    wisp = b.maprange(n, 0.4, 0.7, 0.05, 1.0)
-    lw = b.n('ShaderNodeLayerWeight', Blend=0.4)
-    core = b.math('POWER', b.math('SUBTRACT', 1.0, lw.outputs['Facing']), 2.2)
-    fade = b.math('POWER', b.math('SUBTRACT', 1.0, t), 1.4)
-    dens = b.math('MULTIPLY', b.math('MULTIPLY', core, wisp), b.math('MULTIPLY', fade, b.maprange(t, 0.0, 0.05, 0.0, 0.3)))
-    warm = b.math('POWER', b.maprange(z, 1.05, 2.4, 1.0, 0.0), 2.0)
-    bs = b.principled(base=(0.3, 0.3, 0.3), rough=1.0, emit=(1.0, 0.36, 0.09), emit_s=b.math('MULTIPLY', warm, 0.22))
-    tr = b.n('ShaderNodeBsdfTransparent', Color=(1, 1, 1))
-    mix = b.n('ShaderNodeMixShader')
-    b.link(env.veil(b, dens), mix.inputs[0])
-    b.link(tr.outputs[0], mix.inputs[1])
-    b.link(bs.outputs[0], mix.inputs[2])
-    b.out(mix.outputs[0])
-    m.cycles.emission_sampling = 'NONE'
-    try:
-        m.blend_method = 'BLEND'
-    except Exception:
-        pass
-    return m
-
-
-def m_plume(name):
-    """Wood smoke in moonlight: billows across the width of the plume, close-packed over the flue, drawn out and torn further on.
+def _smoke_line(b, u, t, tear=(0.12, 0.4, 0.48, 0.72), grow=0.16, die=1.15, most=0.8):
+    """How dense a plume is along the line of sight: (density, its billows).
 
     The mesh is a tube, but it is the place of the line of sight in it that is drawn: s, from -1 at one edge of the plume to 1 at
-    the other, whichever side it is seen from, and only once, on the near wall."""
-    m = mats.new_mat(name)
-    b = mats.NB(m.node_tree)
-    uv = b.sep(b.coord('UV'))
-    u, t = uv[0], uv[1]
+    the other, whichever side it is seen from, and only once, on the near wall.  u: length along it in units of its own radius,
+    t: from 0 at the flue to 1 at its end; tear: where the billows begin and are full, at the flue and far on."""
     seed = b.math('MULTIPLY', b.n('ShaderNodeObjectInfo').outputs['Random'], 61.0)
     way = b.n('ShaderNodeVectorTransform', props={'vector_type': 'VECTOR', 'convert_from': 'OBJECT', 'convert_to': 'WORLD'})
     b.link(b.attr('fc_axis', out='Vector'), way.inputs[0])
@@ -1728,13 +1705,17 @@ def m_plume(name):
     # billows: about as long as wide near the flue, drawn out along the drift
     long = b.math('MULTIPLY', u, b.maprange(t, 0.1, 0.8, 1.0, 0.42))
     roll = b.noise(b.comb(long, b.math('MULTIPLY', q, 1.15), seed), 1.45, 5, 0.6, dist=0.55)
-    torn = b.maprange(roll, b.maprange(t, 0.0, 0.8, 0.12, 0.4), b.maprange(t, 0.0, 0.8, 0.48, 0.72), 0.0, 1.0, 'SMOOTHSTEP')
+    torn = b.maprange(roll, b.maprange(t, 0.0, 0.8, tear[0], tear[1]), b.maprange(t, 0.0, 0.8, tear[2], tear[3]), 0.0, 1.0, 'SMOOTHSTEP')
     rim = b.math('SUBTRACT', 1.0, b.math('POWER', b.math('ABSOLUTE', s), 5.0))
-    fade = b.math('MULTIPLY', b.math('POWER', b.math('SUBTRACT', 1.0, t), 1.15), b.maprange(t, 0.0, 0.16, 0.0, 1.0, 'SMOOTHSTEP'))
-    dens = b.math('MULTIPLY', b.math('MULTIPLY', b.math('MULTIPLY', body, torn), rim), b.math('MULTIPLY', fade, 0.8))
-    dens = b.math('MULTIPLY', dens, b.math('SUBTRACT', 1.0, b.geom('Backfacing')))
-    # smoke scatters light whichever way it comes and has no dark side: a sheet turned full to the moon, wherever that stands, lit
-    # both by what falls on it and by what comes through (Cycles gives a sheet turned away from its own wall only one of the two)
+    fade = b.math('MULTIPLY', b.math('POWER', b.math('SUBTRACT', 1.0, t), die), b.maprange(t, 0.0, grow, 0.0, 1.0, 'SMOOTHSTEP'))
+    dens = b.math('MULTIPLY', b.math('MULTIPLY', b.math('MULTIPLY', body, torn), rim), b.math('MULTIPLY', fade, most))
+    return b.math('MULTIPLY', dens, b.math('SUBTRACT', 1.0, b.geom('Backfacing'))), roll
+
+
+def _smoke_out(b, dens, roll, fire=None):
+    """Close a smoke material.  Smoke scatters light whichever way it comes and has no dark side: a sheet turned full to the moon,
+    wherever that stands, lit both by what falls on it and by what comes through (Cycles gives a sheet turned away from its own
+    wall only one of the two).  fire: how much of a fire's glow it holds."""
     tone = b.maprange(roll, 0.3, 0.72, 0.0, 1.0)
     col = b.mixc(tone, (0.22, 0.225, 0.235), (0.48, 0.485, 0.5))
     moon = b.n('ShaderNodeGroup', props={'node_tree': env.moon_group()}).outputs[0]
@@ -1743,11 +1724,37 @@ def m_plume(name):
         sheet = b.n(typ, Color=col)
         b.set(sheet.inputs['Normal'], b.vmath('MULTIPLY', moon, (g, g, g)))
         b.link(sheet.outputs[0], mx.inputs[k])
+    if fire is not None:
+        glow = b.n('ShaderNodeEmission', Color=(1.0, 0.4, 0.09, 1.0))
+        b.set(glow.inputs['Strength'], fire)
+        both = b.n('ShaderNodeAddShader')
+        b.link(mx.outputs[0], both.inputs[0])
+        b.link(glow.outputs[0], both.inputs[1])
+        mx = both
     out = b.n('ShaderNodeMixShader')
     b.link(env.veil(b, dens), out.inputs[0])
     b.link(b.n('ShaderNodeBsdfTransparent', Color=(1, 1, 1, 1)).outputs[0], out.inputs[1])
     b.link(mx.outputs[0], out.inputs[2])
     b.out(out.outputs[0])
+
+
+def m_brazier_smoke(name):
+    """Thin charcoal smoke: a few grey wisps over the fire, warm where they leave it, soon torn and gone."""
+    m = mats.new_mat(name)
+    b = mats.NB(m.node_tree)
+    uv = b.sep(b.coord('UV'))
+    dens, roll = _smoke_line(b, uv[0], uv[1], tear=(0.38, 0.5, 0.7, 0.86), grow=0.12, die=1.3, most=0.3)
+    _smoke_out(b, dens, roll, b.math('MULTIPLY', b.math('POWER', b.maprange(uv[1], 0.0, 0.4, 1.0, 0.0), 2.0), 0.35))
+    m.blend_method = 'BLEND'
+    return m
+
+
+def m_plume(name):
+    """Wood smoke in moonlight: billows across the width of the plume, close-packed over the flue, drawn out and torn further on."""
+    m = mats.new_mat(name)
+    b = mats.NB(m.node_tree)
+    uv = b.sep(b.coord('UV'))
+    _smoke_out(b, *_smoke_line(b, uv[0], uv[1]))
     m.blend_method = 'BLEND'
     return m
 

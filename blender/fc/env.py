@@ -716,11 +716,43 @@ def look_at(ob, loc, tgt, roll=0.0):
         ob.rotation_euler.rotate_axis('Z', roll)
 
 
-def raw_layers(sc, folder, name):
+# which lamps belong together when their strengths are balanced (first match by name wins)
+LAMP_GROUPS = (('fire', ('_fire',)), ('glow', ('_doorglow',)), ('wash', ('_wash_',)), ('hill', ('Aoshan',)), ('mast', ('Tiandeng', 'Dengshu')),
+               ('arch', ('Racks',)), ('door', ('_door',)), ('post', ('Santai', 'Garden_lamp', 'North_bridge')), ('yard', ('Yard', 'yard')),
+               ('hall', ('_lan',)))
+
+
+def lamp_groups(sc):
+    """Give every kind of lamp a light group of its own, so that raw_layers writes the light of each by itself; the rest of
+    the point lights are carried by people.  Returns the names of the groups in use."""
+    vl = sc.view_layers[0]
+    used = {}
+    for ob in sc.objects:
+        if ob.type != 'LIGHT':
+            continue
+        if ob.data.type == 'SUN':
+            g = 'moon'
+        else:
+            g = next((k for k, ws in LAMP_GROUPS if any(w in ob.name for w in ws)), 'men')
+        used.setdefault(g, []).append(ob)
+    for g, obs in used.items():
+        if g not in vl.lightgroups:
+            vl.lightgroups.add(name=g)
+        for ob in obs:
+            ob.lightgroup = g
+    if 'dome' not in vl.lightgroups:
+        vl.lightgroups.add(name='dome')
+    sc.world.lightgroup = 'dome'
+    return {g: sorted({o.name for o in obs}) for g, obs in used.items()} | {'dome': [sc.world.name]}
+
+
+def raw_layers(sc, folder, name, groups=()):
     """Also write the layers the grade works on (<name>_image / _colour / _haze / _sky.exr) to `folder`: tests/t_grade.py
-    tries other grades on them without rendering again."""
+    tries other grades on them without rendering again.  groups: light groups (lamp_groups) to write as well, denoised."""
     import os
     ng = sc.compositing_node_group
+    if groups:
+        sc.view_layers[0].cycles.denoising_store_passes = True
     rl = next(n for n in ng.nodes if n.bl_idname == 'CompositorNodeRLayers')
     fo = ng.nodes.new('CompositorNodeOutputFile')
     fo.directory, fo.file_name = os.path.abspath(folder), name + '_'
@@ -731,3 +763,10 @@ def raw_layers(sc, folder, name):
             continue
         fo.file_output_items.new('FLOAT' if nm in ('haze', 'dawn') else 'RGBA', nm)
         ng.links.new(rl.outputs[sk], fo.inputs[nm])
+    for g in groups:
+        dn = ng.nodes.new('CompositorNodeDenoise')
+        ng.links.new(rl.outputs['Combined_' + g], dn.inputs['Image'])
+        for sk in ('Albedo', 'Normal'):
+            ng.links.new(rl.outputs['Denoising ' + sk], dn.inputs[sk])
+        fo.file_output_items.new('RGBA', 'g_' + g)
+        ng.links.new(dn.outputs[0], fo.inputs['g_' + g])

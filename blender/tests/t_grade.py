@@ -1,7 +1,8 @@
 """Try a grade on raw passes in seconds: python3 t_grade.py <dir> <out.png> view[,view...] [name:key=value,...]...
 
 <dir> holds <view>_image/_colour/_emit/_haze/_sky .exr (tests/t_review.py raw=1).  Each `name:...` is one column, with those look
-parameters changed from look.LOOK.  The arithmetic is that of env.compositor (bloom only roughly) and of the view transform."""
+parameters changed from look.LOOK; g_men=0.4 changes the strength of one kind of lamp (t_review.py groups=1 writes the
+light of each kind by itself: env.LAMP_GROUPS), g_lamps=0.4 that of all lamps at once.  The arithmetic is that of env.compositor (bloom only roughly) and of the view transform."""
 import os
 import struct
 import sys
@@ -178,8 +179,16 @@ if __name__ == '__main__':
                 k, x = kv.split('=')
                 P[k] = float(x)
             P['exposure'] += st
+            mix = img
+            for f in sorted(os.listdir(d)):
+                if f.startswith(v + '_g_') and f.endswith('.exr'):
+                    g = f[len(v) + 3:-4]
+                    k = P.get('g_' + g, 1.0) * (P.get('g_lamps', 1.0) if g not in ('moon', 'dome') else 1.0)
+                    if k != 1.0:
+                        mix = mix + (k - 1.0) * read(os.path.join(d, f)) * (1, 1, 1, 0)
+            mix = np.maximum(mix, 0).astype(np.float32)
             g = P['sky'] * P['sky_cam'] * P['fog_gain'] * dome
             fog = [(h * P['hor_band'] + w) * g for h, w in zip(P['hor'], P['glow'])]
-            row.append((finish(grade(img[..., :3], col, P, lamp), haze[..., 0], sky, P, fog, a, reds(col), lamp) * 255).astype(np.uint8))
+            row.append((finish(grade(mix[..., :3], col, P, lamp), haze[..., 0], sky, P, fog, a, reds(col), lamp) * 255).astype(np.uint8))
         rows.append(np.concatenate(row, 1))
     Image.fromarray(np.concatenate(rows, 0)).save(out)

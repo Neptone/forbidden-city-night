@@ -1575,7 +1575,7 @@ def festival(C, H, gates):
     return L
 
 
-BRAZIERS = [(-8.0, -706.0), (8.5, -703.5), (-30.0, -687.0), (30.5, -684.5), (-7.4, -515.5), (8.1, -514.2)]       # (people.populate puts men about them)
+BRAZIERS = [(-7.2, -702.4), (8.5, -703.5), (-30.0, -687.0), (30.5, -684.5), (-7.4, -515.5), (8.1, -514.2)]       # (people.populate puts men about them)
 
 
 def build_all(parent=None, lod='full'):

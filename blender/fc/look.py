@@ -20,7 +20,7 @@ LOOK = dict(
     # night vision: what is dim loses its colour toward blue, so lamplight dying away on snow turns blue, not brown,
     # and red walls out of the lamps' reach go nearly black
     shadow_desat=0.8, amber=0.75, pale=0.4, lacquer=1.0, snow_cool=0.9, snow_pale=0.58, snow_two=1.0, desat_lo=0.015, desat_hi=0.15, desat_tint=(0.74, 0.93, 1.26),
-    lantern=12.6, door=0.54, wash=3.6, lamp_pale=0.6, moon_az=env.MOON_AZ, moon_el=env.MOON_EL,
+    lantern=5.0, door=0.54, wash=3.6, lamp_pale=0.6, moon_az=env.MOON_AZ, moon_el=env.MOON_EL,
     # hue-preserving tone map: vermilion and red silk stay deep red under flame light instead of
     # going salmon-pink the way AgX takes bright reds; lantern lights are cut above the horizontal
     # lantern lights are points: the silk walls pass light upward too, so the brackets and painted

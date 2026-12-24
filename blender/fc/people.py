@@ -770,7 +770,7 @@ def populate(root, Y):
 
     def near(x, y, L, d):
         return any((x - a) ** 2 + (y - b) ** 2 < d * d for a, b in L)
-    keep = [(-8.0, -706.0), (8.5, -703.5), (-30.0, -687.0), (30.5, -684.5), (-9.0, -690.0), (9.0, -690.0)]        # braziers, posts
+    keep = [(-7.2, -702.4), (8.5, -703.5), (-30.0, -687.0), (30.5, -684.5), (-9.0, -690.0), (9.0, -690.0)]        # braziers, posts
     from .shots import low_path
     lane_ = [tuple(p[:2]) for p in low_path(5.0, 6) if -800 < p[1] < -640]                                           # and the way the camera comes
 
@@ -823,7 +823,7 @@ def populate(root, Y):
                     stand(*q, int(r.choice(len(PARTIES), p=[0.07, 0.15, 0.05, 0.1, 0.17, 0.09, 0.1, 0.06, 0.06, 0.05, 0.03, 0.02, 0.02, 0.03])))
                     break
     # and a few who have had enough of the cold stand about the braziers
-    for (x, y, who) in ((-8.0, -706.0, (('warm', 2.15, 1.32, 0.0), ('cold', 1.25, 1.5, -0.2), ('warm2', 0.35, 1.36, 0.1))),
+    for (x, y, who) in ((-7.2, -702.4, (('warm', 2.15, 1.32, 0.0), ('cold', 1.25, 1.5, -0.2), ('warm2', 0.35, 1.36, 0.1))),
                         (8.5, -703.5, (('warm', 1.9, 1.32, 0.0), ('warm2', 2.9, 1.36, 0.1), ('cloaked', 0.9, 1.6, 0.1), ('cold', -0.2, 1.5, 0.0))),
                         (-30.0, -687.0, (('warm2', 1.2, 1.34, 0.0), ('stout', 2.5, 1.6, 0.1), ('warm', -0.3, 1.32, 0.0))),
                         (30.5, -684.5, (('warm', 2.4, 1.32, 0.0), ('gong', 1.2, 1.55, 0.0)))):

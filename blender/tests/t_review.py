@@ -100,7 +100,12 @@ for name, (tag, ov) in ((n, v) for n in sel for v in vary):
     if fresh and kw.get('whole') != '1':          # whole=1 keeps everything, whole=view all that is in the field of view, walls or no walls
         cull.WALLS = 'whole' not in kw
         cull.for_camera(sky[0], sky[1])
-    if kw.get('raw') == '1':
+    if kw.get('groups') == '1':                   # the light of each kind of lamp by itself, to balance them in tests/t_grade.py
+        G = env.lamp_groups(sc)
+        for g, obs in G.items():
+            print('GROUP', g, len(obs), ' '.join(obs[:6]), flush=True)
+        env.raw_layers(sc, outdir, name, list(G))
+    elif kw.get('raw') == '1':
         env.raw_layers(sc, outdir, name)
     sc.render.filepath = os.path.join(outdir, name + (f'_{tag}' if tag else '') + '.png')
     t0 = time.time()
