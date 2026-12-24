@@ -292,6 +292,9 @@ def hang(name, P, coll_, kind='gongdeng', color='red', scale=1.0, seed=0, yaw=No
     S = np.full(len(P), scale) * r.uniform(0.95, 1.05, len(P))
     ob = instance(name, proto, P, quat_z(ang), S, coll_, attrs={'lan_rnd': r.random(len(P)), 'lan_gain': np.broadcast_to(np.asarray(gain, float), (len(P),)).copy(),
                                                                       **({'lan_pale': np.full(len(P), 1.0)} if pale else {})})
+    import os
+    if not os.environ.get('OLDSH'):
+        proto.visible_shadow = False
     ob.visible_shadow = False                    # (its candle is a light inside it: the frame and the next lantern threw dark blots on the doors)
     if power is None:
         power = 90.0 * scale ** 2
@@ -1413,10 +1416,11 @@ def proto_brazier():
                   @ Matrix.Rotation(r.uniform(-0.6, 0.6), 4, 'X') @ Matrix.Diagonal((1.0, r.uniform(0.6, 1.0), r.uniform(0.6, 1.0), 1.0)))
         # flames: thin tongues curling up from the hottest middle of the heap, flat like torn sheets, no two of a height
         t = np.linspace(0, 1, 13)
-        for k in range(17):
-            # (three tall ones from the middle, the rest low licks among the coals)
-            rr, a = (0.1 if k < 3 else 0.33) * math.sqrt(r.random()), r.uniform(0, 2 * math.pi)
-            hk, wk = (r.uniform(0.5, 0.82), r.uniform(0.085, 0.12)) if k < 3 else (r.uniform(0.2, 0.52) * (1.0 - 1.2 * rr), r.uniform(0.055, 0.095))
+        for k in range(34):
+            # (a few taller ones from the middle, the rest low licks among the coals; each is thin, and where many
+            # lie one behind another the fire grows bright)
+            rr, a = (0.13 if k < 6 else 0.42) * math.sqrt(r.random()), r.uniform(0, 2 * math.pi)
+            hk, wk = (r.uniform(0.34, 0.66), r.uniform(0.045, 0.08)) if k < 6 else (r.uniform(0.12, 0.36) * (1.0 - 1.1 * rr), r.uniform(0.03, 0.065))
             f1, f2, turn = r.uniform(0, 6.3), r.uniform(0, 6.3), r.uniform(0, math.pi)
             sw = 0.03 + 0.07 * hk
             cx = (sw * np.sin(5.2 * t + f1) - sw * math.sin(f1)) * t ** 0.7 + (0.1 * hk - 0.6 * rr * hk * math.cos(a)) * t ** 1.5
@@ -1643,18 +1647,18 @@ def m_brazier_flame(name):
     soft = b.math('POWER', b.math('SUBTRACT', 1.0, lw.outputs['Facing']), 1.5)
     torn = b.maprange(n, b.maprange(t, 0.0, 1.0, 0.2, 0.46), b.maprange(t, 0.0, 1.0, 0.5, 0.66), 0.0, 1.0, 'SMOOTHSTEP')
     dens = b.math('MULTIPLY', b.math('MULTIPLY', soft, torn), b.math('MULTIPLY', b.maprange(t, 0.0, 0.3, 0.05, 1.0, 'SMOOTHSTEP'), b.maprange(t, 0.4, 1.0, 1.0, 0.0, 'SMOOTHSTEP')))
-    col = b.mixc(b.maprange(t, 0.1, 0.6, 0.0, 1.0), (1.0, 0.6, 0.07), (1.0, 0.33, 0.015))
-    col = b.mixc(b.maprange(t, 0.55, 1.0, 0.0, 1.0), col, (0.9, 0.11, 0.008))
+    col = b.mixc(b.maprange(t, 0.1, 0.6, 0.0, 1.0), (1.0, 0.43, 0.035), (1.0, 0.23, 0.01))
+    col = b.mixc(b.maprange(t, 0.55, 1.0, 0.0, 1.0), col, (0.75, 0.065, 0.004))
     e = b.n('ShaderNodeEmission')
     b.link(col, e.inputs['Color'])
     # (yellow and burnt out only in the thick of it, orange at its edges and where it tears)
     core = b.math('POWER', soft, 2.0)
-    col = b.mixc(b.math('MULTIPLY', core, b.maprange(t, 0.15, 0.75, 1.0, 0.0)), col, (1.0, 0.72, 0.13))
+    col = b.mixc(b.math('MULTIPLY', core, b.maprange(t, 0.15, 0.75, 1.0, 0.0)), col, (1.0, 0.56, 0.07))
     b.link(col, e.inputs['Color'])
-    b.link(b.math('MULTIPLY', b.maprange(t, 0.0, 1.0, 1.7, 0.7), b.math('ADD', 0.75, b.math('MULTIPLY', core, 1.3))), e.inputs['Strength'])
+    b.link(b.math('MULTIPLY', b.maprange(t, 0.0, 1.0, 1.5, 0.6), b.math('ADD', 0.7, b.math('MULTIPLY', core, 1.0))), e.inputs['Strength'])
     tr = b.n('ShaderNodeBsdfTransparent', Color=(1, 1, 1))
     lp = b.n('ShaderNodeLightPath')
-    fac = b.math('MULTIPLY', b.math('SUBTRACT', 1.0, lp.outputs['Is Shadow Ray']), b.math('MULTIPLY', dens, 0.95))
+    fac = b.math('MULTIPLY', b.math('SUBTRACT', 1.0, lp.outputs['Is Shadow Ray']), b.math('MULTIPLY', dens, 0.62))
     mix = b.n('ShaderNodeMixShader')
     b.link(env.veil(b, fac, smoke=False), mix.inputs[0])
     b.link(tr.outputs[0], mix.inputs[1])

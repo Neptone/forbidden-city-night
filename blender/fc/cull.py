@@ -9,7 +9,7 @@ much of the time of each frame.  An object stays when
   - or its moon shadow can fall there;
   - or it is within NEAR metres of the camera, or moves.
 
-Lamps stay within REACH metres of what is seen, and roofs too far off for their tiles to show are given a light mesh.
+Lamps stay as far from what is seen as their light carries (_reach), and roofs too far off for their tiles to show are given a light mesh.
 
     from fc import cull
     cull.for_shot('S06_huangji_plaza')         # or cull.for_camera(az, el): the present camera, the moon in that direction
@@ -270,8 +270,38 @@ def camera_path(first, last, step=12):
     return P
 
 
-def strip(T, keep, near_seen):
-    """Take the rest out of the scene, the lamps too far off to matter, and all the data nothing uses any more."""
+def _reach(ob):
+    """How far a lamp's light still counts beside the moon's, metres."""
+    return float(np.clip(1.2 * math.sqrt(max(ob.data.energy, 0.0)), 14.0, 1.4 * REACH))
+
+
+class Lit:
+    """Whether a camera sees anything that a lamp lights: the lamp itself, or the floor, the walls and the air about it."""
+
+    def __init__(self, tree, cams, aspect):
+        self.tree, self.V = tree, [_view(c, aspect) for c in cams]
+        a = np.linspace(0, 2 * math.pi, 9)[:-1]
+        self.ring = np.stack([np.cos(a), np.sin(a), np.zeros(8)], 1)
+
+    def __call__(self, p, g):
+        down = self.tree.ray_cast(Vector(p), Vector((0, 0, -1)), 40.0)
+        foot = np.array([p[0], p[1], (down[0].z if down[0] is not None else min(0.0, p[2])) + 0.15])
+        Q = [p[None], p[None] + (0, 0, 1.5)]
+        for q, rr in ((foot, (0.0, 0.15, 0.4, 0.8)), (np.array([p[0], p[1], 0.5 * (p[2] + foot[2])]), (0.15, 0.45)), (p, (0.12, 0.35))):
+            Q += [q + self.ring * g * f for f in rr] if rr else []
+        Q = np.concatenate(Q)
+        for v in self.V:
+            o = Vector(v[1])
+            for q in Q[_inside(Q, *v, slack=1.1)]:
+                d = Vector(q) - o
+                L = d.length
+                if L < 6.0 or self.tree.ray_cast(o, d, L - 0.5 - 0.004 * L)[0] is None:
+                    return True
+        return False
+
+
+def strip(T, keep, near_seen, lit=None):
+    """Take the rest out of the scene, the lamps whose light falls where nobody sees it, and all the data nothing uses any more."""
     O = bpy.data.objects
     gone = [O[nm] for nm, k in zip(T.names, keep) if not k]
     names = {o.name for o in gone}
@@ -281,12 +311,21 @@ def strip(T, keep, near_seen):
                 gone.append(ob)
             elif not (ob.parent and (_moves(ob) or not len(ob.parent.data.polygons))):
                 p = np.array(ob.matrix_world.translation)
-                if not near_seen(p, p, REACH):
+                if not near_seen(p, p, _reach(ob)) or lit and not lit(p, _reach(ob)):
                     gone.append(ob)
         elif ob.type == 'MESH' and not len(ob.data.polygons) and _proto(ob) is None and len(ob.data.vertices):      # a rig: lamps on points
             P = _co(ob.data) + np.array(ob.matrix_world.translation)
-            if not near_seen(P, P, REACH).any():
+            g = max([_reach(c) for c in ob.children if c.type == 'LIGHT'] or [REACH])
+            ok = near_seen(P, P, g)
+            if lit:
+                ok = np.array([bool(k) and lit(p.astype(float), g) for p, k in zip(P, ok)])
+            if not ok.any():
                 gone += [ob] + list(ob.children)
+            elif not ok.all():                                           # only the lamps of it that light something in the picture
+                me = bpy.data.meshes.new(ob.data.name)
+                me.vertices.add(int(ok.sum()))
+                me.vertices.foreach_set('co', _co(ob.data)[ok].ravel())
+                ob.data = me
     n = len({o.name for o in gone})
     bpy.data.batch_remove(list({o.name: o for o in gone}.values()))
     for _ in range(3):                                                  # node groups, then the originals they copied, then their meshes
@@ -320,11 +359,14 @@ def _fit(cams, az, el):
     r = bpy.context.scene.render
     bpy.context.view_layer.update()
     n0, v0 = len(bpy.data.objects), sum(len(m.vertices) for m in bpy.data.meshes)
-    T, keep, near_seen, sight = seen(cams, moon(az, el), r.resolution_x / r.resolution_y)
+    tree, asp = occluders(), r.resolution_x / r.resolution_y
+    T, keep, near_seen, sight = seen(cams, moon(az, el), asp, tree=tree)
+    lit = Lit(tree, cams, asp) if WALLS else None
     far = lighten(cams, r.resolution_x * r.resolution_percentage / 100)
-    strip(T, keep, near_seen)
+    strip(T, keep, near_seen, lit)
+    lamps = sum(len(o.parent.data.vertices) if o.parent and o.parent.instance_type == 'VERTS' else 1 for o in bpy.data.objects if o.type == 'LIGHT')
     print(f'[cull] {n0} objects -> {len(bpy.data.objects)}, {v0 / 1e6:.1f} M vertices -> {sum(len(m.vertices) for m in bpy.data.meshes) / 1e6:.1f} M '
-          f'({int(sight.sum())} in sight, {int(keep.sum() - sight.sum())} for their shadow or light, {far} roofs by their light mesh) in {time.time() - t:.0f}s', flush=True)
+          f'({int(sight.sum())} in sight, {int(keep.sum() - sight.sum())} for their shadow or light, {far} roofs by their light mesh; {lamps} lamps) in {time.time() - t:.0f}s', flush=True)
 
 
 def for_shot(name, step=12):

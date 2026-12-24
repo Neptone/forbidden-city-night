@@ -82,6 +82,8 @@ def two_lights(raw, img, col, white, E):
     warm = lum(col) * np.maximum((eb * M[0] - er * M[2]) / det, 0)
     warm = warm * ramp(warm, E['SNOW_TOE'][1], E['SNOW_TOE'][2], E['SNOW_TOE'][0], 1.0)
     k = np.maximum(ramp(warm, *E['SNOW_WARM']), ramp(warm / np.maximum(warm + cold, 1e-3), *E['SNOW_RATIO']))[..., None]
+    over = np.maximum(warm - E['SNOW_KNEE'][0], 0)
+    warm = np.minimum(warm, E['SNOW_KNEE'][0]) + over / (1 + over / E['SNOW_KNEE'][1])
     new = cold[..., None] * unit(E['SNOW_MOON']) + warm[..., None] * (unit(E['SNOW_FAINT']) * (1 - k) + unit(E['SNOW_LAMP']) * k)
     return img * (1 - white[..., None]) + new * white[..., None]
 

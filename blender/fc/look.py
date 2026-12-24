@@ -62,6 +62,12 @@ def apply(**over):
         disc.location = md * disc.location.length
         disc.rotation_euler = (-md).to_track_quat('-Z', 'Y').to_euler()
     moon.data.energy = P['moon']
+    env.weigh_moon(moon.data)
+    env.light_sampling(bpy.context.scene.world)
+    # What glows - silk, paper windows, a lit ceiling - is seen to glow, but its light on other things comes from the lamps
+    # set beside it.  One material left to Cycles' own judgement (the ceilings of 256 halls) took nine light samples in ten.
+    for m in bpy.data.materials:
+        m.cycles.emission_sampling = 'NONE'
     moon.data.color = P['moon_col']
     sc.view_settings.exposure = P['exposure']
     sc.view_settings.view_transform = P['view']

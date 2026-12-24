@@ -146,7 +146,10 @@ if piece == 'trees':
         lt = bpy.data.lights.new('l', 'POINT'); lt.energy = 250; lt.color = (1, 0.45, 0.2); lt.shadow_soft_size = 0.1
         o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (x, y, 2.6)
 if piece == 'mast':
-    dressing.masts('M', [(-2.2, -628.0, 0.0), (2.6, -621.0, 0.0)], C, h=7.0, n=2)
+    if 'big' in kw:                           # the tall one of the great court
+        dressing.tiandeng('T', [(0.0, -628.0, 0.0)], C, seed=76)
+    else:
+        dressing.masts('M', [(-2.2, -628.0, 0.0), (2.6, -621.0, 0.0)], C, h=7.0, n=2)
 if piece == 'stand':
     dressing.racks('Santai_stand', [(0.0, -628.0, 0.0)], [0.0], C, seed=74, w=2.6, h=3.6, n=1, scale=0.95)
     for x, y in ((-3, -633), (3, -633)):

@@ -25,13 +25,35 @@ def moon_dir(az=MOON_AZ, el=MOON_EL):
 
 
 def light_sampling(w):
-    """The sky is a smooth dome: a small map of where its light comes from is enough, and it is made afresh for every frame
-    (at the size Cycles picks by itself it takes three seconds of each)."""
+    """The sky is a smooth dome: the rays that leave a surface at random find its light well enough, and every sample not spent on
+    it goes to the lamps (nor has a map of it to be made afresh for each frame)."""
     try:
-        w.cycles.sampling_method = 'MANUAL'
-        w.cycles.sample_map_resolution = 256
+        w.cycles.sampling_method = 'NONE'
     except Exception:
         pass
+
+
+MOON_WEIGHT = 800.0
+
+
+def weigh_moon(L, k=MOON_WEIGHT):
+    """Cycles shares its light samples out between the moon and all the lamps of the city together, and in a scene kilometres
+    wide it took the lamps for next to nothing: beside a lantern one sample in seventy went to the lantern, each of them so
+    strong that the clamp cut it down, and the pool of light was lost.  So the moon is made to look k times weaker than it is
+    to that reckoning, which goes by the strength of the emission and cannot see through a colour that is worked out."""
+    try:
+        L.use_nodes = True
+    except Exception:
+        pass
+    nt = L.node_tree
+    nt.nodes.clear()
+    out, em, lp, m = (nt.nodes.new(t) for t in ('ShaderNodeOutputLight', 'ShaderNodeEmission', 'ShaderNodeLightPath', 'ShaderNodeMath'))
+    m.operation = 'MULTIPLY_ADD'                            # (always k; written so that it is not folded into a constant)
+    m.inputs[1].default_value, m.inputs[2].default_value = 1e-5, k
+    em.inputs['Strength'].default_value = 1.0 / k
+    nt.links.new(lp.outputs['Is Camera Ray'], m.inputs[0])
+    nt.links.new(m.outputs[0], em.inputs['Color'])
+    nt.links.new(em.outputs[0], out.inputs[0])
 
 
 SUNRISE_AZ = 102.0                        # over Beijing on 23 February
@@ -144,6 +166,7 @@ def moon(parent=None, energy=0.5, az=MOON_AZ, el=MOON_EL, disc_deg=1.25, dist=90
     L.energy = energy
     L.color = (0.74, 0.82, 1.0)
     L.angle = math.radians(0.55)
+    weigh_moon(L)
     try:
         L.cycles.max_bounces = 3
     except Exception:
@@ -210,7 +233,7 @@ def render_settings(engine='CYCLES', res=(1920, 1080), samples=64, pct=100, fps=
         c.caustics_reflective = False
         c.caustics_refractive = False
         c.sample_clamp_indirect = 4.0
-        c.sample_clamp_direct = 12.0           # (a lone sample that finds a lamp in the gilding leaves a bright dot, and flickers)
+        c.sample_clamp_direct = 80.0           # (a lone sample that finds a lamp in the gilding leaves a bright dot, and flickers; but at 12 the lamps lost most of their light)
         c.blur_glossy = 1.0
         try:
             c.use_light_tree = True
@@ -365,6 +388,7 @@ MOONLIGHT, LAMPLIGHT = (0.6, 0.76, 1.0), (1.0, 0.64, 0.33)         # the lights 
 SNOW_MOON, SNOW_FAINT, SNOW_LAMP = (0.52, 0.81, 1.45), (0.9, 0.97, 1.18), (1.0, 0.655, 0.29)      # and snow under them: moon, weak lamp, strong lamp
 SNOW_WARM = (0.05, 0.3)                                               # how much lamplight counts as weak, and as strong
 SNOW_RATIO = (0.5, 0.82)                                              # and where it outshines the moon by this share, it is seen as lamplight however weak
+SNOW_KNEE = (0.22, 0.5)                                                # above the first figure lamplight is held back, by the second and no more
 SNOW_TOE = (0.2, 0.0, 0.16)                                           # of the weakest only this share is seen, all of it from the last figure on
 
 
@@ -503,6 +527,9 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, halo=0
         # wide white disc that had nothing to do with its flame)
         warm = mth('MULTIPLY', warm, ramp(warm, SNOW_TOE[1], SNOW_TOE[2], SNOW_TOE[0], 1.0))
         k = mth('MAXIMUM', ramp(warm, *SNOW_WARM), ramp(mth('DIVIDE', warm, mth('MAXIMUM', mth('ADD', warm, cold), 1e-3)), *SNOW_RATIO))
+        # and close by a flame the snow is held under a shoulder before the view transform can bleach it: amber, not cream
+        over = mth('MAXIMUM', mth('SUBTRACT', warm, SNOW_KNEE[0]), 0.0)
+        warm = mth('ADD', mth('MINIMUM', warm, SNOW_KNEE[0]), mth('DIVIDE', over, mth('MULTIPLY_ADD', over, 1.0 / SNOW_KNEE[1], 1.0)))
         cc = N.new('CompositorNodeCombineColor')
         for i, (c0, c1, c2) in enumerate(zip(_unit(SNOW_MOON), _unit(SNOW_FAINT), _unit(SNOW_LAMP))):
             L.new(mth('MULTIPLY_ADD', cold, c0, mth('MULTIPLY', warm, mth('MULTIPLY_ADD', k, c2 - c1, c1))), cc.inputs[i])
