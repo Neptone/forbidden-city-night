@@ -137,11 +137,30 @@ def dougong_proj(steps, dk):
     return steps * 3.0 * dk + 1.8 * dk
 
 
+def _set_places(c0, c1, dk, per_bay=None):
+    """Where the bracket sets stand in the bay between two columns: over the first of them and evenly from there."""
+    n = max(1, int(round((c1 - c0) / (11.0 * dk))) - 1) if per_bay is None else per_bay
+    return [c0 + (c1 - c0) * i / (n + 1) for i in range(n + 1)]
+
+
+def dougong_boards(mb, xs, ys, z, dk, mat, off=0.065):
+    """栱墊板: the painted red board that closes the gap between one bracket set and the next, all round a column ring.
+    UV: 0..1 from the middle of one set to the middle of the next, 0..1 from the plate up to the first tie beam."""
+    h = 6.0 * dk
+    for axis, cols, fixed, sg in ((0, xs, ys[0], -1), (0, xs, ys[-1], 1), (1, ys, xs[0], -1), (1, ys, xs[-1], 1)):
+        t = [v for c0, c1 in zip(cols[:-1], cols[1:]) for v in _set_places(c0, c1, dk)] + [cols[-1]]
+        for a, b in zip(t[:-1], t[1:]):
+            q = fixed + sg * off
+            V = [(a, q, z), (b, q, z), (b, q, z + h), (a, q, z + h)] if axis == 0 else [(q, a, z), (q, b, z), (q, b, z + h), (q, a, z + h)]
+            UV = [(0, 0), (1, 0), (1, 1), (0, 1)]
+            flip = (sg > 0) if axis == 0 else (sg < 0)
+            mb.add(np.array(V, float), [(3, 2, 1, 0) if flip else (0, 1, 2, 3)], UV=UV[::-1] if flip else UV, mat=mat)
+
+
 def dougong_ring(name, xs, ys, z, steps, dk, M, coll, per_bay=None, sides=(0, 1, 2, 3)):
     """Place bracket sets around a rectangular column ring (xs: column x's, ys: column y's).
     M: building->world matrix. Returns instancer object."""
     P, Q, A = [], [], []                              # A: 0/1, blue arms or green - turned about set by set
-    sp = 11.0 * dk
     xmin, xmax, ymin, ymax = xs[0], xs[-1], ys[0], ys[-1]
 
     def line(a, b, fixed, axis, outward_angle):
@@ -149,9 +168,7 @@ def dougong_ring(name, xs, ys, z, steps, dk, M, coll, per_bay=None, sides=(0, 1,
         cols = xs if axis == 0 else ys
         m_ = 0
         for c0, c1 in zip(cols[:-1], cols[1:]):
-            n = max(1, int(round((c1 - c0) / sp)) - 1) if per_bay is None else per_bay
-            for i in range(n + 1):
-                t = c0 + (c1 - c0) * i / (n + 1)
+            for t in _set_places(c0, c1, dk, per_bay):
                 if axis == 0:
                     P.append((t, fixed, z))
                 else:

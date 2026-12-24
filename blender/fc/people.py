@@ -12,7 +12,7 @@ import zlib
 import numpy as np
 import bpy
 from mathutils import Matrix
-from .core import coll, instance, rng
+from .core import MB, coll, instance, proto_coll, quat_z, rng
 from . import mats, figures, cloth
 from .mats import NB, new_mat
 from .tex import p as T_
@@ -451,11 +451,14 @@ def _face(P, target):
 RANKS = ((0.1, 0.24), (0.55, 0.46), (0.85, 0.3))          # pcol of red, blue and green robes, and how many wear each
 
 
-def _place(C, name, items, r):
-    """Instance people given as (figure, x, y, z, yaw, mirrored): each of his own height and girth, robes by rank."""
+def _place(C, name, items, r, snow=False):
+    """Instance people given as (figure, x, y, z, yaw, mirrored): each of his own height and girth, robes by rank.
+    snow: they stand in snow that nobody has cleared, their feet in it."""
     by = {}
     for it in items:
         by.setdefault(it[0], []).append(it[1:])
+    if snow:
+        treads(name + '_tread', [(it[1], it[2], it[3]) for it in items if abs(it[1]) > 5.2], C)
     for proto, L in by.items():
         A = np.array([(x, y, z, a, m) for (x, y, z, a, m) in L], float)
         n = len(A)
@@ -473,6 +476,46 @@ def _place(C, name, items, r):
             pc = r.uniform(0.21, 1.0, n)
         instance(f'{name}_{proto.name[6:]}', proto, A[:, :3], Q, S, C, attrs={'pcol': pc})
 
+
+def treads(name, P, C, seed=5):
+    """The snow round the feet of people who have stood in it for a while, stamping: trodden down in the middle and pushed up
+    in a low broken rim about them."""
+    r = rng(seed)
+    P = np.asarray(P, float).reshape(-1, 3)
+    if not len(P):
+        return
+    v = r.integers(0, 3, len(P))
+    for k in range(3):
+        n = int((v == k).sum())
+        if n:
+            instance(f'{name}_{k}', _tread(k), P[v == k], quat_z(r.uniform(0, 2 * math.pi, n)), np.c_[r.uniform(0.85, 1.2, (n, 2)), r.uniform(0.7, 1.25, n)], C)
+
+
+def _tread(k):
+    key = f'proto_tread_{k}'
+    if key in _TREADS:
+        return _TREADS[key]
+    r = rng(910 + k)
+    n = 60
+    a = np.linspace(0, 2 * math.pi, n, endpoint=False)
+
+    def round_(lo, hi, waves):
+        s = sum(r.normal(0, 1) * np.cos(q * a + r.uniform(0, 6.28)) / q ** 0.6 for q in waves)
+        return lo + (hi - lo) * np.clip(0.5 + 0.28 * s, 0, 1)
+    rad, high = round_(0.3, 0.37, range(2, 7)), round_(0.0, 0.042, range(2, 22))
+    S = [(-0.12, -0.012), (-0.07, 0.1), (-0.035, 0.6), (0.0, 1.0), (0.04, 0.82), (0.09, 0.42), (0.16, 0.12), (0.24, -0.012)]
+    V = np.zeros((len(S), n, 3))
+    for i, (d, h) in enumerate(S):
+        rr = rad + d + r.normal(0, 0.008, n)
+        V[i] = np.stack([rr * np.cos(a), 0.9 * rr * np.sin(a), high * h * r.uniform(0.75, 1.2, n) if h > 0 else np.full(n, h)], 1)
+    F = [(i * n + j, (i + 1) * n + j, (i + 1) * n + (j + 1) % n, i * n + (j + 1) % n) for i in range(len(S) - 1) for j in range(n)]
+    mb = MB()
+    mb.add(V.reshape(-1, 3), F, smooth=True)
+    _TREADS[key] = mb.obj(key, [mats.mat('snow_bank')], proto_coll())
+    return _TREADS[key]
+
+
+_TREADS = {}
 
 # how people stand together: (pose, right, ahead, turned) - metres and radians from a point facing what they
 # look at, a positive turn being to the left
@@ -492,7 +535,7 @@ PARTIES = [
     (('gong', -0.25, 1.0, -2.65), ('beard', 0.42, 0.1, 0.35), ('cloaked', -0.7, 0.0, -0.3)),
     # seven or eight round one who knows the story of the pictures; a father of the court and the two who hold back for him
     (('point', 0.0, 1.35, 2.2), ('gaze', -0.95, 0.35, -0.5), ('behind', -0.3, -0.15, -0.1), ('talk', 0.55, 0.0, 0.25), ('cloaked2', 1.3, 0.5, 0.9), ('stout', -1.55, -0.25, -0.35), ('ear', 1.15, -0.45, 0.3)),
-    (('old', 0.0, 0.0, 0.15), ('cloaked2', -0.75, -0.35, -0.2), ('talk', 0.72, 0.05, 1.05), ('gong', 1.6, -0.6, 0.5)),
+    (('old', 0.0, 0.0, 0.15), ('cloaked2', -1.02, -0.55, -0.5), ('talk', 0.92, 0.3, 1.45), ('cold', 2.35, -0.85, 0.75)),
 ]
 
 
@@ -838,13 +881,13 @@ def populate(root, Y):
                     stand(*q, int(r.choice(len(PARTIES), p=[0.07, 0.15, 0.05, 0.1, 0.17, 0.09, 0.1, 0.06, 0.06, 0.05, 0.03, 0.02, 0.02, 0.03])))
                     break
     # and a few who have had enough of the cold stand about the braziers
-    for (x, y, who) in ((-7.2, -702.4, (('warm', 2.15, 1.32, 0.0), ('cold', 1.25, 1.5, -0.2), ('warm2', 0.35, 1.36, 0.1))),
-                        (8.5, -703.5, (('warm', 1.9, 1.32, 0.0), ('warm2', 2.9, 1.36, 0.1), ('cloaked', 0.9, 1.6, 0.1), ('cold', -0.2, 1.5, 0.0))),
-                        (-30.0, -687.0, (('warm2', 1.2, 1.34, 0.0), ('stout', 2.5, 1.6, 0.1), ('warm', -0.3, 1.32, 0.0))),
-                        (30.5, -684.5, (('warm', 2.4, 1.32, 0.0), ('gong', 1.2, 1.55, 0.0)))):
+    for (x, y, who) in ((-7.2, -702.4, (('warm', 2.15, 1.27, 0.0), ('cold', 1.2, 1.62, -0.2), ('warm2', 0.35, 1.3, 0.1))),
+                        (8.5, -703.5, (('warm', 1.9, 1.27, 0.0), ('warm2', 2.9, 1.3, 0.1), ('cloaked', 0.9, 1.7, 0.1), ('cold', -0.2, 1.6, 0.0))),
+                        (-30.0, -687.0, (('warm2', 1.2, 1.3, 0.0), ('stout', 2.5, 1.65, 0.1), ('warm', -0.3, 1.27, 0.0))),
+                        (30.5, -684.5, (('warm', 2.4, 1.27, 0.0), ('gong', 1.2, 1.6, 0.0)))):
         items.extend(round_fire(x, y, r, who))
         spots.append((x, y))
-    _place(C, 'Officials', items, r)
+    _place(C, 'Officials', items, r, snow=True)
     P = [(it[1], it[2], 0.0) for it in items]
     # attendants with lanterns beside them
     for (x, y) in ((-13.6, -690.2), (-21.4, -683.6), (-17.2, -671.6), (13.8, -684.0), (21.2, -679.6), (10.4, -673.4)):
@@ -898,7 +941,7 @@ def populate(root, Y):
         items2 += party(x, y, (0.0, -628.0), kind, r, turn=r.normal(0, 0.15))
         FOOTFALL.append(('spot', x, y, 2.0, 0.6))
         FOOTFALL.append(('line', 13.0 if x > 0 else -13.0, -508.0, x, y, 0.6, 0.6))
-    _place(C, 'Officials_forecourt', items2, r)
+    _place(C, 'Officials_forecourt', items2, r, snow=True)
     P2 = items2
     attendants(C, L, 'Attendants_forecourt', [(-16.4, -544.5, 0.0), (18.2, -548.0, 0.0), (20.6, -531.0, 0.0)], (0, -628), 18)
     s4, s5 = F['S04'], F['S05']

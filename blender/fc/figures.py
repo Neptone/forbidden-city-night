@@ -546,7 +546,17 @@ def _dressed(name, fine, phase=None):
         p = cloth.gait(p, k / cloth.PHASES)
         if phase is not None:
             V = d['walk'][phase]
+    if fig['kind'] == 'robe' and fig['cut'].get('z0', 0.075) < 0.1:
+        V = _hem(V, 0.075, 0.155)                              # (held up out of the snow: a robe that stands on it has no feet and turns a man into a chessman)
     return fig, d, p, V, F, pat
+
+
+def _hem(V, was, to, waist=0.9):
+    """Take a robe up (or let it down): everything below the waist drawn out so that the hem hangs at height `to`."""
+    V = np.array(V, float)
+    lo = V[:, 2] < waist
+    V[lo, 2] = waist - (waist - V[lo, 2]) * (waist - to) / (waist - was)
+    return V
 
 
 _PROTOS = {}
@@ -671,20 +681,30 @@ def guard(v=0):
         return _PROTOS[key]
     fig, d, p, V, F, pat = _dressed('guard_cloak' if v else 'guard', 1)
     f = Fig()
-    prof = [(0.5, 0.33, 0.285), (0.62, 0.32, 0.275), (0.76, 0.302, 0.258), (0.9, 0.275, 0.232), (0.99, 0.247, 0.206), (1.02, 0.243, 0.2), (1.12, 0.247, 0.2), (1.24, 0.258, 0.202), (1.33, 0.25, 0.19),
-            (1.4, 0.2, 0.155), (1.44, 0.135, 0.115), (1.455, 0.1, 0.095)]
-    # the robe under the coat stays under it, and the sleeves that cross it lie on the plates
-    V = np.array(V, float)
+    # (belted in at the waist, wide at the shoulder, plates to below the knee and the robe to the calf: as broad at the belt as
+    # at the breast and cut off above the knee, he was a barrel on two sticks)
+    prof = [(0.4, 0.287, 0.25), (0.54, 0.278, 0.242), (0.72, 0.262, 0.226), (0.88, 0.236, 0.2), (0.985, 0.203, 0.17), (1.02, 0.199, 0.165), (1.12, 0.208, 0.171), (1.24, 0.226, 0.178), (1.33, 0.224, 0.17),
+            (1.4, 0.187, 0.146), (1.44, 0.132, 0.112), (1.455, 0.1, 0.095)]
+    J = cloth.joints(p)
     zz, ww, dd = np.array(prof).T
+    # his weight is on one leg: the coat follows the hip out and the back over it
+    spine = np.array([J['spine'](h)[0] for h in np.linspace(0.0, 0.5, 6)])
+    foot = 0.5 * J['pel'] + 0.25 * (J['anL'] + J['anR'])
+    cz, cx, cy = np.r_[0.3, spine[:, 2]], np.r_[foot[0], spine[:, 0]], np.r_[foot[1], spine[:, 1]]
+    mid = lambda z: np.stack([np.interp(z, cz, cx), np.interp(z, cz, cy)], -1)
+    # the robe under the coat stays under it, and the sleeves that cross it lie on the plates
+    V = _hem(V, 0.34, 0.235)
+    V[:, :2] -= mid(V[:, 2])
+    V[:, :2] *= np.interp(V[:, 2], [0.2, 0.45, 0.95], [0.78, 0.82, 1.0])[:, None]
     rho = np.hypot(V[:, 0] / np.interp(V[:, 2], zz, ww), V[:, 1] / np.interp(V[:, 2], zz, dd)) + 1e-6
-    inside = np.clip((V[:, 2] - 0.47) / 0.05, 0, 1) * np.clip((1.45 - V[:, 2]) / 0.03, 0, 1)
+    inside = np.clip((V[:, 2] - 0.37) / 0.05, 0, 1) * np.clip((1.45 - V[:, 2]) / 0.03, 0, 1)
     body = np.abs(pat[:, 0]) < 0.27
     k = np.where(body, np.minimum(1.0, 0.86 / rho), np.where(rho < 1.07, 1.07 / rho, 1.0))
     if v:
         k = np.where(body, k, 1.0)
     V[:, :2] *= (1 + (k - 1) * inside)[:, None]
+    V[:, :2] += mid(V[:, 2])
     gown(f, V, F, pat)
-    J = cloth.joints(p)
     boots(f, p, J, tall=0.28)
     mb = f.mb
     ms = MB()
@@ -703,8 +723,11 @@ def guard(v=0):
         k = 1 + (0.02 * np.sin(5 * a) if z < 0.95 else 0.0)
         slit = 0.05 * np.exp(-((np.abs(a - 1.5 * math.pi)) / 0.07) ** 2) * np.clip((0.95 - z) * 4, 0, 1)
         G[i] = np.stack([(w - slit) * k * np.cos(a), (dd - slit) * k * np.sin(a), np.full(n + 1, z)], 1)
+    off = np.concatenate([mid(zz), np.zeros((len(prof), 1))], 1)[:, None]
+    lining = G * np.array([0.965, 0.965, 1.0]) + off
+    G = G + off
     grid(b, G, mat=S_GOLD, smooth=True, flip=True)
-    grid(b, G * np.array([0.965, 0.965, 1.0]), mat=S_SASH, smooth=True)
+    grid(b, lining, mat=S_SASH, smooth=True)
     rest_of(b, None)
     # bound at the hem, up the slit and at the neck with red silk; one small domed plate (護心鏡) on the breast
     cord = [(0.0085 * math.cos(q), 0.0085 * math.sin(q)) for q in np.linspace(0, 2 * math.pi, 7)[:-1]]
@@ -713,14 +736,14 @@ def guard(v=0):
     sweep(b, cord, np.vstack([G[-2], G[-2][:1]]), mat=S_SASH, smooth=True, caps=False)
     i0 = int(round(0.75 * n))
     for di in (-1, 1):
-        sweep(b, cord, np.array([G[i][i0 + di] * (1.004, 1.004, 1.0) for i in range(5)]), mat=S_SASH, smooth=True)
+        sweep(b, cord, np.array([G[i][i0 + di] + (0.0, -0.001, 0.0) for i in range(5)]), mat=S_SASH, smooth=True)
     mb.extend(b)
     f.mark((0.0, 0.0, 0.5))
     R = _frame((0.0, -0.99, 0.12), (0.0, 0.0, 1.0))
-    lathe(mb, [(0.0, 0.03), (0.018, 0.028), (0.034, 0.021), (0.045, 0.009), (0.049, 0.004), (0.053, 0.009), (0.06, 0.009), (0.064, 0.0), (0.064, -0.014)], n=26, mat=S_FIT, M=_M(R, np.array([0.0, -0.203, 1.215])))
+    lathe(mb, [(0.0, 0.03), (0.018, 0.028), (0.034, 0.021), (0.045, 0.009), (0.049, 0.004), (0.053, 0.009), (0.06, 0.009), (0.064, 0.0), (0.064, -0.014)], n=26, mat=S_FIT, M=_M(R, np.array([*(mid(1.215) - (0.0, 0.18)), 1.215])))
     f.mark()
     b = MB()
-    lathe(b, [(0.0, 0.985), (0.252, 0.985), (0.262, 1.01), (0.252, 1.04), (0.0, 1.04)], n=30, mat=S_SASH, M=Matrix.Diagonal((1.0, 0.82, 1.0, 1.0)))
+    lathe(b, [(0.0, 0.983), (0.207, 0.983), (0.216, 1.008), (0.207, 1.036), (0.0, 1.036)], n=30, mat=S_SASH, M=Matrix.Translation((*mid(1.01), 0.0)) @ Matrix.Diagonal((1.0, 0.84, 1.0, 1.0)))
     rest_of(b, None)
     for s in '' if v else 'LR':                                # 披膊: plates down the upper arm
         u = J['el' + s] - J['sh' + s]
@@ -734,14 +757,23 @@ def guard(v=0):
     head(f, M, seed=33)
     beard(f, M, 1, seed=33)
     b = MB()
-    _shell(b, [(0.02, 0.094, -0.116, 0.118), (0.024, 0.099, -0.122, 0.123), (0.05, 0.096, -0.117, 0.12), (0.09, 0.09, -0.105, 0.113), (0.13, 0.075, -0.084, 0.092), (0.165, 0.05, -0.054, 0.062),
-               (0.19, 0.022, -0.02, 0.028), (0.3, 0.008, -0.004, 0.012)], S_GOLD, Matrix.Identity(4), square=2.0)
-    a = np.linspace(-math.pi / 2 + 0.62, 1.5 * math.pi - 0.62, 26)                            # 頓項, the neck guard
-    ng = np.array([[(r_ * math.cos(q) * 0.86, r_ * math.sin(q), z_) for r_, z_ in ((0.185, -0.17), (0.16, -0.12), (0.135, -0.05), (0.122, 0.03))] for q in a])
+    _shell(b, [(0.03, 0.09, -0.112, 0.112), (0.055, 0.09, -0.11, 0.112), (0.085, 0.083, -0.099, 0.104), (0.115, 0.069, -0.08, 0.087), (0.14, 0.049, -0.055, 0.062),
+               (0.158, 0.022, -0.022, 0.028), (0.24, 0.007, -0.004, 0.011)], S_GOLD, Matrix.Identity(4), square=2.0)
+    a = np.linspace(-math.pi / 2 + 0.86, 1.5 * math.pi - 0.86, 26)                            # 頓項, the neck guard: hanging close from the rim, open at the face, spreading only on the shoulders
+    ng = np.array([[(r_ * math.cos(q) * 0.88, r_ * math.sin(q), z_) for r_, z_ in ((0.158, -0.172), (0.138, -0.14), (0.119, -0.085), (0.11, -0.02), (0.108, 0.034))] for q in a])
     grid(b, ng, mat=S_GOLD, smooth=True, flip=True)
     grid(b, ng * np.array([0.95, 0.95, 1.0]), mat=S_SASH, smooth=True)
     rest_of(b, M)
-    lathe(mb, [(0.0, 0.24), (0.035, 0.26), (0.055, 0.32), (0.05, 0.38), (0.025, 0.43), (0.0, 0.45)], n=10, mat=S_SASH, M=M)                 # red plume
+    # the rim of the helmet stands out over it all round, with a small peak over the brow; a rib from front to back
+    b = MB()
+    q = np.linspace(0, 2 * math.pi, 41)
+    peak = 0.022 * np.exp(-((np.angle(np.exp(1j * (q + math.pi / 2)))) / 0.55) ** 2)
+    sweep(b, [(-0.006, -0.013), (0.007, -0.01), (0.009, 0.0), (0.006, 0.011), (-0.006, 0.013)], np.stack([0.1 * np.cos(q), 0.121 * np.sin(q) - peak, 0.034 - 0.35 * peak], 1), mat=S_FIT, smooth=True, caps=False)
+    q = np.linspace(0.12, math.pi - 0.12, 17)
+    sweep(b, cord, np.stack([0 * q, 0.112 * np.cos(q), 0.045 + 0.112 * np.sin(q) ** 0.9], 1), up=(1, 0, 0), mat=S_FIT, smooth=True)
+    mb.extend(b, M=M)
+    f.mark(np.concatenate(b.V))
+    lathe(mb, [(0.0, 0.19), (0.03, 0.205), (0.05, 0.255), (0.046, 0.31), (0.024, 0.36), (0.0, 0.385)], n=10, mat=S_SASH, M=M)                 # red plume
     f.mark()
     hand(f, J['wrR'], J['wrR'] - J['elR'], (0.0, 0.0, 1.0), 'grip', -1.0)
     h = J['wrR'] + cloth._unit(J['wrR'] - J['elR']) * 0.075

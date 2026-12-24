@@ -148,6 +148,11 @@ if piece == 'vat':
     dressing.vats('Vats', [(-1.6, -628, 0), (2.2, -626.5, 0)], C)
 if piece == 'brazier':
     dressing.braziers('Bz', [(-1.5, -630), (2.5, -627.5)], C, power=float(kw.get('power', 24)))
+    if 'men' in kw:                           # men=1: some who warm themselves at it, as at the first of those before the lantern mountain
+        from fc import people
+        r_ = np.random.default_rng(int(kw['men']))
+        people._place(C, 'Men', people.round_fire(-1.5, -630, r_, (('warm', 2.15, 1.27, 0.0), ('cold', 1.2, 1.62, -0.2), ('warm2', 0.35, 1.3, 0.1))), r_)
+        people.treads('Tr', [(q[1], q[2], 0.0) for q in people.round_fire(-1.5, -630, np.random.default_rng(int(kw['men'])), (('warm', 2.15, 1.27, 0.0), ('cold', 1.2, 1.62, -0.2), ('warm2', 0.35, 1.3, 0.1)))], C)
     if 'racks' in kw:
         dressing.racks('R', [(-6.5, -621, 0)], [0.0], C, w=7.0, h=6.0, n=4)
 if piece == 'plume':                          # chimney smoke over a few dark houses in the snow, as the film sees it from the air

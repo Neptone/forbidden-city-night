@@ -57,11 +57,12 @@ def weigh_moon(L, k=MOON_WEIGHT):
 
 
 DAWN_AZ = 97.0                            # where the sun stands under the horizon of Beijing about 6 in the morning, 23 February
-# first light, by the sine of the height above the horizon: a dusty rose on the horizon itself (the far city fades into it), a thin
-# line of gold a finger above, straw, then a greenish blue that thins out over the dome
+# first light, by the sine of the height above the horizon: strongest on the horizon itself, a deep orange into which the far city
+# fades, gold a finger above, straw, a pale green, then a greenish blue that thins out over the dome
 # (added to the moonlit haze, whose blue it takes away: orange and blue in equal parts are grey)
-DAWN_FOOT = (0.27, 0.06, -0.045)
-DAWN = ((0.0, DAWN_FOOT), (0.017, (0.53, 0.215, 0.0)), (0.036, (0.3, 0.17, 0.04)), (0.062, (0.105, 0.095, 0.07)), (0.12, (0.014, 0.034, 0.05)), (0.4, (0.0, 0.0, 0.0)))
+DAWN_FOOT = (0.95, 0.33, -0.15)
+DAWN = ((0.0, DAWN_FOOT), (0.015, (0.84, 0.35, -0.115)), (0.034, (0.52, 0.3, -0.03)), (0.058, (0.23, 0.21, 0.05)), (0.09, (0.08, 0.122, 0.074)), (0.15, (0.016, 0.045, 0.052)),
+        (0.4, (0.0, 0.0, 0.0)))
 
 
 def _dawnward(b, dot):
@@ -241,6 +242,7 @@ def render_settings(engine='CYCLES', res=(1920, 1080), samples=64, pct=100, fps=
         c.glossy_bounces = 2
         c.transmission_bounces = 2
         c.transparent_max_bounces = 14          # (low over the city a line of sight goes through many smokes)
+        c.min_transparent_bounces = 8           # (left to chance, what lies behind a flame or a smoke comes out speckled in the passes the grade reads)
         c.volume_bounces = 0
         c.caustics_reflective = False
         c.caustics_refractive = False
@@ -323,8 +325,10 @@ def haze_group():
     hz = b.math('SUBTRACT', 1.0, b.math('EXPONENT', b.math('MULTIPLY', tau, -1.0)))
     o = b.N.new('NodeGroupOutput')
     b.link(hz, o.inputs[0])
-    # and how much of that air lies toward the sunrise, for first light in it (as in world())
-    b.link(b.math('MULTIPLY', hz, _dawnward(b, b.vmath('DOT_PRODUCT', b.geom('Incoming'), tuple(-moon_dir(DAWN_AZ, 0.0)), out=1))), o.inputs[1])
+    # and how much of that air lies toward the sunrise, for first light in it (as in world()): only of the far air, high enough
+    # to be reached by it; what hangs between the near roofs is still night's
+    far = b.math('MULTIPLY', hz, b.maprange(hz, 0.34, 0.95, 0.0, 1.0, 'SMOOTHSTEP'))
+    b.link(b.math('MULTIPLY', far, _dawnward(b, b.vmath('DOT_PRODUCT', b.geom('Incoming'), tuple(-moon_dir(DAWN_AZ, 0.0)), out=1))), o.inputs[1])
     return g
 
 
@@ -528,7 +532,10 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, halo=0
         # moonlight and the lamplight that made it - and each drawn as an eye that has settled on the lanterns sees it: the
         # lamplight almost white, going to pale gold where it is strong, the moonlight blue.  (Added up in the colours they
         # really have, the two make every shade of brown at the rim of a lamp's pool, and snow turns to sand.)
+        # (what shines by itself in front of it, a flame, is taken off first and laid over the result again)
         raw_r, _, raw_b = split(rl.outputs['Image'])[:3]
+        own = split(rl.outputs['Emission'])[:3]
+        raw_r, raw_b = mth('MAXIMUM', mth('SUBTRACT', raw_r, own[0]), 0.0), mth('MAXIMUM', mth('SUBTRACT', raw_b, own[2]), 0.0)
         er, eb = mth('DIVIDE', raw_r, mth('MAXIMUM', ar, 0.03)), mth('DIVIDE', raw_b, mth('MAXIMUM', ab, 0.03))
         M, Q = _unit(MOONLIGHT), _unit(LAMPLIGHT)
         det = M[0] * Q[2] - M[2] * Q[0]
@@ -545,7 +552,7 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, halo=0
         warm = mth('ADD', mth('MINIMUM', warm, SNOW_KNEE[0]), mth('DIVIDE', over, mth('MULTIPLY_ADD', over, 1.0 / SNOW_KNEE[1], 1.0)))
         cc = N.new('CompositorNodeCombineColor')
         for i, (c0, c1, c2) in enumerate(zip(_unit(SNOW_MOON), _unit(SNOW_FAINT), _unit(SNOW_LAMP))):
-            L.new(mth('MULTIPLY_ADD', cold, c0, mth('MULTIPLY', warm, mth('MULTIPLY_ADD', k, c2 - c1, c1))), cc.inputs[i])
+            L.new(mth('ADD', own[i], mth('MULTIPLY_ADD', cold, c0, mth('MULTIPLY', warm, mth('MULTIPLY_ADD', k, c2 - c1, c1)))), cc.inputs[i])
         L.new(split(img)[3], cc.inputs[3])
         img = blend(mth('MULTIPLY', white, snow_two), img, cc.outputs[0])
     # fog: mix toward fog colour by mist, on geometry only.  The film is premultiplied, so the

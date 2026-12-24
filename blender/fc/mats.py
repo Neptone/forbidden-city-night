@@ -1513,16 +1513,53 @@ def m_dougong(name):
     # smoke-dulled blue and green, dark under the eaves at night: the sets read by their gilt and
     # white outlines, not as coloured lumps
     hs = b.n('ShaderNodeHueSaturation')
-    hs.inputs['Saturation'].default_value = 0.7
-    hs.inputs['Value'].default_value = 0.72
+    hs.inputs['Saturation'].default_value = 0.85
+    hs.inputs['Value'].default_value = 0.95
     b.link(col, hs.inputs['Color'])
-    col = hs.outputs['Color']
-    # 沥粉贴金 edge lines: where a bevelled normal departs from the true face normal
-    bev = b.n('ShaderNodeBevel', props={'samples': 4}, Radius=0.016)
+    # (the rounded undersides of the arms are painted dark and smoked darker: lamplight from below, falling on them as brightly
+    # as on the faces, turned every set into a heap of fish scales)
+    under = b.maprange(b.sep(b.geom('True Normal'))[2], -0.75, -0.15, 0.3, 1.0)
+    col = b.mixc(1.0, hs.outputs['Color'], b.comb(under, under, under), 'MULTIPLY')
+    # 沥粉贴金 edge lines, a white one inside the gilt: where a bevelled normal departs from the true face normal
+    bev = b.n('ShaderNodeBevel', props={'samples': 4}, Radius=0.026)
     d = b.vmath('DOT_PRODUCT', bev.outputs[0], b.geom('True Normal'), out=1)
-    edge = b.maprange(d, 0.9, 0.985, 1.0, 0.0)
+    edge = b.math('MULTIPLY', b.maprange(d, 0.86, 0.95, 1.0, 0.0), b.maprange(under, 0.4, 0.9, 0.25, 1.0))
+    line = b.math('MULTIPLY', b.maprange(d, 0.95, 0.992, 0.55, 0.0), b.maprange(under, 0.4, 0.9, 0.0, 1.0))
+    col = b.mixc(line, col, (0.5, 0.52, 0.46))
     col = b.mixc(edge, col, (0.66, 0.47, 0.15))
     b.out(b.principled(base=col, rough=b.mixf(edge, 0.6, 0.32), metal=b.mixf(edge, 0.0, 0.55)))
+    return m
+
+
+def m_dg_board(name):
+    """栱墊板, the board between two bracket sets: vermilion, a gilt line round the opening and in it a flaming jewel.
+    UV: 0..1 between the middles of the two sets, 0..1 from the plate to the first tie beam (eleven modules by six)."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    uv = b.sep(b.coord('UV'))
+    x = b.math('MULTIPLY', b.math('ABSOLUTE', b.math('SUBTRACT', uv[0], 0.5)), 11.0)              # modules from the middle
+    y = b.math('MULTIPLY', uv[1], 6.0)
+    # the opening narrows upward between the arms: 3.4 modules either way at the foot, 0.6 at the top
+    half = b.maprange(y, 0.4, 5.0, 3.35, 0.35, 'SMOOTHSTEP')
+    rim = b.math('ABSOLUTE', b.math('SUBTRACT', x, half))
+    line = b.math('MULTIPLY', b.maprange(rim, 0.1, 0.17, 1.0, 0.0), b.math('GREATER_THAN', y, 0.42))
+    foot = b.math('MULTIPLY', b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', y, 0.45)), 0.07, 0.13, 1.0, 0.0), b.math('LESS_THAN', x, half))
+    # flames: a drop drawn out upward, its tongues parted by dark lines that lean outward
+    drop = b.math('MULTIPLY', b.math('POWER', b.maprange(y, 0.75, 4.3, 1.0, 0.0), 0.75), b.maprange(y, 0.7, 1.15, 0.0, 1.55))
+    tongue = b.math('SINE', b.math('SUBTRACT', b.math('MULTIPLY', x, 7.5), b.math('MULTIPLY', y, 2.6)))
+    fire = b.math('MULTIPLY', b.math('LESS_THAN', x, b.math('ADD', drop, b.math('MULTIPLY', tongue, 0.13))), b.maprange(tongue, -0.72, -0.45, 0.0, 1.0))
+    r = b.math('SQRT', b.math('ADD', b.math('POWER', x, 2.0), b.math('POWER', b.math('SUBTRACT', y, 1.65), 2.0)))
+    ring = b.math('LESS_THAN', r, 0.72)
+    core = b.math('LESS_THAN', r, 0.5)
+    gold = b.math('MAXIMUM', b.math('MAXIMUM', line, foot), b.math('MAXIMUM', fire, ring))
+    worn = _gilt_wear(b)
+    pos = b.geom('Position')
+    k = b.maprange(b.noise(pos, 0.7, 4, 0.62), 0.3, 0.72, 0.7, 1.05)
+    c = b.mixc(1.0, (0.5, 0.042, 0.026), b.comb(k, k, k), "MULTIPLY")
+    gold = b.math('MULTIPLY', gold, b.maprange(worn, 0.0, 1.0, 1.0, 0.45))
+    c = b.mixc(gold, c, (0.68, 0.46, 0.13))
+    c = b.mixc(core, c, (0.1, 0.3, 0.24))
+    b.out(b.principled(base=c, rough=b.mixf(gold, 0.55, 0.32), metal=b.math('MULTIPLY', gold, 0.5)))
     return m
 
 

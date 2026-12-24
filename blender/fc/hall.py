@@ -8,7 +8,7 @@ from .core import MB, box, boxz, cyl, lathe, T, xform, coll, quat_z
 from . import parts, roof as roofm, mats
 
 # body material slots
-B_VERM, B_WALL, B_BASE, B_HEXA, B_HEXB, B_RED, B_PING, B_DOOR, B_WIN, B_CEIL, B_STONE, B_GATE, B_MARBLE, B_PLAQ, B_VCOL, B_PLINTH, B_FLOOR = range(17)
+B_VERM, B_WALL, B_BASE, B_HEXA, B_HEXB, B_RED, B_PING, B_DOOR, B_WIN, B_CEIL, B_STONE, B_GATE, B_MARBLE, B_PLAQ, B_VCOL, B_PLINTH, B_FLOOR, B_DGB = range(18)
 
 
 def body_mats(paint='hexi', plaque=None):
@@ -16,7 +16,7 @@ def body_mats(paint='hexi', plaque=None):
     L = [mats.mat('verm'), mats.mat('wall_red'), mats.mat('wall_base'), mats.mat(a), mats.mat(b), mats.mat('paint'),
          mats.mat('pingban'), mats.mat('leaf_door'), mats.mat('leaf_win'), mats.mat('ceiling'), mats.mat('stone_gray'),
          mats.mat('gate_door'), mats.mat('marble'), mats.plaque_mat(plaque) if plaque else mats.mat('paint'), mats.mat('vcol'),
-         mats.mat('stone_plinth'), mats.mat('fangzhuan')]
+         mats.mat('stone_plinth'), mats.mat('fangzhuan'), mats.mat('dg_board')]
     return L
 
 
@@ -402,6 +402,7 @@ class Hall:
             # 栱垫板 red boards between sets
             for (a, b) in parts.ring_edges(xs, ys):
                 parts.beam(mb, a, b, z_cur, z_cur + hdg * 0.8, 0.12, B_RED)
+            parts.dougong_boards(mb, xs, ys, z_cur, dk, B_DGB)
         else:
             hdg, pdg = 0.25, 0.25
             boxz(mb, xs[0] - 0.2, ys[0] - 0.2, z_cur, xs[-1] + 0.2, ys[-1] + 0.2, z_cur + 0.25, mat=B_RED) if False else None
@@ -450,6 +451,7 @@ class Hall:
             parts.dougong_ring(self.name + '_dg2', ixs, iys, ch2 + pb, st2, dk2, self.M, C)
             for (a, b) in parts.ring_edges(ixs, iys):
                 parts.beam(mb, a, b, ch2 + pb, ch2 + pb + hdg2 * 0.8, 0.12, B_RED)
+            parts.dougong_boards(mb, ixs, iys, ch2 + pb, dk2, B_DGB)
             z_dt2 = ch2 + pb + hdg2
             ove2 = s['ove2'] if s['ove2'] else ove * 1.1
             A2 = ixs[-1] + pdg2 + ove2
