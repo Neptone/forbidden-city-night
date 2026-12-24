@@ -28,8 +28,11 @@ def grid_from_bays(b):
 DEFAULT = dict(bw=[5.0] * 5, bd=[5.0] * 3, ch=5.5, cr=None, roof='xieshan', double=False, gallery='none', dg=(2, 0.08), dg2=None,
                ove=1.6, ove2=None, paint='xuanzi', doors=3, back_doors=False, plaque=None, beasts=5, tile='y', glow=0.6,
                gate=False, s0=0.32, slopes=(0.5, 0.65, 0.75, 0.9), push=0.0, scale=None, finial=False, wall_all=False,
-               top_t=0.8, open_front=False, side_windows=False, tm=None, lod=0, steps=None, shear=0.0, ends=True)
-# steps: which sides of the 台明 get a flight, e.g. 'f' (front only), '' (none), 'fb'; None = by gallery type
+               top_t=0.8, open_front=False, side_doors=0, back_n=None, tm=None, lod=0, steps=None, shear=0.0, ends=True)
+# side_doors: how many bays in the middle of each end wall open in doors (windows over brick sills in the rest); 0: blank walls
+# back_n: the same for the back wall, where it differs from the front (`doors`)
+# steps: which sides of the 台明 get a flight, e.g. 'f' (front only), '' (none), 'fb', 's' (both ends); 'F', 'B': three flights, to
+# the middle bay and to the one on either side of it; None = by gallery type
 # shear: rise per metre along local x - a sloping gallery (斜廊): posts stay plumb, beams and roof climb
 # ends: False leaves out the gable walls, where a gallery runs on into the next building
 
@@ -95,15 +98,24 @@ class Hall:
         k = 0.5
         mb.add([(x0 + k, y0 + k, 0.004), (x1 - k, y0 + k, 0.004), (x1 - k, y1 - k, 0.004), (x0 + k, y1 - k, 0.004)], [(0, 1, 2, 3)],
                UV=[(x0 + k, y0 + k), (x1 - k, y0 + k), (x1 - k, y1 - k), (x0 + k, y1 - k)], mat=B_FLOOR)
-        mid = len(xs) // 2
-        wb = float(xs[mid] - xs[mid - 1]) if len(xs) % 2 == 0 else float(xs[mid + 1] - xs[mid])
-        sides = [(-1, y0)] + ([(1, y1)] if (self.s['back_doors'] or self.s['gallery'] == 'around') else [])
-        if self.s['steps'] is not None:
-            sides = [e for e, c in (((-1, y0), 'f'), ((1, y1), 'b')) if c in self.s['steps']]
-        self.info['steps'] = [(d, float(ye), float(th), wb * 0.92) for d, ye in sides]
-        for d, ye in sides:
-            parts.stairs(mb, 0.0, ye, -th, 0.0, wb * 0.92, direction=d, mat=B_MARBLE, riser_mat=B_STONE, side_mat=B_MARBLE,
-                         run_per_step=0.34)
+        def middle(q):
+            m = len(q) // 2
+            return float(q[m] - q[m - 1]) if len(q) % 2 == 0 else float(q[m + 1] - q[m])
+        wb = middle(xs)
+        want = self.s['steps']
+        if want is None:
+            want = 'f' + ('b' if (self.s['back_doors'] or self.s['gallery'] == 'around') else '')
+        # (turn, how far out the edge lies, along the edge, width): seen in a frame turned so that every flight comes down toward -y
+        out = []
+        for c, turn, ed in (('f', 0.0, -y0), ('b', math.pi, y1), ('s', math.pi / 2, x1), ('s', -math.pi / 2, -x0)):
+            if c in want.lower():
+                w_ = (middle(ys) if c == 's' else wb) * 0.92
+                out.append((turn, float(ed), 0.0, w_))
+                if c.upper() in want:
+                    out += [(turn, float(ed), sd * (wb * 0.5 + w_ * 0.31 + 1.7), w_ * 0.62) for sd in (-1, 1)]
+        self.info['steps'] = [(turn, ed, float(th), at, w_) for turn, ed, at, w_ in out]
+        for turn, ed, at, w_ in out:
+            parts.stairs(mb, at, -ed, -th, 0.0, w_, direction=-1, mat=B_MARBLE, riser_mat=B_STONE, side_mat=B_MARBLE, run_per_step=0.34, M=T(0, 0, 0, turn))
 
     # ─────────────────────────────────────────────────────────── build
     def _share(self, src, parent):
@@ -147,9 +159,11 @@ class Hall:
             r.at(self.M).snow(sb)
         # and on its steps: brushed off the middle of a hall in use, a line of feet up the others
         rs = np.random.default_rng(int(abs(self.x * 13.7 + self.y * 3.1)) % 100003)
-        for (d, ye, th, w) in self.info.get('steps', ()):
-            lane = None if self.s['glow'] <= 0 and rs.random() < 0.7 else w * rs.uniform(0.2, 0.3)
-            parts.tread_snow(sb, 0.0, ye, -th, 0.0, w, run=0.34, rise=0.15, direction=d, lane=lane, t=rs.uniform(0.045, 0.08), mat=roofm.S_SNOW, seed=int(rs.integers(0, 9999)))
+        for (turn, ed, th, at, w) in self.info.get('steps', ()):
+            lane = None if (self.s['glow'] <= 0 or at) and rs.random() < 0.7 else w * rs.uniform(0.2, 0.3)
+            one = MB()
+            parts.tread_snow(one, at, -ed, -th, 0.0, w, run=0.34, rise=0.15, direction=-1, lane=lane, t=rs.uniform(0.045, 0.08), mat=roofm.S_SNOW, seed=int(rs.integers(0, 9999)))
+            sb.extend(one, T(0, 0, 0, turn))
         o = sb.obj(self.name + '_roofsnow', roofm.roof_mats(self.s['tile']), self.C)
         if o is None:
             return
@@ -249,7 +263,7 @@ class Hall:
             parts.beam(mb, p0, p1, z0, z0 + hb, tw * 1.05, B_BASE)
             parts.beam(mb, p0, p1, z0 + hb, z1, tw, B_WALL)
         if gal != 'frontback':
-            if s['ends']:
+            if s['ends'] and not s['side_doors']:
                 wall((wx[0], wy[0]), (wx[0], wy[-1]), 0, zw_top)
                 wall((wx[-1], wy[0]), (wx[-1], wy[-1]), 0, zw_top)
             if not s['back_doors']:
@@ -265,21 +279,21 @@ class Hall:
             door_y = ys[len(ys) // 2]
             parts.beam(mb, (xs[0], door_y), (xs[-1], door_y), zbb - 0.05, zbb + e2 * 0.8, dep * 0.8, B_HEXB)
         # door-line bays
-        nb = len(wx) - 1
-        center = nb // 2
-        nd = s['doors']
-        door_bays = set(range(center - nd // 2, center + nd // 2 + 1)) if nd < nb else set(range(nb))
         sill = 0.28
         zt = zw_top
         transom = 0.16 * (zt - sill) if zt - sill > 4.0 else 0.0
-        bay_lines = [(door_y, -1)]
-        if s['back_doors']:
-            bay_lines.append((wy[-1], 1))
-        if s['side_windows'] and gal != 'frontback':
-            pass
-        for (yl, outw) in bay_lines:
+
+        def bays(mb, W, yl, outw, nd):
+            """The bays between the columns at W (along x), in the plane y = yl, looking toward outw * y: doors in the middle nd of them."""
+            nb = len(W) - 1
+            center = nb // 2
+            door_bays = set(range(center - nd // 2, center + nd // 2 + 1)) if nd < nb else set(range(nb))
+
+            def low(p0, p1, z0, z1):
+                parts.beam(mb, p0, p1, z0, z0 + hb, tw * 1.05, B_BASE)
+                parts.beam(mb, p0, p1, z0 + hb, z1, tw, B_WALL)
             for i in range(nb):
-                x0, x1 = wx[i] + cr * 0.9, wx[i + 1] - cr * 0.9
+                x0, x1 = W[i] + cr * 0.9, W[i + 1] - cr * 0.9
                 # frame: 下槛, 上槛
                 boxz(mb, x0, yl - 0.12, 0, x1, yl + 0.12, sill, mat=B_VERM)
                 boxz(mb, x0, yl - 0.1, zt - transom - 0.18, x1, yl + 0.1, zt - transom, mat=B_VERM)
@@ -292,7 +306,7 @@ class Hall:
                     # door leaves slightly ajar shading: a recessed dark gap line
                     boxz(mb, (x0 + x1) / 2 - 0.03, yl - 0.02, sill, (x0 + x1) / 2 + 0.03, yl + 0.02, zt - transom - 0.18, mat=B_VERM)
                 elif s['gate']:
-                    wall((x0 - cr * 0.9, yl), (x1 + cr * 0.9, yl), 0, zt)
+                    low((x0 - cr * 0.9, yl), (x1 + cr * 0.9, yl), 0, zt)
                     continue
                 elif i in door_bays:
                     parts.leaf_bay(mb, x0, x1, yl + 0.04 * outw, sill, zt - transom - 0.18, 'door', B_DOOR, B_WIN, outward=outw)
@@ -303,6 +317,14 @@ class Hall:
                     parts.leaf_bay(mb, x0, x1, yl + 0.04 * outw, kw_h + 0.14, zt - transom - 0.18, 'win', B_DOOR, B_WIN, outward=outw)
                 if transom > 0:
                     parts.leaf_bay(mb, x0, x1, yl + 0.04 * outw, zt - transom, zt - 0.05, 'win', B_DOOR, B_WIN, outward=outw, nleaf=max(2, int(round((x1 - x0) / 1.6))))
+        bays(mb, wx, door_y, -1, s['doors'])
+        if s['back_doors']:
+            bays(mb, wx, wy[-1], 1, s['doors'] if s['back_n'] is None else s['back_n'])
+        if s['side_doors'] and gal != 'frontback':
+            for sd, xe in ((-1, wx[0]), (1, wx[-1])):
+                one = MB()
+                bays(one, wy, 0.0, -1, s['side_doors'])
+                mb.extend(one, T(xe, 0, 0, sd * math.pi / 2))
         # ------------------------------------------------ porch ceilings
         zc = ch + (pb if s['dg'] else 0) - 0.02
         if gal in ('front', 'frontback', 'around'):

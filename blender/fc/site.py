@@ -141,15 +141,15 @@ def build_halls(C):
     # ---------------- 皇極殿 (1627 rebuild; 9 bays + 斜廊, 重檐庑殿) on the 三台
     H['huangji'] = Hall('Huangji_Dian', 0, Y['huangji'], 8.13, bw=[5.6, 6.6, 7.0, 7.0, 8.4, 7.0, 7.0, 6.6, 5.6], bd=[5.6, 8.0, 8.4, 8.0, 5.6],
                         ch=7.8, roof='wudian', double=True, gallery='around', dg=(3, 0.12), dg2=(3, 0.135), ove=2.4, ove2=2.9,
-                        plaque='huangji_dian', beasts=9, push=1.6, glow=0.1, tm=(1.05, 1.5), steps='f', slopes=(0.5, 0.65, 0.8, 0.95, 1.1)).build(C)
+                        plaque='huangji_dian', beasts=9, push=1.6, glow=0.1, tm=(1.05, 1.5), steps='fb', back_doors=True, back_n=3, slopes=(0.5, 0.65, 0.8, 0.95, 1.1)).build(C)
     # ---------------- 中極殿: square, single-eave pyramid with gilt finial
     H['zhongji'] = Hall('Zhongji_Dian', 0, Y['zhongji'], 8.13, bw=[4.2, 5.0, 5.4, 5.0, 4.2], bd=[4.2, 5.0, 5.4, 5.0, 4.2], ch=6.6,
-                        roof='zanjian', gallery='around', dg=(2, 0.1), ove=2.2, plaque='zhongji_dian', beasts=7, finial=True, tm=(1.05, 1.5), steps='',
-                        glow=0.08, doors=5, slopes=(0.42, 0.58, 0.8, 1.06, 1.36)).build(C)
+                        roof='zanjian', gallery='around', dg=(2, 0.1), ove=2.2, plaque='zhongji_dian', beasts=7, finial=True, tm=(1.05, 1.5), steps='FBs',
+                        glow=0.08, doors=5, back_doors=True, back_n=1, side_doors=1, slopes=(0.42, 0.58, 0.8, 1.06, 1.36)).build(C)
     # ---------------- 建極殿: 9 bays, 重檐歇山
     H['jianji'] = Hall('Jianji_Dian', 0, Y['jianji'], 8.13, bw=[4.6, 5.2, 5.6, 5.8, 7.2, 5.8, 5.6, 5.2, 4.6], bd=[4.6, 5.4, 5.6, 5.4, 4.6],
                        ch=7.0, roof='xieshan', double=True, gallery='around', dg=(2, 0.11), dg2=(3, 0.12), ove=2.2, ove2=2.6,
-                       plaque='jianji_dian', beasts=9, glow=0.1, tm=(1.05, 1.5), steps='b', slopes=(0.5, 0.65, 0.8, 0.95, 1.05)).build(C)
+                       plaque='jianji_dian', beasts=9, glow=0.1, tm=(1.05, 1.5), steps='Fb', back_doors=True, back_n=3, slopes=(0.5, 0.65, 0.8, 0.95, 1.05)).build(C)
     # ---------------- 皇極門: 9 x 4, 重檐歇山, on 须弥座 3.44 m
     H['huangji_men'] = Hall('Huangji_Men', 0, Y['huangji_men'], 3.44, bw=[5.0, 5.8, 6.2, 6.4, 8.0, 6.4, 6.2, 5.8, 5.0], bd=[5.2, 5.8, 5.8, 5.2],
                             ch=7.0, roof='xieshan', double=True, gallery='frontback', gate=True, doors=3, dg=(2, 0.11), dg2=(3, 0.12),
@@ -289,8 +289,8 @@ def santai(C):
             parts.flight(mb, sb, cx, ystart, zb, zt, wd, direction=dirn, run=run, rise=rise, yulu=yl, lane=1.75 if yl else None, mat=0, yulu_mat=3, riser_mat=2)
             pts += [(ystart, zt), (yfoot, zb)] if k < 2 else [(yfoot, zb)]
             if k > 0:
-                yland = yfoot + dirn * 1.6
-                # landing on tier k-1: from its edge out to 1.6 m beyond the foot of this flight
+                yland = yfoot + dirn * 2.6
+                # landing on tier k-1: from its edge out to 2.6 m beyond the foot of this flight
                 ya, yb = sorted((edges[k - 1] - dirn * 0.5, yland))
                 lp = parts.rect(cx, (ya + yb) / 2, ext, (yb - ya) / 2)
                 parts.poly_profile(mb, lp, parts.XUMI, th * (k - 1), th, 0, scale_o=1.2)
@@ -552,10 +552,11 @@ def wumen(C):
     # 外方内圓: square-headed on the south face, arched behind the doors
     parts.gate_platform(mb, 63, 17.5, h, [(0, 6.0, 7.0), (-13, 5.0, 6.0), (13, 5.0, 6.0)], 0, 1, 2, batter=0.35, M=T(0, yc, 0), parapet=True, mat_cap=3,
                         square_front=True, door_at=0.22, mat_door=4, mat_base=5, mat_snow=6)
-    # arms
+    # arms: in the inner face of each, close to the corner, the 左掖門 and the 右掖門, by which the court went in and out (their
+    # passages turn north inside the platform; "three openings are seen, there are five")
     for sx in (-1, 1):
-        cx = sx * 50.5
-        parts.gate_platform(mb, 12.5, 35, h, [], 0, 1, 2, batter=0.35, M=T(cx, -541.5, 0), parapet=True, mat_cap=3, mat_base=5, mat_snow=6)
+        parts.gate_platform(mb, 35, 12.5, h, [(-sx * 28.6, 4.6, 5.2)], 0, 1, 2, batter=0.35, M=T(sx * 50.5, -541.5, 0, -sx * math.pi / 2), parapet=True, mat_cap=3,
+                            square_front=True, door_at=0.11, mat_door=4, mat_base=5, mat_snow=6, blind=True)
     mb.obj('Wumen_platform', M_mat(['wall_red', 'brick_gray', 'pave', 'ridge_y', 'gate_door', 'marble', 'snow']), C)
     hh = Hall('Wumen_tower', 0, yc, h + 0.5, bw=[5.2, 5.8, 6.4, 6.8, 7.6, 6.8, 6.4, 5.8, 5.2], bd=[4.4, 5.2, 5.6, 5.2, 4.4], ch=7.2, roof='wudian',
               double=True, gallery='around', dg=(2, 0.11), dg2=(3, 0.12), ove=2.2, ove2=2.7, plaque='wu_men', beasts=9, push=1.4, glow=0.06,
@@ -646,16 +647,18 @@ def jinshui_inner(C):
     F = [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(n - 1)]
     mb.add(V, F, UV=[(V[j][0], V[j][1]) for f in F for j in f], mat=1)
     # marble railings along both banks with gaps at bridges
-    bridges = [0.0, -12.0, 12.0, -23.0, 23.0]
-    bw = [7.0, 5.0, 5.0, 4.0, 4.0]
+    # five bridges: the emperor's in the middle is the widest, the longest and the highest, and they grow less to either side
+    bridges = [0.0, -12.6, 12.6, -23.6, 23.6]
+    bw = [8.2, 5.6, 5.6, 4.6, 4.6]
+    size = [(w + 9.5, 2.5), (w + 6.5, 1.8), (w + 6.5, 1.8), (w + 4.5, 1.35), (w + 4.5, 1.35)]           # (length, rise)
     gaps = [(bx - wd / 2 - 0.6, bx + wd / 2 + 0.6, -500, -200) for bx, wd in zip(bridges, bw)]
     for side in (1, -1):
         pts = [(x, y + side * (w / 2 + 0.3)) for x, y in zip(xs[::3], yc[::3])]
         parts.railing(f'JS_rail_{side}', pts, 0.0, C, closed=False, chishou=False, gaps=gaps, scale=0.85)
     # arched bridges
-    for bx, wd in zip(bridges, bw):
+    for bx, wd, (span, rise) in zip(bridges, bw, size):
         y0 = -340 - 30 * (1 - (bx / 92) ** 2)
-        _bridge(mb, C, bx, y0, wd, w + 4.0, 1.5, f'JSB_{int(bx)}', -depth + 0.6, [(0.0, 7.0, -depth + 0.7)], way=6.4 if bx == 0 else 0.0)
+        _bridge(mb, C, bx, y0, wd, span, rise, f'JSB_{int(bx)}', -depth + 0.6, [(0.0, 7.0, -depth + 0.7)], way=6.0 if bx == 0 else 0.0)
     for sx in (-1, 1):
         _culvert(mb, sx * 92.0, yc[0] - w / 2, yc[0] + w / 2, -depth + 0.6, -sx)
     mb.obj('Jinshui_inner', M_mat(['marble', 'ice', 'black', 'imperial_path']), C)
@@ -783,10 +786,11 @@ def south_axis(C):
     paving(mb, -232, Y['wai_jinshui'] - w / 2 + 0.3, 232, Y['wai_jinshui'] + w / 2 - 0.3, -2.4, 1)
     # seven bridges: the emperor's in the middle, two and two for the court either side of it, and one farther out on
     # either hand for the offices
-    bxs = [0, -11, 11, -21, 21, -74, 74]
-    bws = [7.5, 6.0, 6.0, 5.0, 5.0, 5.0, 5.0]
-    for bx, bw_ in zip(bxs, bws):
-        _bridge(mb, C, bx, Y['wai_jinshui'], bw_, w + 4, 1.7, f'WJB_{bx}', -2.4, [(0.0, 5.0, -1.7), (-4.9, 3.6, -1.6), (4.9, 3.6, -1.6)], way=6.6 if bx == 0 else 0.0)
+    bxs = [0, -11.6, 11.6, -22, 22, -74, 74]
+    bws = [8.6, 6.0, 6.0, 5.0, 5.0, 5.0, 5.0]
+    size = [(w + 9.5, 2.5), (w + 7, 2.0), (w + 7, 2.0), (w + 5, 1.6), (w + 5, 1.6), (w + 4, 1.4), (w + 4, 1.4)]
+    for bx, bw_, (span, rise) in zip(bxs, bws, size):
+        _bridge(mb, C, bx, Y['wai_jinshui'], bw_, span, rise, f'WJB_{int(bx)}', -2.4, [(0.0, 5.0, -1.7), (-4.9, 3.6, -1.6), (4.9, 3.6, -1.6)], way=6.4 if bx == 0 else 0.0)
     for sx in (-1, 1):
         _culvert(mb, sx * 232.0, Y['wai_jinshui'] - w / 2, Y['wai_jinshui'] + w / 2, -2.4, -sx)
     gaps = [(bx - wd / 2 - 0.6, bx + wd / 2 + 0.6, -5000, 5000) for bx, wd in zip(bxs, bws)]

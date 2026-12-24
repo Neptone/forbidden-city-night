@@ -614,14 +614,17 @@ def _roof_snow(name, glaze):
     bare = b.math('MULTIPLY', bare, b.maprange(show, 0.3, 0.7, 0.0, 1.0))
     # the rows read from any distance as fine lines: the layer lies thinnest along each roll's
     # crest, greying it, while the channels between stay full and white
-    crest = b.math('MULTIPLY', b.math('POWER', ridge, 5.0), b.maprange(show, 0.08, 0.7, 0.45, 1.0))
-    k = b.math('MULTIPLY', b.maprange(n1, 0.3, 0.7, 0.9, 1.0), b.maprange(crest, 0.0, 1.0, 1.0, 0.72))
+    # (from close by, single lines a hand apart would make it corrugated sheeting: there they only show in places)
+    far = b.maprange(b.n('ShaderNodeCameraData').outputs['View Distance'], 22.0, 85.0, 0.0, 1.0)
+    crest = b.math('MULTIPLY', b.math('POWER', ridge, 5.0), b.mixf(far, b.maprange(show, 0.3, 0.7, 0.0, 0.7), b.maprange(show, 0.08, 0.7, 0.45, 1.0)))
+    n3 = b.noise(pos, 17.0, 4, 0.62)                              # (the crust the wind left: without it the blanket is a sheet of plastic)
+    k = b.math('MULTIPLY', b.math('MULTIPLY', b.maprange(n1, 0.3, 0.7, 0.88, 1.0), b.maprange(n3, 0.3, 0.7, 0.93, 1.0)), b.maprange(crest, 0.0, 1.0, 1.0, 0.76))
     sc = b.mixc(1.0, SNOW['col'], b.comb(k, k, k), 'MULTIPLY')
     c = b.mixc(bare, sc, glaze)
-    h = b.math('ADD', b.math('MULTIPLY', ridge_s, 1.0), b.math('ADD', b.math('MULTIPLY', n1, 1.2), b.math('MULTIPLY', n2, 0.05)))
+    h = b.math('ADD', b.math('MULTIPLY', ridge_s, 0.85), b.math('ADD', b.math('MULTIPLY', n1, 1.2), b.math('ADD', b.math('MULTIPLY', n2, 0.16), b.math('MULTIPLY', n3, 0.09))))
     nrm = b.bump(h, 0.32, 0.035)
     cw, cn = _sparkle(b, b.math('SUBTRACT', 1.0, bare))
-    bs = b.principled(base=c, rough=b.mixf(bare, 0.62, 0.25), normal=nrm, coat=cw, coat_rough=0.03, **{'Coat Normal': cn})
+    bs = b.principled(base=c, rough=b.mixf(bare, 0.74, 0.25), normal=nrm, coat=cw, coat_rough=0.03, **{'Coat Normal': cn})
     b.out(bs)
     return m
 
@@ -720,7 +723,7 @@ def m_tile_y(name, hi=(0.57, 0.262, 0.032), lo=(0.37, 0.16, 0.02)):
     rnd2 = b.white(b.comb(rib, seg, b.math('ADD', orand, 0.37)))
     col, big = _glaze_color(b, hi, lo)
     # tile-to-tile: some darker and browner, a few greener (old repairs)
-    col = b.mixc(b.math('MULTIPLY', rnd, 0.5), col, b.mixc(0.5, lo, (0.30, 0.13, 0.024)))
+    col = b.mixc(b.math('MULTIPLY', rnd, 0.72), col, b.mixc(0.5, lo, (0.26, 0.105, 0.018)))
     col = b.mixc(b.math('MULTIPLY', b.math('GREATER_THAN', rnd2, 0.93), 0.6), col, (0.32, 0.2, 0.05))
     # weathering streaks running down each rib
     st = b.noise(b.comb(b.math('MULTIPLY', rib, 0.61), b.math('MULTIPLY', uv[1], 0.22), orand), 1.0, 3, 0.55)
@@ -729,7 +732,9 @@ def m_tile_y(name, hi=(0.57, 0.262, 0.032), lo=(0.37, 0.16, 0.02)):
     fr = b.math('FRACT', b.math('DIVIDE', uv[1], 0.385))
     joint = b.maprange(fr, 0.0, 0.07, 0.0, 1.0, 'SMOOTHSTEP')
     nrm = b.bump(joint, 0.6, 0.02)
-    rough = b.maprange(big, 0.2, 0.8, 0.16, 0.42)
+    ring = b.maprange(fr, 0.02, 0.075, 0.34, 1.0, 'SMOOTHSTEP')
+    col = b.mixc(1.0, col, b.comb(ring, ring, ring), 'MULTIPLY')
+    rough = b.math('ADD', b.maprange(big, 0.2, 0.8, 0.14, 0.34), b.math('MULTIPLY', rnd2, 0.12))
     # tonight's snow lies over them as a slab of its own (fc.roof Roof.snow); where it has gone only a broken line
     # is left along the backs of some of the rolls
     prof = b.math('FRACT', b.math('DIVIDE', uv[0], 10.0))

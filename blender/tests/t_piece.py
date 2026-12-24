@@ -127,7 +127,11 @@ if piece == 'stairs':                         # a flight of the great terrace wi
     sb.obj('T_stair_snow', [mats.mat('snow')], C)
 if piece == 'hall':
     from fc.hall import Hall
-    Hall('T_hall', 0, -628, 0.0, bw=[4.2, 5.0, 5.6, 5.0, 4.2], bd=[4.4, 5.2, 4.4], ch=5.6,
+    if kw.get('kind') == 'zhong':              # (as site.build_halls has it)
+        Hall('T_zhong', 0, -628, 0.0, bw=[4.2, 5.0, 5.4, 5.0, 4.2], bd=[4.2, 5.0, 5.4, 5.0, 4.2], ch=6.6, roof='zanjian', gallery='around', dg=(2, 0.1), ove=2.2, plaque='zhongji_dian',
+             beasts=7, finial=True, tm=(1.05, 1.5), steps='FBs', glow=0.08, doors=5, back_doors=True, back_n=1, side_doors=1, slopes=(0.42, 0.58, 0.8, 1.06, 1.36)).build(C)
+    else:
+      Hall('T_hall', 0, -628, 0.0, bw=[4.2, 5.0, 5.6, 5.0, 4.2], bd=[4.4, 5.2, 4.4], ch=5.6,
          roof=kw.get('roof', 'xieshan'), double=kw.get('double', '0') == '1',
          tm=(1.05, 1.5) if kw.get('tm', '0') == '1' else None).build(C)
     for x, y in ((-6, -640), (6, -640)):

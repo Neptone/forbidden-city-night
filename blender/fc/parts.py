@@ -914,7 +914,7 @@ def arch_tunnel(mb, cx, w, hs, y0, y1, z0, mat, M=None):
     mb.add(V if M is None else xform(V, M), F, mat=mat)
 
 
-def gate_tunnel(mb, cx, w, hs, hy, b, h, mat, M=None, square_front=False, door_at=None, mat_door=None, mat_face=None):
+def gate_tunnel(mb, cx, w, hs, hy, b, h, mat, M=None, square_front=False, door_at=None, mat_door=None, mat_face=None, blind=False):
     """Tunnel through a battered 墩台 (faces at y = ±(hy + b(1 - z/h))).  square_front: the front
     (-y) part is square-headed back to the door plane, the rest arched (外方内圆).  door_at: the
     door plane as a fraction of the depth from the front; closed vermilion leaves with gilt studs."""
@@ -942,7 +942,7 @@ def gate_tunnel(mb, cx, w, hs, hy, b, h, mat, M=None, square_front=False, door_a
     arch = arch_loop(cx, w, hs, 16)
     if square_front:
         tube(rect_loop(cx, w, hs), None, yd)
-        tube(arch, yd, None)
+        tube(arch, yd, yd + 1.0 if blind else None)
         # spandrels in the door plane between the square head and the arch, facing the front
         crown = hs + r
         for sx in (-1, 1):
@@ -981,7 +981,7 @@ def gate_tunnel(mb, cx, w, hs, hy, b, h, mat, M=None, square_front=False, door_a
 BASE_PROF = [(0.0, 0.22, 0.2), (0.22, 0.34, 0.13), (0.34, 1.04, 0.07), (1.04, 1.18, 0.13), (1.18, 1.34, 0.17)]
 
 
-def _base_course(mb, hx, hy, b, arches, mat, M):
+def _base_course(mb, hx, hy, b, arches, mat, M, sides=(-1, 1)):
     """Stone 須彌座-style base course round the foot of a battered 墩台: plinth, lower moulding,
     recessed waist, upper moulding and top slab, broken at each tunnel opening."""
     def segs(lo, hi, holes):
@@ -998,7 +998,7 @@ def _base_course(mb, hx, hy, b, arches, mat, M):
     for sy in (-1, 1):
         yf = sy * (hy + b)
         for (z0, z1, p) in BASE_PROF:
-            for (a, c) in segs(-hx - b - pmax, hx + b + pmax, holes):
+            for (a, c) in segs(-hx - b - pmax, hx + b + pmax, holes if sy in sides else []):
                 ya, yb = (yf - 0.05, yf + p) if sy > 0 else (yf - p, yf + 0.05)
                 boxz(mb, a, ya, z0, c, yb, z1, mat=mat, M=M)
     for sx in (-1, 1):
@@ -1009,15 +1009,16 @@ def _base_course(mb, hx, hy, b, arches, mat, M):
 
 
 def gate_platform(mb, hx, hy, h, arches, mat_wall, mat_tunnel, mat_top, batter=0.5, M=None, cap_mat=None, parapet=True, mat_cap=None,
-                  square_front=False, door_at=None, mat_door=None, mat_base=None, mat_snow=None):
+                  square_front=False, door_at=None, mat_door=None, mat_base=None, mat_snow=None, blind=False):
     """Rectangular 墩台 centred at origin (|x|<=hx, |y|<=hy, 0..h) with arched tunnels through y.
-    mat_base: stone base course round the foot; mat_snow: tonight's snow cushioned on the coping."""
+    mat_base: stone base course round the foot; mat_snow: tonight's snow cushioned on the coping.
+    blind: the passages turn a corner inside (the 掖門 of the 午門): there are openings, with shut doors, in the front only."""
     b = batter
     k0 = len(mb.V)
     if mat_base is not None:
-        _base_course(mb, hx, hy, b, arches, mat_base, M)
+        _base_course(mb, hx, hy, b, arches, mat_base, M, sides=(-1,) if blind else (-1, 1))
     face_with_arches(mb, -hx - b, hx + b, -hy, 0, h, arches, mat_wall, outward=-1, batter=b, M=M, square=square_front)
-    face_with_arches(mb, -hx - b, hx + b, hy, 0, h, arches, mat_wall, outward=1, batter=b, M=M)
+    face_with_arches(mb, -hx - b, hx + b, hy, 0, h, [] if blind else arches, mat_wall, outward=1, batter=b, M=M)
     # side faces (battered)
     for sx in (-1, 1):
         V = np.array([(sx * (hx + b), -hy - b, 0), (sx * (hx + b), hy + b, 0), (sx * hx, hy, h), (sx * hx, -hy, h)], float)
@@ -1028,7 +1029,7 @@ def gate_platform(mb, hx, hy, h, arches, mat_wall, mat_tunnel, mat_top, batter=0
     mb.add(V if M is None else xform(V, M), [(0, 1, 2, 3)], mat=mat_top)
     for (cx, w, hs) in arches:
         gate_tunnel(mb, cx, w, hs, hy, b, h, mat_tunnel, M=M, square_front=square_front, door_at=door_at,
-                    mat_door=mat_door, mat_face=mat_wall)
+                    mat_door=mat_door, mat_face=mat_wall, blind=blind)
     if parapet:
         # corbelled grey-brick cornice (冰盘檐) capping the red wall under the parapet: two courses
         # stepping out, so a hard shadow line runs along the top of every face
