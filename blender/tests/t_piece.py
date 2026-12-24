@@ -249,3 +249,24 @@ if 'raw' in kw:                               # raw=1: the layers for tests/t_gr
 t0 = time.time()
 bpy.ops.render.render(write_still=True)
 print('RENDER_TIME', round(time.time() - t0, 1))
+if 'strips' in kw:                            # strips=3: the same picture as render_film.py --strips makes it, in strips graded by themselves
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'render'))
+    import strips
+    sc, n_, d_ = bpy.context.scene, int(kw['strips']), os.path.dirname(os.path.abspath(out))
+    W_, H_ = sc.render.resolution_x, sc.render.resolution_y
+    env.fit(sc.compositing_node_group, W_)
+    bpy.ops.render.render(write_still=True)                 # (its vignette fitted to the size)
+    fmt = {k: getattr(sc.render.image_settings, k) for k in ('file_format', 'color_mode', 'color_depth', 'compression')}
+    strips.save_grade(sc, os.path.join(d_, 'strips_grade.blend'))
+    strips.drop(d_, 1, n_)
+    strips.render(sc, d_, 1, n_)
+    g = strips.open_grade(os.path.join(d_, 'strips_grade.blend'), W_, H_, env.fit)
+    for k, v in fmt.items():
+        setattr(g.render.image_settings, k, v)
+    p2 = out[:-4] + '_strips.png'
+    t0 = time.time()
+    strips.grade(g, d_, 1, n_, p2)
+    A, B = (np.array(__import__('PIL.Image').Image.open(p).convert('RGB'), float) for p in (out, p2))
+    D = np.abs(A - B).max(-1)
+    print('STRIPS graded in', round(time.time() - t0, 1), 's; difference mean', round(D.mean(), 3), 'max', D.max(), 'over 3 of 255:', round((D > 3).mean(), 5),
+          'rows of the seams', [round(D[r[2] - 6:r[2] + 6].mean(), 3) for r in strips.rows(H_, n_)[1:]])

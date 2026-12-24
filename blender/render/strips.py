@@ -1,0 +1,178 @@
+"""4K pictures in little memory: a frame is rendered in a few horizontal strips, their passes written down as they are, and in a
+second process, which knows nothing of the scene, joined and put through the very grade that the scene's own compositor holds.
+Used by render_film.py (--strips); the strips can be kept (--keep-raw) and graded anew when the look changes, without rendering."""
+import json
+import os
+
+import numpy as np
+
+import bpy
+from keyframes import read_layers, write_exr
+
+OVER = 40                                   # rows that two strips share (what the denoiser does near an edge it cannot see beyond is thrown away)
+COLOURS = ('Combined', 'Diffuse Color', 'Emission', 'Environment', 'haze', 'dawn', 'mist')      # the passes that the grade reads
+
+
+def rows(H, n):
+    """[(first row, last row + 1, first of its own, last of its own + 1)] of every strip, from the top."""
+    cut = [round(H * k / n) for k in range(n + 1)]
+    return [(max(a - OVER, 0) if n > 1 else a, min(b + OVER, H) if n > 1 else b, a, b) for a, b in zip(cut, cut[1:])]
+
+
+def file(folder, f, k):
+    return os.path.join(folder, f'raw_{f:04d}_{k}.exr')
+
+
+def there(folder, f, n):
+    return all(os.path.exists(file(folder, f, k)) for k in range(n))
+
+
+def render(sc, folder, f, n):
+    """Render frame f of the scene in n strips, and write what the in-betweens need of it: z the depth, i the number of the walker
+    that is seen, a and r as in render_film.data_out."""
+    r, im, H = sc.render, sc.render.image_settings, sc.render.resolution_y
+    r.use_compositing = False
+    r.use_border = r.use_crop_to_border = True
+    r.border_min_x, r.border_max_x = 0.0, 1.0
+    r.use_overwrite, r.use_placeholder = True, False
+    im.media_type = 'MULTI_LAYER_IMAGE'
+    im.file_format, im.color_depth, im.exr_codec = 'OPEN_EXR_MULTILAYER', '16', 'ZIP'
+    for k, (a, b, _, _) in enumerate(rows(H, n)):
+        p = file(folder, f, k)
+        if os.path.exists(p):
+            continue
+        r.border_min_y, r.border_max_y = (H - b + 0.01) / H, (H - a + 0.01) / H
+        r.filepath = os.path.join(folder, f'part_{f:04d}_{k}.exr')
+        bpy.ops.render.render(write_still=True)
+        os.replace(r.filepath, p)
+    data(folder, f, n, H)
+
+
+def data(folder, f, n, H):
+    """The passes that are numbers and not colours, joined: every row from the strip it belongs to."""
+    lay = [read_layers(file(folder, f, k), ('Depth', 'Object Index', 'fc_walk', 'fc_rest')) for k in range(n)]
+    for nm, ps in (('a', 'fc_walk'), ('r', 'fc_rest'), ('i', 'Object Index'), ('z', 'Depth')):            # (z last: a frame that has it is complete)
+        if ps in lay[0]:
+            x = np.concatenate([q[ps][c - a:d - a] for q, (a, b, c, d) in zip(lay, rows(H, n))])
+            write_exr(os.path.join(folder, f'{nm}_{f:04d}.exr'), x[..., :3] if nm == 'r' else x, half=nm in 'ar')
+
+
+def joined(folder, f, n, H):
+    """The passes of a whole frame that the grade reads.  Where two strips meet, the denoised picture goes over from the one to the other."""
+    lay, R = [read_layers(file(folder, f, k), COLOURS) for k in range(n)], rows(H, n)
+    out = {}
+    for ps in lay[0]:
+        x = np.concatenate([q[ps][c - a:d - a] for q, (a, b, c, d) in zip(lay, R)])
+        if ps == 'Combined':
+            for (p, (a, _, _, cut)), (q, (a1, *_)) in zip(zip(lay, R), list(zip(lay, R))[1:]):
+                m = OVER // 2
+                t = np.linspace(0, 1, 2 * m + 2, dtype=np.float32)[1:-1, None, None]
+                x[cut - m:cut + m] = p[ps][cut - m - a:cut + m - a] * (1 - t) + q[ps][cut - m - a1:cut + m - a1] * t
+        out[ps] = x
+    return out
+
+
+# ───────────────────────────────────────────────────────────── the grade by itself
+def save_grade(sc, path):
+    """What the scene's compositor does to a picture, and how it is keyed from shot to shot, in a small file of its own."""
+    ng = sc.compositing_node_group.copy()
+    ng.name = 'FC_Grade'
+    L = ng.links
+    for n in [n for n in ng.nodes if n.bl_idname == 'CompositorNodeOutputFile']:
+        ng.nodes.remove(n)
+    rl = next(n for n in ng.nodes if n.bl_idname == 'CompositorNodeRLayers')
+    src = {}
+
+    def picture(nm):
+        if nm not in src:
+            q = src[nm] = ng.nodes.new('CompositorNodeImage')
+            q.name = q.label = 'fc_' + nm
+            q.image = bpy.data.images.new('fc_' + nm, 8, 8, alpha=True, float_buffer=True)
+        return src[nm]
+
+    def channel(i):
+        if 'split' not in src:
+            src['split'] = ng.nodes.new('CompositorNodeSeparateColor')
+            L.new(picture('air').outputs['Image'], src['split'].inputs[0])
+        return src['split'].outputs[i]
+    for ln in [ln for ln in L if ln.from_node == rl]:
+        ps, to = ln.from_socket.name, ln.to_socket
+        L.remove(ln)
+        if ps in ('haze', 'dawn', 'mist'):
+            L.new(channel(('haze', 'dawn', 'mist').index(ps)), to)
+        elif ps == 'Alpha':
+            L.new(picture('Combined').outputs['Alpha'], to)
+        else:
+            L.new(picture({'Image': 'Combined'}.get(ps, ps)).outputs['Image'], to)
+    ng.nodes.remove(rl)
+    g = bpy.data.scenes.new('fc_grade')
+    g.compositing_node_group = ng
+    g.render.use_compositing = True
+    for a in ('display_device',):
+        setattr(g.display_settings, a, getattr(sc.display_settings, a))
+    for a in ('view_transform', 'look', 'exposure', 'gamma'):
+        setattr(g.view_settings, a, getattr(sc.view_settings, a))
+    for a in ('compositor_device', 'compositor_precision'):
+        if hasattr(sc.render, a):
+            setattr(g.render, a, getattr(sc.render, a))
+    if sc.animation_data and sc.animation_data.action:
+        g.animation_data_create().action = sc.animation_data.action
+        if hasattr(g.animation_data, 'action_slot'):
+            g.animation_data.action_slot = sc.animation_data.action_slot
+    bpy.data.libraries.write(path, {g}, fake_user=True, compress=False)
+    bpy.data.scenes.remove(g)
+    bpy.data.node_groups.remove(ng)
+    for im in [im for im in bpy.data.images if im.name.startswith('fc_') and im.users == 0]:
+        bpy.data.images.remove(im)
+
+
+def open_grade(path, W, H, fit):
+    """The scene that save_grade wrote, made the current one, for pictures of W x H.  fit(node tree, width): what depends on the size."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    with bpy.data.libraries.load(path) as (src, dst):
+        dst.scenes = ['fc_grade']
+    g = dst.scenes[0]
+    if bpy.context.window:
+        bpy.context.window.scene = g
+    g.render.resolution_x, g.render.resolution_y, g.render.resolution_percentage = W, H, 100
+    fit(g.compositing_node_group, W)
+    for n in g.compositing_node_group.nodes:
+        if n.name.startswith('fc_') and n.bl_idname == 'CompositorNodeImage':
+            old, n.image = n.image, bpy.data.images.new(n.name + '_', W, H, alpha=True, float_buffer=True, is_data=True)
+            n.image.alpha_mode = 'CHANNEL_PACKED' if n.name != 'fc_Combined' else 'PREMUL'
+    return g
+
+
+def grade(g, folder, f, n, path):
+    """Join frame f's strips and write the graded picture to `path` (in the format of the scene's image settings)."""
+    lay = joined(folder, f, n, g.render.resolution_y)
+    H, W = lay['Combined'].shape[:2]
+    buf = np.empty((H, W, 4), np.float32)
+    for nd in g.compositing_node_group.nodes:
+        if not (nd.name.startswith('fc_') and nd.bl_idname == 'CompositorNodeImage'):
+            continue
+        nm = nd.name[3:]
+        buf[:] = (0, 0, 0, 1)
+        if nm == 'air':
+            for c, ps in enumerate(('haze', 'dawn', 'mist')):
+                if ps in lay:
+                    buf[..., c] = lay[ps]
+        else:
+            x = lay[nm]
+            buf[..., :x.shape[-1]] = x
+        nd.image.pixels.foreach_set(buf[::-1].ravel())                     # (Blender's pictures begin at the bottom)
+        nd.image.update()
+    g.frame_set(f)
+    g.render.use_overwrite, g.render.use_placeholder = True, False
+    g.render.filepath = path
+    bpy.ops.render.render(write_still=True, scene=g.name)
+
+
+def drop(folder, f, n):
+    for k in range(n):
+        if os.path.exists(file(folder, f, k)):
+            os.remove(file(folder, f, k))
+
+
+if __name__ == '__main__':
+    print(json.dumps(rows(2160, 3)))

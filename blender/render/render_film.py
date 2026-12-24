@@ -19,6 +19,9 @@ Options
   --format PNG|EXR 16-bit PNG (default) or half-float EXR
   --rebake         take the camera path, light and grade of every shot from fc/shots.py and fc/look.py as they are now, not as
                    they were when the .blend was built
+  --strips N       render each frame in N horizontal strips and grade them in a process of its own, without the scene: the only way a
+                   4K picture fits beside the city in 16 GB (default: as many as it takes on a CPU, 1 on a GPU)
+  --keep-raw       keep the strips (raw_####_#.exr, some 300 MB a frame at 4K) when the frame has been graded
   --stale M        an empty frame older than M minutes (default 60) was left by a run that was stopped, and is rendered again;
                    0 when no other machine is at work on the same folder
 
@@ -42,6 +45,7 @@ ROOT = os.path.dirname(HERE)
 sys.path[:0] = [ROOT, HERE]
 import bpy
 import addon_utils
+import strips
 
 
 def args_():
@@ -62,8 +66,13 @@ def args_():
     ap.add_argument('--whole', action='store_true')
     ap.add_argument('--rebake', action='store_true')
     ap.add_argument('--keep-scenes', action='store_true')
+    ap.add_argument('--strips', type=int, default=0)
+    ap.add_argument('--keep-raw', action='store_true')
     ap.add_argument('--stage', default='', help=argparse.SUPPRESS)      # (how the script calls itself: 'scene', then 'frames')
-    return ap.parse_args(argv)
+    a = ap.parse_args(argv)
+    w, h = (int(v) for v in a.res.lower().split('x'))
+    a.strips = a.strips or (-(-w * h // 3000000) if a.device == 'CPU' else 1)
+    return a
 
 
 def gpu(device):
@@ -203,13 +212,22 @@ def taken(a, f, ext):
     """Is frame f there already, or claimed (by an empty file) by someone who is rendering it?  What a run that was cut short
     has left unfinished is cleared away."""
     p = os.path.join(a.out, f'f_{f:04d}.{ext}')
+    data = not a.keys or all(os.path.exists(os.path.join(a.out, f'{c}_{f:04d}.exr')) for c in 'iz')
+    if a.strips > 1 and data and strips.there(a.out, f, a.strips):          # (only its grade is missing)
+        return True
     if not os.path.exists(p):
         return False
-    whole = os.path.getsize(p) > 0 and (not a.keys or all(os.path.exists(os.path.join(a.out, f'{c}_{f:04d}.exr')) for c in 'iz'))
+    whole = os.path.getsize(p) > 0 and data
     if whole or time.time() - os.path.getmtime(p) < 60 * a.stale:
         return True
     os.remove(p)
     return False
+
+
+def to_grade(a, e, ext):
+    """The frames of a shot that lie there in strips."""
+    ps = {f: os.path.join(a.out, f'f_{f:04d}.{ext}') for f in range(e['first'], e['first'] + e['n'])}
+    return [f for f, p in ps.items() if a.strips > 1 and strips.there(a.out, f, a.strips) and not (os.path.exists(p) and os.path.getsize(p))]
 
 
 def between_keys(a, span):
@@ -241,10 +259,19 @@ def load(blend, a):
             json.dump(shots.baked_path(), fh)
     sc.render.resolution_x, sc.render.resolution_y = (int(v) for v in a.res.lower().split('x'))
     sc.render.resolution_percentage = 100
+    env.fit(sc.compositing_node_group, sc.render.resolution_x)
     sc.cycles.samples = a.spp
     sc.render.use_persistent_data = True
     env.light_sampling(sc.world)
     gpu(a.device)
+    picture_format(sc, a)
+    sc.render.use_overwrite = False
+    sc.render.use_placeholder = True
+    sc.frame_step = a.step
+    return sc
+
+
+def picture_format(sc, a):
     im = sc.render.image_settings
     if a.format.upper() == 'EXR':
         im.file_format = 'OPEN_EXR'
@@ -255,14 +282,10 @@ def load(blend, a):
         im.color_mode = 'RGB'
         im.color_depth = '16'
         im.compression = 15
-    sc.render.use_overwrite = False
-    sc.render.use_placeholder = True
-    sc.frame_step = a.step
-    return sc
 
 
-def scene_file(a, e):
-    return os.path.join(os.path.abspath(a.out), 'scenes', e['name'].split('_')[0] + '.blend')
+def scene_file(a, e, what=''):
+    return os.path.join(os.path.abspath(a.out), 'scenes', e['name'].split('_')[0] + what + '.blend')
 
 
 def is_cut(a, blend, e):
@@ -316,19 +339,41 @@ def one_by_one(a, blend, shots_, lo, hi, ext):
         bpy.ops.wm.read_factory_settings(use_empty=True)
     failed = []
     for e in shots_:
-        if not to_do(a, e, lo, hi, ext):
+        stages = [] if not to_do(a, e, lo, hi, ext) else ['frames'] if a.whole or is_cut(a, blend, e) else ['scene', 'frames']
+        if a.strips > 1 and (stages or to_grade(a, e, ext)):
+            stages.append('grade')
+        if not stages:
             continue
-        for stage in ('frames',) if a.whole or is_cut(a, blend, e) else ('scene', 'frames'):
+        for stage in stages:
             if subprocess.run(start + argv + ['--blend', blend, '--shots', e['name'], '--stage', stage]).returncode:
                 failed.append(e['name'])
                 break
         else:
             if not a.whole and not a.keep_scenes and not to_do(a, e, 1, 10 ** 9, ext):
-                for p in (scene_file(a, e), scene_file(a, e) + '.json'):
+                for p in (scene_file(a, e), scene_file(a, e) + '.json', scene_file(a, e, '_grade')):
                     if os.path.exists(p):
                         os.remove(p)
     if failed:
         sys.exit(f'[render] not finished: {", ".join(failed)} (the same command goes on from here)')
+
+
+def grade(a, e, ext):
+    """The frames that lie there in strips, joined and graded, with nothing else in memory."""
+    from fc import env
+    todo = to_grade(a, e, ext)
+    if not todo:
+        return
+    g = strips.open_grade(scene_file(a, e, '_grade'), *(int(v) for v in a.res.lower().split('x')), env.fit)
+    picture_format(g, a)
+    for f in todo:
+        t1 = time.time()
+        p = os.path.join(os.path.abspath(a.out), f'f_{f:04d}.{ext}')
+        tmp = os.path.join(os.path.abspath(a.out), f'graded_{f:04d}.{ext}')
+        strips.grade(g, a.out, f, a.strips, tmp)
+        os.replace(tmp, p)
+        if not a.keep_raw:
+            strips.drop(a.out, f, a.strips)
+        print(f'[render] graded {f} {time.time() - t1:.1f}s', flush=True)
 
 
 def main():
@@ -356,6 +401,9 @@ def main():
         if a.stage == 'scene':
             cut_scene(a, blend, e)
             continue
+        if a.stage == 'grade':
+            grade(a, e, ext)
+            continue
         f0, f1 = max(lo, e['first']), min(hi, e['first'] + e['n'] - 1)
         f0 += 0 if a.keys else (1 - f0) % a.step
         todo = to_do(a, e, lo, hi, ext)
@@ -365,12 +413,18 @@ def main():
         sc.frame_start, sc.frame_end = f0, f1
         sc.render.filepath = os.path.join(os.path.abspath(a.out), 'f_####')
         print(f"[render] {e['name']}: frames {f0}-{f1} step {a.keys or a.step}, {len(todo)} to do -> {a.out}/f_####.{ext}", flush=True)
-        if not a.keys:
+        if not a.keys and a.strips < 2:
             bpy.ops.render.render(animation=True)
             continue
-        m = number_walkers(sc, os.path.join(a.out, f"walk_{e['name'].split('_')[0]}.npz"), e['first'], e['n'])
-        fo = data_out(sc, a.out, m)
-        print(f'[render] {m} walkers', flush=True)
+        if a.strips > 1:
+            os.makedirs(os.path.dirname(scene_file(a, e)), exist_ok=True)
+            strips.save_grade(sc, scene_file(a, e, '_grade'))
+            sc.view_layers[0].use_pass_mist = False
+        if a.keys:
+            m = number_walkers(sc, os.path.join(a.out, f"walk_{e['name'].split('_')[0]}.npz"), e['first'], e['n'])
+            print(f'[render] {m} walkers', flush=True)
+            sc.view_layers[0].use_pass_object_index = True
+            fo = data_out(sc, a.out, m) if a.strips < 2 else None
         while todo:
             made = 0
             for f in todo:
@@ -379,10 +433,13 @@ def main():
                 open(os.path.join(a.out, f'f_{f:04d}.{ext}'), 'wb').close()
                 sc.frame_set(f)
                 t1 = time.time()
-                key_frame(sc, fo, f, ext)
+                if a.strips > 1:
+                    strips.render(sc, os.path.abspath(a.out), f, a.strips)
+                else:
+                    key_frame(sc, fo, f, ext)
                 made += 1
                 print(f'[render] key {f} {time.time() - t1:.1f}s', flush=True)
-            if not made:                                # (the rest is being rendered elsewhere)
+            if not made or not a.keys:                  # (the rest is being rendered elsewhere)
                 break
             todo = [f for f in between_keys(a, range(e['first'], e['first'] + e['n'])) if f0 <= f <= f1]
             if todo:

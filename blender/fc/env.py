@@ -786,6 +786,7 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, halo=0
             bl.inputs['Size'].default_value = (220, 220)
         except Exception:
             pass
+        bl['at_1280'] = 220.0                                         # (see fit())
         L.new(em.outputs['Mask'], bl.inputs['Image'])
         mv = N.new('ShaderNodeMapRange')
         L.new(bl.outputs['Image'], mv.inputs[0])
@@ -801,6 +802,13 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, halo=0
     out = N.new('NodeGroupOutput')
     L.new(cur, out.inputs[0])
     return ng
+
+
+def fit(ng, width):
+    """What the compositor measures in pixels, for a picture this wide."""
+    for n in ng.nodes:
+        if n.get('at_1280'):
+            n.inputs['Size'].default_value = (n['at_1280'] * width / 1280.0,) * 2
 
 
 def camera(name='Cam', lens=35.0, sensor=36.0, clip_end=30000.0):

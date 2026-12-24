@@ -2,41 +2,132 @@
 where a pixel of one camera is seen by another, and how much of one key frame the next has not seen.  Needs numpy only."""
 import os
 import struct
+import zlib
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
 SENSOR = 36.0                       # mm, the width of the film (fc/env.py camera)
 
 
-def read_exr(path):
-    """An uncompressed EXR of half or whole floats: (h, w) if it has one channel, or (h, w, channels) in the order R, G, B, A."""
-    b = open(path, 'rb').read()
-    assert struct.unpack_from('<i', b)[0] == 20000630, path
-    p, at = 8, {}
+def _header(b, p):
+    """One header of an EXR file: its attributes {name: bytes}, and where it ends."""
+    at = {}
     while b[p]:
         e = b.index(b'\0', p)
         name, p = b[p:e].decode(), e + 1
         p = b.index(b'\0', p) + 1
         n, = struct.unpack_from('<i', b, p)
         at[name], p = b[p + 4:p + 4 + n], p + 4 + n
-    assert at['compression'] == b'\0', 'EXR must be uncompressed'
-    x0, y0, x1, y1 = struct.unpack('<4i', at['dataWindow'])
-    w, h = x1 - x0 + 1, y1 - y0 + 1
-    c, q, chans = at['channels'], 0, []
-    while c[q]:
-        e = c.index(b'\0', q)
-        chans.append((c[q:e].decode(), {1: 2, 2: 4}[struct.unpack_from('<i', c, e + 1)[0]]))     # (name, bytes a pixel)
-        q = e + 17
-    first, = struct.unpack_from('<q', b, p + 1)
-    row = 8 + w * sum(n for _, n in chans)
-    assert struct.unpack_from('<i', b, first + 4)[0] == row - 8, path
-    a, o, out = np.frombuffer(b, np.uint8, h * row, first).reshape(h, row), 8, {}
-    for nm, n in chans:
-        out[nm.split('.')[-1]] = np.ascontiguousarray(a[:, o:o + n * w]).view('<f2' if n == 2 else '<f4').astype(np.float32)
-        o += n * w
-    if len(out) == 1:
-        return next(iter(out.values()))
-    return np.stack([out[k] for k in sorted(out, key='RGBA'.find)], -1)
+    return at, p + 1
+
+
+def _unzip(c, size):
+    """A block of scan lines as EXR's ZIP packs it: first the low bytes of all numbers and then the high ones, each the difference to the last."""
+    if len(c) == size:                          # (what does not get smaller is stored as it is)
+        return np.frombuffer(c, np.uint8)
+    d = np.frombuffer(zlib.decompress(c), np.uint8).copy()
+    d[1:] -= 128
+    d = np.cumsum(d, dtype=np.uint8)
+    out, h = np.empty_like(d), (size + 1) // 2
+    out[0::2], out[1::2] = d[:h], d[h:]
+    return out
+
+
+def _zip(d, level):
+    d = np.concatenate([d[0::2], d[1::2]])
+    d[1:] = d[1:] - d[:-1] + np.uint8(128)
+    c = zlib.compress(d.tobytes(), level)
+    return c
+
+
+def read_layers(path, only=None):
+    """Every picture in an EXR file of scan lines, uncompressed or ZIP, in one part or (as Blender writes its passes) in many:
+    {name: (h, w) or (h, w, channels in the order R, G, B, A)}.  only: names wanted, without the view layer's in front."""
+    b = open(path, 'rb').read()
+    magic, flags = struct.unpack_from('<ii', b)
+    assert magic == 20000630, path
+    many, p, parts = bool(flags & 0x1000), 8, []
+    while True:
+        at, p = _header(b, p)
+        parts.append(at)
+        if not many:
+            break
+        if not b[p]:                            # (an empty header ends the list)
+            p += 1
+            break
+    out = {}
+    for at in parts:
+        kind = at['compression'][0]
+        assert kind in (0, 2, 3), f'{path}: EXR must be uncompressed or ZIP'
+        lines = 16 if kind == 3 else 1
+        x0, y0, x1, y1 = struct.unpack('<4i', at['dataWindow'])
+        w, h = x1 - x0 + 1, y1 - y0 + 1
+        c, q, chans = at['channels'], 0, []
+        while c[q]:
+            e = c.index(b'\0', q)
+            chans.append((c[q:e].decode(), {1: 2, 2: 4}[struct.unpack_from('<i', c, e + 1)[0]]))     # (name, bytes a pixel)
+            q = e + 17
+        n = (h + lines - 1) // lines
+        off = np.frombuffer(b, '<i8', n, p)
+        p += 8 * n
+        name = at['name'].decode() if 'name' in at else ''
+        if only is not None and name.split('.')[-1] not in only:
+            continue
+        row = w * sum(k for _, k in chans)
+        a, skip = np.empty((h, row), np.uint8), 4 if many else 0
+
+        def block(i):
+            y, size = struct.unpack_from('<ii', b, off[i] + skip)
+            y -= y0
+            m = min(lines, h - y)
+            a[y:y + m] = _unzip(b[off[i] + skip + 8:off[i] + skip + 8 + size], m * row).reshape(m, row)
+        if kind:
+            with ThreadPoolExecutor(4) as ex:
+                list(ex.map(block, range(n)))
+        elif n and (np.diff(off) == row + 8 + skip).all():       # (all in one piece: no need to go line by line)
+            a = np.frombuffer(b, np.uint8, n * (row + 8 + skip), off[0]).reshape(n, -1)[:, 8 + skip:]
+        else:
+            list(map(block, range(n)))
+        o, pic = 0, {}
+        for nm, k in chans:
+            pic[nm.split('.')[-1]] = np.ascontiguousarray(a[:, o:o + k * w]).view('<f2' if k == 2 else '<f4').astype(np.float32)
+            o += k * w
+        out[name.split('.')[-1]] = next(iter(pic.values())) if len(pic) == 1 else np.stack([pic[k] for k in sorted(pic, key='RGBA'.find)], -1)
+    return out
+
+
+def read_exr(path):
+    """An EXR of one picture, half or whole floats: (h, w) if it has one channel, or (h, w, channels) in the order R, G, B, A."""
+    return next(iter(read_layers(path).values()))
+
+
+def write_exr(path, a, half=False, level=4):
+    """(h, w) or (h, w, 3 or 4) as a small EXR (ZIP)."""
+    a = a[..., None] if a.ndim == 2 else a
+    h, w, k = a.shape
+    names, ty = (['V'], ['B', 'G', 'R'], ['A', 'B', 'G', 'R'])[(1, 3, 4).index(k)], '<f2' if half else '<f4'
+    a = np.stack([a[..., 'RGBA'.find(n) if k > 1 else 0] for n in names], 1).astype(ty)      # (h, channel, w)
+    a = np.ascontiguousarray(a).view(np.uint8).reshape(h, -1)
+    head = struct.pack('<ii', 20000630, 2)
+    box = struct.pack('<4i', 0, 0, w - 1, h - 1)
+    for nm, t, v in (('channels', 'chlist', b''.join(n.encode() + b'\0' + struct.pack('<iiii', 1 if half else 2, 0, 1, 1) for n in names) + b'\0'), ('compression', 'compression', b'\3'),
+                     ('dataWindow', 'box2i', box), ('displayWindow', 'box2i', box), ('lineOrder', 'lineOrder', b'\0'), ('pixelAspectRatio', 'float', struct.pack('<f', 1.0)),
+                     ('screenWindowCenter', 'v2f', struct.pack('<2f', 0.0, 0.0)), ('screenWindowWidth', 'float', struct.pack('<f', 1.0))):
+        head += nm.encode() + b'\0' + t.encode() + b'\0' + struct.pack('<i', len(v)) + v
+    head += b'\0'
+    rows = [a[y:y + 16].reshape(-1) for y in range(0, h, 16)]
+    with ThreadPoolExecutor(4) as ex:
+        packed = list(ex.map(lambda d: _zip(d, level), rows))
+    packed = [c if len(c) < d.size else d.tobytes() for c, d in zip(packed, rows)]
+    at = len(head) + 8 * len(rows)
+    off = at + np.r_[0, np.cumsum([8 + len(c) for c in packed[:-1]])].astype('<i8')
+    tmp = f'{path}.{os.getpid()}'
+    with open(tmp, 'wb') as fh:
+        fh.write(head + off.astype('<i8').tobytes())
+        for i, c in enumerate(packed):
+            fh.write(struct.pack('<ii', 16 * i, len(c)) + c)
+    os.replace(tmp, path)
 
 
 def nearness(folder, f):
