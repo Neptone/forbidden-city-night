@@ -4,7 +4,7 @@
 
 For every step-th frame it finds the nearest point of everything that comes within `near` metres of the camera, and prints shot
 by shot what that was, at which frame and on which side.  What lies underfoot is told apart: there it gives the least height of
-the camera above it.  (People on the move are looked at where they stand in the first frame of the shot: see `walkers`.)"""
+the camera above it.  People on the move are looked at where they stand in the first frame of the shot."""
 import math
 import os
 import sys

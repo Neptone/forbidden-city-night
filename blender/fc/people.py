@@ -225,11 +225,11 @@ def m_fur(name):
     o = b.coord('Object')
     h = b.noise(b.vmath('MULTIPLY', o, (1.0, 1.0, 0.22)), 160.0, 2, 0.6)
     t = b.noise(o, 28.0, 3, 0.6)
-    col = b.mixc(b.maprange(h, 0.3, 0.7, 0.0, 1.0), (0.018, 0.011, 0.008), (0.06, 0.036, 0.022))
+    col = b.mixc(b.maprange(h, 0.3, 0.7, 0.0, 1.0), (0.016, 0.008, 0.005), (0.07, 0.034, 0.016))
     k = b.maprange(t, 0.3, 0.7, 0.6, 1.25)
     col = b.mixc(1.0, col, b.comb(k, k, k), 'MULTIPLY')
-    col, rough = _dust(b, col, 0.75, thr=0.45, cover=0.25, scale=70.0)
-    b.out(b.principled(base=col, rough=rough, sheen=0.8, normal=b.bump(b.math('ADD', h, b.math('MULTIPLY', t, 0.8)), 0.9, 0.014)))
+    col, rough = _dust(b, col, 0.75, thr=0.6, cover=0.12, scale=70.0)      # (more snow in it, and the fur looks like grey hair)
+    b.out(b.principled(base=col, rough=rough, sheen=0.12, normal=b.bump(b.math('ADD', h, b.math('MULTIPLY', t, 0.8)), 0.9, 0.014)))
     return m
 
 

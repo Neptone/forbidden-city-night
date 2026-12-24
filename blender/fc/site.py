@@ -1542,11 +1542,11 @@ def festival(C, H, gates):
                         [-sx * math.pi / 2 for sx in (-1, 1) for _ in (0, 1)], L, seed=45, scale=0.8)
     # palace lanterns on dragon-armed posts stand close under the red walls of the 午門 and the 承天門, between the openings:
     # each throws a small hot pool on the plaster at its own height and on the snow at its foot, dying half-way up the
-    # wall, and no two burn alike.  The lantern itself is the brightest thing there
+    # wall, and no two burn alike.  The lantern itself is the brightest thing there, and of pale silk: a red one is lost on the red wall
     for nm, yw, posts in (('Wumen', -506.5, ((-18.3, 1.0), (-6.1, 0.5), (5.9, 0.8), (17.7, 0.35))),
                           ('Chengtian', Y['chengtian'] - 20.4, ((-33.0, 0.3), (-20.4, 0.75), (-7.2, 1.0), (7.0, 0.55), (20.7, 0.9), (32.6, 0.25)))):
         k = np.array([q[1] for q in posts])
-        dressing.lamp_posts(nm + '_door', [(x, yw - 2.35 - 0.12 * math.sin(3 * x), 0.0) for x, _ in posts], 0.0, L, seed=41, scale=0.8, power=60.0 * k, gain=0.5 + 1.3 * k)
+        dressing.lamp_posts(nm + '_door', [(x, yw - 2.35 - 0.12 * math.sin(3 * x), 0.0) for x, _ in posts], 0.0, L, seed=41, scale=0.8, power=18.0 * k, gain=0.8 + 1.2 * k, pale=True)
     # (no lanterns on the 午門 parapets: arms fixed to the wall read as modern sconces; the wall
     # is lit from the forecourt by the dragon-post lanterns and the 鳌山)
     # 6. the 鰲山 in the 午門 forecourt, astride the way

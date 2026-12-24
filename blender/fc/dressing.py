@@ -277,9 +277,9 @@ def only_lights(rig, names):
             c.light_linking.receiver_collection = rx
 
 
-def hang(name, P, coll_, kind='gongdeng', color='red', scale=1.0, seed=0, yaw=None, power=None, gain=0.0, cord=None):
+def hang(name, P, coll_, kind='gongdeng', color='red', scale=1.0, seed=0, yaw=None, power=None, gain=0.0, cord=None, pale=None):
     """Instance hanging lanterns at hook points P (n,3) and light them (gain: extra brightness of
-    the silk, for the lantern mountain's crowded, hotter lamps: one number, or one for each)."""
+    the silk, for the lantern mountain's crowded, hotter lamps: one number, or one for each; pale: all of undyed silk)."""
     P = np.asarray(P, float).reshape(-1, 3)
     if len(P) == 0:
         return None
@@ -290,7 +290,8 @@ def hang(name, P, coll_, kind='gongdeng', color='red', scale=1.0, seed=0, yaw=No
     CORD[0] = was
     ang = r.uniform(0, math.pi, len(P)) if yaw is None else np.full(len(P), yaw)
     S = np.full(len(P), scale) * r.uniform(0.95, 1.05, len(P))
-    ob = instance(name, proto, P, quat_z(ang), S, coll_, attrs={'lan_rnd': r.random(len(P)), 'lan_gain': np.broadcast_to(np.asarray(gain, float), (len(P),)).copy()})
+    ob = instance(name, proto, P, quat_z(ang), S, coll_, attrs={'lan_rnd': r.random(len(P)), 'lan_gain': np.broadcast_to(np.asarray(gain, float), (len(P),)).copy(),
+                                                                      **({'lan_pale': np.full(len(P), 1.0)} if pale else {})})
     ob.visible_shadow = False                    # (its candle is a light inside it: the frame and the next lantern threw dark blots on the doors)
     if power is None:
         power = 90.0 * scale ** 2
@@ -351,7 +352,7 @@ def proto_lamp_post():
     return _p('lamppost', make)
 
 
-def lamp_posts(name, P, yaw, coll_, color='red', seed=3, scale=0.72, power=42.0, gain=0.0):
+def lamp_posts(name, P, yaw, coll_, color='red', seed=3, scale=0.72, power=42.0, gain=0.0, pale=None):
     P = np.asarray(P, float).reshape(-1, 3)
     yaw = np.broadcast_to(np.asarray(yaw, float), (len(P),))
     instance(name + '_posts', proto_lamp_post(), P, quat_z(yaw), None, coll_)
@@ -359,7 +360,7 @@ def lamp_posts(name, P, yaw, coll_, color='red', seed=3, scale=0.72, power=42.0,
     hz = 3.38 - 1.4 * scale
     hooks = P + np.stack([-np.sin(yaw) * 1.0, np.cos(yaw) * 1.0, np.full(len(P), hz)], 1)
     # (a candle's pool on the snow, not a floodlight: brighter, it turned the guards beside it pink)
-    return hang(name + '_lan', hooks, coll_, 'gongdeng', color, scale, seed, yaw=yaw, power=power, gain=gain)
+    return hang(name + '_lan', hooks, coll_, 'gongdeng', color, scale, seed, yaw=yaw, power=power, gain=gain, pale=pale)
 
 
 def proto_pole():

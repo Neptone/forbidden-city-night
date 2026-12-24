@@ -244,7 +244,7 @@ def wusha(f, M, fur=0, wings=True):
     f.mark((0.0, 0.0, 2.0))
     if fur:
         _shell(mb, [(0.03, 0.084, -0.106, 0.11), (0.033, 0.0875, -0.109, 0.113), (0.09, 0.0875, -0.106, 0.113), (0.094, 0.084, -0.1, 0.11)], S_HAT, M, cap=(False, False))
-        _flaps(mb, M, -0.072, 0.075)
+        _flaps(mb, M, -0.078, 0.05)
     f.mark((0.0, 0.0, 2.0))
 
 
@@ -272,23 +272,29 @@ def _hairs(mb, P, n, ln, seed=0, lay=0.62, w=0.0016, mat=S_FUR):
     mb.add(V, np.concatenate([k + [0, 1, 3, 2], k + [2, 3, 5, 4]]), mat=mat, smooth=True)
 
 
-def _flaps(mb, M, low, high, hairs=420):
-    """Marten pieces over the ears, hooked up toward the back of the hat."""
+def _flaps(mb, M, low, high, hairs=700):
+    """The marten pieces of the 暖耳, one over each ear: "rectangular, like a little shoulder cape" - cut square, dense and
+    short in the hair, bound along their edge with black silk, their upper end under the hoop."""
+    A = np.array(M)
+    put = lambda P: P @ A[:3, :3].T + A[:3, 3]
+    skull = lambda y: np.interp(y, [-0.06, 0.0, 0.05, 0.1], [0.073, 0.083, 0.078, 0.052])
+    U, V = np.meshgrid(np.linspace(0, 1, 13), np.linspace(0, 1, 13), indexing='ij')
+    round_ = 1 - 0.13 * np.clip(1 - V / 0.22, 0, 1) ** 2                                # the lower corners, rounded off
+    Y = 0.013 + (0.116 + 0.008 * V) * (U - 0.5) * round_
+    Z = low + (high - low) * V - 0.012 * (U - 0.5) * (1 - V)
+    edge = np.minimum(1.0, 5.0 * np.minimum(np.minimum(U, 1 - U), V) + 0.25) ** 0.6
+    thick = 0.014 * edge * (1 - np.clip((V - 0.68) / 0.22, 0, 1))
     for sx in (-1, 1):
-        u = np.linspace(0, 1, 9)
-        v = np.linspace(0, 1, 9)
-        U, V = np.meshgrid(u, v, indexing='ij')
-        Y = -0.045 + 0.125 * U + 0.02 * V
-        Z = low + (high - low) * V + 0.03 * (U - 0.5) * (1 - V)
-        edge = np.minimum(1.0, 6.0 * np.minimum(np.minimum(U, 1 - U), np.minimum(V, 1 - V)) + 0.15) ** 0.5
-        x0 = np.interp(Y, [-0.06, 0.0, 0.05, 0.1], [0.073, 0.083, 0.078, 0.052])
-        for o, fl in ((0.024, sx < 0), (0.004, sx > 0)):
-            P = np.stack([sx * (x0 + 0.004 + o * edge), Y, Z], -1)
-            A = np.array(M)
-            Q = P @ A[:3, :3].T + A[:3, 3]
-            grid(mb, Q, mat=S_FUR, smooth=True, flip=fl)
-            if o > 0.01:
-                _hairs(mb, Q, hairs, 0.022, seed=3 + sx)
+        inner = np.stack([sx * (skull(Y) + 0.0035), Y, Z], -1)
+        outer = np.stack([sx * (skull(Y) + 0.0045 + thick), Y, Z], -1)
+        grid(mb, put(inner), mat=S_FUR, smooth=True, flip=sx > 0)
+        Q = put(outer)
+        grid(mb, Q, mat=S_FUR, smooth=True, flip=sx < 0)
+        _hairs(mb, Q[:, :10], hairs, 0.0095, seed=3 + sx, lay=0.74, w=0.0009)
+        mid = put((inner + outer) / 2)
+        rim = np.concatenate([mid[0, 9::-1], mid[1:-1, 0], mid[-1, :10]])                 # down the front, along below, up the back
+        a = np.linspace(0, 2 * math.pi, 6, endpoint=False)
+        sweep(mb, [(0.0034 * math.cos(t), 0.0034 * math.sin(t)) for t in a], rim, mat=S_HAT, smooth=True)
 
 
 def pingjin(f, M, sway=0.0, tuck=0.0):
@@ -745,7 +751,7 @@ def _bearer(v, rank, name, phase):
     else:
         pingjin(f, M, sway=0.0 if phase is None else math.sin(ph) * (1 - CAP[v][0]), tuck=CAP[v][0])
     if CAP[v][1]:
-        _flaps(f.mb, M, -0.05, 0.045, hairs=130)
+        _flaps(f.mb, M, -0.062, 0.05, hairs=200)
         f.mark((0.0, 0.0, 2.0))
     collar(f, J, 'wrap')
     boots(f, p, J, tall=0.32, sole=False)

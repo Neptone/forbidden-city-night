@@ -70,7 +70,7 @@ were modelled, and the list of assumptions.
 /opt/bpyenv/bin/python build.py --out cache/fc_full.blend
 ```
 
-A little over four minutes and 11.4 GB of memory on 4 CPU cores; the saved `.blend` is about 970 MB and is
+About five minutes and 12.6 GB of memory on 4 CPU cores; the saved `.blend` is about 1 GB and is
 not committed. The first build also drapes the 19 cloth figures, about 20 minutes of CPU time in all (five
 minutes on four cores); they are kept in `cache/cloth/`. To run that step on its own:
 
@@ -158,4 +158,4 @@ The 4K master is therefore a GPU job. This repository includes everything needed
 | `fc/shots.py` | The 11-shot camera tour: paths, the moon and light of each shot, captions |
 | `fc/cull.py` | What a shot can see: strips the scene for it before rendering, and gives far roofs a light mesh |
 | `render/` | `render_film.py` the frames, `inbetween.py` the frames between key frames, `assemble.py` cut and encoding, `soundtrack.py` the sound |
-| `tests/` | `t_piece.py` one object (`aoshan`, `figures row=a`, `mast`, `lantern`, `carving` …), `t_cloth.py` a draped robe in clay, `t_site.py` part of the palace (`what=wumen,moat,people …`), `t_review.py` the eight review angles, each a moment of the film (`raw=1` saves the layers before the grade, `whole=view` keeps what the stripping would remove), `t_grade.py` tries grades on such layers in a second, `t_film.py` stills from the tour, `t_between.py` made frames against rendered ones |
+| `tests/` | `t_piece.py` one object (`aoshan`, `figures row=a`, `mast`, `lantern`, `carving` …), `t_cloth.py` a draped robe in clay, `t_site.py` part of the palace (`what=wumen,moat,people …`), `t_review.py` the eight review angles, each a moment of the film (`raw=1` saves the layers before the grade, `whole=view` keeps what the stripping would remove), `t_grade.py` tries grades on such layers in a second, `t_film.py` stills from the tour, `t_path.py` what the camera comes close to on its way, `t_between.py` made frames against rendered ones |

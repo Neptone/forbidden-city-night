@@ -90,8 +90,8 @@ def reds(col):
     return ramp((col[..., 0] - np.maximum(col[..., 1], col[..., 2])) / top, 0.55, 0.74) * ramp(top, 0.02, 0.06)
 
 
-def lamps(img, emit):
-    return ramp(lum(emit) / np.maximum(lum(img), 1e-3), 0.25, 0.75)
+def lamps(img, emit, sky):
+    return ramp(lum(emit) / np.maximum(lum(img) + lum(sky), 1e-3), 0.25, 0.75)
 
 
 def grade(img, col, P, lamp=0.0):
@@ -164,7 +164,7 @@ if __name__ == '__main__':
     for v in views:
         img, col, haze, sky = (read(os.path.join(d, f'{v}_{k}.exr')) for k in ('image', 'colour', 'haze', 'sky'))
         a = img[..., 3]
-        lamp = lamps(img, read(os.path.join(d, f'{v}_emit.exr')))
+        lamp = lamps(img, read(os.path.join(d, f'{v}_emit.exr')), sky)
         st, dome = STOPS.get(v, (0, 1))
         row = []
         for c in cols:

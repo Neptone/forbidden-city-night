@@ -420,10 +420,12 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
     white = mth('MULTIPLY', ramp(low, 0.12, 0.38), ramp(mth('DIVIDE', low, top), 0.66, 0.82))
     yellow = mth('MULTIPLY', ramp(mth('DIVIDE', mth('SUBTRACT', ag, ab), top), 0.24, 0.42), ramp(top, 0.01, 0.04))
     red = mth('MULTIPLY', ramp(mth('DIVIDE', mth('SUBTRACT', ar, mth('MAXIMUM', ag, ab)), top), 0.55, 0.74), ramp(top, 0.02, 0.06))
-    # and what shines by itself is known by the share of its light that is its own
-    bpy.context.view_layer.use_pass_emit = True
+    # and what shines by itself is known by the share of its light that is its own (the sky seen through it counted in: thin
+    # smoke with a glow in it is no lamp)
+    bpy.context.view_layer.use_pass_emit = bpy.context.view_layer.use_pass_environment = True
     lum_ = lambda c: mth('MULTIPLY_ADD', c[0], 0.2126, mth('MULTIPLY_ADD', c[1], 0.7152, mth('MULTIPLY', c[2], 0.0722)))
-    lamp = ramp(mth('DIVIDE', lum_(split(rl.outputs['Emission'])), mth('MAXIMUM', lum_(split(img)), 1e-3)), 0.25, 0.75)
+    whole = mth('ADD', lum_(split(img)), lum_(split(rl.outputs['Environment'])))
+    lamp = ramp(mth('DIVIDE', lum_(split(rl.outputs['Emission'])), mth('MAXIMUM', whole, 1e-3)), 0.25, 0.75)
     for s_, nm in ((white, 'white'), (yellow, 'yellow'), (red, 'red'), (lamp, 'lamp')):
         s_.node.label = nm
     # night vision: surfaces lit only by the moon lose most of their colour (and lean cool);

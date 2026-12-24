@@ -1703,6 +1703,7 @@ def m_palace_silk(name):
     face = b.math('POWER', b.math('SUBTRACT', 1.0, lw.outputs['Facing']), 1.6)
     core = b.math('MULTIPLY', near, b.maprange(face, 0.0, 1.0, 0.35, 1.0))
     red = b.math('LESS_THAN', b.math('FRACT', b.math('ADD', b.math('MULTIPLY', rnd2, 7.31), b.math('MULTIPLY', rnd, 3.17))), 0.55)
+    red = b.math('MULTIPLY', red, b.math('SUBTRACT', 1.0, b.attr('lan_pale', 'INSTANCER', 'Factor')))
     # the light of the flame as each silk passes it on: deeper toward the frame, yellow-white over the candle
     # (toward yellow as it brightens, as an overexposed flame does: an orange made bright turns to pink)
     amber = b.mixc(b.maprange(core, 0.06, 0.24, 0.0, 1.0), (0.95, 0.26, 0.03), (1.0, 0.43, 0.065))
