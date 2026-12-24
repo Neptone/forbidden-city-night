@@ -518,11 +518,22 @@ def tiandeng(name, P, coll_, seed=5, h=14.0, scale=1.35, low=6.3):
         c, s_ = math.cos(a), math.sin(a)
         e = p + np.array([1.15 * c, 1.15 * s_, 0.0])
         top = low + r.uniform(-0.5, 0.5)
-        big.append(e + np.array([0, 0, top]))
         z0 = p[2] + h - 0.62
-        cyl(bm, (e[0], e[1], p[2] + top + 1.3 * scale), 0.009, z0 - (p[2] + top + 1.3 * scale), n=5, mat=1)              # the hoisting line
+        # the breath of the north-west wind leans the whole string a little; the free end of the line runs slack from the arm to a
+        # cleat on the mast
+        lee = np.array([0.045, -0.035, 0.0]) * r.uniform(0.6, 1.4)                                                       # (metres to a metre of line)
+        at = lambda z: e + lee * (z0 - p[2] - z) + np.array([0, 0, z])
+        big.append(at(top))
+        rope = [(-0.009, -0.009), (0.009, -0.009), (0.009, 0.009), (-0.009, 0.009)]
+        sweep(bm, rope, [tuple(at(top + 1.3 * scale)), tuple(at(z0 - p[2]))], mat=1)                                     # the hoisting line
+        t = np.linspace(0, 1, 13)
+        a0, a1 = e + np.array([-0.07 * c, -0.07 * s_, h - 0.62]), p + np.array([0.11 * c, 0.11 * s_, 1.45])
+        belly = np.sin(math.pi * t ** 1.5) * r.uniform(0.32, 0.5)
+        sweep(bm, rope, [tuple(a0 * (1 - u) + a1 * u + np.array([c, s_, 0]) * (q + 0.45 * (1.0 - u) * u) + lee * 4 * q) for u, q in zip(t, belly)], mat=1)
+        for k in range(3):                                                                                              # what is left of it, coiled on the cleat
+            lathe(bm, [(0.125 + 0.012 * k, -0.016), (0.143 + 0.012 * k, 0.0), (0.125 + 0.012 * k, 0.016)], n=12, c=(p[0], p[1], p[2] + 1.42 - 0.035 * k), mat=1)
         for k in range(2):
-            small.append(e + np.array([0, 0, top + 1.3 * scale + 1.0 + 1.25 * k]))
+            small.append(at(top + 1.3 * scale + 1.0 + 1.25 * k))
         bx, by = p[0] - 1.15 * c, p[1] - 1.15 * s_
         w = 0.66
         for sx in (-1, 1):                                                                                          # two cords to the rod

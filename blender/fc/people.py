@@ -478,7 +478,7 @@ def _place(C, name, items, r):
 # look at, a positive turn being to the left
 PARTIES = [
     (('point', 0.0, 0.0, 0.1), ('gaze', -0.86, -0.12, 0.05), ('cold', 0.92, -0.3, 0.35)),
-    (('talk', 0.46, 0.0, 0.75), ('beard', -0.48, 0.1, -0.9)),
+    (('talk', 0.6, 0.0, 0.55), ('beard', -0.62, 0.16, -0.6)),                   # (far enough apart that no hand seems to meet the other's)
     (('old', 0.0, 0.0, 0.0), ('ear', 0.7, -0.08, 0.4)),
     (('cloaked', -0.44, 0.0, -0.1), ('cloaked2', 0.46, -0.16, 0.25)),
     (('behind', 0.0, 0.0, 0.0),),
