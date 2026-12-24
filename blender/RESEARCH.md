@@ -112,6 +112,27 @@ between its neighbours**. Treat the plan of these quarters as plausible, not sur
 - **Left out** because their place could not be worked out: 養心殿, 祥寧宮 / 無梁殿, and the west and east
   runs of the inner river.
 
+### The gate and wall round 欽安殿 (`fc/site.py`, `tianyi`)
+
+A wall was built round the hall in 1535, under the Jiajing emperor: 「明朝嘉靖十四年（1535年）添建钦安殿院墙时兴建。最初名为“天一之门”」. The same
+source describes the gate: grey brick, rubbed and laid without visible joints (「主体建筑由青砖砌成，磨砖对缝，正中为单洞券门」),
+double red doors with nine rows of gilt studs, a yellow-tiled 歇山 roof on glazed brackets, and glazed screens on either side
+that join the wall (「天一门两侧分别出琉璃影壁同院墙相连接」), with small side doors in the east and west walls. The name board in the
+model reads 天一之門. **Fitted:** the size of the gate, the height and colour of the wall, the pattern on the screens. The pair of
+gilt beasts and the bronze burner that stand before it today carry no date in this source and are left out. The lake stones in the
+beds are the model's own arrangement.
+
+### The ministries and the night market (`fc/yamen.py`)
+
+| Element | What the texts say | How sure |
+|---|---|---|
+| Ministries east of the 千步廊 | Built in 1442: 「建宗人府吏部兵部戶部工部鴻臚寺欽天監太醫院於大明門之東翰林院於長安左門之東」 (明英宗實錄, quoted in 《日下舊聞考》). All face west; from north to south the front row is 宗人府, 吏部, 戶部, 禮部, with 兵部 behind the first and 工部 behind the third. | Certain that they stood, and in this order. The size of the compounds is fitted. |
+| Their plan | Given for one of them, the 禮部: a main hall with offices at its sides, a surrounding gallery, a middle and a front gate, a rear hall with guest rooms, kitchens and stores behind (「中為正堂堂之側為司務廳前為周序為中門為前門正堂之後為後堂…」). | The model uses this plan for all of them. |
+| 翰林院 | Outside the 長安左門, facing north, between the 鑾駕庫 and the 玉河橋. | Certain. |
+| Offices west of the 千步廊 | 太常寺 stood south of the 後府 and faced east, 通政使司 south of it. | The order of the military commissions and the guards' offices round them is from general knowledge. |
+| Market on the 棋盤街, the square inside the 正陽門 | A modern article calls it the busiest market of the Ming capital; it quotes the late Ming 《長安客話》, which was not read at first hand. | That it was a market by day: likely. |
+| The market **by night**, on this night | 《帝京景物略》 (1635) places the great lantern market elsewhere, east of the 東華門 for two 里 (「市在東華門，東亙二里」), and lets it end on the seventeenth. It describes lanterns of beads and painted silk, music and fireworks, and women walking in groups by night over the bridges and to the city gates (「婦女相率宵行，以消疾病，曰「走百病」，又曰「走橋」」; 「至城各門，手暗觸釘，謂男子祥，曰「摸釘兒」」). | **Staging.** That people were out at the gates at night is documented; stalls on this square at 7 pm are the model's own. |
+
 ### The Imperial City and the western park (`fc/city.py`, `fc/xiyuan.py`)
 
 These are seen only from the air.
@@ -189,7 +210,8 @@ are the model's own.
 ### Texts
 - **劉若愚《酌中志》** (late-Ming eunuch memoir, Tianqi–Chongzhen years; [full text](https://zh.wikisource.org/wiki/酌中志)). Palace buildings, names and seasonal customs, including the 正月 lantern season.
 - **《明史·輿服志》**. Official dress: 常服 robe colours by rank (1st–4th rank 緋 red, 5th–7th 青 blue, 8th–9th 綠 green), 烏紗帽, 補子 rank badges. The robe palette in `fc/people.py` follows this.
-- **孫承澤《春明夢餘錄》** and **《日下舊聞考》**. Topography of Ming Beijing and the imperial city.
+- **孫承澤《春明夢餘錄》** and **《日下舊聞考》**. Topography of Ming Beijing and the imperial city. On the ministries: [卷六十二](https://zh.wikisource.org/zh-hant/%E6%AC%BD%E5%AE%9A%E6%97%A5%E4%B8%8B%E8%88%8A%E8%81%9E%E8%80%83_(%E5%9B%9B%E5%BA%AB%E5%85%A8%E6%9B%B8%E6%9C%AC)/%E5%8D%B7062), [卷六十三](https://www.diancang.xyz/tianwendili/rixiajiuwenkao/61801.html), [卷六十四](https://www.diancang.xyz/tianwendili/rixiajiuwenkao/61802.html).
+- **劉侗、于奕正《帝京景物略》** (1635), [卷二](https://zh.wikisource.org/wiki/%E5%B8%9D%E4%BA%AC%E6%99%AF%E7%89%A9%E7%95%A5/2): the lantern market and the customs of these nights.
 
 ### Architecture and construction
 - 梁思成《清式營造則例》 (1934) and the Qing 《工程做法》 (1734): bay and column proportions, 斗栱 modules, roof curves (舉架), ridge ornaments, 彩畫 layouts (箍頭 / 找頭 / 枋心, 一整二破).
@@ -199,7 +221,8 @@ are the model's own.
 - On the size and spacing of the 1627 halls: [Sina](https://finance.sina.com.cn/tech/2020-12-11/doc-iiznezxs6285938.shtml).
 - On the lantern mountain in the two scrolls and later copies: [ifeng / The Paper](https://i.ifeng.com/c/8N9V8YnYrGx); on the 午門 displays and their move to the western park: [Chinawriter](https://www.chinawriter.com.cn/n1/2024/0225/c442005-40182890.html); on their suspension under Wanli: [The Paper](https://www.thepaper.cn/newsDetail_forward_32684610).
 - On the doors and steps of 中和殿: [Palace Museum](https://www.dpm.org.cn/explore/building/236464.html), [Wikipedia, 中和殿](https://zh.wikipedia.org/wiki/中和殿); on the five openings, the use of the 掖門 and the platform of the 午門: [Wikipedia, 午門](https://zh.wikipedia.org/wiki/午門_(北京)); on the height of the terrace: [Wikipedia, 太和殿](https://zh.wikipedia.org/wiki/太和殿).
-- On the dates and the roof of 欽安殿: [Wikipedia, 御花園](https://zh.wikipedia.org/wiki/御花園_(北京故宮)).
+- On the dates and the roof of 欽安殿, and on the gate and wall of 1535: [Wikipedia, 御花園](https://zh.wikipedia.org/wiki/御花園_(北京故宮)).
+- On the number of bays of the galleries before the 承天門 (110 and 34): [Wikipedia, 天安門廣場](https://zh.wikipedia.org/wiki/%E5%A4%A9%E5%AE%89%E9%97%A8%E5%B9%BF%E5%9C%BA); on the 棋盤街 market: [Huanqiu](https://china.huanqiu.com/article/9CaKrnJY7ry); on the gates of 長安街: [Visit Beijing](https://www.visitbeijing.com.cn/article/47QkJsu8Hoj); on the wall of the Imperial City: [Wikipedia, 北京皇城](https://zh.wikipedia.org/wiki/%E5%8C%97%E4%BA%AC%E7%9A%87%E5%9F%8E).
 - On the bases of the lamp masts before 乾清宮: [Chinese Social Sciences Net](https://www.cssn.cn/kgxc/kgxc_kgsb/202207/t20220728_5431502.shtml).
 - On the 紅鋪 as Ming guard lodges between wall and moat (abstract only): [Journal of Architectural History](https://www.jgcm.ac.cn/jah/article/doi/10.12329/20969368.2025.03006).
 - Palace Museum survey figures for dimensions that survive unchanged:
@@ -214,7 +237,7 @@ are the model's own.
 1. **Ming dimensions.** Exact Ming dimensions of most halls are not recorded. Where no Ming figure is known, bay widths and heights come from the surviving Qing buildings, adjusted for documented Ming differences (bay counts, roof types).
 2. **The lantern mountain.** Its form follows two Ming paintings; its place before the 午門 in 1644 is a staging choice (see its section above).
 3. **The city.** The inner city (hutong courtyard blocks) is procedural. It gives correct density and scale for aerial shots; it is not a lot-by-lot reconstruction. The 皇城 wall, its gates, 太廟, 社稷壇 and 正陽門 are placed at their approximate real positions. The palace's side quarters follow the memoir's order with fitted sizes.
-4. **Lighting.** Lantern counts and colours are a festival dressing, not an inventory. The archways of timber, silk and pine across the southern avenue and beside the way, and the pairs of lanterns on posts before the gates, are designed for the film after the general custom (彩坊, 燈棚). Windows are lit warmly but unevenly, and the outer court is kept dark: it was not inhabited at night.
+4. **Lighting.** Lantern counts and colours are a festival dressing, not an inventory. The archways of timber, silk and pine across the southern avenue and beside the way, and the pairs of lanterns on posts before the gates, are designed for the film after the general custom (彩坊, 燈棚). So is the night market inside the 正陽門. Windows are lit warmly but unevenly, and the outer court is kept dark: it was not inhabited at night.
 5. **People.** Officials in 常服 with winter hats, 大漢將軍 guards and lantern-carrying eunuchs, placed to give scale and life. Their number and grouping are invented. The silk streamers on the lamp masts are a plausible design, not documented.
 6. **Weather.** A clear, still night after a day's snowfall, the moat frozen over and partly blown clear. (The memoir describes the winter ice and the sledges on it: 「凡有冰處，拉拖床以糊口」.) Snow is an artistic choice: late February in Beijing can bring it, but no source was found for the weather of that night.
 7. **Trodden snow.** The paths through the courts follow the gates and halls people would have used, and the watch's round outside the wall. They are invented to fit the plan: from every door by the shortest walk to its gate, widest where most people would have gone.

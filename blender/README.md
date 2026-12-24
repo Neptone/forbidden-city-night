@@ -13,12 +13,14 @@ were modelled, and the list of assumptions.
   - The full central axis, from 正陽門 and 大明門 through the 千步廊, 承天門, 端門 and 午門.
   - The outer court: 皇極門, the three-tier 三台 with 皇極殿 / 中極殿 / 建極殿.
   - The inner court: 乾清門, 乾清宮 / 交泰殿 / 坤寧宮.
-  - 宮後苑 and 玄武門, then 萬歲山.
+  - 宮後苑, with 欽安殿 behind its wall and brick gate of 1535, and 玄武門, then 萬歲山.
 - **Around the axis**
   - Walls and corner towers; the frozen moat between its stone banks, blown half clear of snow; the inner and
     outer Golden Water rivers in their channels, with their bridges.
   - The walled yard between the moat and 萬歲山, with its three gates.
   - 太廟 and 社稷壇.
+  - The ministries on either side of the 千步廊, in walled compounds in their recorded order (`fc/yamen.py`), and a
+    night market on the 棋盤街 inside the 正陽門.
   - The quarters east and west of the axis, some 700 halls laid out in the order of the memoir.
   - The western park with its frozen lakes, round fort and bridges, seen from the air.
   - The storehouse yards of the Imperial City, and about 18 000 courtyard houses beyond it.
