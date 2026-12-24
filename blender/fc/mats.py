@@ -1006,6 +1006,9 @@ def m_wall_red(name):
     tide = b.noise(b.comb(b.math('MULTIPLY', h, 0.11), b.math('MULTIPLY', z, 0.16), 3.0), 1.0, 4, 0.6)
     k = b.maprange(tide, 0.3, 0.7, 0.6, 1.28)
     c = b.mixc(1.0, c, b.comb(k, k, b.math('MULTIPLY', k, 1.02)), 'MULTIPLY')
+    # and no hand's breadth of it quite like the next, trowelled thick and thin over brick: a lamp close by shows it all
+    mott = b.maprange(b.noise(pos, 0.85, 6, 0.74), 0.3, 0.7, 0.62, 1.3)
+    c = b.mixc(1.0, c, b.comb(mott, mott, mott), 'MULTIPLY')
     # stretches re-plastered in other years, no two alike and none with a ruled edge: they show as a slightly
     # different red, feathered where the trowel ran out
     wob = b.math('ADD', b.math('MULTIPLY', b.math('SUBTRACT', b.noise(pos, 0.45, 3, 0.6), 0.5), 5.0), b.math('MULTIPLY', b.math('SUBTRACT', b.noise(pos, 3.0, 3, 0.65), 0.5), 0.7))

@@ -358,7 +358,7 @@ def haze_group(fresh=False):
     return g
 
 
-HAZE_FIXED = {'moon': 0.0, 'far_hills': 0.8}
+HAZE_FIXED = {'moon': 0.0, 'far_hills': 0.68}
 
 
 def haze_outputs():

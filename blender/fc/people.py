@@ -106,7 +106,7 @@ def _gown(b, base, badge, skirt=False):
         if nm in p.inputs:
             p.inputs[nm].default_value = v_
     if skirt:
-        p.inputs['Sheen Tint'].default_value = (0.8, 0.52, 0.5, 1.0)
+        p.inputs['Sheen Tint'].default_value = (0.8, 0.58, 0.34, 1.0)
     else:
         top = b.math('MAXIMUM', b.math('MAXIMUM', b.sep(base)[0], b.sep(base)[1]), b.math('MAXIMUM', b.sep(base)[2], 0.01))
         b.link(b.mixc(0.5, (1.0, 0.62, 0.38), b.vmath('DIVIDE', base, b.comb(top, top, top))), p.inputs['Sheen Tint'])
@@ -118,7 +118,7 @@ def m_robe(name):
     m = new_mat(name)
     b = NB(m.node_tree)
     rnd = b.attr('pcol', 'INSTANCER', 'Fac')
-    col = b.ramp(rnd, [(0.0, (0.21, 0.0125, 0.0135)), (0.3, (0.15, 0.01, 0.0125)), (0.45, (0.0085, 0.029, 0.118)), (0.7, (0.0065, 0.02, 0.082)),        # (with more red in it a fire close by bleaches it white)
+    col = b.ramp(rnd, [(0.0, (0.21, 0.0125, 0.0135)), (0.3, (0.15, 0.01, 0.0125)), (0.45, (0.005, 0.043, 0.108)), (0.7, (0.004, 0.031, 0.076)),        # (with more red in it a fire close by bleaches it white)
                        (0.78, (0.026, 0.058, 0.036)), (0.9, (0.019, 0.042, 0.03)), (0.93, (0.02, 0.02, 0.026))])
     _gown(b, col, 0)
     return m
@@ -141,7 +141,7 @@ def m_robe_dark(name):
     pc = b.attr('pcol', 'INSTANCER', 'Fac')
     rnd = b.n('ShaderNodeObjectInfo').outputs['Random']
     # indigo dyed many times over: almost no red in it, or an amber lamp makes it grey
-    blue = b.ramp(rnd, [(0.0, (0.006, 0.026, 0.14)), (0.4, (0.009, 0.038, 0.185)), (0.7, (0.007, 0.044, 0.165)), (1.0, (0.013, 0.05, 0.215))])
+    blue = b.ramp(rnd, [(0.0, (0.005, 0.038, 0.1)), (0.4, (0.007, 0.052, 0.135)), (0.7, (0.005, 0.05, 0.115)), (1.0, (0.009, 0.066, 0.155))])          # (nor without its share of green, or it is violet)
     _gown(b, b.mixc(b.math('GREATER_THAN', pc, 0.5), blue, (0.27, 0.02, 0.014)), 1, skirt=True)
     return m
 
@@ -600,7 +600,7 @@ def crowd(C, name, P, target, seed, kind='official', yaw_sd=0.35, talk=0.35):
     yaw = _face(P, target) + r.normal(0, yaw_sd, n)
     items = []
     names = ['gong', 'cold', 'gaze', 'behind', 'beard', 'stout', 'cloaked', 'cloaked2', 'old', 'point', 'ear']
-    w = np.array([0.17, 0.19, 0.12, 0.1, 0.1, 0.07, 0.09, 0.09, 0.03, 0.02, 0.02])
+    w = np.array([0.15, 0.16, 0.17, 0.1, 0.1, 0.06, 0.07, 0.07, 0.04, 0.06, 0.02])
     for i in range(n):
         if kind == 'eunuch':
             items.append((figures.eunuch(r.choice(['eunuch', 'eunuch', 'reach', 'tray']), int(r.random() < 0.35)), *P[i], yaw[i], int(r.random() < 0.5)))
@@ -623,6 +623,22 @@ def guards(C, name, P, yaw, seed=21):
     _spots(P, 0.6, 0.8)
     # (six in ten have been given a cloak: it is the small hours, and freezing hard)
     _place(C, name, [(figures.guard(int(r.random() < 0.62)), *q, float(a) + r.normal(0, 0.16), int(r.random() < 0.35)) for q, a in zip(P, yaw)], r)
+
+
+def lamplighters(posts, r):
+    """From the swept way out to every lamp mast, and to each guard who stands in the snow beside it: one line of steps, there and
+    back, and a trodden place at the foot."""
+    from . import dressing
+    for (x, y), hw, w, rad in [(p, 0.34, 0.5, 1.15) for p in dressing.FEET] + [(p[:2], 0.28, 0.42, 0.0) for p in posts]:
+        if not 5.5 < abs(x) < 60.0:
+            continue
+        s, far = (1.0 if x > 0 else -1.0), abs(x) - 5.0
+        a = (s * 4.9, y + r.normal(0, 0.12) * far - 0.1 * far)
+        m = (s * (4.9 + 0.55 * far), 0.42 * a[1] + 0.58 * y + r.normal(0, 0.05) * far)
+        FOOTFALL.append(('line', a[0], a[1], m[0], m[1], hw, w))
+        FOOTFALL.append(('line', m[0], m[1], float(x), float(y), hw, w))
+        if rad:
+            FOOTFALL.append(('spot', float(x), float(y), rad, 0.8))
 
 
 def block(x0, x1, y0, y1, dx, dy, r, jitter=0.45, keep=1.0):
@@ -968,10 +984,11 @@ def populate(root, Y):
     G += way
     Gy += [math.pi / 2 if x < 0 else 1.5 * math.pi for (x, _, _) in way]      # facing the imperial way
     # and before the 皇極殿: a pair at the foot of the great stair, a pair by the steps up to the porch
-    for (x, y, z, t) in ((-7.9, -156.4, 0.0, 0.1), (7.7, -156.0, 0.0, -0.15), (-5.3, -120.5, 8.13, -0.4), (5.4, -120.2, 8.13, -0.1)):
+    for (x, y, z, t) in ((-7.9, -156.4, 0.0, 0.1), (7.7, -156.0, 0.0, -0.15), (-5.6, -120.7, 8.13, -0.95), (5.4, -120.2, 8.13, 0.35)):          # (on the terrace with their faces half to the lamp)
         G.append((x, y, z))
         Gy.append(t)
     guards(C, 'Guards', G, Gy)
+    lamplighters(way, rng(507))
     # a few officials still on their way down from the 午門 to the lantern mountain, some of them walking
     from .shots import shot_frames
     F = {n[:3]: (f, f + k) for (n, f, k) in shot_frames()}
@@ -986,7 +1003,7 @@ def populate(root, Y):
     s4, s5 = F['S04'], F['S05']
     for (nm, start, hd, fr, sd) in (('Walk_down_w', (-13.4, -524.0, 0.0), math.pi, (s4[0], s5[1]), 31), ('Walk_down_e', (14.2, -556.0, 0.0), math.pi + 0.12, (s4[0], s5[1]), 32),
                                     ('Walk_in_w', (-7.4, -742.0, 0.0), 0.1, (s4[0], s5[0]), 33), ('Walk_in_e', (8.0, -756.0, 0.0), -0.08, (s4[0], s5[0]), 34)):
-        procession(C, L, nm, start, hd, 1, fr, speed=0.85, spacing=1.6, files=(-0.42, 0.45), seed=sd, who='official')
+        procession(C, L, nm, start, hd, 1, fr, speed=0.85, spacing=1.1, files=(-0.62, 0.6), seed=sd, who='official')          # (closer, the two were one bell from behind)
     # and as the camera lifts over the lantern mountain, two parties crossing the lamplight before the gate, dark against the lit wall
     procession(C, L, 'Cross_gate_w', (-13.5, -512.8, 0.0), -math.pi / 2, 2, (s5[0], s5[1]), speed=0.8, spacing=1.9, files=(-0.45, 0.5), seed=36, who='official')
     procession(C, L, 'Cross_gate_lamp', (-9.2, -513.0, 0.0), -math.pi / 2, 1, (s5[0], s5[1]), speed=0.8, files=(0.0,), power=10.0, seed=39, poles=(3,))
@@ -996,7 +1013,7 @@ def populate(root, Y):
     # before the lantern mountain (S04) not everyone stands: two going home with a servant and his lantern ahead of them,
     # their faces to whoever comes up; three only now arriving; two strolling across to see it from the other corner
     s4 = F['S04']
-    for (nm, x, y, tx, ty, n_, files, sp_, lamp, sd) in (('home', -5.9, -659.0, -6.6, -680.0, 1, (-0.45, 0.5), 0.75, 2.6, 61), ('come', 9.7, -702.0, 10.2, -686.0, 2, (-0.4, 0.5), 0.8, 2.2, 62),
+    for (nm, x, y, tx, ty, n_, files, sp_, lamp, sd) in (('home', -5.9, -659.0, -6.6, -680.0, 1, (-0.6, 0.58), 0.75, 2.6, 61), ('come', 9.7, -702.0, 10.2, -686.0, 2, (-0.58, 0.6), 0.8, 2.2, 62),
                                                          ('cross', -35.0, -677.2, -17.0, -674.6, 1, (-0.5, 0.4), 0.7, 0.0, 63), ('home2', 31.0, -655.0, 38.0, -676.0, 1, (-0.45, 0.45), 0.8, 2.4, 64)):
         hd = math.atan2(-(tx - x), ty - y)
         if lamp:

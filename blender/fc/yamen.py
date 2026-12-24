@@ -199,7 +199,8 @@ def m_awning(name):
     obj = b.sep(b.coord('Object'))
     rnd = b.n('ShaderNodeObjectInfo').outputs['Random']
     near = b.math('MULTIPLY', b.maprange(obj[1], -2.0, 1.4, 1.0, 0.22), b.maprange(b.sep(b.geom('Normal'))[2], 0.3, 0.7, 0.12, 1.0))
-    near = b.math('MULTIPLY', b.math('MULTIPLY', near, b.maprange(rnd, 0.0, 1.0, 0.35, 1.25)), b.maprange(obj[2], 1.75, 1.95, 0.0, 1.0))
+    # (no two alike: here three lamps under it, there one, burning low)
+    near = b.math('MULTIPLY', b.math('MULTIPLY', near, b.maprange(b.math('POWER', rnd, 1.7), 0.0, 1.0, 0.16, 1.4)), b.maprange(obj[2], 1.75, 1.95, 0.0, 1.0))
     thin = b.mixc(1.0, b.mixc(0.35, cloth, (0.2, 0.15, 0.09)), (1.0, 0.46, 0.15), 'MULTIPLY')
     b.out(b.principled(base=col, rough=rough, emit=thin, emit_s=b.math('MULTIPLY', b.math('MULTIPLY', near, b.math('SUBTRACT', 1.0, b.math('MULTIPLY', keep, 0.85))), AWNING_GLOW)))
     return m
@@ -312,9 +313,9 @@ def market(C, L):
             c_, s_ = math.sin(a + q), -math.cos(a + q)
             items.append((figures.townsman(int(r.integers(0, 6))), x + c_ * 1.45, y + s_ * 1.45, 0.0, a + q + math.pi + r.normal(0, 0.3), int(r.random() < 0.5)))
     # people in twos, threes and longer strings between the rows and across the square: women in white silk in files of their own
-    for _ in range(64):
+    for _ in range(150):
         sx = r.choice([-1, 1])
-        lane = r.random() < 0.6
+        lane = r.random() < 0.74
         x, y = (sx * r.uniform(9, 68), ys[int(r.choice([0, 2, 4]))] + 5.8 + r.normal(0, 1.2)) if lane else (r.uniform(-9, 9) if r.random() < 0.6 else sx * r.uniform(9, 70), r.uniform(-1938, -1851))
         a = r.choice([-1, 1]) * math.pi / 2 if lane else r.choice([0.0, math.pi]) + r.normal(0, 0.4)
         n = int(r.choice([1, 2, 3, 4, 7], p=[0.16, 0.36, 0.26, 0.12, 0.1]))

@@ -488,11 +488,15 @@ def proto_mast(h=11.0, one=False):
     return _p(('mast', round(h, 1), one), make)
 
 
+FEET = []          # where the masts stand: somebody walks out to each of them to light it (people.lamplighters)
+
+
 def masts(name, P, coll_, seed=5, h=10.0, scale=0.9, yaw=None, power=95.0, low=3.9):
     """Lantern masts, the smaller kin of the 天燈: one line over the arm, and on it whatever the people of the lantern shop had -
     a palace lantern low down, where it lights the snow, and above it three smaller ones, each of its own kind and size, at
     unequal heights.  (Two strings of three like globes from a crossbar are a boulevard lamp.)"""
     P = np.asarray(P, float).reshape(-1, 3)
+    FEET.extend((float(p[0]), float(p[1])) for p in P)
     r = rng(seed)
     yaw = r.uniform(-0.6, 0.6, len(P)) + np.where(P[:, 0] < 0, 0.0, math.pi) if yaw is None else np.broadcast_to(np.asarray(yaw, float), (len(P),))
     instance(name + '_masts', proto_mast(h, one=True), P, quat_z(yaw), None, coll_)
@@ -574,6 +578,7 @@ def tiandeng(name, P, coll_, seed=5, h=14.0, scale=1.35, low=6.3):
     gauze lanterns above it on the same line, and from the other arm a long silk streamer (幡).  The lantern
     hangs low, so each throws a small deep-amber pool about the foot of its mast, not a floodlight."""
     P = np.asarray(P, float).reshape(-1, 3)
+    FEET.extend((float(p[0]), float(p[1])) for p in P)
     r = rng(seed)
     yaw = r.uniform(-0.5, 0.5, len(P)) + np.where(P[:, 0] < 0, 0.0, math.pi)
     instance(name + '_masts', proto_mast(h), P, quat_z(yaw), None, coll_)
