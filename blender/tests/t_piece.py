@@ -157,6 +157,8 @@ tgt = Vector([float(v) for v in kw.get('tgt', '0,-628,13').split(',')])
 cam.location = loc
 cam.rotation_euler = (tgt - loc).to_track_quat('-Z', 'Y').to_euler()
 bpy.context.scene.render.filepath = out
+if 'raw' in kw:                               # raw=1: the layers for tests/t_grade.py beside the picture
+    env.raw_layers(bpy.context.scene, os.path.dirname(os.path.abspath(out)), os.path.splitext(os.path.basename(out))[0])
 t0 = time.time()
 bpy.ops.render.render(write_still=True)
 print('RENDER_TIME', round(time.time() - t0, 1))

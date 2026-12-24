@@ -569,3 +569,18 @@ def look_at(ob, loc, tgt, roll=0.0):
     ob.rotation_euler = q.to_euler()
     if roll:
         ob.rotation_euler.rotate_axis('Z', roll)
+
+
+def raw_layers(sc, folder, name):
+    """Also write the layers the grade works on (<name>_image / _colour / _haze / _sky.exr) to `folder`: tests/t_grade.py
+    tries other grades on them without rendering again."""
+    import os
+    ng = sc.compositing_node_group
+    rl = next(n for n in ng.nodes if n.bl_idname == 'CompositorNodeRLayers')
+    fo = ng.nodes.new('CompositorNodeOutputFile')
+    fo.directory, fo.file_name = os.path.abspath(folder), name + '_'
+    f = fo.format
+    f.media_type, f.file_format, f.color_mode, f.color_depth, f.exr_codec = 'IMAGE', 'OPEN_EXR', 'RGBA', '32', 'NONE'
+    for nm, sk in (('image', 'Image'), ('colour', 'Diffuse Color'), ('haze', 'haze'), ('sky', 'Environment')):
+        fo.file_output_items.new('FLOAT' if nm == 'haze' else 'RGBA', nm)
+        ng.links.new(rl.outputs[sk], fo.inputs[nm])

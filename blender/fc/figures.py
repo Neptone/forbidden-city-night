@@ -335,6 +335,57 @@ def pingjin(f, M, sway=0.0, tuck=0.0):
     f.mark((0.0, 0.0, 2.0))
 
 
+def yuanmao(f, M):
+    """圓帽: "besides the official hat and the 平巾 the palace eunuchs wear a round cap, in winter of gauze or ramie"."""
+    _shell(f.mb, [(0.032, 0.082, -0.103, 0.107), (0.036, 0.0885, -0.111, 0.115), (0.066, 0.0885, -0.111, 0.115), (0.07, 0.0835, -0.105, 0.109), (0.1, 0.08, -0.098, 0.106), (0.125, 0.067, -0.078, 0.094),
+                  (0.14, 0.044, -0.045, 0.066), (0.145, 0.012, -0.004, 0.024), (0.152, 0.01, -0.002, 0.022), (0.156, 0.004, 0.004, 0.014)], S_HAT, M, square=2.05)
+    f.mark((0.0, 0.0, 2.0))
+
+
+def fengmao(f, M, seed=0):
+    """風帽, the hood of travellers in the snow scenes of Ming painters: the cloth of the cloak drawn over the head, open
+    round the face with an edge of fur, its skirt lying on the shoulders.  (The memoir's own rain hat has a brim three
+    inches wide; on these cloaks it read as a hat of the wrong century.)"""
+    r = rng(5700 + seed)
+    kz = [-0.262, -0.235, -0.18, -0.12, -0.04, 0.04, 0.09, 0.128, 0.153, 0.168, 0.176]
+    hw = [0.2, 0.178, 0.127, 0.1, 0.0985, 0.1005, 0.094, 0.077, 0.052, 0.026, 0.004]
+    y0 = [-0.15, -0.146, -0.132, -0.121, -0.122, -0.12, -0.107, -0.075, -0.034, 0.008, 0.038]
+    y1 = [0.2, 0.18, 0.142, 0.124, 0.131, 0.133, 0.127, 0.114, 0.098, 0.08, 0.05]
+    nz, na = 34, 64
+    z = np.interp(np.linspace(0, 1, nz), np.linspace(0, 1, len(kz)), kz)
+    a = np.linspace(0, 2 * math.pi, na + 1)
+    W, F0, B0 = (np.interp(z, kz, q)[:, None] for q in (hw, y0, y1))
+    c, s_ = np.cos(a)[None], np.sin(a)[None]
+    fold = 1 + np.interp(z, [-0.26, -0.15, -0.05], [0.07, 0.025, 0.0])[:, None] * np.cos(7 * a + r.uniform(0, 6))[None] + 0.012 * np.sin(3 * a[None] + 25 * z[:, None])
+    X = W * fold * np.sign(c) * np.abs(c) ** (2 / 2.2)
+    Y = (F0 + B0) / 2 + (B0 - F0) / 2 * fold * np.sign(s_) * np.abs(s_) ** (2 / 2.2)
+    G = np.stack([X, Y, np.repeat(z[:, None], na + 1, 1)], -1)
+    zc, ex, ez = -0.012, 0.0665, 0.087                        # the opening for the face
+    A = np.array(M)
+    V = (G @ A[:3, :3].T + A[:3, 3]).reshape(-1, 3)
+    F = []
+    for i in range(nz - 1):
+        for j in range(na):
+            q = (G[i, j] + G[i + 1, j + 1]) / 2
+            if q[1] > 0 or (q[0] / ex) ** 2 + ((q[2] - zc) / ez) ** 2 > 1:
+                k = i * (na + 1) + j
+                F.append((k, k + 1, k + na + 2, k + na + 1))
+    f.mb.add(V, F, mat=S_CLOAK, smooth=True)
+    # the fur round it
+    t = np.linspace(0, 2 * math.pi, 41)
+    x, zz = ex * np.cos(t), zc + ez * np.sin(t)
+    wx, fy, by = np.interp(zz, kz, hw), np.interp(zz, kz, y0), np.interp(zz, kz, y1)
+    yy = (fy + by) / 2 - (by - fy) / 2 * np.maximum(1 - (np.abs(x) / wx) ** 2.2, 0) ** (1 / 2.2)
+    P = np.stack([x, yy - 0.002, zz], 1)
+    q = np.linspace(0, 2 * math.pi, 9)
+    N = np.stack([np.cos(t), np.zeros(41), np.sin(t)], 1)
+    E = P[:, None] + 0.0155 * (np.cos(q)[None, :, None] * N[:, None] + np.sin(q)[None, :, None] * np.array([0, -1.0, 0])[None, None])
+    E = E @ A[:3, :3].T + A[:3, 3]
+    grid(f.mb, E, mat=S_FUR, smooth=True)
+    _hairs(f.mb, E, 900, 0.017, seed=9 + seed, lay=0.3)
+    f.mark((0.0, 0.0, 2.0))
+
+
 def guanmao(f, M):
     """官帽, the "steel-fork hat" (剛叉帽) of eunuchs of rank: a round front and behind it a raised plate whose
     corners turn out."""
@@ -516,7 +567,10 @@ def official(name, look=0):
     head(f, M, seed=sd, gaunt=1.0 if white else 0.2 * (sd % 4), jowl=1.0 if name == 'stout' else 0.0)
     if bd:
         beard(f, M, bd, seed=sd, white=white)
-    wusha(f, M, fur)
+    if (name, look) in (('cloaked', 1), ('cloaked2', 0)):      # hooded against the snow
+        fengmao(f, M, seed=look)
+    else:
+        wusha(f, M, fur)
     collar(f, J, 'fur' if (sd % 3 == 0 or 'Vc' in d) else 'robe')
     boots(f, p, J)
     if fig['belt'] and 'Vc' not in d:
@@ -547,7 +601,7 @@ def eunuch(name='eunuch', rank=0):
     J = cloth.joints(p)
     M = _M(J['Rh'], J['head'])
     head(f, M, seed=70 + len(name) + 9 * rank)
-    (guanmao if rank else pingjin)(f, M)
+    (guanmao if rank else yuanmao if name == 'reach' else pingjin)(f, M)
     collar(f, J, 'wrap')
     boots(f, p, J, sole=False, full=True)
     tie(f, p, fig['belt'], seed=len(name))
@@ -656,7 +710,7 @@ def guard(v=0):
 POLES = {0: ((0.55, -0.85, 2.45), 0.10), 1: ((0.66, -1.1, 2.2), 0.16), 2: ((0.46, -0.72, 2.7), 0.06), 3: ((0.72, -1.0, 2.32), 0.2),
          4: ((-0.3, -0.93, 0.93), 0.02), 5: ((-0.21, 0.92, 2.02), 0.07)}
 BODY = {4: ('low_w', 'low_s'), 5: ('shoulder_w', 'shoulder_s')}
-CAP = {0: (0.55, 0), 1: (1.0, 1), 2: (0.3, 0), 3: (0.75, 1), 4: (1.0, 1), 5: (0.6, 0)}
+CAP = {0: (0.55, 0), 1: (1.0, 1), 2: (None, 0), 3: (0.75, 1), 4: (1.0, 1), 5: (None, 0)}         # how far the gauze is tucked away (None: a round cap), fur over the ears
 SIZE = {4: (0.15, 0.33)}
 
 
@@ -709,6 +763,8 @@ def _bearer(v, rank, name, phase):
     ph = 0.0 if phase is None else 2 * math.pi * phase / cloth.PHASES
     if rank:
         guanmao(f, M)
+    elif CAP[v][0] is None:
+        yuanmao(f, M)
     else:
         pingjin(f, M, sway=0.0 if phase is None else math.sin(ph) * (1 - CAP[v][0]), tuck=CAP[v][0])
     if CAP[v][1]:

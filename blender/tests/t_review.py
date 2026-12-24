@@ -67,18 +67,6 @@ def load():
     return sc, cam, P0
 
 
-def raw_passes(sc, name):
-    ng = sc.compositing_node_group
-    rl = next(n for n in ng.nodes if n.bl_idname == 'CompositorNodeRLayers')
-    fo = ng.nodes.new('CompositorNodeOutputFile')
-    fo.directory, fo.file_name = os.path.abspath(outdir), name + '_'
-    f = fo.format
-    f.media_type, f.file_format, f.color_mode, f.color_depth, f.exr_codec = 'IMAGE', 'OPEN_EXR', 'RGBA', '32', 'NONE'
-    for nm, sk in (('image', 'Image'), ('colour', 'Diffuse Color'), ('haze', 'haze'), ('sky', 'Environment')):
-        fo.file_output_items.new('FLOAT' if nm == 'haze' else 'RGBA', nm)
-        ng.links.new(rl.outputs[sk], fo.inputs[nm])
-
-
 os.makedirs(outdir, exist_ok=True)
 vary = [('', {})]
 for v in filter(None, kw.get('vary', '').split(';')):
@@ -118,7 +106,7 @@ for name, (tag, ov) in ((n, v) for n in sel for v in vary):
         cull.WALLS = 'whole' not in kw
         cull.for_camera(sky[0], sky[1])
     if kw.get('raw') == '1':
-        raw_passes(sc, name)
+        env.raw_layers(sc, outdir, name)
     sc.render.filepath = os.path.join(outdir, name + (f'_{tag}' if tag else '') + '.png')
     t0 = time.time()
     bpy.ops.render.render(write_still=True)

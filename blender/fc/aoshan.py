@@ -569,11 +569,11 @@ def build(name, x, y, coll_, seed=11, wash=1.0):
     warm = (1.0, 0.56, 0.23)
     if wash:
         down = math.radians(78)
-        # (three hundred lamps are some three thousand candela: on the snow twenty metres off that is thirty times the full
-        # moon, and still five times at fifty.  The mountain is what lights this court)
-        _wash(name + '_wash_s', C, (x, y - b0 - 1.7, 8.6), (down, 0, math.pi), 25.0, 12.5, 7000.0 * wash, warm)
-        _wash(name + '_wash_n', C, (x, y + b0 + 1.7, 8.6), (down, 0, 0), 25.0, 12.5, 4600.0 * wash, warm)
-        _wash(name + '_wash_key_s', C, (x, y - b0 - 1.7, 7.0), (math.radians(82), 0, math.pi), 3.0, 3.0, 9000.0 * wash, warm)
+        # (three hundred lamps are some three thousand candela: on the snow ten metres off that is ten times the full moon,
+        # and still twice as much at fifty.  The mountain is what lights this court, and the light goes blue where it ends)
+        _wash(name + '_wash_s', C, (x, y - b0 - 1.7, 8.6), (math.radians(60), 0, math.pi), 25.0, 12.5, 7600.0 * wash, warm)
+        _wash(name + '_wash_n', C, (x, y + b0 + 1.7, 8.6), (math.radians(60), 0, 0), 25.0, 12.5, 5000.0 * wash, warm)
+        _wash(name + '_wash_key_s', C, (x, y - b0 - 1.7, 8.0), (math.radians(70), 0, math.pi), 3.0, 3.0, 2600.0 * wash, warm)
         for sx in (-1, 1):
             _wash(name + f'_wash_{"we"[sx > 0]}', C, (x + sx * (a0 + 1.9), y, 7.5), (down, 0, -sx * math.pi / 2), 9.0, 10.0, 2800.0 * wash, warm)
     print(f'[aoshan] lanterns {n_l}, boughs {n_b}, frame {len(ob.data.vertices)} verts')

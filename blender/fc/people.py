@@ -56,9 +56,15 @@ def _gown(b, base, badge):
             on = b.math('MULTIPLY', on, b.math('GREATER_THAN', b.attr('pcol', 'INSTANCER', 'Fac'), 0.5))
         im = b.img(T_('badges.png'), b.comb(b.math('MULTIPLY', b.math('ADD', b.math('MULTIPLY', bu, 0.996), badge + 0.002), 0.5), bv, 0.0))
         q = b.sep(im)
-        gold = b.math('MULTIPLY', on, b.maprange(b.math('SUBTRACT', q[0], q[2]), 0.12, 0.3, 0.0, 0.75))
-        col = b.mixc(on, col, b.mixc(1.0, im, (0.7, 0.7, 0.7), 'MULTIPLY'))
-        rough = b.mixf(gold, b.mixf(on, rough, 0.75), 0.45)
+        # couched gold thread and dull silks, worn and seen by lamplight: no whites, no blacks, the robe's own colour in the ground
+        lum = b.math('ADD', b.math('ADD', b.math('MULTIPLY', q[0], 0.3), b.math('MULTIPLY', q[1], 0.6)), b.math('MULTIPLY', q[2], 0.1))
+        thread = b.math('MULTIPLY', b.maprange(b.noise(b.vmath('MULTIPLY', b.comb(bu, bv, rnd), (1.0, 1.0, 5.0)), 26.0, 3, 0.7), 0.3, 0.7, 0.55, 1.1), k)
+        tone = b.ramp(lum, [(0.0, (0.03, 0.028, 0.032)), (0.3, (0.075, 0.06, 0.04)), (0.7, (0.2, 0.135, 0.055)), (1.0, (0.27, 0.19, 0.085))])
+        tone = b.mixc(0.28, tone, b.mixc(1.0, im, (0.4, 0.4, 0.4), 'MULTIPLY'))
+        tone = b.mixc(1.0, b.mixc(0.22, tone, col), b.comb(thread, thread, thread), 'MULTIPLY')
+        gold = b.math('MULTIPLY', on, b.maprange(lum, 0.35, 0.8, 0.0, 0.45))
+        col = b.mixc(on, col, tone)
+        rough = b.mixf(on, rough, 0.62)
         metal = gold
     # snow caught in the hem, and a little lying on shoulders and sleeves
     if mats.SNOW['on']:
@@ -77,8 +83,8 @@ def m_robe(name):
     m = new_mat(name)
     b = NB(m.node_tree)
     rnd = b.attr('pcol', 'INSTANCER', 'Fac')
-    col = b.ramp(rnd, [(0.0, (0.36, 0.026, 0.02)), (0.3, (0.27, 0.024, 0.02)), (0.45, (0.035, 0.068, 0.19)), (0.7, (0.028, 0.055, 0.14)),
-                       (0.78, (0.035, 0.115, 0.055)), (0.9, (0.03, 0.09, 0.05)), (0.93, (0.025, 0.025, 0.03))])
+    col = b.ramp(rnd, [(0.0, (0.3, 0.028, 0.02)), (0.3, (0.2, 0.022, 0.018)), (0.45, (0.034, 0.056, 0.125)), (0.7, (0.026, 0.04, 0.085)),
+                       (0.78, (0.036, 0.085, 0.05)), (0.9, (0.028, 0.062, 0.042)), (0.93, (0.025, 0.025, 0.03))])
     _gown(b, col, 0)
     return m
 
@@ -389,6 +395,9 @@ PARTIES = [
     # one of them turned round to the others with something to tell: his face is toward whoever comes up behind
     (('talk', 0.5, 0.95, 2.7), ('behind', -0.42, 0.0, -0.25), ('cold', 0.6, -0.15, 0.3)),
     (('gong', -0.25, 1.0, -2.65), ('beard', 0.42, 0.1, 0.35), ('cloaked', -0.7, 0.0, -0.3)),
+    # seven or eight round one who knows the story of the pictures; a father of the court and the two who hold back for him
+    (('point', 0.0, 1.35, 2.2), ('gaze', -0.95, 0.35, -0.5), ('behind', -0.3, -0.15, -0.1), ('talk', 0.55, 0.0, 0.25), ('cloaked2', 1.3, 0.5, 0.9), ('stout', -1.55, -0.25, -0.35), ('ear', 1.15, -0.45, 0.3)),
+    (('old', 0.0, 0.0, 0.15), ('cloaked2', -0.75, -0.35, -0.2), ('talk', 0.72, 0.05, 1.05), ('gong', 1.6, -0.6, 0.5)),
 ]
 
 
@@ -463,9 +472,11 @@ def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, fi
     side = np.array([d[1], -d[0], 0.0])
     yaw = heading + math.pi                 # (a figure's front is its local -y)
     out = []
+    last = []
     for i in range(n):
         for fx in files:
-            v = int(r.integers(0, len(figures.POLES)))
+            v = int(r.choice([k for k in range(len(figures.POLES)) if k not in last[-3:]]))        # no two alike near each other
+            last.append(v)
             proto = figures.bearer(v, rank) if who == 'bearer' else figures.walker(v % 3)
             ob = bpy.data.objects.new(f'{name}_{i}_{"L" if fx < 0 else "R"}', proto.data.copy())    # (his own shape keys)
             C.objects.link(ob)
@@ -551,7 +562,7 @@ def attendants(C, L, name, P, target, seed, power=9.0):
     yaw = _face(P, target) + r.normal(0, 0.5, len(P))
     _spots(P)
     for i, (p, y) in enumerate(zip(P, yaw)):
-        v = int(r.integers(0, len(figures.POLES)))
+        v = (i * 5 + int(r.integers(0, 2)) + 4) % len(figures.POLES)
         ob = bpy.data.objects.new(f'{name}_{i}', figures.bearer(v).data)
         C.objects.link(ob)
         ob['pcol'] = 0.2
@@ -678,8 +689,8 @@ def populate(root, Y):
             if (o[0] - x) ** 2 + (o[1] - y) ** 2 < 90:
                 FOOTFALL.append(('line', o[0], o[1], x, y, 0.5, 0.45))
     # those nearest the way, seen close from the shot that comes up to the mountain
-    for (x, y, kind) in ((-11.4, -688.2, 0), (-19.6, -690.6, 10), (-23.4, -681.0, 1), (-7.6, -678.5, 3), (-14.6, -675.6, 11), (-20.0, -669.0, 5), (-9.6, -665.0, 8), (-28.6, -671.5, 6),
-                         (12.6, -686.5, 10), (8.4, -676.0, 5), (19.5, -682.0, 3), (15.0, -670.5, 9), (24.8, -674.5, 0), (11.0, -663.0, 4), (28.0, -689.5, 6), (6.6, -694.6, 4)):
+    for (x, y, kind) in ((-11.6, -688.4, 1), (-19.6, -690.6, 10), (-24.4, -680.0, 13), (-8.9, -678.8, 3), (-14.8, -668.6, 12), (-24.0, -667.4, 4), (-9.4, -663.6, 2), (-30.6, -671.5, 6),
+                         (13.4, -686.0, 11), (8.2, -676.4, 4), (20.0, -681.6, 12), (14.6, -669.8, 13), (26.4, -673.5, 0), (10.6, -662.6, 8), (29.0, -688.5, 6), (6.6, -694.6, 4)):
         stand(x, y, kind)
     # the rest wherever there is room
     for (x0, x1, y0, y1, n_, gap) in ((-32, -5.5, -662, -642, 11, 3.3), (5.5, 32, -662, -642, 11, 3.3), (20, 45, -652, -602, 26, 2.8), (-45, -20, -652, -602, 26, 2.8),
@@ -689,7 +700,7 @@ def populate(root, Y):
                 # drawn toward the mountain: of two places the nearer to it is taken
                 q = min(((r.uniform(x0, x1), r.uniform(y0, y1)) for _ in range(2)), key=lambda q: math.hypot(q[0], (q[1] + 628) * 1.3))
                 if not near(*q, spots, gap) and not near(*q, keep, 2.2) and math.hypot(q[0] / 20.0, (q[1] + 628) / 11.5) > 1.0:
-                    stand(*q, int(r.choice(len(PARTIES), p=[0.08, 0.16, 0.05, 0.11, 0.12, 0.11, 0.12, 0.06, 0.08, 0.05, 0.03, 0.03])))
+                    stand(*q, int(r.choice(len(PARTIES), p=[0.07, 0.15, 0.05, 0.1, 0.17, 0.09, 0.1, 0.06, 0.06, 0.05, 0.03, 0.02, 0.02, 0.03])))
                     break
     _place(C, 'Officials', items, r)
     P = [(it[1], it[2], 0.0) for it in items]
@@ -758,6 +769,15 @@ def populate(root, Y):
     procession(C, L, 'Cross_gate_e', (12.0, -514.6, 0.0), math.pi / 2, 1, (s5[0], s5[1]), speed=0.7, files=(-0.4, 0.5), seed=35, who='official')
     # 3. lantern processions: north along the 千步廊 street (shot S02), and across the
     #    乾清宮 courtyard (shot S09)
+    # before the lantern mountain (S04) not everyone stands: two going home with a servant and his lantern ahead of them,
+    # their faces to whoever comes up; three only now arriving; two strolling across to see it from the other corner
+    s4 = F['S04']
+    for (nm, x, y, tx, ty, n_, files, sp_, lamp, sd) in (('home', -5.9, -659.0, -6.6, -680.0, 1, (-0.45, 0.5), 0.75, 2.6, 61), ('come', 9.7, -702.0, 10.2, -686.0, 2, (-0.4, 0.5), 0.8, 2.2, 62),
+                                                         ('cross', -35.0, -677.2, -17.0, -674.6, 1, (-0.5, 0.4), 0.7, 0.0, 63), ('home2', 31.0, -655.0, 38.0, -676.0, 1, (-0.45, 0.45), 0.8, 2.4, 64)):
+        hd = math.atan2(-(tx - x), ty - y)
+        if lamp:
+            procession(C, L, f'Lamp_ao_{nm}', (x - lamp * math.sin(hd), y + lamp * math.cos(hd), 0.0), hd, 1, s4, speed=sp_, files=(0.0,), power=24.0, seed=sd)
+        procession(C, L, f'Walk_ao_{nm}', (x, y, 0.0), hd, n_, s4, speed=sp_, spacing=1.9, files=files, seed=sd + 10, who='official')
     # beside the 御路 (the axial way itself is the emperor's), on its west side
     procession(C, L, 'Bearers_qianbu', (-7.3, Y['daming'] + 127, 0.0), 0.0, 9, (1, F['S03'][0]), speed=1.0, spacing=3.4, files=(-1.2, 1.2),
                power=24.0, seed=3)
@@ -772,7 +792,7 @@ def populate(root, Y):
         procession(C, L, f'Lamp_ct_{nm}', q, hd, 1, s3, speed=0.85, files=(0.0,), power=24.0, seed=sd)
         procession(C, L, f'Walk_ct_{nm}', (x, y, 0.0), hd, n_, s3, speed=0.85, spacing=1.8, files=(-0.45, 0.5), seed=sd + 10, who='official')
     procession(C, L, 'Bearers_qianqing', (0, Y['qianqing_men'] + 16, 0.0), 0.0, 4, (F['S09'][0] - 23, F['S09'][1] + 40), speed=0.9,
-               files=(-1.4, 1.4), z=1.5, power=24.0, seed=4, rank=1)
+               files=(-1.4, 1.4), z=1.5, power=24.0, seed=4)
     night_watch(C, L)
     print(f'[people] officials {len(P) + len(P2)} in {len(spots)} parties, guards {len(G)}, lantern bearers {len(A)} standing')
     return C
