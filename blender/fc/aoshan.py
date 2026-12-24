@@ -112,12 +112,13 @@ def m_lamp_smoke(name):
     lw = b.n('ShaderNodeLayerWeight', Blend=0.5)
     core = b.math('POWER', b.math('SUBTRACT', 1.0, lw.outputs['Facing']), 2.6)
     torn = b.maprange(n, 0.3, 0.72, 0.12, 1.0, 'SMOOTHSTEP')
-    fade = b.math('MULTIPLY', b.math('POWER', b.math('SUBTRACT', 1.0, t), 1.3), b.maprange(t, 0.0, 0.3, 0.0, 1.0, 'SMOOTHSTEP'))
+    # (thickest where it leaves the eaves: begun higher up it hung over the roof by itself, a stain on the sky)
+    fade = b.math('MULTIPLY', b.math('POWER', b.math('SUBTRACT', 1.0, t), 1.7), b.maprange(t, 0.0, 0.05, 0.4, 1.0, 'SMOOTHSTEP'))
     e = b.n('ShaderNodeEmission')
-    e.inputs['Color'].default_value = (1.0, 0.6, 0.33, 1.0)
+    b.link(b.mixc(b.maprange(t, 0.02, 0.42, 0.0, 1.0, 'SMOOTHSTEP'), (1.0, 0.63, 0.35), (0.38, 0.47, 0.62)), e.inputs['Color'])      # warm over the lamps, grey by moonlight above
     b.link(b.math('ADD', 0.03, b.math('MULTIPLY', b.math('POWER', b.math('SUBTRACT', 1.0, t), 1.5), 0.3)), e.inputs['Strength'])
     mx = b.n('ShaderNodeMixShader')
-    b.link(env.veil(b, b.math('MULTIPLY', b.math('MULTIPLY', core, torn), b.math('MULTIPLY', fade, 0.3))), mx.inputs[0])
+    b.link(env.veil(b, b.math('MULTIPLY', b.math('MULTIPLY', core, torn), b.math('MULTIPLY', fade, 0.26))), mx.inputs[0])
     b.link(b.n('ShaderNodeBsdfTransparent', Color=(1, 1, 1, 1)).outputs[0], mx.inputs[1])
     b.link(e.outputs[0], mx.inputs[2])
     b.out(mx.outputs[0])
@@ -652,13 +653,15 @@ def _lanterns(name, x, y, C, r):
                 for j, py in enumerate(Yk):
                     px = a * (1 - min(abs(py) / b, 0.97) ** (SQUARE[k] or 40)) ** (1 / (SQUARE[k] or 40)) + 0.42
                     q = (x + sx * px, y + py, STAGES[k][3] - dz)
-                    by.setdefault((kd, cc[(j + row + k) % len(cc)], s2), []).append((*q, _burn(r)))
-                    (LP if row == 0 else LM).append((q[0] + sx * 0.3, q[1], q[2] - 0.7 * s2))
+                    s3 = round(s2 * float(r.choice([0.72, 0.95, 1.25], p=[0.35, 0.4, 0.25])), 2)            # (no two neighbours of one size)
+                    by.setdefault((kd, cc[(j + row + k) % len(cc)], s3), []).append((*q, _burn(r)))
+                    (LP if row == 0 else LM).append((q[0] + sx * 0.3, q[1], q[2] - 0.7 * s3))
         # lamps along the railing of the terrace at the stage's foot
         zr = STAGES[k - 1][3] + 0.93
         P, N = walk(outline(k - 1, EAVE - 0.1), 2.6, 0.0)
         for (px, py), (nx, ny) in zip(P, N):
-            by.setdefault(('lotus', 'yellow', 0.5), []).append((x + px, y + py, zr + 0.62 * 0.5, _burn(r)))
+            s3 = float(r.choice([0.34, 0.46, 0.64], p=[0.36, 0.4, 0.24]))
+            by.setdefault(('lotus', ('yellow', 'yellow', 'white', 'red')[int(r.integers(0, 4))], s3), []).append((x + px, y + py, zr + 0.62 * s3, _burn(r)))
             LF.append((x + px - nx * 0.18, y + py - ny * 0.18, zr + 0.3))
     # the base: a great lantern in every doorway, palace lanterns between the posts, small ones on the piers
     b0, h0 = STAGES[0][1], STAGES[0][3]
@@ -671,14 +674,14 @@ def _lanterns(name, x, y, C, r):
                 LP.append((x + sx * px, y + sg * (b0 + 1.1), h0 - 1.9))
         for px in (4.1, 7.35, 9.45, 11.75, 13.6):
             for sx in (-1, 1):
-                by.setdefault(('tong' if px in (7.35, 9.45) else 'fish', 'red' if px != 11.75 else 'yellow', 0.62), []).append((x + sx * px, y + sg * (b0 + 0.7), h0 - 0.75, _burn(r)))
+                by.setdefault(('tong' if px in (7.35, 9.45) else 'fish', 'red' if px != 11.75 else 'yellow', float(r.choice([0.5, 0.62, 0.84]))), []).append((x + sx * px, y + sg * (b0 + 0.7), h0 - 0.75, _burn(r)))
                 n += 1
     n = 0
     for (kind, c, s), P in sorted(by.items()):
         P = np.array(P)
         n += len(P)
         up = P[:, 2] > h0 + 0.3                                 # (above the base they hang close under the eave, on a short line)
-        for q, cord, tag in ((P[up], 0.02 if (kind, s) == ('lotus', 0.5) else 0.22, 'u'), (P[~up], None, 'b')):
+        for q, cord, tag in ((P[up], 0.02 if kind == 'lotus' and s < 0.7 else 0.22, 'u'), (P[~up], None, 'b')):
             if len(q):
                 dressing.hang(f'{name}_lan_{kind}_{c}_{int(s * 100)}{tag}', q[:, :3], C, kind, c, s, seed=int(s * 1000) + len(kind), power=0.0, gain=q[:, 3], cord=cord,
                               yaw=None if kind != 'fish' else 0.0)
@@ -714,7 +717,7 @@ def _strip(name, C, loc, sg, ln, power, col):
 def smoke(name, x, y, C, seed=5):
     """The lamps' smoke over the summit and the upper terraces, leaning south-east as the chimney smoke does."""
     r = rng(seed)
-    for i, (px, py, z, H, R) in enumerate(((-0.4, 0.5, 20.5, 19.0, 4.2), (-5.2, 0.8, 16.0, 17.0, 4.0), (5.6, 1.2, 15.6, 18.0, 4.2))):
+    for i, (px, py, z, H, R) in enumerate(((-0.4, 0.5, 17.5, 20.0, 5.6), (-5.2, 0.8, 13.5, 16.0, 4.8), (5.6, 1.2, 13.0, 17.0, 5.0))):
         n, m = 26, 16
         t = np.linspace(0, 1, n)
         ax = px + 0.42 * H * t ** 1.5 + np.cumsum(r.normal(0, 0.09, n)) * t

@@ -316,7 +316,7 @@ def market(C, L):
     lamp, goods = np.array(lamp), np.array(goods)
     c = r.choice(['red', 'yellow', 'white'], len(lamp), p=[0.55, 0.3, 0.15])
     for col in ('red', 'yellow', 'white'):
-        dressing.hang(f'Market_lamp_{col}', lamp[c == col], L, 'shadeng', col, 0.55, seed=len(col), power=70.0, gain=0.9)
+        dressing.hang(f'Market_lamp_{col}', lamp[c == col], L, 'shadeng', col, 0.55, seed=len(col), power=42.0, gain=1.2)
     c = r.choice(['red', 'yellow', 'white', 'green'], len(goods), p=[0.4, 0.25, 0.2, 0.15])
     for col in ('red', 'yellow', 'white', 'green'):
         dressing.hang(f'Market_goods_{col}', goods[c == col], L, 'shadeng' if col != 'white' else 'gongdeng', col, 0.36, seed=len(col) + 9, power=0.0, gain=0.3)
@@ -341,7 +341,7 @@ def market(C, L):
     posts.obj('Market_street_poles', [mats.mat('wood_dark')], C)
     c = r.choice(['red', 'yellow'], len(P), p=[0.7, 0.3])
     for col in ('red', 'yellow'):
-        dressing.hang(f'Market_street_{col}', P[c == col], L, 'shadeng', col, 0.75, seed=17 + len(col), power=60.0, gain=0.9)
+        dressing.hang(f'Market_street_{col}', P[c == col], L, 'shadeng', col, 0.75, seed=17 + len(col), power=13.0, gain=1.5)      # (on snow in full moonlight a stronger candle only makes a white patch)
     print(f'[market] stalls {len(S)}, people {len(items)}, lanterns {len(lamp)} + {len(goods)} for sale + {len(P)} in the street')
 
 

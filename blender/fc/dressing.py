@@ -1542,7 +1542,7 @@ def proto_plume(v=0):
         w = np.cumsum(r.normal(0, 0.24, n)) * t
         a = math.radians(-14 + r.uniform(-8, 8))                      # downwind
         P = np.c_[run * math.cos(a) - w * math.sin(a), run * math.sin(a) + w * math.cos(a), rise + 0.4 * np.sin(9 * t + v) * t]
-        R = 0.3 + 2.6 * t ** 0.7 + 6.0 * t ** 1.3
+        R = 0.45 + 3.4 * t ** 0.62 + 6.4 * t ** 1.25
         d = np.gradient(P, axis=0)
         d /= np.linalg.norm(d, axis=1)[:, None]
         A = np.cross(d, (0.3, 0.9, 0.2))
@@ -1809,8 +1809,9 @@ def m_plume(name):
     m = mats.new_mat(name)
     b = mats.NB(m.node_tree)
     uv = b.sep(b.coord('UV'))
-    # (white with the frost it carries: as grey as the brazier's it was lost against the snow and the roofs)
-    _smoke_out(b, *_smoke_line(b, uv[0], uv[1], tear=(0.05, 0.3, 0.4, 0.68), die=0.85, most=0.92), shade=((0.5, 0.51, 0.53), (0.86, 0.87, 0.89)))
+    # (white with the frost it carries: as grey as the brazier's it was lost against the snow and the roofs; but thin and torn,
+    # for a dense one drew a white stroke with a sharp edge across the town)
+    _smoke_out(b, *_smoke_line(b, uv[0], uv[1], tear=(0.17, 0.4, 0.58, 0.82), grow=0.07, die=1.25, most=0.74), shade=((0.5, 0.51, 0.53), (0.86, 0.87, 0.89)))
     m.blend_method = 'BLEND'
     return m
 
