@@ -387,11 +387,13 @@ def _peak(B, mb, x, y, z, H, R, r, snow=0.25):
     B.lay(P, N, down=0.35, out=(0.5, 0.9), scale=(0.75, 1.15), snow=snow)
 
 
-def _wash(name, C, loc, rot, sx, sy, power, col, ref=25.0, far=None):
+def _wash(name, C, loc, rot, sx, sy, power, col, ref=25.0, far=None, spread=None):
     """A broad soft light standing for a whole face of lanterns.  Its strength falls off with distance, not with its
     square - a wall of lamps thirty metres wide does not burn out the snow at its own foot.  far: it holds its strength (that
-    which a plain light has at `ref` metres) as far as this, and only then dies away."""
+    which a plain light has at `ref` metres) as far as this, and only then dies away.  spread: the opening of its beam in degrees."""
     L = bpy.data.lights.new(name, 'AREA')
+    if spread:
+        L.spread = math.radians(spread)
     L.shape = 'RECTANGLE'
     L.size, L.size_y = sx, sy
     L.energy = power
@@ -591,7 +593,8 @@ def build(name, x, y, coll_, seed=11, wash=1.0):
         # Most of it comes from the upper tiers: from up there it reaches far over the snow, falling off slowly, and throws
         # everybody's shadow away from the mountain; at its own foot it is not much brighter than twenty metres off
         _wash(name + '_wash_s', C, (x, y - b0 - 1.7, 8.6), (math.radians(60), 0, math.pi), 25.0, 12.5, 4300.0 * wash, warm)
-        _wash(name + '_wash_n', C, (x, y + b0 + 1.7, 8.6), (math.radians(60), 0, 0), 25.0, 12.5, 5000.0 * wash, warm)
+        # (to the north only on the snow: let run on as far as the 午門 it lit the whole of that wall alike, and made it a flat red board)
+        _wash(name + '_wash_n', C, (x, y + b0 + 1.7, 8.6), (math.radians(40), 0, 0), 25.0, 12.5, 4400.0 * wash, warm, spread=120.0)
         _wash(name + '_wash_key_s', C, (x, y - b0 - 1.7, 14.5), (math.radians(78), 0, math.pi), 4.0, 3.0, 1300.0 * wash, warm, far=78.0)
         for sx in (-1, 1):
             _wash(name + f'_wash_{"we"[sx > 0]}', C, (x + sx * (a0 + 1.9), y, 7.5), (down, 0, -sx * math.pi / 2), 9.0, 10.0, 2800.0 * wash, warm)

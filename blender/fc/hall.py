@@ -471,6 +471,8 @@ class Hall:
             pw = float(np.clip(0.3 * bwc, 0.9, 2.2)) * (1.0 if not s['double'] else 1.05)
             ph = pw * 2.25
             pz1 = plaque_top
+            if not s['double'] and ph > pz1 - zbb - 0.05:                    # (it covers the brackets and the painted beams, and ends with them)
+                pw, ph = pw * (pz1 - zbb - 0.05) / ph, pz1 - zbb - 0.05
             pz0 = pz1 - ph
             # it hangs leaning out over whoever reads it from below: its foot on the lintel, its head held off by hooks
             yb = plaque_y - 0.3

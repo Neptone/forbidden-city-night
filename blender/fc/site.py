@@ -1559,7 +1559,8 @@ def festival(C, H, gates):
     # level: how brightly a building is lit - the great halls of the axis lead, the gates follow, the
     # side buildings keep a watchman's light
     # inside: every other one hangs in the depth of the porch (廊下) and not under the eave (簷下).  Seven metres from the doors a
-    # row of lanterns lights them evenly from end to end; at three each throws a pool of its own, with the columns dark before it
+    # row of lanterns lights them evenly from end to end; at three each throws a pool of its own, with the columns dark before it.
+    # 'all': all but the middle one.  One rule for every building of the axis: a lantern hangs before a wall, and that wall is lit
     def eave_lanterns(h, back=False, kind='gongdeng', color='red', scale=None, every=1, seed=0, level=1.0, inside=False):
         I = h.info
         if level > 0.4 and h.name + '_body' in bpy.data.objects:
@@ -1572,6 +1573,8 @@ def festival(C, H, gates):
         nb = len(xs) - 1
         for side in ((-1, 1) if back else (-1,)):
             y_eave, y_deep = (ys[0] - 1.1, (ys[0] + ys[1]) / 2) if side < 0 else (ys[-1] + 1.1, (ys[-1] + ys[-2]) / 2)
+            if h.s['gate']:                                      # (a gate's doors stand on its middle line, two bays in)
+                y_deep = I['door_y'] + side * min(3.0, abs((ys[0] if side < 0 else ys[-1]) - I['door_y']) - 0.6)
             k = int(rr.integers(0, every))
             for i, (a, b) in enumerate(zip(xs[:-1], xs[1:])):
                 if every > 1:
@@ -1590,7 +1593,7 @@ def festival(C, H, gates):
                     key = ('gongdeng', color, round(sc * 1.18, 2), burn)
                 else:
                     key = (kind if rr.random() < 0.7 else ('shadeng' if kind == 'gongdeng' else 'gongdeng'), color, round(sc * rr.choice([0.85, 0.95]), 2), burn)
-                deep = inside and int(round(out)) % 2 == 1
+                deep = out > 0.6 if inside == 'all' else inside and int(round(out)) % 2 == 1
                 yy = y_deep if deep else y_eave
                 key += (deep, side)
                 drop = rr.uniform(-0.12, 0.2) * sc + (0.85 * sc if out < 0.6 else 0.0)          # (the middle one well below the name board)
@@ -1602,13 +1605,13 @@ def festival(C, H, gates):
                     groups.setdefault(key, []).append(((a + b) / 2, yy, zb - drop))
         for gi, ((kd, col, s_, burn, deep, side), pts) in enumerate(sorted(groups.items())):
             P = xf(np.array(pts), h.M)
-            power, gain = {'a': (44.0, 0.45), 'b': (25.0, 0.0), 'c': (10.0, -0.4), 'd': (2.5, -0.82)}[burn]
+            power, gain = {'a': (44.0, 0.45), 'b': (31.0, 0.1), 'c': (19.0, -0.25), 'd': (9.0, -0.55)}[burn]
             if kd == 'shadeng':                    # (a round gauze lantern's skin is farther from its candle)
                 gain = 1.7 + 1.6 * gain
             if inside:
                 power, gain = power * (0.24 if deep else 0.42), gain + (1.0 if kd == 'gongdeng' else 0.5)
             if side > 0:                           # the lamps of the north porches lead the eye up the axis from the hill (S11)
-                power *= 2.4
+                power *= 1.5
             # the lanterns themselves are the brightest thing under the eaves; what they throw on the doors
             # behind is a pool each, with the dark between them
             dressing.hang(f'{h.name}_lan{"" if gi == 0 else "_" + str(gi)}', P, L, kd, col, s_, seed=(sum(map(ord, h.name)) + gi) % 1000, yaw=h.rz,
@@ -1617,10 +1620,10 @@ def festival(C, H, gates):
               'wenlou', 'wulou', 'huiji_men', 'guiji_men', 'jingyun_men', 'longzong_men', 'wenhua', 'wuying', 'zhongzuo', 'zhongyou',
               'houzuo', 'houyou', 'yuntai', 'rijing', 'yuehua', 'quezuo', 'queyou', 'wenhua_men', 'wuying_men'):
         if k in H:
-            lv = {'huangji': 1.5, 'qianqing': 0.9, 'huangji_men': 0.8, 'qianqing_men': 0.7, 'jianji': 0.6, 'kunning': 0.5, 'zhongji': 0.5, 'jiaotai': 0.5}.get(k, 0.32)
+            lv = {'huangji': 1.5, 'qianqing': 1.2, 'huangji_men': 1.3, 'qianqing_men': 1.2, 'jianji': 1.1, 'kunning': 0.8, 'zhongji': 0.9, 'jiaotai': 0.5}.get(k, 0.32)
             # (the halls of the axis are hung on both faces: from the hill in the north they are seen one over another)
             eave_lanterns(H[k], back=k in ('huangji', 'zhongji', 'jianji', 'huangji_men', 'qianqing', 'jiaotai', 'kunning', 'kunning_men', 'qinan'),
-                          level=lv, every=1 if lv > 0.4 else 2, inside=k == 'huangji')
+                          level=lv, every=1 if lv > 0.4 else 2, inside={'huangji': True, 'qianqing': True, 'kunning': True, 'jianji': 'all', 'zhongji': 'all', 'huangji_men': 'all', 'qianqing_men': 'all'}.get(k, False))
     for k, g in gates.items():
         lv = {'wumen': 0.45, 'chengtian': 0.5, 'duan': 0.4}.get(k, 0.22)      # 玄武 / 東華 / 西華: a few lamps for the guard
         eave_lanterns(g, back=lv > 0.3, kind='shadeng', color='red', level=lv, every=1 if lv > 0.3 else 3)
@@ -1636,7 +1639,7 @@ def festival(C, H, gates):
     #    crossbar (the tiered lantern trees read from the air as a line of pylons)
     r = rng(71)
     tian = [(-27, Y['duan'] + 58, 0), (28, Y['duan'] + 64, 0), (-33, -738, 0), (32, -744, 0), (-40, -421, 0), (41, -417, 0)]
-    dressing.masts('Dengshu', tian, L, seed=72, h=11.0, n=3, scale=0.85)
+    dressing.masts('Dengshu', tian, L, seed=72, h=9.5)
     # and in the great court before the 皇極殿 four 天燈 - a tall mast each with one big palace
     # lantern hoisted to the crossbar and a silk streamer, as the court set up for the New Year -
     # so the festival carries on through the 皇極門 and the court is not a dark, empty field
@@ -1661,7 +1664,7 @@ def festival(C, H, gates):
     #    it lights the vermilion leaves, their gilt studs and the jambs (well above the knockers, which
     #    would burn out beside it)
     dressing.door_lanterns('Wumen_door_lan', [(0, -503.6, 10.0), (-13, -503.6, 8.5), (13, -503.6, 8.5), (-39.6, -512.9, 7.4), (39.6, -512.9, 7.4)], L, 1.1, 0.9, seed=43,
-                           power=[52.0, 34.0, 22.0, 5.0, 7.5], gain=[0.9, 0.5, 0.2, 0.2, 0.4])
+                           power=[105.0, 68.0, 46.0, 9.0, 13.0], gain=[0.9, 0.5, 0.2, 0.2, 0.4])
     for (nm, yf, arches, drop, power) in (
             ('Duan', Y['duan'] - 11.8, [(0, 10.0), (-14, 8.5), (14, 8.5), (-27, 7.1), (27, 7.1)], 0.8, 70.0),
             ('Chengtian', Y['chengtian'] - 16.2, [(0, 10.75), (-14, 9.25), (14, 9.25), (-27, 7.75), (27, 7.75)], 0.9, 75.0),
@@ -1683,11 +1686,13 @@ def festival(C, H, gates):
                         [-sx * math.pi / 2 for sx in (-1, 1) for _ in (0, 1)], L, seed=45, scale=0.8)
     # palace lanterns on dragon-armed posts stand close under the red walls of the 午門 and the 承天門, between the openings:
     # each throws a small hot pool on the plaster at its own height and on the snow at its foot, dying half-way up the
-    # wall, and no two burn alike.  The lantern itself is the brightest thing there, and of pale silk: a red one is lost on the red wall
-    for nm, yw, posts in (('Wumen', -506.5, ((-18.3, 1.0), (-6.1, 0.5), (5.9, 0.8), (17.7, 0.35))),
-                          ('Chengtian', Y['chengtian'] - 20.4, ((-33.0, 0.3), (-20.4, 0.75), (-7.2, 1.0), (7.0, 0.55), (20.7, 0.9), (32.6, 0.25)))):
+    # wall, and no two burn alike.  The lantern itself is the brightest thing there, and of pale silk: a red one is lost on the red wall.
+    # (Those of the 午門 are what lights its wall: strong about the middle door, gone half-way up and along the wings)
+    for nm, yw, w, posts in (('Wumen', -506.5, 105.0, ((-18.3, 0.9), (-6.1, 0.75), (5.9, 1.0), (17.7, 0.6))),
+                          ('Chengtian', Y['chengtian'] - 20.4, 18.0, ((-33.0, 0.3), (-20.4, 0.75), (-7.2, 1.0), (7.0, 0.55), (20.7, 0.9), (32.6, 0.25)))):
         k = np.array([q[1] for q in posts])
-        dressing.lamp_posts(nm + '_door', [(x, yw - 2.35 - 0.12 * math.sin(3 * x), 0.0) for x, _ in posts], 0.0, L, seed=41, scale=0.8, power=18.0 * k, gain=0.8 + 1.2 * k, pale=True)
+        off = 3.7 if nm == 'Wumen' else 2.35
+        dressing.lamp_posts(nm + '_door', [(x, yw - off - 0.12 * math.sin(3 * x), 0.0) for x, _ in posts], 0.0, L, seed=41, scale=0.8, power=w * k, gain=0.8 + 1.2 * k, pale=True)
     # (no lanterns on the 午門 parapets: arms fixed to the wall read as modern sconces; the wall
     # is lit from the forecourt by the dragon-post lanterns and the 鳌山)
     # (the 長安左門 and 長安右門, at the ends of the 天街: without lamps their snowy roofs hung in the dark by themselves)
@@ -1754,7 +1759,7 @@ def build_all(parent=None, lod='full'):
     people.FOOTFALL.extend(ming.footpaths() + yards.FOOT + yamen.FOOT + _world.get('garden_foot', []))
     # charcoal braziers in the 午門 forecourt, south of the 鳌山 crowd (after populate: their trodden
     # rings go into the footfall list it resets)
-    dressing.braziers('Braziers', BRAZIERS, coll('Festival_fire', root))
+    dressing.braziers('Braziers', BRAZIERS, coll('Festival_fire', root), power=[52.0] * 4 + [125.0, 125.0])          # (those before the gate light the foot of its wall)
     # bronze vats and incense burners in the main courtyards
     dressing.vats('Vats', [(-48, -150, 0), (48, -150, 0), (-30, 130, 0), (30, 130, 0), (-50, -280, 0), (50, -280, 0), (-23.5, Y['qianqing_men'] - 6.5, 0), (23.5, Y['qianqing_men'] - 6.5, 0)], C_main)
     dressing.objects('Incense', 'incense', [(-20, Y['huangji'] - 24, 8.13), (20, Y['huangji'] - 24, 8.13)], 0.0, C_main)

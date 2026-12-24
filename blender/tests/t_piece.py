@@ -172,11 +172,13 @@ if piece == 'trees':
     for x, y in ((-3, -628), (5, -626)):
         lt = bpy.data.lights.new('l', 'POINT'); lt.energy = 250; lt.color = (1, 0.45, 0.2); lt.shadow_soft_size = 0.1
         o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (x, y, 2.6)
+if piece == 'post':                           # a lamp post of the terrace, its dragon-headed arm
+    dressing.lamp_posts('P_Santai', [(0.0, -628.0, 0.0)], float(kw.get('yaw', 1.57)), C, seed=74, scale=0.8)
 if piece == 'mast':
     if 'big' in kw:                           # the tall one of the great court
         dressing.tiandeng('T', [(0.0, -628.0, 0.0)], C, seed=76)
     else:
-        dressing.masts('M', [(-2.2, -628.0, 0.0), (2.6, -621.0, 0.0)], C, h=7.0, n=2)
+        dressing.masts('M', [(-2.2, -628.0, 0.0), (2.6, -621.0, 0.0)], C, h=9.5)
 if piece == 'paifang':                        # the seven-storey lantern archway before the 乾清宮
     from fc import caifang
     caifang.stand('Paifang', 0.0, -628.0, 0.0, C)

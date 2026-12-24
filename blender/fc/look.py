@@ -13,7 +13,8 @@ LOOK = dict(
     clouds=0.35, moon=1.12, moon_col=(0.6, 0.76, 1.0), exposure=0.8, mist_start=40.0, mist_depth=3400.0, mist_falloff='LINEAR',
     # haze (env.haze_group): loss per kilometre in the clear air, and in the smoke lying on the city
     # (at the ground; it thins to a third in haze_top metres)
-    haze_air=0.17, haze_low=0.62, haze_top=15.0,
+    # (haze_mist: in the frost mist outside the walls, for the views from above; set shot by shot, see shots.SKY)
+    haze_air=0.17, haze_low=0.62, haze_top=15.0, haze_mist=0.0,
     # fog None: the haze takes the colour of the horizon sky as the camera sees it, so the far
     # city fades into the sky with no line where the ground ends
     fog=None, fog_max=1.0, fog_gain=1.02, glare=0.85, halo=0.6, vignette=0.36,
@@ -41,7 +42,7 @@ def _f(v):
 
 
 # judged on the film's views with the light of each kind of lamp laid in by itself (tests/t_grade.py g_hall=1.7 ...)
-LEVELS = {'market': 1.4, 'row': 1.8, 'fire': 2.2, 'hall': 1.7, 'door': 1.8, 'post': 1.8, 'mast': 1.4, 'glow': 1.6}
+LEVELS = {'market': 0.8, 'row': 1.8, 'fire': 1.7, 'hall': 1.7, 'door': 1.8, 'post': 1.8, 'mast': 0.7, 'glow': 1.6}
 
 
 def apply(**over):
@@ -77,11 +78,12 @@ def apply(**over):
     sc.view_settings.view_transform = P['view']
     sc.view_settings.look = P['vlook']
     env.haze_outputs()
-    env.set_haze(P['haze_air'], P['haze_low'], P['haze_top'])
+    env.set_haze(P['haze_air'], P['haze_low'], P['haze_top'], P['haze_mist'])
     env.compositor(fog_color=P['fog'], fog_max=P['fog_max'], glare=P['glare'], halo=P['halo'], vignette=P['vignette'],
                    shadow_desat=P['shadow_desat'], desat_lo=P['desat_lo'], desat_hi=P['desat_hi'], desat_tint=P['desat_tint'], pale=P['pale'], amber=P['amber'],
                    lacquer=P['lacquer'], snow_cool=P['snow_cool'], snow_pale=P['snow_pale'], snow_two=P['snow_two'],
-                   dawn_col=tuple(v * P['sky'] * P['sky_cam'] for v in env.DAWN_FOOT), dawn=P['dawn'])
+                   dawn_col=tuple(v * P['sky'] * P['sky_cam'] for v in env.DAWN_FOOT), dawn=P['dawn'],
+                   mist_col=env.mist_light(P['moon'], P['moon_el']), moon=P['moon'])
     # how strong each kind of lamp is beside the others (LEVELS, by the names of env.LAMP_GROUPS): a lamp takes its kind from
     # what it hangs on
     kind = {ob.data.name: env.lamp_kind(ob.name) for ob in sc.objects if ob.type == 'LIGHT'}

@@ -289,7 +289,9 @@ def haze_group():
     even frost haze, plus a low layer of moonlit chimney smoke over the city - thick at the ground,
     gone a little above the roofs, lying in banks - so far courts sink into it while the great halls
     stand clear, from the air as from the ground.  Values (named nodes): air, low = loss per
-    kilometre; top = height in metres over which the smoke thins to a third."""
+    kilometre; top = height in metres over which the smoke thins to a third.
+    mist: for the views from above, the loss per kilometre in the frost mist that lies a few metres deep in the streets and on
+    the ice outside the palace, in long level banks; moonlit, it is brighter than the air (output Mist: its share)."""
     g = bpy.data.node_groups.get('FC_Haze')
     if g:
         return g
@@ -297,6 +299,7 @@ def haze_group():
     g.use_fake_user = True
     g.interface.new_socket('Haze', in_out='OUTPUT', socket_type='NodeSocketFloat')
     g.interface.new_socket('Dawn', in_out='OUTPUT', socket_type='NodeSocketFloat')
+    g.interface.new_socket('Mist', in_out='OUTPUT', socket_type='NodeSocketFloat')
     b = NB(g)
 
     def val(name, v):
@@ -304,7 +307,7 @@ def haze_group():
         nd.name = nd.label = name
         nd.outputs[0].default_value = v
         return nd.outputs[0]
-    air, low, top = val('air', 0.2), val('low', 0.7), val('top', 16.0)
+    air, low, top, mist = val('air', 0.2), val('low', 0.7), val('top', 16.0), val('mist', 0.0)
     D = b.N.new('ShaderNodeCameraData').outputs['View Distance']
     pos = b.sep(b.geom('Position'))
     zp = b.math('MAXIMUM', pos[2], -3.0)
@@ -312,9 +315,12 @@ def haze_group():
     # mean density of the layer along the line of sight, exp(-z/top) integrated between the two heights
     lo = b.math('MINIMUM', zp, zc)
     dz = b.math('MAXIMUM', b.math('ABSOLUTE', b.math('SUBTRACT', zc, zp)), 0.5)
-    e1 = b.math('EXPONENT', b.math('DIVIDE', b.math('MULTIPLY', lo, -1.0), top))
-    e2 = b.math('EXPONENT', b.math('DIVIDE', b.math('MULTIPLY', b.math('ADD', lo, dz), -1.0), top))
-    E = b.math('DIVIDE', b.math('MULTIPLY', top, b.math('SUBTRACT', e1, e2)), dz)
+
+    def layer(top):
+        e1 = b.math('EXPONENT', b.math('DIVIDE', b.math('MULTIPLY', lo, -1.0), top))
+        e2 = b.math('EXPONENT', b.math('DIVIDE', b.math('MULTIPLY', b.math('ADD', lo, dz), -1.0), top))
+        return b.math('DIVIDE', b.math('MULTIPLY', top, b.math('SUBTRACT', e1, e2)), dz)
+    E = layer(top)
     # the smoke lies in banks a few hundred metres long, drawn out by the north-west wind
     p2 = b.comb(b.math('MULTIPLY', b.math('ADD', pos[0], b.math('MULTIPLY', pos[1], 0.6)), 0.0042),
                 b.math('MULTIPLY', b.math('SUBTRACT', pos[1], b.math('MULTIPLY', pos[0], 0.6)), 0.0085), 0.0)
@@ -322,9 +328,20 @@ def haze_group():
     # and thicker over one yard than over the next
     bank = b.math('MULTIPLY', bank, b.maprange(b.noise(p2, 5.5, 3, 0.55, dims='2D'), 0.32, 0.68, 0.45, 1.55, 'SMOOTHSTEP'))
     tau = b.math('MULTIPLY', b.math('MULTIPLY', D, 0.001), b.math('ADD', air, b.math('MULTIPLY', b.math('MULTIPLY', low, E), bank)))
+    # the frost mist: none within the palace walls and along the axis south of them, full from some 250 m outside; seen only from
+    # above it, and less and less of it where the air itself has swallowed the ground
+    ax, ay = b.math('ABSOLUTE', pos[0]), b.math('ABSOLUTE', pos[1])
+    out = b.maprange(b.math('MAXIMUM', b.math('SUBTRACT', ax, 376.0), b.math('SUBTRACT', ay, 480.0)), -30.0, 260.0, 0.0, 1.0, 'SMOOTHSTEP')
+    south = b.math('MULTIPLY', b.math('LESS_THAN', pos[1], -470.0), b.math('GREATER_THAN', pos[1], -1950.0))
+    out = b.math('MULTIPLY', out, b.mixf(south, 1.0, b.maprange(ax, 70.0, 300.0, 0.0, 1.0, 'SMOOTHSTEP')))
+    lie = b.maprange(b.noise(p2, 0.62, 5, 0.6, dims='2D'), 0.36, 0.66, 0.12, 1.9, 'SMOOTHSTEP')
+    lie = b.math('MULTIPLY', b.math('MULTIPLY', lie, out), b.math('MULTIPLY', b.maprange(zc, 14.0, 45.0, 0.0, 1.0, 'SMOOTHSTEP'), b.maprange(D, 1500.0, 4500.0, 1.0, 0.25)))
+    tm = b.math('MULTIPLY', b.math('MULTIPLY', D, 0.001), b.math('MULTIPLY', b.math('MULTIPLY', mist, layer(6.5)), lie))
+    tau = b.math('ADD', tau, tm)
     hz = b.math('SUBTRACT', 1.0, b.math('EXPONENT', b.math('MULTIPLY', tau, -1.0)))
     o = b.N.new('NodeGroupOutput')
     b.link(hz, o.inputs[0])
+    b.link(b.math('MULTIPLY', hz, b.math('DIVIDE', tm, b.math('MAXIMUM', tau, 1e-5))), o.inputs[2])
     # and how much of that air lies toward the sunrise, for first light in it (as in world()): only of the far air, high enough
     # to be reached by it; what hangs between the near roofs is still night's
     far = b.math('MULTIPLY', hz, b.maprange(hz, 0.34, 0.95, 0.0, 1.0, 'SMOOTHSTEP'))
@@ -338,7 +355,7 @@ HAZE_FIXED = {'moon': 0.0, 'far_hills': 0.8}
 def haze_outputs():
     """Give every material the haze output, and the view layer the pass that collects it."""
     vl = bpy.context.scene.view_layers[0]
-    for nm in ('haze', 'dawn'):
+    for nm in ('haze', 'dawn', 'mist'):
         if nm not in [a.name for a in vl.aovs]:
             a = vl.aovs.add()
             a.name = nm
@@ -356,7 +373,7 @@ def haze_outputs():
             continue
         gn = nt.nodes.new('ShaderNodeGroup')
         gn.node_tree = g
-        own = gn.outputs[:2]
+        own = gn.outputs[:3]
         veil = nt.nodes.get('veil')
         if veil:
             # Smoke and flame: the pass adds up what every surface along the way gives, down to the first that covers more than
@@ -367,7 +384,7 @@ def haze_outputs():
             thick.inputs[1].default_value = 0.5
             nt.links.new(veil.outputs[0], thick.inputs[0])
             own = []
-            for q in gn.outputs[:2]:
+            for q in gn.outputs[:3]:
                 k = nt.nodes.new('ShaderNodeMath')
                 k.operation = 'MULTIPLY'
                 nt.links.new(q, k.inputs[0])
@@ -380,10 +397,10 @@ def haze_outputs():
                 nt.links.new(gn.outputs[0], k.inputs[1])
                 nt.links.new(k.outputs[0], veil.inputs[1])
         nt.links.new(own[0], o.inputs['Value'])
-        if len(own) > 1:
+        for nm, q in zip(('dawn', 'mist'), own[1:]):
             o = nt.nodes.new('ShaderNodeOutputAOV')
-            o.aov_name = 'dawn'
-            nt.links.new(own[1], o.inputs['Value'])
+            o.aov_name = nm
+            nt.links.new(q, o.inputs['Value'])
 
 
 def veil(b, dens, smoke=True):
@@ -393,14 +410,20 @@ def veil(b, dens, smoke=True):
     return q
 
 
-def set_haze(air, low, top):
+def set_haze(air, low, top, mist=0.0):
     g = haze_group()
-    for k, v in (('air', air), ('low', low), ('top', top)):
+    for k, v in (('air', air), ('low', low), ('top', top), ('mist', mist)):
         g.nodes[k].outputs[0].default_value = v
 
 
+def mist_light(moon, el):
+    """What frost mist sends back of a moon of this strength at this height, over and above the colour of the air."""
+    k = 0.052 * moon * min(1.0, 2.0 * math.sin(math.radians(el))) / 0.7476
+    return tuple(k * v for v in MOONLIGHT)
+
+
 MOONLIGHT, LAMPLIGHT = (0.6, 0.76, 1.0), (1.0, 0.64, 0.33)         # the lights of the scene, as look.apply colours them
-SNOW_MOON, SNOW_FAINT, SNOW_LAMP = (0.52, 0.81, 1.45), (0.9, 0.97, 1.18), (1.0, 0.655, 0.29)      # and snow under them: moon, weak lamp, strong lamp
+SNOW_MOON, SNOW_FAINT, SNOW_LAMP = (0.52, 0.81, 1.45), (0.9, 0.97, 1.18), (1.0, 0.62, 0.24)      # and snow under them: moon, weak lamp, strong lamp
 SNOW_WARM = (0.05, 0.3)                                               # how much lamplight counts as weak, and as strong
 SNOW_RATIO = (0.5, 0.82)                                              # and where it outshines the moon by this share, it is seen as lamplight however weak
 SNOW_DIM = (0.02, 0.15, 0.25)                                            # (but less so the weaker it is: a glimmer of orange in deep shade is brown, and snow turns to earth)
@@ -414,7 +437,7 @@ def _unit(c):
 
 
 def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, halo=0.0, vignette=0.35, grade=True, shadow_desat=0.0,
-               desat_lo=0.02, desat_hi=0.2, desat_tint=(0.93, 0.98, 1.08), pale=0.0, amber=0.0, lacquer=0.0, snow_cool=0.0, snow_pale=0.0, snow_two=0.0, dawn_col=(0.0, 0.0, 0.0), dawn=0.0):
+               desat_lo=0.02, desat_hi=0.2, desat_tint=(0.93, 0.98, 1.08), pale=0.0, amber=0.0, lacquer=0.0, snow_cool=0.0, snow_pale=0.0, snow_two=0.0, dawn_col=(0.0, 0.0, 0.0), dawn=0.0, mist_col=(0.0, 0.0, 0.0), moon=0.0):
     sc = bpy.context.scene
     ng = bpy.data.node_groups.get('FC_Comp')
     if ng:
@@ -584,13 +607,16 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, halo=0
     L.new(mf.outputs[0], mix.inputs[0])
     L.new(img, mix.inputs[6])
     L.new(fogp.outputs[2], mix.inputs[7])
-    if 'dawn' in rl.outputs:                                          # first light in the haze, as in the sky behind it
+    # first light in the haze, as in the sky behind it; moonlight in the frost mist
+    for nm, tag, c0, c1 in (('dawn', 'dawn_fog', tuple(dawn_col), tuple(v * dawn for v in dawn_col)), ('mist', 'mist_fog', (moon,), tuple(mist_col))):
+        if nm not in rl.outputs:
+            continue
         dl = N.new('ShaderNodeMix')
         dl.data_type, dl.blend_type = 'RGBA', 'MULTIPLY'
         dl.inputs[0].default_value = 1.0
-        dl.inputs[6].default_value = (*(v * dawn for v in dawn_col), 1.0)
-        dl['dawn_fog'] = tuple(dawn_col)                              # (keyed per shot by shots.bake_sky)
-        L.new(rl.outputs['dawn'], dl.inputs[7])
+        dl.inputs[6].default_value = (*c1, 1.0)
+        dl[tag] = c0                                                  # (keyed per shot by shots.bake_sky)
+        L.new(rl.outputs[nm], dl.inputs[7])
         both = N.new('ShaderNodeMix')
         both.data_type, both.blend_type = 'RGBA', 'ADD'
         both.inputs[0].default_value = 1.0
@@ -786,10 +812,10 @@ def raw_layers(sc, folder, name, groups=()):
     fo.directory, fo.file_name = os.path.abspath(folder), name + '_'
     f = fo.format
     f.media_type, f.file_format, f.color_mode, f.color_depth, f.exr_codec = 'IMAGE', 'OPEN_EXR', 'RGBA', '32', 'NONE'
-    for nm, sk in (('image', 'Image'), ('colour', 'Diffuse Color'), ('emit', 'Emission'), ('haze', 'haze'), ('dawn', 'dawn'), ('sky', 'Environment')):
+    for nm, sk in (('image', 'Image'), ('colour', 'Diffuse Color'), ('emit', 'Emission'), ('haze', 'haze'), ('dawn', 'dawn'), ('mist', 'mist'), ('sky', 'Environment')):
         if sk not in rl.outputs:
             continue
-        fo.file_output_items.new('FLOAT' if nm in ('haze', 'dawn') else 'RGBA', nm)
+        fo.file_output_items.new('FLOAT' if nm in ('haze', 'dawn', 'mist') else 'RGBA', nm)
         ng.links.new(rl.outputs[sk], fo.inputs[nm])
     for g in groups:
         dn = ng.nodes.new('CompositorNodeDenoise')

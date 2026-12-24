@@ -666,17 +666,22 @@ def m_coping_snow(name, tile=(0.27, 0.145, 0.032)):
     k = b.maprange(n, 0.25, 0.75, 0.86, 1.0)
     uv = b.sep(b.coord('UV'))                                            # (metres along the wall, place on the slopes: see site._coping_snow)
     roll = b.math('MULTIPLY_ADD', b.math('COSINE', b.math('MULTIPLY', uv[0], 2 * math.pi / 0.26)), 0.5, 0.5)
-    # it broke along a soft, wandering line, each roll of tile holding a hand's breadth more or less than its neighbour, and only here
-    # and there right from the ridge (tall teeth side by side looked like claws); whole stretches of wall hold less than others
+    # it broke along a soft, wandering line that hangs a little lower in the channels between the rolls, and only here and there
+    # right from the ridge; whole stretches of wall hold less than others.  (Steps from roll to roll made it a row of teeth.)
     big = b.noise(pos, 0.035, 3, 0.6)
     p1 = b.comb(uv[0], b.math('MULTIPLY', b.math('SIGN', uv[1]), 40.0), 0.0)            # (the same all the way down the slope)
     slide = b.math('ADD', b.noise(p1, 0.36, 2, 0.45), b.math('MULTIPLY', b.math('SUBTRACT', big, 0.5), 0.5))
-    each = b.white(b.comb(b.math('FLOOR', b.math('DIVIDE', uv[0], 0.26)), b.math('SIGN', uv[1]), 0.0))
-    top = b.math('ADD', b.maprange(slide, 0.5, 0.74, 1.12, 0.1), b.math('MULTIPLY', b.math('SUBTRACT', each, 0.5), 0.13))
-    gone = b.maprange(b.math('SUBTRACT', b.math('ADD', b.math('ABSOLUTE', uv[1]), b.math('MULTIPLY', b.math('SUBTRACT', n, 0.5), 0.05)),
-                             b.math('ADD', top, b.math('MULTIPLY', b.math('SUBTRACT', 1.0, roll), 0.05))), 0.0, 0.035, 0.0, 1.0)
+    lump = b.noise(p1, 1.5, 2, 0.5)
+    top = b.math('ADD', b.maprange(slide, 0.5, 0.74, 1.12, 0.1), b.math('MULTIPLY', b.math('SUBTRACT', lump, 0.5), 0.34))
+    under = b.math('SUBTRACT', b.math('ADD', b.math('ABSOLUTE', uv[1]), b.math('MULTIPLY', b.math('SUBTRACT', n, 0.5), 0.05)),
+                   b.math('ADD', top, b.math('MULTIPLY', b.math('SUBTRACT', 1.0, roll), 0.045)))
+    gone = b.maprange(under, 0.0, 0.035, 0.0, 1.0)
     dull = b.maprange(roll, 0.1, 0.8, 0.28, 1.35)
+    dull = b.math('MULTIPLY', dull, b.maprange(under, 0.02, 0.2, 0.3, 1.0, 'SMOOTHSTEP'))      # (in the shade of the slab above)
     t = b.mixc(1.0, tile, b.comb(dull, dull, dull), 'MULTIPLY')
+    # crumbs of it are left on the bared tiles, most of them in the channels
+    left = b.math('MULTIPLY', b.maprange(b.noise(pos, 5.5, 3, 0.6), 0.56, 0.64, 0.0, 0.85), b.maprange(roll, 0.25, 0.6, 1.0, 0.0))
+    t = b.mixc(left, t, SNOW['col'])
     c = b.mixc(gone, b.mixc(1.0, SNOW['col'], b.comb(k, k, k), 'MULTIPLY'), t)
     lie = b.math('ADD', b.math('MULTIPLY', n, 0.036), b.math('MULTIPLY', gone, b.math('SUBTRACT', b.math('MULTIPLY', roll, 0.05), 0.09)))
     b.out(b.principled(base=c, rough=b.mixf(gone, 0.68, 0.4), normal=b.bump(lie, 0.8, 1.0)))
@@ -976,14 +981,14 @@ def m_wall_red(name):
     c = b.mixc(b.maprange(n, 0.25, 0.75, 0, 1), (0.262, 0.046, 0.030), (0.186, 0.031, 0.022))
     # broad tides of faded and fresh limewash, metres across
     tide = b.noise(b.comb(b.math('MULTIPLY', h, 0.11), b.math('MULTIPLY', z, 0.16), 3.0), 1.0, 4, 0.6)
-    k = b.maprange(tide, 0.3, 0.7, 0.74, 1.22)
+    k = b.maprange(tide, 0.3, 0.7, 0.6, 1.28)
     c = b.mixc(1.0, c, b.comb(k, k, b.math('MULTIPLY', k, 1.02)), 'MULTIPLY')
     # stretches re-plastered in other years, no two alike and none with a ruled edge: they show as a slightly
     # different red, feathered where the trowel ran out
     wob = b.math('ADD', b.math('MULTIPLY', b.math('SUBTRACT', b.noise(pos, 0.45, 3, 0.6), 0.5), 5.0), b.math('MULTIPLY', b.math('SUBTRACT', b.noise(pos, 3.0, 3, 0.65), 0.5), 0.7))
     pn = b.noise(b.comb(b.math('MULTIPLY', b.math('ADD', h, wob), 0.075), b.math('MULTIPLY', b.math('ADD', z, b.math('MULTIPLY', wob, 0.6)), 0.16), 7.0), 1.0, 2, 0.5)
-    c = b.mixc(b.maprange(pn, 0.6, 0.655, 0.0, 0.24), c, (0.31, 0.074, 0.046))
-    c = b.mixc(b.maprange(pn, 0.4, 0.35, 0.0, 0.26), c, (0.125, 0.027, 0.021))
+    c = b.mixc(b.maprange(pn, 0.6, 0.655, 0.0, 0.42), c, (0.31, 0.074, 0.046))
+    c = b.mixc(b.maprange(pn, 0.4, 0.35, 0.0, 0.48), c, (0.105, 0.025, 0.02))
     # rain and thaw let down from the coping: dark runs, each its own length and width
     r_ = b.sep(b.attr('Col'))[0]
     d = b.math('MULTIPLY', b.math('SUBTRACT', 1.0, r_), 10.0)
@@ -991,7 +996,7 @@ def m_wall_red(name):
     drip = b.maprange(b.math('DIVIDE', d, ln), 0.25, 1.0, 1.0, 0.0, 'SMOOTHSTEP')
     fine = b.maprange(b.noise(b.comb(b.math('MULTIPLY', h, 3.4), b.math('MULTIPLY', z, 0.12), 0.0), 1.0, 3, 0.6), 0.36, 0.62, 0.25, 1.0)
     run = b.math('MULTIPLY', b.math('MULTIPLY', drip, fine), b.math('GREATER_THAN', r_, 0.002))
-    c = b.mixc(b.math('MULTIPLY', run, 0.62), c, (0.062, 0.021, 0.018))
+    c = b.mixc(b.math('MULTIPLY', run, 0.82), c, (0.05, 0.018, 0.016))
     # soot and damp in a band right under the eave of the coping
     c = b.mixc(b.math('MULTIPLY', b.maprange(d, 0.0, 0.5, 0.45, 0.0), b.math('GREATER_THAN', r_, 0.002)), c, (0.05, 0.02, 0.018))
     # flaked patches where the pink lime coat shows
@@ -1000,7 +1005,7 @@ def m_wall_red(name):
     # damp rising from the foot, its edge a tide line of lime bloom (返碱)
     rise = b.math('ADD', b.maprange(b.noise(b.comb(b.math('MULTIPLY', h, 0.35), 0.0, 1.0), 1.0, 4, 0.6), 0.3, 0.7, 0.9, 2.5),
                   b.math('MULTIPLY', b.math('SUBTRACT', patch, 0.5), 0.8))
-    c = b.mixc(b.maprange(b.math('SUBTRACT', rise, z), 0.0, 0.7, 0.0, 0.5), c, (0.085, 0.032, 0.027))
+    c = b.mixc(b.maprange(b.math('SUBTRACT', rise, z), 0.0, 0.7, 0.0, 0.7), c, (0.075, 0.029, 0.025))
     line = b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', z, rise)), 0.0, 0.55, 1.0, 0.0, 'SMOOTHSTEP')
     c = b.mixc(b.math('MULTIPLY', line, b.maprange(b.noise(pos, 1.3, 4, 0.65), 0.46, 0.72, 0.0, 0.3)), c, (0.33, 0.2, 0.17))
     # tonight's snow, blown against the foot and caught in the rough of the plaster
@@ -1483,6 +1488,22 @@ def m_gold(name):
     col, rough, sm = _fresh(b, b.mixc(n, (0.95, 0.62, 0.22), (0.75, 0.45, 0.15)), b.maprange(n, 0, 1, 0.2, 0.42), up=(0.85, 0.97),
                             holes=0.1, scale=3.0, sheltered=False)
     b.out(b.principled(base=col, metal=1.0 if sm is None else b.mixf(sm, 1.0, 0.0), rough=rough))
+    return m
+
+
+def m_gilt_bronze(name):
+    """銅鎏金 out of doors: the gold rubbed thin over dark bronze, brown in the hollows, and never bright enough to mirror the
+    snow about it (it looked like chrome); snow lies on its upper sides only."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.coord('Object')
+    n = b.noise(pos, 9, 5, 0.62)
+    worn = b.maprange(b.math('ADD', n, b.math('MULTIPLY', b.math('SUBTRACT', b.geom('Pointiness'), 0.5), 2.2)), 0.4, 0.66, 0.0, 1.0, 'SMOOTHSTEP')
+    col = b.mixc(worn, (0.075, 0.048, 0.022), (0.42, 0.225, 0.062))
+    rough = b.maprange(worn, 0.0, 1.0, 0.72, 0.46)
+    col, rough, sm = _fresh(b, col, rough, up=(0.72, 0.93), holes=0.06, scale=3.0, sheltered=False)
+    metal = b.maprange(worn, 0.0, 1.0, 0.55, 0.92)
+    b.out(b.principled(base=col, metal=metal if sm is None else b.mixf(sm, metal, 0.0), rough=rough))
     return m
 
 

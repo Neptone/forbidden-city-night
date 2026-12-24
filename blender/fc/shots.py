@@ -73,17 +73,17 @@ SHOTS = [
 # three halls, and low in the west before dawn for the last view from 萬歲山.  How strong it is, is chosen for the picture: near the ground the lanterns
 # are the key and the moon fills; from the air a view is exposed for the snow.
 SKY = {                                               # local mean time
-    'S01_zhengyang_aerial': (91.3, 15.7, 2.5, 2.1, 0.2, 0.6, 0.0, 1.5),  # 19:00
+    'S01_zhengyang_aerial': (91.3, 15.7, 2.5, 2.1, 0.2, 0.6, 0.0, 1.5, 8.0),  # 19:00
     'S02_qianbulang': (94.6, 19.4, 0.9, 1.0, 0.0, 0.85),            # 19:20
     'S03_chengtian': (98.7, 24.0, 0.95, 1.0, 0.0, 0.8),             # 19:45
     'S04_duanmen_aoshan': (103.1, 28.6, 0.34, 1.0, 0.0, 0.75),      # 20:10; here the lantern mountain is the light
-    'S05_wumen_over': (108.7, 34.0, 1.1, 1.1, 0.0, 0.7, 0, 1.8),    # 20:40
-    'S06_huangji_plaza': (117.5, 40.9, 1.05, 1.2, 0.0, 0.75),        # 21:20
+    'S05_wumen_over': (108.7, 34.0, 0.85, 1.1, 0.0, 0.7, 0, 1.8, 7.0),    # 20:40
+    'S06_huangji_plaza': (117.5, 40.9, 1.05, 1.2, 0.0, 0.75, 0.0, 1.0, 7.0),        # 21:20
     'S07_yulu_porch': (147.5, 54.7, 0.44, 1.0, 0.0, 0.9),           # 23:00, the moment of full moon
-    'S08_over_three_halls': (239.7, 41.8, 1.9, 2.5, -0.1, 0.5, 0.0, 4.2),   # 03:00; the shadows between the halls kept open and blue
-    'S09_qianqing': (249.5, 34.0, 0.95, 1.1, 0.0, 0.7, 0.0, 1.6),    # 03:45
+    'S08_over_three_halls': (239.7, 41.8, 1.9, 2.0, -0.1, 0.5, 0.0, 4.2, 9.0),   # 03:00; the shadows between the halls kept open and blue
+    'S09_qianqing': (249.5, 34.0, 0.95, 1.1, 0.0, 0.7, 0.0, 1.6, 7.0),    # 03:45
     'S10_garden': (257.9, 25.9, 0.95, 1.0, 0.0, 0.8),               # 04:30
-    'S11_wansui_finale': (272.3, 9.0, 4.4, 2.6, 0.2, 0.7, 8.5, 3.2),     # 06:00, the sun nine degrees under the horizon: first light, as strong as the low moon
+    'S11_wansui_finale': (272.3, 9.0, 2.9, 2.6, 0.2, 0.7, 8.5, 3.6, 6.0),     # 06:00, the sun nine degrees under the horizon: first light, as strong as the low moon
 }
 
 
@@ -104,9 +104,9 @@ CAPTIONS = {
 
 
 def sky_of(name):
-    """(az, el, moon gain, haze, stops, sky gain, dawn, fill) of a shot."""
+    """(az, el, moon gain, haze, stops, sky gain, dawn, fill, mist) of a shot."""
     s = SKY.get(name, (env.MOON_AZ, env.MOON_EL, 1.0))
-    return tuple(s) + (1.0, 0.0, 1.0, 0.0, 1.0)[len(s) - 3:]
+    return tuple(s) + (1.0, 0.0, 1.0, 0.0, 1.0, 0.0)[len(s) - 3:]
 
 
 def bake_sky():
@@ -124,11 +124,12 @@ def bake_sky():
     fogs = [(n, tuple(n.inputs[6].default_value)) for n in comp.nodes if n.get('fog')] if comp else []
     firsts = [(n, tuple(n['dawn_fog'])) for n in comp.nodes if n.get('dawn_fog') is not None] if comp else []
     hz = env.haze_group()
-    hn = {k: hz.nodes[k].outputs[0] for k in ('air', 'low')}
+    hn = {k: hz.nodes[k].outputs[0] for k in ('air', 'low', 'mist')}
+    mists = [(n, float(n['mist_fog'][0])) for n in comp.nodes if n.get('mist_fog') is not None] if comp else []
     h0 = {k: s.default_value for k, s in hn.items()}
     e0 = sc.view_settings.exposure
     for (name, f, n) in shot_frames():
-        az, el, gain, haze, stops, dome, dawn, fill = sky_of(name)
+        az, el, gain, haze, stops, dome, dawn, fill, mist = sky_of(name)
         md = env.moon_dir(az, el)
         moon.rotation_euler = md.to_track_quat('Z', 'Y').to_euler()
         moon.keyframe_insert('rotation_euler', frame=f)
@@ -144,7 +145,7 @@ def bake_sky():
             nd.inputs[1].default_value = tuple(md)
             nd.inputs[1].keyframe_insert('default_value', frame=f)
         for k, s in hn.items():
-            s.default_value = h0[k] * haze
+            s.default_value = mist if k == 'mist' else h0[k] * haze
             s.keyframe_insert('default_value', frame=f)
         # the sky dome - its light and what the camera sees of it - and the haze, which has its colour
         for nd, v in [(q, dome) for q in domes] + [(q, dawn) for q in dawns] + [(q, fill) for q in fills]:
@@ -155,6 +156,9 @@ def bake_sky():
             nd.inputs[6].keyframe_insert('default_value', frame=f)
         for nd, c in firsts:
             nd.inputs[6].default_value = (*(v * dome * dawn for v in c), 1.0)
+            nd.inputs[6].keyframe_insert('default_value', frame=f)
+        for nd, m0 in mists:
+            nd.inputs[6].default_value = (*env.mist_light(m0 * gain, el), 1.0)
             nd.inputs[6].keyframe_insert('default_value', frame=f)
         sc.view_settings.exposure = e0 + stops
         sc.keyframe_insert('view_settings.exposure', frame=f)

@@ -1018,5 +1018,5 @@ def night_watch(C, L):
             ('Watch_moat_e', (382.8, -240.0, 0.0), 0.0, 3, (1, s8[1]), (0.0,))):
         bow = {'Watch_court': -5.0, 'Watch_wenlou': -5.0, 'Watch_rear_e': 4.0, 'Watch_yard_nw': -8.0, 'Watch_yard_ne': 8.0, 'Watch_yard_e': 5.0,
                'Watch_yard_w': -6.0}.get(name, 0.0)
-        procession(C, L, name, start, heading, n, fr, speed=0.95, spacing=2.6, files=files, power=12.0, seed=zlib.crc32(name.encode()) % 1000,
+        procession(C, L, name, start, heading, n, fr, speed=0.95, spacing=2.6, files=files, power=24.0, seed=zlib.crc32(name.encode()) % 1000,
                    z=8.13 if 'terrace' in name else 0.0, bow=bow)

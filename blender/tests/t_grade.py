@@ -183,13 +183,19 @@ if __name__ == '__main__':
         st, dome, first = sh[4], sh[5], sh[6] if len(sh) > 6 else 0.0
         fd = os.path.join(d, f'{v}_dawn.exr')
         east = read(fd)[..., :1] * E['DAWN_FOOT'] if first and os.path.exists(fd) else 0.0
+        fm = os.path.join(d, f'{v}_mist.exr')
+        k_ = 0.052 * ns['LOOK']['moon'] * sh[2] * min(1.0, 2.0 * np.sin(np.radians(sh[1]))) / 0.7476
+        frost = read(fm)[..., :1] * np.array(E['MOONLIGHT']) * k_ if os.path.exists(fm) else 0.0
         row = []
         for c in cols:
             nm, _, ov = c.partition(':')
             P = dict(ns['LOOK'], E=E)
             for kv in filter(None, ov.split(',')):
                 k, x = kv.split('=')
-                P[k] = float(x)
+                if k.isupper():         # one of fc/env.py's own constants: SNOW_KNEE=0.2/0.3
+                    P['E'] = dict(P['E'], **{k: tuple(float(q) for q in x.split('/'))})
+                else:
+                    P[k] = float(x)
             P['exposure'] += st
             mix = img
             for f in sorted(os.listdir(d)):
@@ -202,6 +208,6 @@ if __name__ == '__main__':
             g = P['sky'] * P['sky_cam'] * P['fog_gain'] * dome
             fog = [(h * P['hor_band'] + w) * g for h, w in zip(P['hor'], P['glow'])]
             row.append((finish(grade(mix[..., :3], col, P, lamp, own), haze[..., 0], sky, P, fog, a, reds(col), lamp,
-                               east * P['sky'] * P['sky_cam'] * dome * P.get('dawn_', first)) * 255).astype(np.uint8))
+                               east * P['sky'] * P['sky_cam'] * dome * P.get('dawn_', first) + frost * P.get('mist_', 1.0)) * 255).astype(np.uint8))
         rows.append(np.concatenate(row, 1))
     Image.fromarray(np.concatenate(rows, 0)).save(out)

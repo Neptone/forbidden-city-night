@@ -356,11 +356,11 @@ def proto_lamp_post():
         for (x, y, z, w) in ((0.0, 0.05, 3.33, 0.15), (0.085, 0.03, 3.28, 0.1), (-0.085, 0.03, 3.28, 0.1), (0.06, 0.0, 3.4, 0.09), (-0.06, 0.0, 3.4, 0.09),
                              (0.0, -0.075, 3.35, 0.1), (0.045, 0.1, 3.23, 0.075), (-0.045, 0.1, 3.23, 0.075), (0.0, -0.06, 3.26, 0.085)):
             parts._ball(mb, (x, y, z), (w, w, w * 0.62), 2)
-        parts._loft(mb, [(0.06, 2.95, 0.026, 0.085), (0.13, 2.99, 0.03, 0.075), (0.2, 3.07, 0.027, 0.085), (0.28, 3.2, 0.024, 0.11), (0.35, 3.36, 0.022, 0.12), (0.41, 3.52, 0.018, 0.09)],
+        parts._loft(mb, [(0.06, 2.95, 0.026, 0.085), (0.13, 2.99, 0.03, 0.075), (0.2, 3.07, 0.027, 0.085), (0.28, 3.2, 0.024, 0.11), (0.35, 3.36, 0.022, 0.12), (0.41, 3.52, 0.02, 0.1), (0.455, 3.665, 0.03, 0.12)],
                     2, n=10)
         for (y, z, w) in ((0.17, 2.93, 0.05), (0.3, 3.1, 0.042), (0.1, 3.08, 0.04)):
             parts._ball(mb, (0, y, z), (0.034, w, w), 2, n=10, m=6)
-        return mb.obj('proto_lamppost', [mats.mat('verm'), mats.mat('stone_gray'), mats.mat('gold'), mats.mat('snow')], proto_coll())
+        return mb.obj('proto_lamppost', [mats.mat('verm'), mats.mat('stone_gray'), mats.mat('gilt_bronze'), mats.mat('snow')], proto_coll())
     return _p('lamppost', make)
 
 
@@ -395,10 +395,10 @@ def lantern_poles(name, P, coll_, seed=5):
     return hang(name + '_lan', P + np.array([0, 0, 12.5]), coll_, 'shadeng', 'red', 1.5, seed, power=500.0)
 
 
-def proto_mast(h=11.0):
+def proto_mast(h=11.0, one=False):
     """灯杆: a tall timber lantern mast held upright by a pair of clamping stones (夾杆石),
     iron hoops, a crossbar (橫擔) at the top with a gilt finial; lantern strings hang from
-    the crossbar ends at (±1.15, 0, h - 0.55)."""
+    the crossbar ends at (±1.15, 0, h - 0.55).  one: an arm to one side (+x) only."""
     def make():
         mb = MB()
         for (hx, hy, z0, z1) in ((0.86, 0.72, 0.0, 0.1), (0.8, 0.66, 0.1, 0.13), (0.7, 0.56, 0.13, 0.2), (0.76, 0.62, 0.2, 0.28)):
@@ -430,40 +430,57 @@ def proto_mast(h=11.0):
         cyl(mb, (0, 0, 0.28), 0.155, h - 0.24, n=12, mat=0, r2=0.095)
         for zb in (1.75, h * 0.55, h - 0.9):             # iron hoops
             cyl(mb, (0, 0, zb), 0.175 - 0.07 * zb / h, 0.06, n=10, mat=2)
-        box(mb, (0, 0, h - 0.55), (2.6, 0.11, 0.13), mat=0)                     # crossbar
-        for sx in (-1, 1):
+        box(mb, (0.525, 0, h - 0.55) if one else (0, 0, h - 0.55), (1.55, 0.11, 0.13) if one else (2.6, 0.11, 0.13), mat=0)                     # crossbar
+        for sx in (1,) if one else (-1, 1):
             sweep(mb, [(-0.04, -0.04), (0.04, -0.04), (0.04, 0.04), (-0.04, 0.04)],
                   [(sx * 0.1, 0, h - 1.4), (sx * 0.45, 0, h - 0.95), (sx * 0.8, 0, h - 0.62)], mat=0, caps=True)  # braces
             cyl(mb, (sx * 1.3, 0, h - 0.62), 0.06, 0.14, n=8, mat=3)                # gilt end caps
         lathe(mb, [(0.0, h), (0.1, h), (0.14, h + 0.1), (0.1, h + 0.24), (0.04, h + 0.34), (0.0, h + 0.4)], n=10, mat=3)
-        return mb.obj(f'proto_mast_{int(h)}', [mats.mat('wood_dark'), mats.mat('stone_gray'), mats.mat('black'), mats.mat('gold'),
+        return mb.obj(f'proto_mast_{int(h)}{"_one" if one else ""}', [mats.mat('wood_dark'), mats.mat('stone_gray'), mats.mat('black'), mats.mat('gold'),
                                                mats.mat('snow')], proto_coll())
-    return _p(('mast', round(h, 1)), make)
+    return _p(('mast', round(h, 1), one), make)
 
 
-def masts(name, P, coll_, seed=5, h=11.0, n=3, scale=0.85, color='red', yaw=None):
-    """Lantern masts: each carries two strings of n gauze lanterns hoisted to the crossbar.
-    One light per string (at its middle lantern), so the masts are cheap to render."""
+def masts(name, P, coll_, seed=5, h=10.0, scale=0.9, yaw=None, power=95.0, low=3.9):
+    """Lantern masts, the smaller kin of the 天燈: one line over the arm, and on it whatever the people of the lantern shop had -
+    a palace lantern low down, where it lights the snow, and above it three smaller ones, each of its own kind and size, at
+    unequal heights.  (Two strings of three like globes from a crossbar are a boulevard lamp.)"""
     P = np.asarray(P, float).reshape(-1, 3)
     r = rng(seed)
-    yaw = r.uniform(-0.25, 0.25, len(P)) if yaw is None else np.broadcast_to(np.asarray(yaw, float), (len(P),))
-    instance(name + '_masts', proto_mast(h), P, quat_z(yaw), None, coll_)
-    hooks, mids = [], []
-    for p, a in zip(P, yaw):
-        for sx in (-1, 1):
-            ex = p + np.array([sx * 1.15 * math.cos(a), sx * 1.15 * math.sin(a), 0.0])
-            sag = r.uniform(0, 0.25)
-            for i in range(n):
-                hooks.append(ex + np.array([0, 0, h - 0.6 - 1.24 * scale - sag - i * 1.75 * scale]))
-            mids.append(ex + np.array([0, 0, h - 0.6 - 1.24 * scale - sag - (n - 1) / 2 * 1.75 * scale - 0.5 * scale]))
-    hooks = np.array(hooks)
-    proto = proto_shadeng(color)
-    ang = r.uniform(0, math.pi, len(hooks))
-    S = np.full(len(hooks), scale) * r.uniform(0.94, 1.06, len(hooks))
-    # (the string's light is one lamp in its middle: the lantern under it must not take that light from the ground)
-    instance(name + '_lan', proto, hooks, quat_z(ang), S, coll_, attrs={'lan_rnd': r.random(len(hooks))}).visible_shadow = False
-    light_rig(name + '_lan', np.array(mids), coll_, LIGHT_COLORS.get(color, (1, 0.4, 0.18)), 90.0 * scale ** 2 * n * 0.8, 0.3)
-    return len(hooks)
+    yaw = r.uniform(-0.6, 0.6, len(P)) + np.where(P[:, 0] < 0, 0.0, math.pi) if yaw is None else np.broadcast_to(np.asarray(yaw, float), (len(P),))
+    instance(name + '_masts', proto_mast(h, one=True), P, quat_z(yaw), None, coll_)
+    kinds = ('shadeng', 'gourd', 'ball', 'lotus', 'tong')
+    size = dict(shadeng=0.62, gourd=0.74, ball=0.7, lotus=0.78, tong=0.66)
+    big, small, bm, n = [], {}, MB(), 0
+    rope = [(-0.008, -0.008), (0.008, -0.008), (0.008, 0.008), (-0.008, 0.008)]
+    for i, (p, a) in enumerate(zip(P, yaw)):
+        c, s_ = math.cos(a), math.sin(a)
+        z0 = h - 0.62
+        e = p + np.array([1.15 * c, 1.15 * s_, 0.0])
+        lee = np.array([0.05, -0.04, 0.0]) * r.uniform(0.5, 1.4)
+        at = lambda z: e + lee * (z0 - z) + np.array([0, 0, z])
+        z = low + r.uniform(-0.4, 0.5) + 1.3 * scale
+        big.append(at(z - 1.3 * scale))
+        for k in range(3 if i % 3 else 2):
+            kd = kinds[int(r.integers(0, len(kinds)))]
+            q = size[kd] * r.uniform(0.8, 1.2)
+            z += r.uniform(0.16, 0.75) + 0.95 * q
+            if z > z0 - 0.35:
+                break
+            small.setdefault((kd, ('red', 'white', 'red')[(i + k) % 3], round(q, 2)), []).append(at(z))
+            n += 1
+        sweep(bm, rope, [tuple(at(low + 1.2 * scale)), tuple(at(z0))], mat=1)
+        t = np.linspace(0, 1, 12)
+        a0, a1 = e + np.array([-0.06 * c, -0.06 * s_, z0]), p + np.array([0.1 * c, 0.1 * s_, 1.45])
+        belly = np.sin(math.pi * t ** 1.5) * r.uniform(0.25, 0.45)
+        sweep(bm, rope, [tuple(a0 * (1 - u) + a1 * u + np.array([c, s_, 0]) * (q + 0.4 * (1.0 - u) * u) + lee * 3 * q) for u, q in zip(t, belly)], mat=1)
+        for k in range(3):
+            lathe(bm, [(0.12 + 0.012 * k, -0.015), (0.137 + 0.012 * k, 0.0), (0.12 + 0.012 * k, 0.015)], n=12, c=(p[0], p[1], p[2] + 1.42 - 0.033 * k), mat=1)
+    bm.obj(name + '_lines', [mats.mat('streamer_silk'), mats.mat('wood_dark')], coll_)
+    for g, ((kd, col, q), at_) in enumerate(sorted(small.items())):
+        hang(f'{name}_lan_s{g}', np.array(at_), coll_, kd, col if (kd, col) != ('gourd', 'white') else 'red', q, seed + 1 + g, power=9.0)
+    hang(name + '_lan', np.array(big), coll_, 'gongdeng', 'red', scale, seed, power=power)
+    return n + len(big)
 
 
 def streamer(mb, x, y, z, w, L, yaw, r, col=(0.4, 0.235, 0.05), edge=(0.2, 0.024, 0.016), mat=0, wood=1, nu=15, nv=52):
@@ -1493,16 +1510,19 @@ def braziers(name, XY, coll_, power=52.0):
     C = coll(name, coll_)
     r = rng(78)
     P = np.c_[XY, np.zeros(len(XY))]
+    power = np.broadcast_to(np.asarray(power, float), (len(XY),))
     instance(name + '_set', proto_brazier(), P, quat_z(r.uniform(0, 2 * math.pi, len(P))), None, C)
     sm = instance(name + '_smoke', proto_brazier_smoke(), P, None, r.uniform(0.85, 1.15, len(P)), C)
     camera_only(sm)
     camera_only(proto_brazier_smoke())
-    L = bpy.data.lights.new(name + '_fire', 'POINT')
-    L.energy = power * LIGHT_SCALE
-    L.color = (1.0, 0.4, 0.12)
-    L.shadow_soft_size = 0.16
+    Ls = {}
+    for w in np.unique(power):
+        L = Ls[w] = bpy.data.lights.new(name + '_fire', 'POINT')
+        L.energy = w * LIGHT_SCALE
+        L.color = (1.0, 0.4, 0.12)
+        L.shadow_soft_size = 0.16
     for i, (x, y) in enumerate(XY):
-        lo = bpy.data.objects.new(f'{name}_fire_{i}', L)
+        lo = bpy.data.objects.new(f'{name}_fire_{i}', Ls[power[i]])
         C.objects.link(lo)
         lo.location = (x + 0.03, y - 0.04, 1.12)                                  # (in the flames: faces are lit from below, and the rim keeps the feet in shadow)
         people.FOOTFALL.append(('spot', float(x), float(y), 2.3, 0.95))
@@ -1747,12 +1767,12 @@ def _smoke_line(b, u, t, tear=(0.12, 0.4, 0.48, 0.72), grow=0.16, die=1.15, most
     return b.math('MULTIPLY', dens, b.math('SUBTRACT', 1.0, b.geom('Backfacing'))), roll
 
 
-def _smoke_out(b, dens, roll, fire=None):
+def _smoke_out(b, dens, roll, fire=None, shade=((0.22, 0.225, 0.235), (0.48, 0.485, 0.5))):
     """Close a smoke material.  Smoke scatters light whichever way it comes and has no dark side: a sheet turned full to the moon,
     wherever that stands, lit both by what falls on it and by what comes through (Cycles gives a sheet turned away from its own
     wall only one of the two).  fire: how much of a fire's glow it holds."""
     tone = b.maprange(roll, 0.3, 0.72, 0.0, 1.0)
-    col = b.mixc(tone, (0.22, 0.225, 0.235), (0.48, 0.485, 0.5))
+    col = b.mixc(tone, *shade)
     moon = b.n('ShaderNodeGroup', props={'node_tree': env.moon_group()}).outputs[0]
     mx = b.n('ShaderNodeAddShader')
     for k, (typ, g) in enumerate((('ShaderNodeBsdfDiffuse', 1.0), ('ShaderNodeBsdfTranslucent', -1.0))):
@@ -1789,7 +1809,8 @@ def m_plume(name):
     m = mats.new_mat(name)
     b = mats.NB(m.node_tree)
     uv = b.sep(b.coord('UV'))
-    _smoke_out(b, *_smoke_line(b, uv[0], uv[1]))
+    # (white with the frost it carries: as grey as the brazier's it was lost against the snow and the roofs)
+    _smoke_out(b, *_smoke_line(b, uv[0], uv[1], tear=(0.05, 0.3, 0.4, 0.68), die=0.85, most=0.92), shade=((0.5, 0.51, 0.53), (0.86, 0.87, 0.89)))
     m.blend_method = 'BLEND'
     return m
 
