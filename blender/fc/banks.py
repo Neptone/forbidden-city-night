@@ -36,6 +36,25 @@ def noise2(r, a, b, sa, sb):
     return (c[i, j] * (1 - f) + c[i + 1, j] * f) * (1 - g) + (c[i, j + 1] * (1 - f) + c[i + 1, j + 1] * f) * g
 
 
+def slabs(r, a, b, size):
+    """The grid a x b laid with flat pieces about `size` across, each at its own height (-0.5..0.5) and tilted its own way: the
+    creases between them are sharp, where noise2 only rolls."""
+    na, nb = int((a.max() - a.min()) / size) + 4, int((b.max() - b.min()) / size) + 4
+    jx, jy, hz, tx, ty = r.random((na, nb)), r.random((na, nb)), r.uniform(-0.5, 0.5, (na, nb)), r.normal(0, 0.55, (na, nb)), r.normal(0, 0.55, (na, nb))
+    U, W = np.meshgrid((a - a.min()) / size + 1, (b - b.min()) / size + 1, indexing='ij')
+    i0, j0 = np.floor(U).astype(int), np.floor(W).astype(int)
+    best, out = np.full(U.shape, 9.0), np.zeros(U.shape)
+    for di in (-1, 0, 1):
+        for dj in (-1, 0, 1):
+            i, j = np.clip(i0 + di, 0, na - 1), np.clip(j0 + dj, 0, nb - 1)
+            dx, dy = U - (i + jx[i, j]), W - (j + jy[i, j])
+            q = dx * dx + dy * dy
+            near = q < best
+            best = np.where(near, q, best)
+            out = np.where(near, hz[i, j] + tx[i, j] * dx + ty[i, j] * dy, out)
+    return np.clip(out, -0.9, 0.9)
+
+
 def stretches(lo, hi, skip):
     """What is left of lo..hi once the skipped spans are taken out."""
     out, a = [], lo
@@ -94,10 +113,11 @@ def bank(mb, hw, y0, y1, z, mat, seed=0, skip=(), lumps=None, height=1.0, close=
             up = smoothstep(0.0, 1.0, d / face[:, None])
             dn = 1.0 - smoothstep(0.0, 1.0, (d - face[:, None] - top[:, None]) / out[:, None])
             h = crest[:, None] * up * dn
-            # broken into slabs of every size: plates with a steep edge here, crumbled between them
-            plates = noise2(r, ys, D, 0.8, 0.5)
-            plates = 0.6 * plates + 0.4 * np.floor(plates * 5.0) / 5.0
-            rough = (0.13 * (plates - 0.5) + 0.09 * (noise2(r, ys, D, 0.37, 0.3) - 0.5) + 0.06 * (noise2(r, ys, D, 0.19, 0.17) - 0.5)) * \
+            # broken into slabs of every size, lying every way, crumbled between them (rolling waves of one length, lit from the side, were
+            # piped icing)
+            big = noise1(r, ys, 2.7)[:, None]
+            plates = slabs(r, ys, D, 0.74) * (0.25 + 1.1 * big) + 0.62 * slabs(r, ys, D, 0.36) * (1.3 - 0.8 * big)
+            rough = (0.13 * plates + 0.05 * (noise2(r, ys, D, 0.37, 0.3) - 0.5) + 0.05 * (noise2(r, ys, D, 0.19, 0.17) - 0.5)) * \
                 (np.minimum(1.0, crest / 0.14) * (0.18 + 1.1 * dug))[:, None]
             h = np.maximum(h + rough * up * dn, 0.0)
             # heaps left for the carts, here and there: one side, then the other

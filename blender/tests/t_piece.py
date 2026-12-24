@@ -59,7 +59,7 @@ if piece == 'figures':                        # a line-up at close range: offici
             if 'ph' in kw:
                 k_ = ob_.data = ob_.data.copy()
                 k_.shape_keys.key_blocks[f"w{(int(kw['ph']) + 3 * i_) % 8}"].value = 1.0
-            lt = bpy.data.lights.new('l', 'POINT'); lt.energy = float(kw.get('power', 11)); lt.color = dressing.LIGHT_COLORS['red']; lt.shadow_soft_size = 0
+            lt = bpy.data.lights.new('l', 'POINT'); lt.energy = float(kw.get('power', 11)); lt.color = dressing.LIGHT_COLORS['red']; lt.shadow_soft_size = 0.13; dressing.unmet(lt)
             o = bpy.data.objects.new('l', lt); C.objects.link(o); o.parent = ob_; o.location = figures.lantern_pos(v_)
     if row_ == 'c':
         show_men(-2.0)
@@ -182,6 +182,22 @@ if piece == 'mast':
 if piece == 'paifang':                        # the seven-storey lantern archway before the 乾清宮
     from fc import caifang
     caifang.stand('Paifang', 0.0, -628.0, 0.0, C)
+if piece == 'yards':                          # the side courts without their halls: walls, swept ways, heaps, trees, lamps
+    from fc import yards
+
+    class Bare_:
+        def __init__(s, name, x, y, z, rz=0, **k):
+            s.C, s.x, s.y, s.z, s.info = C, x, y, z, dict(z_top=8.0)
+
+        def build(s, c):
+            return s
+    yards.Hall = Bare_
+    g_ = core.MB()
+    core.boxz(g_, -420, -299.9, -0.1, 420, 480, 0.0)
+    g_.obj('ground2', [mats.mat('pave')], C)
+    yards.build(C)
+if piece == 'standing':                       # the lanterns on stands along the way of the first court
+    dressing.standing('Way_lamp', [(-1.2, -628.0, 0.0), (1.4, -627.0, 0.0), (0.4, -616.0, 0.0)], [-math.pi / 2, math.pi / 2, 0.0], C, seed=76, power=26.0, gain=0.25)
 if piece == 'stand':
     dressing.racks('Santai_stand', [(0.0, -628.0, 0.0)], [0.0], C, seed=74, w=2.6, h=3.6, n=1, scale=0.95)
     for x, y in ((-3, -633), (3, -633)):

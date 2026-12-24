@@ -1665,6 +1665,13 @@ def festival(C, H, gates):
     # 3. 三台: at the head of the central stairs and by the porch, palace lanterns on dragon-armed posts,
     #    two and two, each with a small pool of its own on the swept deck
     dressing.lamp_posts('Santai', [(-7.4, Y['huangji'] - 20.9, 8.13), (7.4, Y['huangji'] - 20.9, 8.13)], [math.pi / 2, -math.pi / 2], L, seed=74, scale=0.8)
+    # and in the first court lanterns on stands along the swept way, from the 午門 to the bridges and on to the gate, between the
+    # men of the guard: set down for the night, no two burning alike, a few of them guttering
+    r = rng(75)
+    ys = [-441.0, -427.6, -413.2, -399.4, -385.2, -342.6, -329.0]
+    way = np.array([(sx * (5.6 + r.normal(0, 0.12)), y + r.normal(0, 0.5) + 0.8 * sx, 0.0) for y in ys for sx in (-1, 1)])
+    burn = np.clip(r.lognormal(-0.1, 0.4, len(way)), 0.3, 1.6)
+    dressing.standing('Way_lamp', way, [math.pi / 2 if x > 0 else -math.pi / 2 for x in way[:, 0]], L, seed=76, power=np.round(26.0 * burn, 1), gain=0.25 + 0.5 * (burn - 1.0))
     # 4. a lantern hung in the mouth of every gate passage, before the shut doors: it is seen, and
     #    it lights the vermilion leaves, their gilt studs and the jambs (well above the knockers, which
     #    would burn out beside it)

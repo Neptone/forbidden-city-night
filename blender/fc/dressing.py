@@ -254,9 +254,10 @@ def light_rig(name, P, coll_, color=(1.0, 0.4, 0.18), power=120.0, radius=0.25):
     L = bpy.data.lights.new(name + '_L', 'POINT')
     L.energy = power * LIGHT_SCALE
     L.color = color
-    # zero radius: Cycles tests every BSDF ray against all sphere lights (O(n) MIS loop) —
-    # with ~1200 lantern lights that tripled render time.  Point lights are not intersectable.
-    L.shadow_soft_size = 0.0
+    # the glowing silk is the source, not the wick: shadows sharp at the foot of what throws them and soft farther off.  (Found only by
+    # sampling it: a lamp with a size that every ray also has to be tested against tripled the render time, there being thousands)
+    L.shadow_soft_size = radius
+    unmet(L)
     try:
         L.use_soft_falloff = True
     except Exception:
@@ -265,6 +266,14 @@ def light_rig(name, P, coll_, color=(1.0, 0.4, 0.18), power=120.0, radius=0.25):
     coll_.objects.link(lo)
     lo.parent = par
     return par
+
+
+def unmet(L):
+    """No ray is asked whether it happens to run into this lamp."""
+    try:
+        L.cycles.use_multiple_importance_sampling = False
+    except AttributeError:
+        pass
 
 
 def only_lights(rig, names):
@@ -377,6 +386,40 @@ def lamp_posts(name, P, yaw, coll_, color='red', seed=3, scale=0.72, power=42.0,
     hooks = P + np.stack([-np.sin(yaw) * 1.0, np.cos(yaw) * 1.0, np.full(len(P), hz)], 1)
     # (a candle's pool on the snow, not a floodlight: brighter, it turned the guards beside it pink)
     return hang(name + '_lan', hooks, coll_, 'gongdeng', color, scale, seed, yaw=yaw, power=power, gain=gain, pale=pale)
+
+
+def proto_lantern_stand():
+    """挑燈架: a lantern stand such as is carried out and set down for one night - two crossed feet with scrolled toes, a
+    lacquered post braced by four carved spandrels, its head bent over like a crook toward +y; the cord hangs at (0, 0.36, 1.66)."""
+    def make():
+        mb = MB()
+        for a in (0.0, math.pi / 2):
+            M = Matrix.Rotation(a, 4, 'Z')
+            boxz(mb, -0.36, -0.035, 0.03, 0.36, 0.035, 0.1, mat=0, M=M)
+            for sx in (-1, 1):
+                parts._ball(mb, (sx * 0.36, 0.0, 0.05), (0.055, 0.045, 0.055), 0, M=M, n=8, m=6)
+                V = [(sx * 0.03, y, 0.1) for y in (-0.014, 0.014)] + [(sx * 0.24, y, 0.1) for y in (-0.014, 0.014)] + [(sx * 0.11, y, 0.19) for y in (-0.014, 0.014)] + [(sx * 0.03, y, 0.42) for y in (-0.014, 0.014)]
+                mb.add([tuple(M @ Vector(v)) for v in V], [(0, 2, 4, 6), (7, 5, 3, 1), (2, 3, 5, 4), (4, 5, 7, 6), (6, 7, 1, 0)], mat=0)
+        cyl(mb, (0, 0, 0.06), 0.03, 1.5, n=8, mat=0, r2=0.024)
+        for z in (0.44, 0.98, 1.5):
+            lathe(mb, [(0.03, z - 0.02), (0.042, z), (0.03, z + 0.02)], n=8, mat=1)
+        t = np.linspace(0, 1, 9)
+        arc = [(0.0, 0.18 - 0.18 * math.cos(math.pi * q), 1.56 + 0.2 * math.sin(math.pi * q) + 0.1 * q) for q in t]
+        for p, q in zip(arc[:-1], arc[1:]):
+            sweep(mb, [(0.02 * math.cos(a), 0.02 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 7, endpoint=False)], [p, q], mat=0, caps=False, smooth=True)
+        parts._ball(mb, (0.0, 0.36, 1.665), (0.034, 0.05, 0.034), 1, n=8, m=6)
+        lathe(mb, [(0.03, 0.1), (0.12, 0.112), (0.2, 0.104), (0.24, 0.09)], n=12, mat=2)              # (the night's snow on its feet)
+        return mb.obj('proto_lantern_stand', [mats.mat('verm'), mats.mat('gilt_bronze'), mats.mat('snow')], proto_coll())
+    return _p('lantern_stand', make)
+
+
+def standing(name, P, yaw, coll_, color='red', seed=3, scale=0.62, power=20.0, gain=0.0):
+    """Palace lanterns on stands on the ground, chest-high; yaw: which way the crook is bent (0: north).  power, gain: one for all, or a list."""
+    P = np.asarray(P, float).reshape(-1, 3)
+    yaw = np.broadcast_to(np.asarray(yaw, float), (len(P),))
+    instance(name + '_stands', proto_lantern_stand(), P, quat_z(yaw), None, coll_)
+    hooks = P + np.stack([-np.sin(yaw) * 0.36, np.cos(yaw) * 0.36, np.full(len(P), 1.66 - 0.1 * scale)], 1)
+    return hang(name + '_lan', hooks, coll_, 'gongdeng', color, scale, seed, yaw=yaw, power=power, gain=gain, cord=0.1)
 
 
 def proto_pole():
@@ -1279,6 +1322,7 @@ def vats(name, P, coll_, power=2.4):
     L.energy = power * LIGHT_SCALE
     L.color = (1.0, 0.36, 0.10)
     L.shadow_soft_size = 0.16
+    unmet(L)
     for i, (x, y, z) in enumerate(P):
         lo = bpy.data.objects.new(f'{name}_fire_{i}', L)
         coll_.objects.link(lo)
@@ -1529,6 +1573,7 @@ def braziers(name, XY, coll_, power=52.0):
             L.energy = share * w * LIGHT_SCALE
             L.color = col
             L.shadow_soft_size = size
+            unmet(L)
             near_softened(L, 1.0)
     for i, (x, y) in enumerate(XY):
         for q, z in enumerate((1.14, 1.52)):

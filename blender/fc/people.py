@@ -736,7 +736,8 @@ def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, fi
             lt = bpy.data.lights.new(ob.name + '_L', 'POINT')
             lt.energy = power * r.uniform(0.8, 1.2)
             lt.color = dressing.LIGHT_COLORS['red']
-            lt.shadow_soft_size = 0.0
+            lt.shadow_soft_size = 0.13
+            dressing.unmet(lt)
             lo = bpy.data.objects.new(ob.name + '_L', lt)
             L.objects.link(lo)
             lo.parent = ob
@@ -764,7 +765,8 @@ def attendants(C, L, name, P, target, seed, power=9.0):
         lt = bpy.data.lights.new(ob.name + '_L', 'POINT')
         lt.energy = power * r.uniform(0.8, 1.2)
         lt.color = dressing.LIGHT_COLORS['red']
-        lt.shadow_soft_size = 0.0
+        lt.shadow_soft_size = 0.13
+        dressing.unmet(lt)
         lo = bpy.data.objects.new(ob.name + '_L', lt)
         L.objects.link(lo)
         lo.parent = ob

@@ -46,7 +46,7 @@ def m_yard_path(name):
     n = b.noise(pos, 1.3, 4, 0.65)
     e = b.sep(b.attr('Col'))[0]
     bare = b.maprange(b.math('ADD', e, b.math('MULTIPLY', b.math('SUBTRACT', n, 0.5), 0.75)), 0.26, 0.42, 0.0, 1.0)
-    film = b.maprange(b.noise(pos, 0.45, 4, 0.7), 0.42, 0.68, 0.0, 0.75)
+    film = b.maprange(b.noise(pos, 0.45, 4, 0.7), 0.46, 0.72, 0.0, 0.55)
     col, rough, sm = mats._fresh(b, br.outputs['Color'], 0.8, up=(0.7, 0.9), scale=0.06, trample=True,
                                  swept=b.math('MULTIPLY', bare, b.math('SUBTRACT', 1.0, film)))
     b.out(b.principled(base=col, rough=rough, normal=mats._snow_normal(b, sm, None, trample=True)))
@@ -1197,14 +1197,14 @@ def live(K):
                 a = int(prev[a])
         # (people cut in behind one another: a walked line draws the next man onto it)
         # where somebody has charge of the yard the way most of them go has been swept down to the brick
-        sweep = not Y.swept and tot > 0.6 and r.random() < 0.85
-        clean = [(N[a], N[b], 0.5 + 0.12 * min(t, 2.0)) for (a, b), t in T_.items() if sweep and t > 0.24 * max(T_.values())]
+        sweep = not Y.swept and tot > 0.5 and r.random() < 0.9
+        clean = [(N[a], N[b], 0.64 + 0.18 * min(t, 2.0)) for (a, b), t in T_.items() if sweep and t > 0.2 * max(T_.values())]
         # (and along the front of every room that is lived in, from its door to the end of its steps)
         front = []
         for k, h in zip(range(1, nd), solid):
             if clean and use[k] > 0.4 and np.isfinite(far[k]):
                 e = np.array([math.cos(h['rz']), math.sin(h['rz'])]) * min(0.36 * h['w'], r.uniform(2.0, 5.5))
-                q = (N[k] - e * r.uniform(0.3, 1.0), N[k] + e * r.uniform(0.3, 1.0), r.uniform(0.55, 0.8))
+                q = (N[k] - e * r.uniform(0.3, 1.0), N[k] + e * r.uniform(0.3, 1.0), r.uniform(0.65, 0.95))
                 if not _blocked(q[0][None], q[1][None], E).any():
                     front.append(q)
         for (p, q, hw_) in clean + front:

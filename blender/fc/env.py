@@ -835,7 +835,7 @@ def look_at(ob, loc, tgt, roll=0.0):
 
 # which lamps belong together when their strengths are balanced (first match by name wins)
 LAMP_GROUPS = (('fire', ('_fire',)), ('market', ('Market', 'Dengshi')), ('row', ('Qianbu', 'Chaofang')), ('glow', ('_doorglow',)), ('wash', ('_wash_',)), ('hill', ('Aoshan',)), ('mast', ('Tiandeng', 'Dengshu')),
-               ('arch', ('Racks',)), ('door', ('_door',)), ('post', ('Santai', 'Garden_lamp', 'North_bridge')), ('yard', ('Yard', 'yard')),
+               ('arch', ('Racks',)), ('door', ('_door',)), ('post', ('Santai', 'Garden_lamp', 'North_bridge', 'Way_lamp')), ('yard', ('Yard', 'yard')),
                ('hall', ('_lan',)))
 
 
