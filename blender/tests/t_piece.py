@@ -21,8 +21,11 @@ if piece == 'aoshan':
     from fc import aoshan
     aoshan.build('Aoshan', 0, -628, C)
 if piece == 'arch':
-    from fc import ming
-    ming.lantern_arch('Paifang', 0.0, -628.0, 0.0, C)
+    from fc import caifang
+    caifang.stand('Paifang', 0.0, -628.0, 0.0, C)
+if piece == 'caifang':                        # the festival archway of the avenue
+    from fc import caifang
+    caifang.build('Racks_arch', [(0.0, -628.0, 0.0)], C, C, [(-11.2, -4.35, 6.4), (-4.35, 4.35, 8.7), (4.35, 11.2, 6.4)])
 if piece == 'people':
     from fc import people
     import numpy as np
@@ -54,8 +57,8 @@ if piece == 'figures':                        # a line-up at close range: offici
             show(figures.eunuch(nm_, rk_), -5.0 + i_ * 1.15, -629.0, 0.3 * math.sin(i_ * 2.1) + float(kw.get('turn', 0)), 0.8 if rk_ else 0.2)
         show(figures.guard(), 0.2, -629.0, -0.15 + float(kw.get('turn', 0)), 0.05)
         show(figures.guard(1), -1.0, -629.3, -0.15 + float(kw.get('turn', 0)), 0.05)
-        for i_ in range(3):
-            ob_ = bpy.data.objects.new(f'b{i_}', figures.bearer(i_).data); C.objects.link(ob_); ob_['pcol'] = 0.2; ob_.location = (2.0 + 1.5 * i_, -628.8, 0); ob_.rotation_euler = (0, 0, float(kw.get('turn', 0)))
+        for i_ in range(len(figures.POLES)):
+            ob_ = bpy.data.objects.new(f'b{i_}', figures.bearer(i_).data); C.objects.link(ob_); ob_['pcol'] = 0.2; ob_.location = (1.7 + 1.25 * i_, -628.8, 0); ob_.rotation_euler = (0, 0, float(kw.get('turn', 0)))
     if row_ == 'w':
         people.procession(C, C, 'Walk', (-3.4, -631.6, 0), -math.pi / 2, 4, (1, 100), files=(0.0,), seed=1, spacing=2.1, power=20.0)
     for x in (-4, 3):

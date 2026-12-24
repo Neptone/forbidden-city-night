@@ -103,21 +103,21 @@ def m_scroll_silk(name):
 
 
 def m_lamp_smoke(name):
-    """The smoke of some hundreds of oil lamps going up from the mountain, seen by their light: brightest where it leaves
-    them, torn into wisps, a grey breath of it lost against the sky a few metres over the summit."""
+    """The smoke of some hundreds of oil lamps going up from the mountain, seen by their light: a thin warm breath over the
+    summit, without an edge anywhere, gone against the sky some metres up."""
     m = mats.new_mat(name)
     b = mats.NB(m.node_tree)
     t = b.sep(b.coord('UV'))[1]
-    n = b.noise(b.vmath('MULTIPLY', b.coord('Object'), (0.55, 0.55, 0.3)), 1.0, 5, 0.64, dist=1.1)
+    n = b.noise(b.vmath('MULTIPLY', b.coord('Object'), (0.26, 0.26, 0.17)), 1.0, 3, 0.5, dist=0.5)
     lw = b.n('ShaderNodeLayerWeight', Blend=0.5)
-    core = b.math('POWER', b.math('SUBTRACT', 1.0, lw.outputs['Facing']), 1.7)
-    torn = b.maprange(n, b.maprange(t, 0.0, 1.0, 0.3, 0.45), b.maprange(t, 0.0, 1.0, 0.62, 0.74), 0.0, 1.0, 'SMOOTHSTEP')
-    fade = b.math('MULTIPLY', b.math('POWER', b.math('SUBTRACT', 1.0, t), 1.6), b.maprange(t, 0.0, 0.12, 0.0, 1.0, 'SMOOTHSTEP'))
+    core = b.math('POWER', b.math('SUBTRACT', 1.0, lw.outputs['Facing']), 2.6)
+    torn = b.maprange(n, 0.3, 0.72, 0.12, 1.0, 'SMOOTHSTEP')
+    fade = b.math('MULTIPLY', b.math('POWER', b.math('SUBTRACT', 1.0, t), 1.3), b.maprange(t, 0.0, 0.3, 0.0, 1.0, 'SMOOTHSTEP'))
     e = b.n('ShaderNodeEmission')
     e.inputs['Color'].default_value = (1.0, 0.6, 0.33, 1.0)
-    b.link(b.math('ADD', 0.02, b.math('MULTIPLY', b.math('POWER', b.math('SUBTRACT', 1.0, t), 1.5), 0.3)), e.inputs['Strength'])
+    b.link(b.math('ADD', 0.03, b.math('MULTIPLY', b.math('POWER', b.math('SUBTRACT', 1.0, t), 1.5), 0.3)), e.inputs['Strength'])
     mx = b.n('ShaderNodeMixShader')
-    b.link(b.math('MULTIPLY', b.math('MULTIPLY', core, torn), b.math('MULTIPLY', fade, 0.6)), mx.inputs[0])
+    b.link(b.math('MULTIPLY', b.math('MULTIPLY', core, torn), b.math('MULTIPLY', fade, 0.3)), mx.inputs[0])
     b.link(b.n('ShaderNodeBsdfTransparent', Color=(1, 1, 1, 1)).outputs[0], mx.inputs[1])
     b.link(e.outputs[0], mx.inputs[2])
     b.out(mx.outputs[0])
@@ -569,11 +569,13 @@ def build(name, x, y, coll_, seed=11, wash=1.0):
     warm = (1.0, 0.56, 0.23)
     if wash:
         down = math.radians(78)
-        _wash(name + '_wash_s', C, (x, y - b0 - 1.7, 8.6), (down, 0, math.pi), 25.0, 12.5, 5200.0 * wash, warm)
-        _wash(name + '_wash_n', C, (x, y + b0 + 1.7, 8.6), (down, 0, 0), 25.0, 12.5, 3800.0 * wash, warm)
-        _wash(name + '_key_s', C, (x, y - b0 - 1.7, 7.6), (math.radians(82), 0, math.pi), 3.4, 3.4, 5200.0 * wash, warm)
+        # (three hundred lamps are some three thousand candela: on the snow twenty metres off that is thirty times the full
+        # moon, and still five times at fifty.  The mountain is what lights this court)
+        _wash(name + '_wash_s', C, (x, y - b0 - 1.7, 8.6), (down, 0, math.pi), 25.0, 12.5, 7000.0 * wash, warm)
+        _wash(name + '_wash_n', C, (x, y + b0 + 1.7, 8.6), (down, 0, 0), 25.0, 12.5, 4600.0 * wash, warm)
+        _wash(name + '_wash_key_s', C, (x, y - b0 - 1.7, 7.0), (math.radians(82), 0, math.pi), 3.0, 3.0, 9000.0 * wash, warm)
         for sx in (-1, 1):
-            _wash(name + f'_wash_{"we"[sx > 0]}', C, (x + sx * (a0 + 1.9), y, 7.5), (down, 0, -sx * math.pi / 2), 9.0, 10.0, 1700.0 * wash, warm)
+            _wash(name + f'_wash_{"we"[sx > 0]}', C, (x + sx * (a0 + 1.9), y, 7.5), (down, 0, -sx * math.pi / 2), 9.0, 10.0, 2800.0 * wash, warm)
     print(f'[aoshan] lanterns {n_l}, boughs {n_b}, frame {len(ob.data.vertices)} verts')
     return ob
 
@@ -690,7 +692,7 @@ def _strip(name, C, loc, sg, ln, power, col):
 def smoke(name, x, y, C, seed=5):
     """The lamps' smoke over the summit and the upper terraces, leaning south-east as the chimney smoke does."""
     r = rng(seed)
-    for i, (px, py, z, H, R) in enumerate(((-0.6, -0.8, 21.5, 15.0, 2.3), (1.3, 0.6, 21.0, 12.0, 1.9), (-4.6, -1.6, 17.6, 12.0, 1.9), (4.9, -1.2, 17.2, 13.0, 2.0), (-8.2, -1.8, 14.2, 11.0, 1.8), (8.6, -2.0, 13.8, 11.0, 1.8))):
+    for i, (px, py, z, H, R) in enumerate(((-0.4, 0.5, 20.5, 19.0, 4.2), (-5.2, 0.8, 16.0, 17.0, 4.0), (5.6, 1.2, 15.6, 18.0, 4.2))):
         n, m = 26, 16
         t = np.linspace(0, 1, n)
         ax = px + 0.42 * H * t ** 1.5 + np.cumsum(r.normal(0, 0.09, n)) * t

@@ -283,8 +283,18 @@ def set_haze(air, low, top):
         g.nodes[k].outputs[0].default_value = v
 
 
+MOONLIGHT, LAMPLIGHT = (0.6, 0.76, 1.0), (1.0, 0.64, 0.33)         # the lights of the scene, as look.apply colours them
+SNOW_MOON, SNOW_FAINT, SNOW_LAMP = (0.52, 0.81, 1.45), (0.9, 0.97, 1.18), (1.0, 0.72, 0.36)      # and snow under them: moon, weak lamp, strong lamp
+SNOW_WARM = (0.08, 0.4)                                               # how much lamplight counts as weak, and as strong
+
+
+def _unit(c):
+    y = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    return tuple(v / y for v in c)
+
+
 def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignette=0.35, grade=True, shadow_desat=0.0,
-               desat_lo=0.02, desat_hi=0.2, desat_tint=(0.93, 0.98, 1.08), pale=0.0, amber=0.0, lacquer=0.0, snow_cool=0.0, snow_pale=0.0):
+               desat_lo=0.02, desat_hi=0.2, desat_tint=(0.93, 0.98, 1.08), pale=0.0, amber=0.0, lacquer=0.0, snow_cool=0.0, snow_pale=0.0, snow_two=0.0):
     sc = bpy.context.scene
     ng = bpy.data.node_groups.get('FC_Comp')
     if ng:
@@ -388,6 +398,24 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
         L.new(mth('MULTIPLY', mth('MULTIPLY', b_, k), mth('MULTIPLY_ADD', k, 0.5, 0.5)), cc.inputs[2])
         L.new(a_, cc.inputs[3])
         img = blend(mth('MULTIPLY', red, lacquer), img, cc.outputs[0])
+    if snow_two > 0:
+        # Snow and marble have next to no colour of their own, so what the render gives them can be taken apart again into the
+        # moonlight and the lamplight that made it - and each drawn as an eye that has settled on the lanterns sees it: the
+        # lamplight almost white, going to pale gold where it is strong, the moonlight blue.  (Added up in the colours they
+        # really have, the two make every shade of brown at the rim of a lamp's pool, and snow turns to sand.)
+        raw_r, _, raw_b = split(rl.outputs['Image'])[:3]
+        er, eb = mth('DIVIDE', raw_r, mth('MAXIMUM', ar, 0.03)), mth('DIVIDE', raw_b, mth('MAXIMUM', ab, 0.03))
+        M, Q = _unit(MOONLIGHT), _unit(LAMPLIGHT)
+        det = M[0] * Q[2] - M[2] * Q[0]
+        alb = mth('MULTIPLY_ADD', ar, 0.2126, mth('MULTIPLY_ADD', ag, 0.7152, mth('MULTIPLY', ab, 0.0722)))
+        cold = mth('MULTIPLY', alb, mth('MAXIMUM', mth('MULTIPLY_ADD', er, Q[2] / det, mth('MULTIPLY', eb, -Q[0] / det)), 0.0))
+        warm = mth('MULTIPLY', alb, mth('MAXIMUM', mth('MULTIPLY_ADD', eb, M[0] / det, mth('MULTIPLY', er, -M[2] / det)), 0.0))
+        k = ramp(warm, *SNOW_WARM)
+        cc = N.new('CompositorNodeCombineColor')
+        for i, (c0, c1, c2) in enumerate(zip(_unit(SNOW_MOON), _unit(SNOW_FAINT), _unit(SNOW_LAMP))):
+            L.new(mth('MULTIPLY_ADD', cold, c0, mth('MULTIPLY', warm, mth('MULTIPLY_ADD', k, c2 - c1, c1))), cc.inputs[i])
+        L.new(split(img)[3], cc.inputs[3])
+        img = blend(mth('MULTIPLY', white, snow_two), img, cc.outputs[0])
     # fog: mix toward fog colour by mist, on geometry only.  The film is premultiplied, so the
     # fog colour is weighted by alpha and the alpha kept as rendered: an edge pixel half ground,
     # half sky then fogs to exactly the fog colour (no dark seam along the horizon)

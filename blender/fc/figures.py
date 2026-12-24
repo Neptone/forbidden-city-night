@@ -295,7 +295,7 @@ def _hairs(mb, P, n, ln, seed=0, lay=0.62, w=0.0016, mat=S_FUR):
     mb.add(V, np.concatenate([k + [0, 1, 3, 2], k + [2, 3, 5, 4]]), mat=mat, smooth=True)
 
 
-def _flaps(mb, M, low, high):
+def _flaps(mb, M, low, high, hairs=420):
     """Marten pieces over the ears, hooked up toward the back of the hat."""
     for sx in (-1, 1):
         u = np.linspace(0, 1, 9)
@@ -311,12 +311,12 @@ def _flaps(mb, M, low, high):
             Q = P @ A[:3, :3].T + A[:3, 3]
             grid(mb, Q, mat=S_FUR, smooth=True, flip=fl)
             if o > 0.01:
-                _hairs(mb, Q, 420, 0.022, seed=3 + sx)
+                _hairs(mb, Q, hairs, 0.022, seed=3 + sx)
 
 
-def pingjin(f, M, sway=0.0):
+def pingjin(f, M, sway=0.0, tuck=0.0):
     """平巾: the cap of ordinary eunuchs - "made like the official hat but without the back crown", with a breadth
-    of gauze "over a foot long" hanging behind."""
+    of gauze "over a foot long" hanging behind.  tuck: how much of that is stuffed into the wrap out of the wind."""
     _shell(f.mb, [(0.034, 0.08, -0.101, 0.105), (0.055, 0.084, -0.106, 0.109), (0.08, 0.084, -0.105, 0.109), (0.1, 0.08, -0.096, 0.107), (0.118, 0.07, -0.074, 0.1),
                   (0.128, 0.052, -0.045, 0.082), (0.132, 0.024, -0.01, 0.05)], S_HAT, M, square=2.6)
     _shell(f.mb, [(0.03, 0.0825, -0.104, 0.108), (0.032, 0.0865, -0.109, 0.112), (0.056, 0.0865, -0.11, 0.112), (0.058, 0.083, -0.106, 0.109)], S_HAT, M, cap=(False, False))
@@ -328,7 +328,8 @@ def pingjin(f, M, sway=0.0):
     G = np.zeros((20, 25, 3))
     G[..., 0] = w * x * (1 - 0.05 * np.cos(9.5 * x)) + (0.014 + 0.05 * sway) * t ** 2 + 0.006 * np.sin(5.0 * t)
     G[..., 1] = np.interp(t, [0, 0.1, 0.28, 0.5, 0.75, 1], [0.108, 0.116, 0.119, 0.126, 0.143, 0.152]) + fold - np.interp(t, [0, 0.3, 1], [0.034, 0.018, 0.008]) * x ** 2
-    G[..., 2] = 0.05 - 0.36 * t + 0.012 * t * x + 0.007 * np.cos(9.5 * x) * t ** 3
+    G[..., 2] = 0.05 - 0.36 * (1 - tuck) * t + 0.012 * t * x + 0.007 * np.cos(9.5 * x) * t ** 3
+    G[..., 1] -= 0.075 * tuck * t ** 2
     A = np.array(M)
     grid(f.mb, G @ A[:3, :3].T + A[:3, 3], mat=S_GAUZE, smooth=True)
     f.mark((0.0, 0.0, 2.0))
@@ -650,7 +651,13 @@ def guard(v=0):
 # ─────────────────────────────────────────────────────────── lantern bearers
 # lantern centre (bearer-local) for each pole: how high and how far ahead the bamboo reaches, and how much
 # it bends.  The pole is angled out to one side, so the lantern hangs clear of the head in every view.
-POLES = {0: ((0.55, -0.85, 2.45), 0.10), 1: ((0.66, -1.1, 2.2), 0.16), 2: ((0.46, -0.72, 2.7), 0.06), 3: ((0.72, -1.0, 2.32), 0.2)}
+# how each man of the lantern party carries his: where the lantern hangs, how the pole bows; the draped figure walking and
+# standing; how much of the cap's gauze is tucked away, whether he has fur over his ears; the lantern's size
+POLES = {0: ((0.55, -0.85, 2.45), 0.10), 1: ((0.66, -1.1, 2.2), 0.16), 2: ((0.46, -0.72, 2.7), 0.06), 3: ((0.72, -1.0, 2.32), 0.2),
+         4: ((-0.3, -0.93, 0.93), 0.02), 5: ((-0.21, 0.92, 2.02), 0.07)}
+BODY = {4: ('low_w', 'low_s'), 5: ('shoulder_w', 'shoulder_s')}
+CAP = {0: (0.55, 0), 1: (1.0, 1), 2: (0.3, 0), 3: (0.75, 1), 4: (1.0, 1), 5: (0.6, 0)}
+SIZE = {4: (0.15, 0.33)}
 
 
 def lantern_pos(v=0):
@@ -703,26 +710,40 @@ def _bearer(v, rank, name, phase):
     if rank:
         guanmao(f, M)
     else:
-        pingjin(f, M, sway=0.0 if phase is None else math.sin(ph))
+        pingjin(f, M, sway=0.0 if phase is None else math.sin(ph) * (1 - CAP[v][0]), tuck=CAP[v][0])
+    if CAP[v][1]:
+        _flaps(f.mb, M, -0.05, 0.045, hairs=130)
+        f.mark((0.0, 0.0, 2.0))
     collar(f, J, 'wrap')
     boots(f, p, J, tall=0.32, sole=False)
     tie(f, p, fig['belt'], seed=v)
     hi, lo = (J[k] + cloth._unit(J[k] - J[e]) * 0.07 for k, e in (('wrL', 'elL'), ('wrR', 'elR')))
     c, bend = POLES[v]
     c = np.array(c)
-    cord = 0.32 + 0.1 * v
-    tip = np.array([c[0], c[1] - 0.04, c[2] + 0.2 + cord])
+    rad, hgt = SIZE.get(v, (0.2, 0.44))
+    grips = (('L', hi), ('R', lo))
+    if v == 4:                                                # a short stick in the right hand, the left up his sleeve
+        cord, hi = 0.1, lo + np.array([0.0, -0.12, 0.03])
+        tip = np.array([c[0], c[1], c[2] + hgt / 2 + cord])
+        grips = grips[1:]
+    elif v == 5:                                              # over the right shoulder: that hand is the upper one
+        cord, hi, lo = 0.14, lo, hi
+        tip = np.array([c[0], c[1], c[2] + hgt / 2 + cord])
+        grips = (('L', lo), ('R', hi))
+    else:
+        cord = 0.32 + 0.1 * v
+        tip = np.array([c[0], c[1] - 0.04, c[2] + 0.2 + cord])
     u = cloth._unit(tip - lo)
-    for s, h in (('L', hi), ('R', lo)):
+    for s, h in grips:
         hand(f, J['wr' + s], J['wr' + s] - J['el' + s], u, 'grip', 1.0 if s == 'L' else -1.0)
     # the bamboo: butt below the lower hand, through both hands, then arching over to the tip
     t = np.linspace(0, 1, 7)
     base = hi[None, :] * (1 - t[:, None]) + tip[None, :] * t[:, None]
     base[:, 2] += bend * np.sin(math.pi * t) * 0.7 - bend * t ** 2 * 0.25                # a slight bow under the lantern's weight
-    pole = np.vstack([lo + (lo - hi) * 0.5, lo, base])
+    pole = np.vstack([lo + (lo - hi) * (0.5 if v != 4 else 0.8), lo, base])
     sweep(f.mb, [(0.02 * math.cos(a), 0.02 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 8)[:-1]], pole, mat=S_WOOD, caps=True)
-    cyl(f.mb, (c[0], c[1] - 0.02, c[2] + 0.2), 0.005, float(pole[-1][2]) - c[2] - 0.2, n=4, mat=S_WOOD)
-    lantern(f.mb, c)
+    cyl(f.mb, (c[0], c[1] - (0.02 if v < 4 else 0.0), c[2] + hgt / 2 - 0.02), 0.005, float(pole[-1][2]) - c[2] - hgt / 2 + 0.02, n=4, mat=S_WOOD)
+    lantern(f.mb, c, rad, hgt)
     f.mark()
     return f
 
@@ -733,11 +754,12 @@ def bearer(v=0, rank=0):
     key = ('bearer', v, rank)
     if key in _PROTOS:
         return _PROTOS[key]
-    f = _bearer(v, rank, 'holder', None)
+    walk, stand = BODY.get(v, ('bearer', 'holder'))
+    f = _bearer(v, rank, stand, None)
     ob = f.obj(f'proto_bearer_{v}_{rank}', slots('robe_dark'))
     ob.shape_key_add(name='Basis')
     for k in range(cloth.PHASES):
-        co = _bearer(v, rank, 'bearer', k).co()
+        co = _bearer(v, rank, walk, k).co()
         assert len(co) == len(ob.data.vertices), (len(co), len(ob.data.vertices))
         kb = ob.shape_key_add(name=f'w{k}', from_mix=False)
         kb.data.foreach_set('co', co.astype(np.float32).ravel())

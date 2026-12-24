@@ -1500,19 +1500,18 @@ def festival(C, H, gates):
     # so the festival carries on through the 皇極門 and the court is not a dark, empty field
     court = [(-31.0, -268.0, 0.0), (30.0, -271.0, 0.0), (-30.0, -177.0, 0.0), (31.5, -174.0, 0.0)]
     dressing.tiandeng('Tiandeng', court, L, seed=76)
-    rack_pts, rack_yaw = [], []
+    rack_pts = []
     # a festival archway of three bays spans the avenue, square to it: the tall middle bay over the 御路, a lower one
     # over the walking lane on either side - the lantern bearers of the 千步廊 go in under the west one
     # (people.populate); the others stand in pairs beside the way
     ya = Y['daming'] + 147.0
-    dressing.racks('Racks_mid', [(0.0, ya + 0.05, 0.0)], [0.0], L, seed=78, w=8.0, h=8.6, n=3, scale=0.95, strings=False)
-    dressing.racks('Racks_lane', [(-7.75, ya, 0.0), (7.75, ya, 0.0)], [0.0, 0.0], L, seed=75, w=7.4, h=6.6, n=4, strings=False)
+    from . import caifang
+    caifang.build('Racks_arch', [(0.0, ya, 0.0)], L, L, [(-11.2, -4.35, 6.4), (-4.35, 4.35, 8.7), (4.35, 11.2, 6.4)])
     for (y, x) in ((Y['daming'] + 404, 11.5), (Y['chengtian'] + 52, 13.0), (Y['duan'] - 40, 12.5), (-454, 14.0)):
         for sx in (-1, 1):
-            rack_pts.append((sx * x, y + r.uniform(-3, 3), 0.0))
-            rack_yaw.append(-sx * math.pi / 4)              # front (local -y) turned toward the axis and the approach,
-                                                            # so from the way its lanterns read one by one, never edge-on
-    dressing.racks('Racks', rack_pts, rack_yaw, L, seed=73, w=7.0, h=6.0, n=4)
+            # front (local -y) turned toward the axis and the approach, so from the way its lanterns read one by one, never edge-on
+            rack_pts.append((sx * x, y + r.uniform(-3, 3), -sx * math.pi / 4 + r.uniform(-0.12, 0.12)))
+    caifang.build('Racks', rack_pts, L, L, [(-3.2, 3.2, 5.4)], seed=73)
     # 3. 三台: at the head of the central stairs and by the porch, palace lanterns on dragon-armed posts,
     #    two and two, each with a small pool of its own on the swept deck
     dressing.lamp_posts('Santai', [(-7.4, Y['huangji'] - 20.9, 8.13), (7.4, Y['huangji'] - 20.9, 8.13)], [math.pi / 2, -math.pi / 2], L, seed=74, scale=0.8)

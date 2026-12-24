@@ -66,7 +66,8 @@ if 'garden' in what:
 if 'terrain' in what:
     site.terrain(coll('Terrain', root))
 if 'arch' in what:
-    ming.lantern_arch('Paifang', 0.0, 124.8, 1.5, root)
+    from fc import caifang
+    caifang.stand('Paifang', 0.0, 124.8, 1.5, root)
 if 'lanterns' in what:
     site.festival(root, H, gates)
 if 'people' in what:

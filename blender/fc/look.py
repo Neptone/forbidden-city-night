@@ -5,12 +5,12 @@ import bpy
 from . import env, mats
 
 LOOK = dict(
-    # a clear, frosty night under a full moon on fresh snow - the brightest kind of night there is: the
-    # moon is the key, the sky a deep blue fill that keeps shadowed snow readable, the horizon pale with
-    # moonlit haze, the lanterns the only warm light
-    sky=0.44, sky_cam=1.2, hor=(0.046, 0.070, 0.118), zen=(0.012, 0.021, 0.052), glow=(0.012, 0.0055, 0.0015), stars=7.0,
+    # a clear, frosty night under a full moon on fresh snow - the brightest kind of night there is: the moon fills, blue
+    # and even, the sky keeps shadowed snow readable, the horizon is pale with moonlit haze; and wherever there are lanterns
+    # they outshine it all by a good deal, as real ones do, in pools of their own
+    sky=0.273, sky_cam=1.935, hor=(0.046, 0.070, 0.118), zen=(0.012, 0.021, 0.052), glow=(0.012, 0.0055, 0.0015), stars=7.0,
     star_cut=0.985, moon_glow=0.25, hor_band=2.0,
-    clouds=0.35, moon=1.8, moon_col=(0.6, 0.76, 1.0), exposure=0.8, mist_start=40.0, mist_depth=3400.0, mist_falloff='LINEAR',
+    clouds=0.35, moon=1.12, moon_col=(0.6, 0.76, 1.0), exposure=0.8, mist_start=40.0, mist_depth=3400.0, mist_falloff='LINEAR',
     # haze (env.haze_group): loss per kilometre in the clear air, and in the smoke lying on the city
     # (at the ground; it thins to a third in haze_top metres)
     haze_air=0.17, haze_low=0.62, haze_top=15.0,
@@ -19,8 +19,8 @@ LOOK = dict(
     fog=None, fog_max=1.0, fog_gain=1.02, glare=0.85, vignette=0.36,
     # night vision: what is dim loses its colour toward blue, so lamplight dying away on snow turns blue, not brown,
     # and red walls out of the lamps' reach go nearly black
-    shadow_desat=0.8, amber=0.75, pale=0.4, lacquer=1.0, snow_cool=0.9, snow_pale=0.58, desat_lo=0.015, desat_hi=0.15, desat_tint=(0.74, 0.93, 1.26),
-    lantern=7.0, door=0.3, wash=2.0, lamp_pale=0.6, moon_az=env.MOON_AZ, moon_el=env.MOON_EL,
+    shadow_desat=0.8, amber=0.75, pale=0.4, lacquer=1.0, snow_cool=0.9, snow_pale=0.58, snow_two=1.0, desat_lo=0.015, desat_hi=0.15, desat_tint=(0.74, 0.93, 1.26),
+    lantern=12.6, door=0.54, wash=3.6, lamp_pale=0.6, moon_az=env.MOON_AZ, moon_el=env.MOON_EL,
     # hue-preserving tone map: vermilion and red silk stay deep red under flame light instead of
     # going salmon-pink the way AgX takes bright reds; lantern lights are cut above the horizontal
     # lantern lights are points: the silk walls pass light upward too, so the brackets and painted
@@ -69,7 +69,7 @@ def apply(**over):
     env.set_haze(P['haze_air'], P['haze_low'], P['haze_top'])
     env.compositor(fog_color=P['fog'], fog_max=P['fog_max'], glare=P['glare'], vignette=P['vignette'],
                    shadow_desat=P['shadow_desat'], desat_lo=P['desat_lo'], desat_hi=P['desat_hi'], desat_tint=P['desat_tint'], pale=P['pale'], amber=P['amber'],
-                   lacquer=P['lacquer'], snow_cool=P['snow_cool'], snow_pale=P['snow_pale'])
+                   lacquer=P['lacquer'], snow_cool=P['snow_cool'], snow_pale=P['snow_pale'], snow_two=P['snow_two'])
     # light groups: lantern point lights, door glow areas, 鳌山 wash
     # (snow under a candle is pale gold to the eye beside it, not the orange of the flame's own colour temperature:
     # every warm light is drawn part of the way toward that)

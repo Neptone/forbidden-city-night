@@ -29,9 +29,10 @@ def m_snow_print(name):
     b = NB(m.node_tree)
     c, rough, sm = mats._fresh(b, (0.3, 0.3, 0.3), 0.6, up=(-0.9, -0.5), scale=0.06, trample=True)
     deep = b.sep(b.attr('Col'))[0]
-    # (a hole some 10 cm deep in truth: little sky reaches its floor)
-    k = b.mixf(deep, 1.0, 0.52)
-    c = b.mixc(1.0, c, b.comb(k, k, b.math('MULTIPLY', k, 1.03)), 'MULTIPLY')
+    # (a hole some 10 cm deep in truth: less sky reaches its floor, and what does has gone through snow and is bluer.  Any
+    # darker than this and a track across a white court is a smear of soot)
+    k = b.mixf(deep, 1.0, 0.74)
+    c = b.mixc(1.0, c, b.comb(b.math('MULTIPLY', k, b.mixf(deep, 1.0, 0.94)), k, b.math('MULTIPLY', k, b.mixf(deep, 1.0, 1.07))), 'MULTIPLY')
     rough = b.mixf(deep, rough, 0.5)
     cw, cn = mats._sparkle(b, sm)
     kw = {} if cn is None else {'Coat Normal': cn}

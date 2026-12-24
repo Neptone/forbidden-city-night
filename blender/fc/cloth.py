@@ -405,6 +405,16 @@ FIGURES = {
     'holder': dict(EUN, pose=_p(cuffL=-0.12, cuffR=-0.12, handL=(0.17, -0.33, 1.42), handR=(0.03, -0.27, 1.08), elbL=(1.0, 0.1, -0.5), elbR=(-1.0, 0.4, -0.5), lean=0.03, twist=0.1, head=(0.1, -0.15, 0.0),
                                footL=(0.1, -0.05, 0, 0), footR=(-0.13, 0.04, 0, 0))),
 }
+# others of the lantern party.  One carries his lantern low on a short stick, the other hand up his sleeve, hunched against the
+# cold and turned to the man beside him; one, stouter, has his pole over the shoulder, the lantern swaying behind him
+_low = dict(cuffR=-0.12, handR=(-0.25, -0.33, 1.0), handL=(0.03, -0.25, 1.08), elbR=(-1.0, 0.5, -0.3), elbL=(1.0, 0.4, -0.4))
+_sho = dict(cuffL=-0.12, cuffR=-0.12, handR=(-0.15, -0.31, 1.24), handL=(-0.05, -0.36, 1.04), elbR=(-1.0, 0.3, -0.5), elbL=(0.9, 0.1, -0.6))
+FIGURES['low_w'] = dict(EUN, cut=dict(EUN['cut'], hem=0.5, z0=0.19), walk=True, pose=_p(**_low, lean=0.12, shrug=0.02, head=(0.38, 0.1, 0.04), stride=0.27))
+FIGURES['low_s'] = dict(EUN, cut=dict(EUN['cut'], hem=0.5, z0=0.19), pose=_p(**_low, lean=0.09, shrug=0.02, side=0.04, hip=(0.03, 0.0, -0.01), head=(0.3, 0.1, 0.05), footL=(0.1, 0.0, 0, 0),
+                                                                          footR=(-0.15, -0.09, 0, 0), turnR=-0.5))
+FIGURES['shoulder_w'] = dict(EUN, cut=dict(EUN['cut'], hem=0.6, z0=0.36, chest=0.285), walk=True, pose=_p(**_sho, girth=1.16, lean=0.07, head=(-0.22, 0.02, -0.05), stride=0.32))
+FIGURES['shoulder_s'] = dict(EUN, cut=dict(EUN['cut'], hem=0.6, z0=0.36, chest=0.285), pose=_p(**_sho, girth=1.16, lean=-0.02, head=(-0.3, -0.12, 0.0), footL=(0.14, -0.05, 0, 0),
+                                                                                         footR=(-0.12, 0.03, 0, 0), turnL=0.4, turnR=-0.3))
 
 
 FIGURES['guard'] = dict(kind='robe', cut=dict(hem=0.4, z0=0.34, chest=0.255, cuff=0.76, bag=0.3, wrist=0.13, nz=40), belt=(0.03, 0.025, 1.0, 0.0),

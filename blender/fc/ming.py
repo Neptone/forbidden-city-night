@@ -10,7 +10,6 @@ says how sure it is.
   side_palaces   文華殿 and 武英殿 each in a walled court of its own, front and rear halls joined
   que_gates      闕左門 / 闕右門 beside the 午門 forecourt
   guard_huts     紅鋪三十六處, the guard huts between the wall and the moat
-  lantern_arch   七層牌坊燈, the seven-storey lantern archway before 乾清宮 at the 上元 festival
   footpaths      where the snow is trodden between all these
 """
 import math
@@ -211,100 +210,6 @@ def guard_huts(C):
     return P
 
 
-# ───────────────────────────────────────────────────────────── 七層牌坊燈
-def lantern_arch(name, x, y, z, C, seed=77):
-    """七層牌坊燈: "in the days before 上元, a lantern archway of seven storeys was set up on the red
-    steps of the 乾清宮".  A festival archway of four lacquered masts stayed fore and aft, the middle
-    bay carrying seven storeys of painted silk lanterns, the side bays four, each storey between a
-    painted beam and a gilt rail, a little glazed roof on every head."""
-    C = coll(name, C)
-    r = rng(seed)
-    WOOD, BEAM, GOLD, STONE, SNOW = range(5)
-    mb = MB()
-    silk = MB()
-    inner, outer = 2.55, 5.45                                # (the raised walkway is 12 m wide)
-    z1, rise = 4.9, 1.14                                    # first storey (clear of the lanterns carried through)
-    tops = {inner: z1 + 7 * rise + 0.5, outer: z1 + 4 * rise + 0.5}
-    for px in (-outer, -inner, inner, outer):
-        h = tops[abs(px)]
-        for sy in (-1, 1):
-            box(mb, (px, sy * 0.3, 0.62), (0.62, 0.3, 1.24), mat=STONE)
-            box(mb, (px, sy * 0.3, 1.29), (0.5, 0.24, 0.1), mat=SNOW)
-            # 戧: the raking stays that keep a temporary archway upright
-            a, b = np.array([px, sy * 2.6, 0.05]), np.array([px, sy * 0.16, 4.6])
-            d = b - a
-            cyl(mb, tuple(a), 0.08, float(np.linalg.norm(d)), n=8, mat=WOOD, M=dressing._seg_M(a, d))
-        cyl(mb, (px, 0, 0), 0.19, h, n=14, mat=WOOD, r2=0.15)
-        lathe(mb, [(0.0, 0.0), (0.2, 0.02), (0.24, 0.12), (0.16, 0.24), (0.1, 0.34), (0.05, 0.5), (0.0, 0.62)], n=12, mat=GOLD, M=T(px, 0, h))
-
-    def storey(cx, w, zb, k):
-        """One storey: painted beam, a row of silk panels in thin frames, gilt rail."""
-        dressing_beam(mb, cx, zb, w, 0.26, 0.34, BEAM)
-        n = max(2, int(round(w / 0.98)))
-        pw = (w - 0.1) / n
-        h = rise - 0.26 - 0.1
-        # gold dragons on madder red low, middle and high; between them the paintings on pale silk
-        band = (0, 3, 1, 0, 2, 3, 0)[k % 7]
-        i0 = 0 if n >= 4 else (0 if cx < 0 else 5 - n)
-        for i in range(n):
-            px = cx - w / 2 + 0.05 + pw * (i + 0.5)
-            pr, p2 = float(r.random()), float(r.random())
-            u0, u1, v0, v1 = (i0 + i + 0.02) / 5, (i0 + i + 0.98) / 5, 1 - (band + 0.98) / 4, 1 - (band + 0.02) / 4
-            for sy in (-1, 1):
-                q = [(px - pw / 2 + 0.05, sy * 0.2, zb + 0.15), (px + pw / 2 - 0.05, sy * 0.2, zb + 0.15),
-                     (px + pw / 2 - 0.05, sy * 0.2, zb + 0.13 + h), (px - pw / 2 + 0.05, sy * 0.2, zb + 0.13 + h)]
-                uq = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)] if sy < 0 else [(u1, v0), (u0, v0), (u0, v1), (u1, v1)]
-                silk.add(q if sy < 0 else q[::-1], [(0, 1, 2, 3)], UV=uq if sy < 0 else uq[::-1], mat=0, col=(pr, p2, 0.0, 1.0))
-                box(mb, (px - pw / 2, sy * 0.2, zb + 0.13 + h / 2), (0.07, 0.05, h), mat=WOOD)
-            box(mb, (px - pw / 2, 0, zb + 0.13 + h / 2), (0.05, 0.4, h), mat=WOOD)
-        box(mb, (cx + w / 2, 0, zb + 0.13 + h / 2), (0.07, 0.46, h), mat=WOOD)
-        box(mb, (cx, 0, zb + 0.13 + h + 0.03), (w + 0.12, 0.52, 0.06), mat=GOLD)
-        boxz(mb, cx - w / 2, -0.24, zb + 0.13 + h + 0.06, cx + w / 2, 0.24, zb + 0.13 + h + 0.1, mat=SNOW)
-    for k in range(7):
-        zb = z1 + k * rise
-        w = 2 * inner - 0.36 + (0.0 if k < 5 else -0.45 * (k - 4))
-        storey(0.0, w, zb, k)
-        if k < 4:
-            for sx in (-1, 1):
-                storey(sx * (inner + outer) / 2, outer - inner - 0.36 - (0.35 if k == 3 else 0.0), zb, k)
-    # brackets under the first beam, and the lower beams of the openings
-    for (a, b) in ((-inner, inner), (-outer, -inner), (inner, outer)):
-        dressing_beam(mb, (a + b) / 2, z1 - 0.62, b - a - 0.36, 0.22, 0.26, BEAM)
-    mb.obj(name + '_frame', M_mat(['verm', 'vcol', 'gold', 'stone_gray', 'snow']), C).matrix_world = T(x, y, z)
-    silk.obj(name + '_silk', [mats.mat('gate_silk')], C).matrix_world = T(x, y, z)
-    # little glazed roofs on the heads of the three bays
-    rb = MB()
-    for cx, hw, zt in ((0.0, inner - 0.7, z1 + 7 * rise + 0.14), (-(inner + outer) / 2, (outer - inner) / 2 - 0.35, z1 + 4 * rise + 0.14),
-                       ((inner + outer) / 2, (outer - inner) / 2 - 0.35, z1 + 4 * rise + 0.14)):
-        roofm.Roof('wudian', hw + 0.7, 1.15, zt, 0.5, s0=0.36, slopes=(0.55, 0.75, 0.95), scale=0.34, beasts=0).build(rb, M=T(cx, 0, 0))
-    rb.obj(name + '_roofs', roofm.roof_mats('y'), C).matrix_world = T(x, y, z)
-    # palace lanterns under the openings, silk streamers beside the masts
-    dressing.hang(name + '_big', [(x, y, z + z1 - 0.7)], C, 'gongdeng', 'red', 1.15, seed, yaw=0.0, power=60.0)
-    dressing.hang(name + '_small', [(x + s * (inner + outer) / 2, y, z + z1 - 0.72) for s in (-1, 1)], C, 'gongdeng', 'red', 0.8, seed + 1, yaw=0.0, power=34.0)
-    # the light it throws before and behind it (the silk's own glow is not light-sampled): one broad
-    # soft source per face, turned away from the frame so posts and beams stand dark on the silk
-    for sy, side in ((-1, 'S'), (1, 'N')):
-        L = bpy.data.lights.new(f'{name}_wash_{side}', 'AREA')
-        L.shape = 'RECTANGLE'
-        L.size, L.size_y = 2 * inner + 1.5, 7 * rise * 0.9
-        L.energy = 2000.0
-        L.color = (1.0, 0.56, 0.28)
-        lo = bpy.data.objects.new(f'{name}_wash_{side}', L)
-        C.objects.link(lo)
-        lo.location = (x, y + sy * 0.45, z + z1 + 3.4 * rise)
-        lo.rotation_euler = (sy * (math.pi / 2 - 0.12), 0, 0)
-        lo.visible_camera = False
-        lo.visible_glossy = False
-    return C
-
-
-def dressing_beam(mb, cx, z, L, hgt, dep, mat):
-    """A short painted beam centred at cx (see dressing._painted_beam)."""
-    sub = MB()
-    dressing._painted_beam(sub, z, L, hgt, dep, mat)
-    mb.extend(sub, T(cx, 0, 0))
-
-
 # ───────────────────────────────────────────────────────────── trodden snow
 def footpaths():
     """Where people have crossed the fresh snow by the evening: [('line', x0, y0, x1, y1, halfwidth, w)].
@@ -313,9 +218,13 @@ def footpaths():
     r = rng(17)
     out = []
 
-    def way(P, hw=0.8, w=0.42, wander=0.6, step=3.5):
+    def way(P, hw=0.8, w=0.42, wander=0.6, step=3.5, loose=0.0):
+        """loose: how far (m) the points between the two ends may lie from where they are written - in an open court nobody
+        keeps to a line, and no path is the mirror image of another."""
         hw, w = 0.86 * hw, min(0.9, 1.4 * w)                                  # (some hundreds pass along these between dusk and the last bell)
         P = np.asarray(P, float)
+        if loose:
+            P[1:-1] += np.clip(r.normal(0, loose, (len(P) - 2, 2)), -1.8 * loose, 1.8 * loose)
         # nobody turns a corner on his heel, ...
         q = [P[0]]
         for a, b, c in zip(P[:-2], P[1:-1], P[2:]):
@@ -342,12 +251,12 @@ def footpaths():
             out.append(('line', float(a[0]), float(a[1]), float(b[0]), float(b[1]), hw, w))
     for sx in (-1, 1):
         # the square before the 承天門: up from the 千步廊 and in from the 長安左門 / 長安右門, over the side bridges to the side openings
-        way([(sx * 8.4, -1252), (sx * 9.0, -1205), (sx * 10.6, -1170), (sx * 11.0, -1159), (sx * 11.1, -1141), (sx * 13.6, -1131)], 1.3, 0.55, 0.35)
-        way([(sx * 222, -1205), (sx * 150, -1199), (sx * 78, -1188), (sx * 34, -1171), (sx * 21.2, -1160), (sx * 21.0, -1141), (sx * 15.2, -1132)], 1.4, 0.55, 0.6)
+        way([(sx * 8.4, -1252), (sx * 9.0, -1205), (sx * 10.9, -1170), (sx * 11.6, -1159), (sx * 11.6, -1141), (sx * 13.6, -1131)], 1.3, 0.55, 0.35)
+        way([(sx * 222, -1205), (sx * 150, -1199), (sx * 78, -1188), (sx * 34, -1171), (sx * 22.2, -1160), (sx * 22.0, -1141), (sx * 15.2, -1132)], 1.4, 0.55, 0.6)
         way([(sx * 218, -1198), (sx * 120, -1176), (sx * 74.5, -1160), (sx * 74.0, -1141), (sx * 66, -1132), (sx * 30, -1132.5)], 0.8, 0.42, 0.6)
         way([(sx * 9.0, -1205), (sx * 40, -1192), (sx * 78, -1188)], 0.7, 0.36, 0.8)
         # 午門 side openings - side bridges - 皇極門 flank gates; and across to 會極門 / 歸極門
-        way([(sx * 13, -469), (sx * 16, -430), (sx * 20, -385), (sx * 22, -345), (sx * 20, -322)], 1.0, 0.5)
+        way([(sx * 13, -469), (sx * 16, -430), (sx * 21, -388), (sx * 23.6, -370), (sx * 23.6, -354), (sx * 21, -322)], 1.0, 0.5)
         way([(sx * 16, -432), (sx * 48, -402), (sx * 79, -392)], 0.8, 0.45)
         way([(sx * 22, -345), (sx * 50, -322), (sx * 72, -309)], 0.8, 0.45)
         # 會極門 - 文華門 - 東華門, and the mirror in the west
@@ -361,23 +270,28 @@ def footpaths():
             way([(cx + e * 18.4, -293.5), (cx + e * 18.2, -278.0), (cx + e * 18.8, -262.5)], 0.6, 0.45, 0.3)
             way([(cx + e * 18.2, -280.0), (cx + e * 11.0, -279.0), (cx + e * 6.4, -278.4)], 0.5, 0.36, 0.3)
         way([(cx + 18.6, -263), (cx + 17.6, -249.0), (cx + 3.0, -246.5), (cx - 16.8, -248.0)], 0.5, 0.3, 0.3)
-        # across the great court: from the flank gates to the side stairs of the terrace, a second
-        # party that kept to the lee of the swept way, the watch's crossing between the two towers
-        way([(sx * 22, -285), (sx * 15, -246), (sx * 17, -205), (sx * 24, -170), (sx * 21, -146)], 0.9, 0.55, 0.9)
-        way([(sx * 6.5, -272), (sx * 8.5, -226), (sx * 11, -190), (sx * 9, -152)], 0.6, 0.4, 0.5)
-        way([(sx * 6.5, -204), (sx * 38, -207), (sx * 74, -204), (sx * 98, -206)], 0.7, 0.45, 0.8)
-        way([(sx * 24, -170), (sx * 52, -152), (sx * 80, -132), (sx * 90, -106)], 0.7, 0.42, 0.9)
+        # across the great court: from the flank gates to the side stairs of the terrace, and what branches off to the
+        # galleries (a crossing square to the axis would read as a ruled line from the gate)
+        if sx > 0:
+            way([(20, -285), (25, -252), (16, -214), (23, -178), (21, -146)], 0.9, 0.55, 0.9, loose=2.0)
+            way([(7.5, -272), (12.0, -236), (9.0, -200), (14, -168), (20, -148)], 0.6, 0.4, 0.5, loose=0.9)
+            way([(24, -176), (52, -158), (80, -132), (90, -106)], 0.7, 0.42, 0.9, loose=3.0)
+            way([(9.5, -240), (34, -226), (66, -217), (98, -224)], 0.6, 0.4, 0.8, loose=3.0)
+        else:
+            way([(-24, -285), (-14, -240), (-19, -196), (-21, -146)], 0.9, 0.55, 0.9, loose=2.0)
+            way([(-22, -262), (-40, -222), (-47, -176), (-24, -150)], 0.6, 0.42, 0.9, loose=3.0)
+            way([(-46, -186), (-68, -160), (-86, -134), (-92, -106)], 0.7, 0.42, 0.9, loose=2.5)
         # round the great halls on the terrace: from the porch down the side of each and off by the north stairs
         way([(sx * 24, -114), (sx * 38, -108), (sx * 37.5, -72), (sx * 28, -54), (sx * 27.5, -8), (sx * 31, 16), (sx * 9, 21.5)], 0.7, 0.42, 0.5)
         # along the front of the porch, from the head of the side stairs to the swept apron, and the guards' beat
         way([(sx * 21, -129), (sx * 16.5, -125.5), (sx * 10.5, -122.8), (sx * 6.0, -121.9)], 0.62, 0.42, 0.35)
         way([(sx * 24, -121.6), (sx * 15, -122.3), (sx * 8.6, -121.4)], 0.4, 0.3, 0.2)
         # the great court: flank gate - 文樓 - 中左門, along the gallery, and on to the rear gates
-        way([(sx * 72, -289), (sx * 78, -262), (sx * 98, -226), (sx * 100, -190), (sx * 93, -120), (sx * 92, -104)], 0.8, 0.42)
+        way([(sx * 72, -289), (sx * 78, -262), (sx * 94, -226), (sx * 97, -190), (sx * 93, -120), (sx * 92, -104)], 0.8, 0.42, loose=2.0)
         way([(sx * 107.5, -282), (sx * 107.0, -228)], 0.6, 0.34)
         way([(sx * 107.0, -182), (sx * 107.5, -104)], 0.6, 0.34)
-        way([(sx * 91, -88), (sx * 90, -40), (sx * 88, 17)], 0.8, 0.42)
-        way([(sx * 88, 33), (sx * 70, 62), (sx * 16, 80)], 0.8, 0.45)
+        way([(sx * 91, -88), (sx * 90, -40), (sx * 88, 17)], 0.8, 0.42, loose=1.5)
+        way([(sx * 88, 33), (sx * 70, 62), (sx * 16, 80)], 0.8, 0.45, loose=2.0)
         way([(sx * 16, 80), (sx * 60, 90), (sx * 111, 92)], 0.9, 0.48)
         way([(sx * 125, 97), (sx * 160, 98), (sx * 187, 101)], 0.8, 0.4)
         # the long lanes either side of the six palaces
@@ -431,5 +345,6 @@ def build(root, H):
     H.update(side_palaces(C))
     H.update(que_gates(C))
     guard_huts(C)
-    lantern_arch('Paifang', 0.0, 124.8, 1.5, coll('Festival_arch', C))
+    from . import caifang                            # 七層牌坊燈, the seven-row lantern stand before the 乾清宮
+    caifang.stand('Paifang', 0.0, 124.8, 1.5, coll('Festival_arch', C))
     return C

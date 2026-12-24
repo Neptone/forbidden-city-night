@@ -1,0 +1,171 @@
+"""Try a grade on raw passes in seconds: python3 t_grade.py <dir> <out.png> view[,view...] [name:key=value,...]...
+
+<dir> holds <view>_image/_colour/_haze/_sky .exr (tests/t_review.py raw=1).  Each `name:...` is one column, with those look
+parameters changed from look.LOOK.  The arithmetic is that of env.compositor (bloom only roughly) and of the view transform."""
+import os
+import struct
+import sys
+import types
+
+import numpy as np
+from PIL import Image
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def read(path):
+    """An uncompressed float EXR as (h, w, channels in the order R G B A)."""
+    b = open(path, 'rb').read()
+    p, at = 8, {}
+    while b[p]:
+        e = b.index(b'\0', p)
+        name, p = b[p:e].decode(), e + 1
+        p = b.index(b'\0', p) + 1
+        n, = struct.unpack_from('<i', b, p)
+        at[name], p = b[p + 4:p + 4 + n], p + 4 + n
+    assert at['compression'] == b'\0'
+    ch, q = [], 0
+    c = at['channels']
+    while c[q]:
+        e = c.index(b'\0', q)
+        ch.append(c[q:e].decode().split('.')[-1])
+        q = e + 17
+    x0, y0, x1, y1 = struct.unpack('<4i', at['dataWindow'])
+    w, h, k = x1 - x0 + 1, y1 - y0 + 1, len(ch)
+    first, = struct.unpack_from('<q', b, p + 1)
+    a = np.frombuffer(b, np.uint8, h * (4 * w * k + 8), first).reshape(h, 4 * w * k + 8)[:, 8:]
+    a = a.reshape(-1).view('<f4').reshape(h, k, w).transpose(0, 2, 1)
+    order = [ch.index(n) for n in 'RGBA' if n in ch] or [0]
+    return a[..., order].astype(np.float32)
+
+
+def ramp(v, a, b, c=0.0, d=1.0):
+    t = np.clip((v - a) / (b - a), 0, 1)
+    return c + (d - c) * t * t * (3 - 2 * t)
+
+
+def lum(c):
+    return c[..., 0] * 0.2126 + c[..., 1] * 0.7152 + c[..., 2] * 0.0722
+
+
+def neutral(c):
+    """Khronos PBR Neutral."""
+    x = c.min(-1)
+    off = np.where(x < 0.08, x - 6.25 * x * x, 0.04)
+    c = c - off[..., None]
+    pk = c.max(-1)
+    s = 0.8 - 0.04
+    d = 1.0 - s
+    new = 1.0 - d * d / np.maximum(pk + d - s, 1e-6)
+    g = 1.0 - 1.0 / (0.15 * (pk - new) + 1.0)
+    hi = c * (new / np.maximum(pk, 1e-6))[..., None]
+    hi = hi * (1 - g[..., None]) + new[..., None] * g[..., None]
+    return np.where((pk < s)[..., None], c, hi)
+
+
+def srgb(c):
+    c = np.clip(c, 0, 1)
+    return np.where(c <= 0.0031308, 12.92 * c, 1.055 * c ** (1 / 2.4) - 0.055)
+
+
+def unit(c):
+    c = np.array(c, float)
+    return c / (c @ (0.2126, 0.7152, 0.0722))
+
+
+def two_lights(raw, img, col, white, E):
+    """env.compositor's snow under two lights (E: the colours it keeps in fc/env.py)."""
+    M, Q = unit(E['MOONLIGHT']), unit(E['LAMPLIGHT'])
+    er, eb = raw[..., 0] / np.maximum(col[..., 0], 0.03), raw[..., 2] / np.maximum(col[..., 2], 0.03)
+    det = M[0] * Q[2] - M[2] * Q[0]
+    cold = lum(col) * np.maximum((er * Q[2] - eb * Q[0]) / det, 0)
+    warm = lum(col) * np.maximum((eb * M[0] - er * M[2]) / det, 0)
+    k = ramp(warm, *E['SNOW_WARM'])[..., None]
+    new = cold[..., None] * unit(E['SNOW_MOON']) + warm[..., None] * (unit(E['SNOW_FAINT']) * (1 - k) + unit(E['SNOW_LAMP']) * k)
+    return img * (1 - white[..., None]) + new * white[..., None]
+
+
+def grade(img, col, P):
+    """env.compositor's part that treats surfaces by what they are."""
+    f = lambda c: (c[..., 0], c[..., 1], c[..., 2])
+    raw = img
+    ar, ag, ab = f(col)
+    top = np.maximum(col[..., :3].max(-1), 1e-3)
+    low = col[..., :3].min(-1)
+    white = ramp(low, 0.12, 0.38) * ramp(low / top, 0.66, 0.82)
+    yellow = ramp((ag - ab) / top, 0.24, 0.42) * ramp(top, 0.01, 0.04)
+    red = ramp((ar - np.maximum(ag, ab)) / top, 0.55, 0.74) * ramp(top, 0.02, 0.06)
+    L = lum(img)
+    t = np.clip((L - P['desat_lo']) / (P['desat_hi'] - P['desat_lo']), 0, 1)
+    fac = P['shadow_desat'] * (1 - t)
+    fac = fac * (1 - yellow * P['amber'])
+    fac = np.maximum(fac, white * ramp(L, P.get('cool_lo', 0.04), P.get('cool_hi', 0.25), P['snow_cool'], 0.0))
+    r, g, b = f(img)
+    rod = b * 0.35 + g * 0.6 + r * 0.05
+    grey = rod[..., None] * np.array(P['desat_tint'])
+    img = img * (1 - fac[..., None]) + grey * fac[..., None]
+    L = lum(img)
+    fac = ramp(L, 0.12, 0.8, 0.0, P['pale']) * (1 - red)
+    fac = np.maximum(fac, white * ramp(L, 0.05, 0.3, 0.0, max(P['pale'], P['snow_pale'])))
+    img = img * (1 - fac[..., None]) + L[..., None] * fac[..., None]
+    r, g, b = f(img)
+    over = np.maximum(r - 0.2, 0)
+    held = np.minimum(r, 0.2) + over / (1 + over / 0.27)
+    k = held / np.maximum(r, 1e-4)
+    lac = np.stack([held, g * k * (0.22 * k + 0.78), b * k * (0.5 * k + 0.5)], -1)
+    w = (red * P['lacquer'])[..., None]
+    img = img * (1 - w) + lac * w
+    return two_lights(raw, img, col, white * P['snow_two'], P['E']) if P.get('snow_two') else img
+
+
+def blur(a, s):
+    h, w = a.shape[:2]
+    p = int(3 * s)
+    a = np.pad(a, ((p, p), (p, p), (0, 0)))
+    fy, fx = np.fft.fftfreq(h + 2 * p)[:, None], np.fft.rfftfreq(w + 2 * p)[None]
+    g = np.exp(-2 * (np.pi * s) ** 2 * (fy ** 2 + fx ** 2))[..., None]
+    return np.fft.irfft2(np.fft.rfft2(a, axes=(0, 1)) * g, a.shape[:2], axes=(0, 1))[p:-p, p:-p]
+
+
+def finish(img, haze, sky, P, fog, alpha):
+    m = np.clip(haze / np.maximum(alpha, 1e-3), 0, 1)[..., None] * P['fog_max']
+    img = img * (1 - m) + np.array(fog) * alpha[..., None] * m
+    c = img + sky[..., :3]
+    hot = np.maximum(c - 0.9, 0)
+    W = c.shape[1]
+    bl, b2 = blur(hot, W / 60), blur(hot, W / 14)
+    c = c + P['glare'] * (0.5 * bl + 0.35 * b2)
+    c = c * (1.02, 1.0, 0.98)
+    v = c.max(-1, keepdims=True)
+    c = v + (c - v) * 0.86
+    return srgb(neutral(c * 2.0 ** P['exposure']))
+
+
+if __name__ == '__main__':
+    d, out, views, cols = sys.argv[1], sys.argv[2], sys.argv[3].split(','), sys.argv[4:] or ['now:']
+    src = open(os.path.join(HERE, 'fc', 'look.py'), encoding='utf8').read()
+    env = types.SimpleNamespace(MOON_AZ=0, MOON_EL=0)
+    ns = {'env': env}
+    exec(src[src.index('LOOK = dict('):src.index('def _f(')], ns)
+    esrc = open(os.path.join(HERE, 'fc', 'env.py'), encoding='utf8').read()
+    E = {}
+    exec(esrc[esrc.index('MOONLIGHT, LAMPLIGHT'):esrc.index('def _unit(')], E)
+    STOPS = {'v4_aerial': (-0.25, 0.5), 'v5_roofs': (-0.25, 0.5), 'v8_qianbu': (0, 0.85), 'v7_aoshan': (0, 0.8), 'v6_wansui': (-0.05, 0.56), 'v1_wumen': (0, 0.7), 'v2_plaza': (0, 0.75), 'v3_porch': (0, 0.9)}
+    rows = []
+    for v in views:
+        img, col, haze, sky = (read(os.path.join(d, f'{v}_{k}.exr')) for k in ('image', 'colour', 'haze', 'sky'))
+        a = img[..., 3]
+        st, dome = STOPS.get(v, (0, 1))
+        row = []
+        for c in cols:
+            nm, _, ov = c.partition(':')
+            P = dict(ns['LOOK'], E=E)
+            for kv in filter(None, ov.split(',')):
+                k, x = kv.split('=')
+                P[k] = float(x)
+            P['exposure'] += st
+            g = P['sky'] * P['sky_cam'] * P['fog_gain'] * dome
+            fog = [(h * P['hor_band'] + w) * g for h, w in zip(P['hor'], P['glow'])]
+            row.append((finish(grade(img[..., :3], col, P), haze[..., 0], sky, P, fog, a) * 255).astype(np.uint8))
+        rows.append(np.concatenate(row, 1))
+    Image.fromarray(np.concatenate(rows, 0)).save(out)

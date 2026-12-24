@@ -1,7 +1,10 @@
 """Render the fixed review views: python t_review.py <blend> <outdir> [w h spp] [views=a,b] [expo=x]
 
 vary=tag:key=value,key=value;tag2:...  renders every view once more per tag with those look
-parameters changed (gain=x multiplies the moon of that view), as <view>_<tag>.png."""
+parameters changed (gain=x multiplies the moon of that view), as <view>_<tag>.png.
+
+raw=1 also writes what the grade is made from - <view>_image, _colour, _haze and _sky .exr - so that a
+grade can be tried on it in seconds (tests/t_grade.py)."""
 import sys, os, re, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import bpy, addon_utils
@@ -64,6 +67,18 @@ def load():
     return sc, cam, P0
 
 
+def raw_passes(sc, name):
+    ng = sc.compositing_node_group
+    rl = next(n for n in ng.nodes if n.bl_idname == 'CompositorNodeRLayers')
+    fo = ng.nodes.new('CompositorNodeOutputFile')
+    fo.directory, fo.file_name = os.path.abspath(outdir), name + '_'
+    f = fo.format
+    f.media_type, f.file_format, f.color_mode, f.color_depth, f.exr_codec = 'IMAGE', 'OPEN_EXR', 'RGBA', '32', 'NONE'
+    for nm, sk in (('image', 'Image'), ('colour', 'Diffuse Color'), ('haze', 'haze'), ('sky', 'Environment')):
+        fo.file_output_items.new('FLOAT' if nm == 'haze' else 'RGBA', nm)
+        ng.links.new(rl.outputs[sk], fo.inputs[nm])
+
+
 os.makedirs(outdir, exist_ok=True)
 vary = [('', {})]
 for v in filter(None, kw.get('vary', '').split(';')):
@@ -102,6 +117,8 @@ for name, (tag, ov) in ((n, v) for n in sel for v in vary):
     if fresh and kw.get('whole') != '1':          # whole=1 keeps everything, whole=view all that is in the field of view, walls or no walls
         cull.WALLS = 'whole' not in kw
         cull.for_camera(sky[0], sky[1])
+    if kw.get('raw') == '1':
+        raw_passes(sc, name)
     sc.render.filepath = os.path.join(outdir, name + (f'_{tag}' if tag else '') + '.png')
     t0 = time.time()
     bpy.ops.render.render(write_still=True)
