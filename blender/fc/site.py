@@ -57,10 +57,14 @@ def red_wall(mb, p0, p1, h=6.5, t=1.4, coping=True, base=0.9, z=0.0, snow=True):
             for i in f:
                 v = V[i]
                 UV.append((np.dot(v[:2] - a, u) * 3.0, v[2] * 3.0))
-        mb.add(V, F, UV=UV, mat=2)
-        parts.beam(mb, p0, p1, z + h + 0.68, z + h + 0.95, 0.3, 2)
-        if snow:
+        if snow:                             # (the slopes in the snow's own material, bare: below the pillow's edge its rolls of tile show)
+            mb.add(V, F[2:], UV=UV[8:], mat=2)
+            bare = [(float(np.dot(V[i][:2] - a, u)), 3.0 if q == 0 else -3.0) for q in (0, 1) for i in F[q]]
+            mb.add(V, F[:2], UV=bare, mat=SNOW_SLOT)
             _coping_snow(mb, a, b, u, n, w, z + h)
+        else:
+            mb.add(V, F, UV=UV, mat=2)
+        parts.beam(mb, p0, p1, z + h + 0.68, z + h + 0.95, 0.3, 2)
 
 
 def _coping_snow(mb, a, b, u, n, w, zt):
@@ -69,7 +73,8 @@ def _coping_snow(mb, a, b, u, n, w, zt):
     L = float(np.linalg.norm(b - a))
     k = max(2, min(400, int(L / 1.6)))
     s = np.linspace(0.02, L - 0.02, k)
-    r = rng(int(abs(a[0]) * 7 + abs(a[1]) * 13 + L * 3) % 99991)
+    seed = int(abs(a[0]) * 7 + abs(a[1]) * 13 + L * 3) % 99991
+    r = rng(seed)
     e = np.empty((2, k))
     for q in range(2):                                      # how far down each slope it reaches (1 = the eave)
         x = r.normal(0, 1, k + 8)
@@ -91,7 +96,12 @@ def _coping_snow(mb, a, b, u, n, w, zt):
     A, B_, D = V[F[0][0]], V[F[0][1]], V[F[0][3]]
     if np.cross(B_ - A, D - A)[2] < 0:
         F = [tuple(reversed(f)) for f in F]
-    mb.add(V, F, mat=SNOW_SLOT, smooth=True)
+    # (u: metres along the wall, every wall from another start; v: where on the slopes, 0 the ridge and 1 the eave, negative on
+    # the second slope - the material lets the snow go in slides, from somewhere up the slope down to the eave)
+    f_ = np.zeros((k, 7))
+    f_[:, 0], f_[:, 1], f_[:, 2], f_[:, 3], f_[:, 4], f_[:, 5], f_[:, 6] = e[0], e[0] * 0.8, 0.2, 0.0, -0.2, -e[1] * 0.8, -e[1]
+    uv = np.stack([np.repeat(s[:, None], 7, 1) + 0.26 * (seed % 9973), f_], -1).reshape(-1, 2)
+    mb.add(V, F, UV=uv[np.array(F).ravel()], mat=SNOW_SLOT, smooth=True)
 
 
 # the snow on the copings has its own slot in every mesh that holds walls (see wall_mats)

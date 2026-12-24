@@ -10,11 +10,13 @@ much of the time of each frame.  An object stays when
   - or it is within NEAR metres of the camera, or moves.
 
 Lamps stay as far from what is seen as their light carries (_reach), and roofs too far off for their tiles to show are given a light mesh.
+Whatever else is so far off that the camera cannot make out its detail is thinned to what it can (coarsen).
 
     from fc import cull
     cull.for_shot('S06_huangji_plaza')         # or cull.for_camera(az, el): the present camera, the moon in that direction
 """
 import math
+import re
 import time
 import numpy as np
 import bpy
@@ -27,6 +29,7 @@ CELL = 4.0                                      # the map of what is seen: X -14
 X0, Y0, NX, NY = -1400.0, -3200.0, 700, 1400
 ALWAYS = ('MoonDisc', 'Distant_hills')
 WALLS = True                                    # False: walls hide nothing (to check the sight lines against)
+THIN = True                                     # False: everything keeps its full detail, however far off
 
 
 def moon(az, el):
@@ -354,6 +357,156 @@ def lighten(cams, width, pitch=0.33, limit=2.0):
     return n
 
 
+FIELD = {'FLOAT_VECTOR': ('vector', 3), 'FLOAT2': ('vector', 2), 'FLOAT': ('value', 1), 'INT': ('value', 1), 'BOOLEAN': ('value', 1), 'INT8': ('value', 1),
+         'BYTE_COLOR': ('color_srgb', 4), 'FLOAT_COLOR': ('color', 4), 'QUATERNION': ('value', 4)}
+
+
+def _clustered(me, cell):
+    """A copy of a mesh in which all that lies in one cell of a grid is drawn together into one point, without the faces that
+    vanish by it and without doubles; walking men keep the poses of their stride.  None where little would be won."""
+    n, m, l = len(me.vertices), len(me.polygons), len(me.loops)
+    keys = list(me.shape_keys.key_blocks) if me.shape_keys else []
+    P = np.empty(n * 3, np.float32)
+    (keys[0].data if keys else me.vertices).foreach_get('co', P)
+    P = P.reshape(-1, 3)
+    cv, ls, lt = np.empty(l, np.int32), np.empty(m, np.int32), np.empty(m, np.int32)
+    me.loops.foreach_get('vertex_index', cv)
+    me.polygons.foreach_get('loop_start', ls)
+    me.polygons.foreach_get('loop_total', lt)
+    cell = min(cell, 0.1 * float(np.ptp(P, 0).max()))        # (however far off, ten cells are left to the longest side)
+    g = np.floor((P - P.min(0)) / cell).astype(np.int64)
+    d = g.max(0) + 1
+    key = (g[:, 0] * d[1] + g[:, 1]) * d[2] + g[:, 2]
+    big = lt > 4                                    # faces of many sides keep all their points: a wall with an arch in it must not fold over itself
+    if big.any():
+        own = np.zeros(n, bool)
+        own[cv[np.repeat(big, lt)]] = True
+        key[own] = key.max() + 1 + np.arange(own.sum())
+    _, first, inv, cnt = np.unique(key, return_index=True, return_inverse=True, return_counts=True)
+    c, face = inv.ravel()[cv], np.repeat(np.arange(m), lt)
+    prev = np.arange(l) - 1
+    prev[ls] = ls + lt - 1
+    keep = c != c[prev]
+    left = np.bincount(face[keep], minlength=m)
+    ok = left >= 3
+    q = np.nonzero((lt == 4) & (left == 4))[0]
+    ok[q[(c[ls[q]] == c[ls[q] + 2]) | (c[ls[q] + 1] == c[ls[q] + 3])]] = False
+    # of faces that have come to lie on one another the highest stays: the snow, not what it lies on
+    x = (c.astype(np.uint64) + np.uint64(1)) * np.uint64(0x9E3779B97F4A7C15)
+    x = (x ^ (x >> np.uint64(29))) * np.uint64(0xBF58476D1CE4E5B9)
+    s = np.concatenate([np.zeros(1, np.uint64), np.cumsum(np.where(keep, x ^ (x >> np.uint64(32)), np.uint64(0)))])
+    i = np.nonzero(ok)[0]
+    if not len(i):
+        return None
+    h, z = (s[ls + lt] - s[ls])[i], P[cv[ls[i]], 2] + P[cv[ls[i] + 1], 2] + P[cv[ls[i] + 2], 2]
+    o = np.lexsort((-z, h))
+    ok[:] = False
+    ok[i[o[np.r_[True, h[o][1:] != h[o][:-1]]]]] = True
+    if ok.sum() > 0.7 * m:
+        return None
+    ck = keep & ok[face]
+    used = np.zeros(len(cnt), bool)
+    used[c[ck]] = True
+    mean = lambda A: np.stack([np.bincount(inv.ravel(), A[:, k], len(cnt)) for k in range(3)], 1)[used] / cnt[used, None]
+    new = bpy.data.meshes.new(me.name)
+    new.vertices.add(int(used.sum()))
+    new.vertices.foreach_set('co', mean(P).astype(np.float32).ravel())
+    new.loops.add(int(ck.sum()))
+    new.loops.foreach_set('vertex_index', (np.cumsum(used) - 1)[c[ck]].astype(np.int32))
+    new.polygons.add(int(ok.sum()))
+    new.polygons.foreach_set('loop_start', np.r_[0, np.cumsum(left[ok])[:-1]].astype(np.int32))
+    for f, t in (('material_index', np.int32), ('use_smooth', bool)):
+        a = np.empty(m, t)
+        me.polygons.foreach_get(f, a)
+        new.polygons.foreach_set(f, a[ok])
+    for a in me.attributes:
+        if a.name.startswith('.') or a.name in ('position', 'material_index', 'sharp_face') or a.data_type not in FIELD:
+            continue
+        sel = {'CORNER': ck, 'FACE': ok, 'POINT': first[used]}.get(a.domain)
+        if sel is not None:
+            f, k = FIELD[a.data_type]
+            v = np.empty(len(a.data) * k, {'INT': np.int32, 'INT8': np.int32, 'BOOLEAN': bool}.get(a.data_type, np.float32))
+            a.data.foreach_get(f, v)
+            new.attributes.new(a.name, a.data_type, a.domain).data.foreach_set(f, v.reshape(-1, k)[sel].ravel())
+    for t in me.materials:
+        new.materials.append(t)
+    new.update(calc_edges=True)
+    poses = []
+    for k in keys:
+        co = np.empty(n * 3, np.float32)
+        k.data.foreach_get('co', co)
+        poses.append((k.name, mean(co.reshape(-1, 3)).astype(np.float32)))
+    return new, poses
+
+
+def coarsen(cams, width, px=0.4, least=1500):
+    """Thin every mesh whose detail is smaller than `px` pixels wherever the shot shows it.  Trees are left as they are: their leaves
+    would go.  Returns (meshes thinned, millions of triangles before, after)."""
+    f = width * max(l for _, l in cams) / 36.0
+    C = np.array([np.asarray(M)[:3, 3] for M, _ in cams])
+    D = {}                                                  # mesh -> the largest cell that can be allowed
+
+    def near(P, slack):
+        d = np.inf
+        for q in C:
+            d = min(d, float(np.min(np.linalg.norm(P - q, axis=1) - slack)))
+        return max(d, 0.0)
+
+    def allow(me, cell):
+        D[me.name] = min(D.get(me.name, np.inf), cell)
+    for ob in _shown():
+        if ob.type != 'MESH' or not len(ob.data.vertices):
+            continue
+        M, proto, me = np.array(ob.matrix_world), _proto(ob), ob.data
+        if proto is None:
+            W = np.array(ob.bound_box, float) @ M[:3, :3].T + M[:3, 3]
+            lo, hi = W.min(0), W.max(0)
+            d = np.linalg.norm(np.maximum(np.maximum(lo - C, C - hi), 0), axis=1).min() - (25.0 if _moves(ob) else 0.0)
+            allow(me, px * max(d, 0.0) / f / max(np.linalg.norm(M[:3, :3], axis=0).max(), 1e-6))
+            continue
+        s = np.ones(1)
+        if 'scl' in me.attributes:
+            q = np.empty(len(me.vertices) * 3, np.float32)
+            me.attributes['scl'].data.foreach_get('vector', q)
+            s = np.abs(q)
+        size = float(s.max()) * float(np.linalg.norm(np.array(proto.bound_box, float), axis=1).max())
+        d, k = near(_co(me) @ M[:3, :3].T + M[:3, 3], size), float(s.max())
+        while proto is not None:                            # (copies made of copies stand no farther off than this)
+            if proto.type == 'MESH':
+                allow(proto.data, px * d / f / max(k, 1e-6))
+            proto = _proto(proto)
+            d = max(d - 30.0, 0.0)
+    users = {}
+    for ob in bpy.data.objects:
+        if ob.type == 'MESH':
+            users.setdefault(ob.data.name, []).append(ob)
+    n, before, after = 0, 0, 0
+    for nm, cell in D.items():
+        me = bpy.data.meshes[nm]
+        if len(me.polygons) < least or cell < 0.004 or re.search('cypress|juniper|pine|tree|twig|bough|hill', nm, re.I) or any(_clear(t) for t in me.materials):
+            continue
+        cell = 0.004 * 2 ** (math.floor(2 * math.log2(cell / 0.004)) / 2)                    # (in steps, so that men of one kind stay alike)
+        got = _clustered(me, cell)
+        if got is None:
+            continue
+        new, poses = got
+        n, before, after = n + 1, before + len(me.loops) - 2 * len(me.polygons), after + len(new.loops) - 2 * len(new.polygons)
+        ad = me.shape_keys.animation_data if me.shape_keys else None
+        act, slot, was = (ad.action, ad.action_slot, me.shape_keys) if ad else (None, None, None)
+        for ob in users[nm]:
+            ob.data = new
+        for k, co in poses:
+            kb = users[nm][0].shape_key_add(name=k, from_mix=False)
+            kb.data.foreach_set('co', co.ravel())
+            kb.value = was.key_blocks[k].value if was else 0.0
+        if act:
+            an = new.shape_keys.animation_data_create()
+            an.action = act
+            an.action_slot = slot
+        bpy.data.meshes.remove(me)
+    return n, before / 1e6, after / 1e6
+
+
 def _fit(cams, az, el):
     t = time.time()
     r = bpy.context.scene.render
@@ -364,9 +517,10 @@ def _fit(cams, az, el):
     lit = Lit(tree, cams, asp) if WALLS else None
     far = lighten(cams, r.resolution_x * r.resolution_percentage / 100)
     strip(T, keep, near_seen, lit)
+    n1, t0, t1 = coarsen(cams, r.resolution_x * r.resolution_percentage / 100) if THIN else (0, 0, 0)
     lamps = sum(len(o.parent.data.vertices) if o.parent and o.parent.instance_type == 'VERTS' else 1 for o in bpy.data.objects if o.type == 'LIGHT')
     print(f'[cull] {n0} objects -> {len(bpy.data.objects)}, {v0 / 1e6:.1f} M vertices -> {sum(len(m.vertices) for m in bpy.data.meshes) / 1e6:.1f} M '
-          f'({int(sight.sum())} in sight, {int(keep.sum() - sight.sum())} for their shadow or light, {far} roofs by their light mesh; {lamps} lamps) in {time.time() - t:.0f}s', flush=True)
+          f'({int(sight.sum())} in sight, {int(keep.sum() - sight.sum())} for their shadow or light, {far} roofs by their light mesh, {n1} meshes thinned from {t0:.1f} to {t1:.1f} M triangles; {lamps} lamps) in {time.time() - t:.0f}s', flush=True)
 
 
 def for_shot(name, step=12):

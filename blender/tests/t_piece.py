@@ -120,6 +120,12 @@ if piece == 'lantern':                        # palace lanterns at arm's length,
                 dressing.hang(f'Pk{r_}{i_}', [(-3.5 + i_, y_, 2.7)], C, k_, c_, 0.8, seed=3 + i_, power=float(kw.get('power', 6)), pale=k_ == 'gongdeng' and i_ % 2 == 0)
     for i_, x_ in enumerate((-1.15, 0.0, 1.15) if 'posts' not in kw and 'kinds' not in kw else ()):
         dressing.hang(f'Pl{i_}', [(x_, -627.2 - 0.2 * i_, 2.9)], C, 'gongdeng', 'red', 1.0, seed=3 + i_, power=float(kw.get('power', 9)))
+if piece == 'wall':                           # courtyard walls under their snow: one across the picture, one running away from the camera
+    from fc import site
+    mb = core.MB()
+    site.red_wall(mb, (-26, -628), (14, -628), h=3.75, t=0.94)
+    site.red_wall(mb, (14, -640), (14, -560), h=5.0, t=1.4)
+    mb.obj('wall', site.wall_mats(tile=kw.get('tile', 'y')), C)
 if piece == 'huabiao':
     dressing.objects('Hb', 'huabiao', [(0.0, -628.0, 0.0)], 0.0, C)
 if piece == 'stones':                         # the garden's lake stones on their bases

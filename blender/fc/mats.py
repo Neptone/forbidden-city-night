@@ -655,18 +655,29 @@ def m_snow_cap(name):
     return m
 
 
-def m_coping_snow(name, tile=(0.2, 0.115, 0.03)):
-    """The snow along the walls' copings: let go in patches a metre or two long, where the glazed tile
-    shows dull and wet - from the air no wall is an unbroken white line."""
+def m_coping_snow(name, tile=(0.27, 0.145, 0.032)):
+    """The snow along the walls' copings: slid off in places, from somewhere up the slope down to the eave and a metre
+    or three wide, so that the wet rolls of glazed tile show - from the air no wall is an unbroken white line."""
     m = new_mat(name)
     b = NB(m.node_tree)
     pos = b.geom('Position')
     n = b.noise(pos, 1.4, 4, 0.6)
     k = b.maprange(n, 0.25, 0.75, 0.86, 1.0)
-    big = b.noise(pos, 0.035, 3, 0.6)                                    # whole stretches hold less than others
-    gone = b.maprange(b.math('ADD', b.noise(pos, 0.55, 4, 0.68), b.math('MULTIPLY', b.math('SUBTRACT', big, 0.5), 0.55)), 0.57, 0.63, 0.0, 0.92)
-    c = b.mixc(gone, b.mixc(1.0, SNOW['col'], b.comb(k, k, k), 'MULTIPLY'), tile)
-    b.out(b.principled(base=c, rough=b.mixf(gone, 0.68, 0.45), normal=b.bump(n, 0.6, 0.06)))
+    uv = b.sep(b.coord('UV'))                                            # (metres along the wall, place on the slopes: see site._coping_snow)
+    roll = b.math('MULTIPLY_ADD', b.math('COSINE', b.math('MULTIPLY', uv[0], 2 * math.pi / 0.26)), 0.5, 0.5)
+    # each roll of tile lets go at a height of its own; whole stretches of wall hold less than others
+    big = b.noise(pos, 0.035, 3, 0.6)
+    p1 = b.comb(uv[0], b.math('MULTIPLY', b.math('SIGN', uv[1]), 40.0), 0.0)            # (the same all the way down the slope)
+    slide = b.math('ADD', b.noise(p1, 0.42, 3, 0.62), b.math('MULTIPLY', b.math('SUBTRACT', big, 0.5), 0.5))
+    each = b.white(b.comb(b.math('FLOOR', b.math('DIVIDE', uv[0], 0.26)), b.math('SIGN', uv[1]), 0.0))
+    top = b.math('ADD', b.maprange(slide, 0.52, 0.66, 1.2, -0.25), b.math('MULTIPLY', b.math('SUBTRACT', each, 0.5), 0.3))
+    gone = b.maprange(b.math('SUBTRACT', b.math('ADD', b.math('ABSOLUTE', uv[1]), b.math('MULTIPLY', b.math('SUBTRACT', n, 0.5), 0.05)),
+                             b.math('ADD', top, b.math('MULTIPLY', b.math('SUBTRACT', 1.0, roll), 0.1))), 0.0, 0.035, 0.0, 1.0)
+    dull = b.maprange(roll, 0.1, 0.8, 0.28, 1.35)
+    t = b.mixc(1.0, tile, b.comb(dull, dull, dull), 'MULTIPLY')
+    c = b.mixc(gone, b.mixc(1.0, SNOW['col'], b.comb(k, k, k), 'MULTIPLY'), t)
+    lie = b.math('ADD', b.math('MULTIPLY', n, 0.036), b.math('MULTIPLY', gone, b.math('SUBTRACT', b.math('MULTIPLY', roll, 0.05), 0.09)))
+    b.out(b.principled(base=c, rough=b.mixf(gone, 0.68, 0.4), normal=b.bump(lie, 0.8, 1.0)))
     return m
 
 

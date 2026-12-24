@@ -228,7 +228,7 @@ FOOT = []          # where the market has trodden the snow (joined to fc.people.
 
 def market(C, L):
     """棋盤街, the square between the 正陽門 and the 大明門: rows of stalls on either hand of the imperial way, under lanterns, on the
-    festival's nights full of people until late; and lanterns before the shops of the street that runs east and west of it."""
+    festival's nights full of people until late; and lanterns set out on poles along the street that runs east and west of it."""
     FOOT.clear()
     from . import dressing, people, figures
     from .core import instance, quat_z
@@ -313,16 +313,23 @@ def market(C, L):
         dressing.hang(f'Market_goods_{col}', goods[c == col], L, 'shadeng' if col != 'white' else 'gongdeng', col, 0.36, seed=len(col) + 9, power=0.0, gain=0.3)
     if steam:
         dressing.plumes('Market_steam', np.array(steam), C, scale=(0.12, 0.2), seed=31)
-    # 東江米巷 and 西江米巷: shop lanterns in clusters, thinning out away from the square
-    P = []
+    # 東江米巷 and 西江米巷: lanterns in clusters on poles before the houses, no higher than a man can reach to light them,
+    # thinning out away from the square
+    P, posts = [], MB()
     for sx in (-1, 1):
         x = 80.0
         while x < 900.0:
             for _ in range(int(r.choice([1, 2, 3], p=[0.45, 0.35, 0.2]))):
-                P.append((sx * x, (LANE[2] + 1.1 if r.random() < 0.6 else LANE[3] - 0.4) + r.normal(0, 0.2), 3.1 + r.normal(0, 0.2)))
+                south = r.random() < 0.6
+                y, z = (LANE[2] + 1.1 if south else LANE[3] - 0.9) + r.normal(0, 0.2), 2.55 + r.normal(0, 0.1)
+                P.append((sx * x, y, z))
+                yp = y - 0.55 if south else y + 0.55            # the pole stands on the houses' side, its arm over the street
+                boxz(posts, sx * x - 0.05, yp - 0.05, 0.0, sx * x + 0.05, yp + 0.05, z + 0.3)
+                boxz(posts, sx * x - 0.03, min(y, yp) - 0.06, z, sx * x + 0.03, max(y, yp) + 0.06, z + 0.06)
                 x += r.uniform(3.2, 5.2)
             x += r.exponential(9.0 + x * 0.035) + 3.0
     P = np.array(P)
+    posts.obj('Market_street_poles', [mats.mat('wood_dark')], C)
     c = r.choice(['red', 'yellow'], len(P), p=[0.7, 0.3])
     for col in ('red', 'yellow'):
         dressing.hang(f'Market_street_{col}', P[c == col], L, 'shadeng', col, 0.75, seed=17 + len(col), power=60.0, gain=0.9)

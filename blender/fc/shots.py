@@ -80,10 +80,10 @@ SKY = {                                               # local mean time
     'S05_wumen_over': (108.7, 34.0, 1.1, 1.1, 0.0, 0.7),            # 20:40
     'S06_huangji_plaza': (117.5, 40.9, 1.05, 1.2, 0.0, 0.75),        # 21:20
     'S07_yulu_porch': (147.5, 54.7, 0.44, 1.0, 0.0, 0.9),           # 23:00, the moment of full moon
-    'S08_over_three_halls': (239.7, 41.8, 1.9, 2.5, -0.1, 0.5, 0.0, 3.0),   # 03:00; the shadows between the halls kept open and blue
+    'S08_over_three_halls': (239.7, 41.8, 1.9, 2.5, -0.1, 0.5, 0.0, 4.2),   # 03:00; the shadows between the halls kept open and blue
     'S09_qianqing': (249.5, 34.0, 0.95, 1.1, 0.0, 0.7, 0.0, 1.6),    # 03:45
     'S10_garden': (257.9, 25.9, 0.95, 1.0, 0.0, 0.8),               # 04:30
-    'S11_wansui_finale': (272.3, 9.0, 3.3, 2.6, 0.2, 0.7, 8.0, 2.2),     # 06:00, the sun nine degrees under the horizon: first light
+    'S11_wansui_finale': (272.3, 9.0, 4.4, 2.6, 0.2, 0.7, 8.5, 3.2),     # 06:00, the sun nine degrees under the horizon: first light, as strong as the low moon
 }
 
 
