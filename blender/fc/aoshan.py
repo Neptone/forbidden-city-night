@@ -16,7 +16,7 @@ import numpy as np
 import bpy
 from mathutils import Matrix
 from .core import MB, box, boxz, cyl, lathe, sweep, prism, grid, instance, proto_coll, quat_from_axes, quat_z, T, rng, coll
-from . import mats, parts, dressing, figures
+from . import env, mats, parts, dressing, figures
 
 # half length, half depth, foot and head of each stage
 STAGES = [(15.0, 6.2, 0.0, 6.2), (12.4, 5.1, 6.2, 9.9), (9.6, 4.3, 9.9, 13.4), (6.9, 3.6, 13.4, 16.6), (4.4, 2.9, 16.6, 19.4)]
@@ -117,7 +117,7 @@ def m_lamp_smoke(name):
     e.inputs['Color'].default_value = (1.0, 0.6, 0.33, 1.0)
     b.link(b.math('ADD', 0.03, b.math('MULTIPLY', b.math('POWER', b.math('SUBTRACT', 1.0, t), 1.5), 0.3)), e.inputs['Strength'])
     mx = b.n('ShaderNodeMixShader')
-    b.link(b.math('MULTIPLY', b.math('MULTIPLY', core, torn), b.math('MULTIPLY', fade, 0.3)), mx.inputs[0])
+    b.link(env.veil(b, b.math('MULTIPLY', b.math('MULTIPLY', core, torn), b.math('MULTIPLY', fade, 0.3))), mx.inputs[0])
     b.link(b.n('ShaderNodeBsdfTransparent', Color=(1, 1, 1, 1)).outputs[0], mx.inputs[1])
     b.link(e.outputs[0], mx.inputs[2])
     b.out(mx.outputs[0])

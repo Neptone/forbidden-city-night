@@ -140,8 +140,8 @@ Two things in the same text that the model deliberately leaves out or reads one 
 From 《酌中志》 chapters 19 and 20, on the dress of the eunuchs and the festivals of the year:
 
 - **Officials** wear 暖耳 from the eleventh month: a hoop of black silk round the hat, with marten over the
-  ears. Some have the whole fur hat cover of the outer court, the 雲字披肩. Furs are put away only around
-  the second month, so they are still worn on this night.
+  ears. Furs are put away only around the second month, so they are still worn on this night. The whole fur
+  hat cover of the outer court, the 雲字披肩, is left out: from behind it was taken for hair.
 - **Ordinary eunuchs** wear a dark blue 貼裏 without a badge and the 平巾, a black gauze cap with a strip of
   gauze "over a foot long" hanging behind. They may not wear fur, only a small felt neck wrap (圍脖).
 - **The round cap** (圓帽): inside the Imperial City the eunuchs wore it whenever they had neither the official hat nor

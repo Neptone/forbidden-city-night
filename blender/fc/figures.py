@@ -2,9 +2,9 @@
 
 Dress follows 《酌中志》 卷十九 (內臣佩服紀略) and 卷二十 (the festivals of the year), written by a eunuch of the
 Chongzhen court.  From the eleventh month officials wear 暖耳: a hoop of black silk round the hat with marten
-over the ears, or a whole fur hat cover (帽套, 雲字披肩).  Ordinary eunuchs wear a dark blue 貼裏 without badge and
-the 平巾, a black gauze cap with no back crown and a strip of gauze "over a foot long" hanging behind; they may
-not wear fur, only a small tight neck wrap of felt (圍脖); and "in rain or snow they tie the robe up with a flat
+over the ears.  (The whole fur hat cover, 帽套 or 雲字披肩, is left out: from behind it is taken for hair.)
+Ordinary eunuchs wear a dark blue 貼裏 without badge and the 平巾, a black gauze cap with no back crown and a
+strip of gauze "over a foot long" hanging behind; they may not wear fur, only a small tight neck wrap of felt (圍脖); and "in rain or snow they tie the robe up with a flat
 woven band, eight or nine inches clear of the ground".  Those who attend the emperor wear red with a badge -
 on the fifteenth of the first month a badge of lanterns (燈景補子) - and the tall 官帽.
 
@@ -223,7 +223,7 @@ def _shell(mb, secs, mat, M, n=28, square=2.3, cap=(True, True)):
 
 def wusha(f, M, fur=0, wings=True):
     """烏紗帽: black gauze on a woven frame - a low round front, the tall back crown (後山), and two paddle-shaped
-    wings a hand long.  fur 1: the 暖耳, a silk hoop with marten flaps over the ears; 2: the whole fur cover."""
+    wings a hand long.  fur: with the 暖耳, a silk hoop with marten flaps over the ears."""
     mb = f.mb
     _shell(mb, [(0.036, 0.0795, -0.1, 0.104), (0.06, 0.0835, -0.104, 0.108), (0.083, 0.083, -0.1, 0.108), (0.1, 0.077, -0.086, 0.106), (0.111, 0.062, -0.06, 0.1), (0.115, 0.03, -0.02, 0.08)],
            S_HAT, M)
@@ -241,33 +241,9 @@ def wusha(f, M, fur=0, wings=True):
                 A = np.array(W)
                 grid(mb, G @ A[:3, :3].T + A[:3, 3], mat=S_HAT, smooth=True, flip=(off > 0) == (sx > 0))
     f.mark((0.0, 0.0, 2.0))
-    if fur == 1:
+    if fur:
         _shell(mb, [(0.03, 0.084, -0.106, 0.11), (0.033, 0.0875, -0.109, 0.113), (0.09, 0.0875, -0.106, 0.113), (0.094, 0.084, -0.1, 0.11)], S_HAT, M, cap=(False, False))
         _flaps(mb, M, -0.072, 0.075)
-    elif fur == 2:
-        # 帽套: marten all round, "as large as the hat", its lower edge cut in cloud lobes over ears and nape
-        n, m = 48, 9
-        a = np.linspace(0, 2 * math.pi, n + 1)
-        side = np.clip(np.sin(a + 0.25), -0.35, 1.0)                                    # 1 at the back, low at the brow
-        low = 0.022 - 0.095 * np.clip(side, 0, 1) ** 0.7 - 0.012 * np.abs(np.sin(3.5 * a))
-        G = np.zeros((n + 1, m, 3))
-        for j in range(m):
-            t = j / (m - 1)
-            z = low + (0.158 - low) * t
-            k = 0.018 + 0.012 * math.sin(math.pi * t) ** 0.6
-            wx, y0, y1 = 0.083 - 0.01 * t ** 3 + k, -0.104 + 0.022 * t ** 3 - k, 0.108 + k
-            G[:, j, 0] = wx * np.sign(np.cos(a)) * np.abs(np.cos(a)) ** 0.87
-            G[:, j, 1] = (y0 + y1) / 2 + (y1 - y0) / 2 * np.sign(np.sin(a)) * np.abs(np.sin(a)) ** 0.87
-            G[:, j, 2] = z
-        A = np.array(M)
-        grid(mb, G @ A[:3, :3].T + A[:3, 3], mat=S_FUR, smooth=True)
-        _hairs(mb, G @ A[:3, :3].T + A[:3, 3], 1500, 0.026, seed=5)
-        inner = G * np.array([0.88, 0.88, 1.0])
-        grid(mb, inner @ A[:3, :3].T + A[:3, 3], mat=S_FUR, smooth=True, flip=True)
-        rim = np.stack([G[:, -1], inner[:, -1]], 1)
-        grid(mb, rim @ A[:3, :3].T + A[:3, 3], mat=S_FUR, smooth=True)
-        rim = np.stack([inner[:, 0], G[:, 0]], 1)
-        grid(mb, rim @ A[:3, :3].T + A[:3, 3], mat=S_FUR, smooth=True)
     f.mark((0.0, 0.0, 2.0))
 
 
@@ -544,10 +520,10 @@ _PROTOS = {}
 
 # pose: (hat trim, whiskers, white-haired, hands shown: (side, kind, thumb direction))
 LOOKS = {
-    'gong': (1, 2, False, ()), 'cold': (2, 1, False, ()), 'point': (1, 3, False, (('R', 'point', (0.0, -0.3, 1.0)),)), 'behind': (0, 2, False, (('R', 'mitt', (1.0, 0.0, 0.3)),)),
-    'talk': (1, 1, False, (('L', 'open', (-0.6, 0.4, 0.6)),)), 'beard': (2, 2, False, (('R', 'mitt', (0.4, 0.3, 1.0)),)), 'old': (2, 2, True, (('R', 'grip', (0.0, 0.0, 1.0)),)),
+    'gong': (1, 2, False, ()), 'cold': (1, 1, False, ()), 'point': (1, 3, False, (('R', 'point', (0.0, -0.3, 1.0)),)), 'behind': (0, 2, False, (('R', 'mitt', (1.0, 0.0, 0.3)),)),
+    'talk': (1, 1, False, (('L', 'open', (-0.6, 0.4, 0.6)),)), 'beard': (0, 2, False, (('R', 'mitt', (0.4, 0.3, 1.0)),)), 'old': (1, 2, True, (('R', 'grip', (0.0, 0.0, 1.0)),)),
     'gaze': (0, 3, False, (('L', 'mitt', (0.0, -1.0, 0.0)), ('R', 'mitt', (0.0, -1.0, 0.0)))), 'ear': (1, 1, False, ()), 'stout': (1, 2, False, ()),
-    'cloaked': (2, 1, False, ()), 'cloaked2': (1, 0, False, ()), 'walk': (2, 1, False, ())}
+    'cloaked': (1, 1, False, ()), 'cloaked2': (1, 0, False, ()), 'walk': (0, 1, False, ())}
 
 
 def official(name, look=0):
@@ -557,7 +533,7 @@ def official(name, look=0):
         return _PROTOS[key]
     fur, bd, white, hands = LOOKS[name]
     if look:
-        fur, bd = (fur + 1) % 3, {0: 1, 1: 3, 2: 1, 3: 2}[bd]
+        fur, bd = 1 - fur, {0: 1, 1: 3, 2: 1, 3: 2}[bd]
     fig, d, p, V, F, pat = _dressed(name, 1)
     sd = sum(map(ord, name)) + 17 * look
     f = Fig()

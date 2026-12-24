@@ -6,7 +6,7 @@ import numpy as np
 import bpy
 from mathutils import Matrix, Vector
 from .core import MB, box, boxz, cyl, lathe, sweep, prism, grid, xform, instance, proto_coll, quat_z, T, rng, coll
-from . import mats, parts
+from . import env, mats, parts
 
 _protos = {}
 CORD = [1.4]                    # the line above a lantern's hook, in metres at scale 1 (hang() can ask for a shorter one)
@@ -1398,17 +1398,22 @@ def proto_brazier():
             lathe(mb, [(0.0, -0.5 * q), (q * 0.9, -0.3 * q), (q, 0.15 * q), (q * 0.6, 0.55 * q), (0.0, 0.6 * q)], n=5, mat=1, smooth=False,
                   M=Matrix.Translation((rr * math.cos(a), rr * math.sin(a), z)) @ Matrix.Rotation(r.uniform(0, 6.3), 4, 'Z')
                   @ Matrix.Rotation(r.uniform(-0.6, 0.6), 4, 'X') @ Matrix.Diagonal((1.0, r.uniform(0.6, 1.0), r.uniform(0.6, 1.0), 1.0)))
-        # flames: a clump of tongues over the hottest middle of the heap, tall enough to read as
-        # fire from across the court (a freshly fed charcoal fire flares half a metre)
-        for k in range(11):
-            rr = 0.3 * math.sqrt(r.random())
-            a = r.uniform(0, 2 * math.pi)
-            hk = r.uniform(0.22, 0.5) * (1.0 - 1.6 * rr)
-            wk = r.uniform(0.07, 0.12)
-            M = (Matrix.Translation((rr * math.cos(a), rr * math.sin(a), top - 0.05 - 0.1 * rr)) @ Matrix.Rotation(r.uniform(-0.25, 0.25), 4, 'X')
-                 @ Matrix.Rotation(r.uniform(-0.2, 0.25), 4, 'Y') @ Matrix.Diagonal((wk, wk * r.uniform(0.6, 1.0), hk, 1.0)))
-            lathe(mb, [(0.0, 0.0), (0.8, 0.06), (1.0, 0.2), (0.85, 0.4), (0.5, 0.66), (0.18, 0.88), (0.0, 1.0)], n=10, mat=2, M=M)
-        return mb.obj('proto_brazier', [mats.mat('bronze'), mats.mat('brazier_coal'), mats.mat('brazier_flame')], proto_coll())
+        # flames: thin tongues curling up from the hottest middle of the heap, flat like torn sheets, no two of a height
+        t = np.linspace(0, 1, 13)
+        for k in range(9):
+            rr, a = 0.23 * math.sqrt(r.random()), r.uniform(0, 2 * math.pi)
+            hk, wk = r.uniform(0.34, 0.72) * (1.0 - 1.7 * rr), r.uniform(0.07, 0.125)
+            f1, f2, turn = r.uniform(0, 6.3), r.uniform(0, 6.3), r.uniform(0, math.pi)
+            cx = (0.05 * np.sin(4.2 * t + f1) - 0.05 * math.sin(f1)) * t ** 0.7 + 0.05 * t * math.cos(a) * -1
+            cy = (0.05 * np.sin(3.7 * t + f2) - 0.05 * math.sin(f2)) * t ** 0.7 + 0.05 * t * math.sin(a) * -1
+            w = wk * np.sin(math.pi * np.minimum(t ** 0.62 + 0.13, 1.0)) ** 0.85 + 0.002
+            th = np.linspace(0, 2 * math.pi, 12, endpoint=False)
+            X, Y_ = np.cos(th)[None] * w[:, None], np.sin(th)[None] * w[:, None] * r.uniform(0.3, 0.55)
+            V = np.stack([cx[:, None] + X * math.cos(turn) - Y_ * math.sin(turn), cy[:, None] + X * math.sin(turn) + Y_ * math.cos(turn),
+                          np.repeat(hk * t[:, None], 12, 1)], -1) + (rr * math.cos(a), rr * math.sin(a), top - 0.07 - 0.12 * rr)
+            F = [(i * 12 + q, i * 12 + (q + 1) % 12, (i + 1) * 12 + (q + 1) % 12, (i + 1) * 12 + q) for i in range(12) for q in range(12)]
+            mb.add(V.reshape(-1, 3), F, UV=[(k + 0.5, t[v // 12]) for f_ in F for v in f_], mat=2, smooth=True)
+        return mb.obj('proto_brazier', [mats.mat('brazier_iron'), mats.mat('brazier_coal'), mats.mat('brazier_flame')], proto_coll())
     return _p('brazier', make)
 
 
@@ -1431,7 +1436,7 @@ def proto_brazier_smoke():
     return _p('brazier_smoke', make)
 
 
-def braziers(name, XY, coll_, power=120.0):
+def braziers(name, XY, coll_, power=24.0):
     """Charcoal braziers at XY [(x, y)], each with its fire light, a smoke plume and a ring of
     trodden, half-melted snow where people have stood round it."""
     from . import people
@@ -1570,10 +1575,10 @@ def m_brazier_coal(name):
     z = b.sep(pos)[2]
     heat = b.maprange(z, 0.93, 1.1, 0.3, 1.0)
     glow = b.math('MULTIPLY', crack, heat)
-    ecol = b.mixc(glow, (0.9, 0.06, 0.005), (1.0, 0.3, 0.04))
+    ecol = b.mixc(b.math('POWER', glow, 1.5), (0.95, 0.075, 0.002), (1.0, 0.42, 0.03))
     ash = b.maprange(n2, 0.58, 0.78, 0.0, 0.5)
     base = b.mixc(ash, (0.004, 0.0035, 0.003), (0.022, 0.02, 0.019))
-    es = b.math('ADD', b.math('MULTIPLY', glow, 3.0), b.math('MULTIPLY', b.math('MULTIPLY', heat, b.maprange(n2, 0.3, 0.6, 1.0, 0.1)), 0.06))
+    es = b.math('ADD', b.math('MULTIPLY', glow, 1.25), b.math('MULTIPLY', b.math('MULTIPLY', heat, b.maprange(n2, 0.3, 0.6, 1.0, 0.1)), 0.06))
     # the crust is near-black anyway; shading it as emission + a faint sheen keeps the fire
     # light hanging over the heap from washing the coals out to a lit brown mound
     e = b.n('ShaderNodeEmission')
@@ -1588,27 +1593,45 @@ def m_brazier_coal(name):
     return m
 
 
-def m_brazier_flame(name):
-    """Charcoal flame: a yellow-white root fading through orange to a thin red tip; soft at the edges
-    and lets shadow rays through (the fire light sits inside it)."""
+def m_brazier_iron(name):
+    """The basin: old bronze black with years of soot, ash on what lies flat; it glints only where hands and ladles have rubbed it."""
     m = mats.new_mat(name)
     b = mats.NB(m.node_tree)
-    z = b.sep(b.coord('Object'))[2]
-    t = b.maprange(z, 1.0, 1.55, 0.0, 1.0)
-    col = b.mixc(b.maprange(t, 0.0, 0.55, 0.0, 1.0), (1.0, 0.5, 0.13), (1.0, 0.22, 0.03))
-    col = b.mixc(b.maprange(t, 0.55, 1.0, 0.0, 1.0), col, (0.9, 0.12, 0.02))
-    lw = b.n('ShaderNodeLayerWeight', Blend=0.35)
-    core = b.math('POWER', b.math('SUBTRACT', 1.0, lw.outputs['Facing']), 1.6)
-    lick = b.maprange(b.noise(b.coord('Object'), 9.0, 2.0, 0.5, dist=1.2), 0.38, 0.62, 0.15, 1.0)
-    dens = b.math('MULTIPLY', b.math('MULTIPLY', core, lick), b.maprange(t, 0.0, 1.0, 1.0, 0.1))
+    pos = b.coord('Object')
+    n = b.noise(pos, 5.0, 5, 0.62)
+    col = b.mixc(b.maprange(n, 0.35, 0.65, 0.0, 1.0), (0.007, 0.006, 0.005), (0.02, 0.015, 0.011))
+    ash = b.math('MULTIPLY', b.maprange(b.sep(b.geom('Normal'))[2], 0.5, 0.9, 0.0, 0.5), b.maprange(b.noise(pos, 14.0, 4, 0.65), 0.45, 0.6, 0.0, 1.0))
+    col = b.mixc(ash, col, (0.05, 0.047, 0.044))
+    p = b.principled(base=col, metal=0.0, rough=b.maprange(n, 0.3, 0.7, 0.5, 0.8), normal=b.bump(n, 0.25, 0.01))
+    p.inputs['Specular IOR Level'].default_value = 0.22
+    b.out(p)
+    return m
+
+
+def m_brazier_flame(name):
+    """A tongue of flame over charcoal (UV v: how far up it): clear at the root, yellow above it, orange, a thin red tip; torn by
+    streaks that run upward, without a hard edge; it lets shadow rays through (the fire's light sits inside it)."""
+    m = mats.new_mat(name)
+    b = mats.NB(m.node_tree)
+    uv = b.sep(b.coord('UV'))
+    t = uv[1]
+    pos = b.sep(b.coord('Object'))
+    up = b.math('SUBTRACT', b.math('MULTIPLY', pos[2], 6.0), mats.frame_value(b, 0.42))
+    n = b.noise(b.comb(b.math('MULTIPLY', pos[0], 17.0), b.math('MULTIPLY', pos[1], 17.0), up), 1.0, 3.0, 0.55, dist=0.9)
+    lw = b.n('ShaderNodeLayerWeight', Blend=0.5)
+    soft = b.math('POWER', b.math('SUBTRACT', 1.0, lw.outputs['Facing']), 0.9)
+    torn = b.maprange(n, b.maprange(t, 0.0, 1.0, 0.2, 0.46), b.maprange(t, 0.0, 1.0, 0.5, 0.66), 0.0, 1.0, 'SMOOTHSTEP')
+    dens = b.math('MULTIPLY', b.math('MULTIPLY', soft, torn), b.math('MULTIPLY', b.maprange(t, 0.0, 0.22, 0.12, 1.0), b.maprange(t, 0.45, 1.0, 1.0, 0.25)))
+    col = b.mixc(b.maprange(t, 0.1, 0.6, 0.0, 1.0), (1.0, 0.6, 0.07), (1.0, 0.33, 0.015))
+    col = b.mixc(b.maprange(t, 0.55, 1.0, 0.0, 1.0), col, (0.9, 0.11, 0.008))
     e = b.n('ShaderNodeEmission')
     b.link(col, e.inputs['Color'])
-    b.link(b.math('MULTIPLY', dens, 3.2), e.inputs['Strength'])
+    b.link(b.maprange(t, 0.0, 1.0, 1.5, 0.6), e.inputs['Strength'])
     tr = b.n('ShaderNodeBsdfTransparent', Color=(1, 1, 1))
     lp = b.n('ShaderNodeLightPath')
-    fac = b.math('MULTIPLY', b.math('SUBTRACT', 1.0, lp.outputs['Is Shadow Ray']), b.math('MINIMUM', b.math('MULTIPLY', dens, 1.1), 1.0))
+    fac = b.math('MULTIPLY', b.math('SUBTRACT', 1.0, lp.outputs['Is Shadow Ray']), b.math('MULTIPLY', dens, 0.85))
     mix = b.n('ShaderNodeMixShader')
-    b.link(fac, mix.inputs[0])
+    b.link(env.veil(b, fac, smoke=False), mix.inputs[0])
     b.link(tr.outputs[0], mix.inputs[1])
     b.link(e.outputs[0], mix.inputs[2])
     b.out(mix.outputs[0])
@@ -1641,7 +1664,7 @@ def m_brazier_smoke(name):
     bs = b.principled(base=(0.3, 0.3, 0.3), rough=1.0, emit=(1.0, 0.36, 0.09), emit_s=b.math('MULTIPLY', warm, 0.22))
     tr = b.n('ShaderNodeBsdfTransparent', Color=(1, 1, 1))
     mix = b.n('ShaderNodeMixShader')
-    b.link(dens, mix.inputs[0])
+    b.link(env.veil(b, dens), mix.inputs[0])
     b.link(tr.outputs[0], mix.inputs[1])
     b.link(bs.outputs[0], mix.inputs[2])
     b.out(mix.outputs[0])
@@ -1672,7 +1695,7 @@ def m_plume(name):
     b.link(bs.outputs[0], mx.inputs[1])
     b.link(tl.outputs[0], mx.inputs[2])
     out = b.n('ShaderNodeMixShader')
-    b.link(dens, out.inputs[0])
+    b.link(env.veil(b, dens), out.inputs[0])
     b.link(b.n('ShaderNodeBsdfTransparent', Color=(1, 1, 1, 1)).outputs[0], out.inputs[1])
     b.link(mx.outputs[0], out.inputs[2])
     b.out(out.outputs[0])
@@ -1680,7 +1703,7 @@ def m_plume(name):
     return m
 
 
-for _f in (m_plume, m_banner_silk, m_streamer_silk, m_brazier_coal, m_brazier_flame, m_brazier_smoke):
+for _f in (m_plume, m_banner_silk, m_streamer_silk, m_brazier_coal, m_brazier_iron, m_brazier_flame, m_brazier_smoke):
     setattr(mats, _f.__name__, _f)
 
 

@@ -201,7 +201,7 @@ def render_settings(engine='CYCLES', res=(1920, 1080), samples=64, pct=100, fps=
         c.diffuse_bounces = 2
         c.glossy_bounces = 2
         c.transmission_bounces = 2
-        c.transparent_max_bounces = 6
+        c.transparent_max_bounces = 14          # (low over the city a line of sight goes through many smokes)
         c.volume_bounces = 0
         c.caustics_reflective = False
         c.caustics_refractive = False
@@ -293,11 +293,41 @@ def haze_outputs():
             continue
         gn = nt.nodes.new('ShaderNodeGroup')
         gn.node_tree = g
-        nt.links.new(gn.outputs[0], o.inputs['Value'])
-        if len(gn.outputs) > 1:
+        own = gn.outputs[:2]
+        veil = nt.nodes.get('veil')
+        if veil:
+            # Smoke and flame: the pass adds up what every surface along the way gives, down to the first that covers more than
+            # half of what lies behind it.  A thinner veil must give nothing, or the air is counted once for each of its layers
+            # (smoke far off came out as solid lumps of haze); it takes the haze of what is seen through it.
+            thick = nt.nodes.new('ShaderNodeMath')
+            thick.operation = 'GREATER_THAN'
+            thick.inputs[1].default_value = 0.5
+            nt.links.new(veil.outputs[0], thick.inputs[0])
+            own = []
+            for q in gn.outputs[:2]:
+                k = nt.nodes.new('ShaderNodeMath')
+                k.operation = 'MULTIPLY'
+                nt.links.new(q, k.inputs[0])
+                nt.links.new(thick.outputs[0], k.inputs[1])
+                own.append(k.outputs[0])
+            if veil.label == 'smoke':                       # and is lost in the air by itself, for the sky behind it has none
+                k = nt.nodes.new('ShaderNodeMath')
+                k.operation = 'SUBTRACT'
+                k.inputs[0].default_value = 1.0
+                nt.links.new(gn.outputs[0], k.inputs[1])
+                nt.links.new(k.outputs[0], veil.inputs[1])
+        nt.links.new(own[0], o.inputs['Value'])
+        if len(own) > 1:
             o = nt.nodes.new('ShaderNodeOutputAOV')
             o.aov_name = 'dawn'
-            nt.links.new(gn.outputs[1], o.inputs['Value'])
+            nt.links.new(own[1], o.inputs['Value'])
+
+
+def veil(b, dens, smoke=True):
+    """How much a see-through material covers, marked so that haze_outputs() can tell."""
+    q = b.math('MULTIPLY', dens, 1.0)
+    q.node.name, q.node.label = 'veil', 'smoke' if smoke else 'flame'
+    return q
 
 
 def set_haze(air, low, top):
@@ -368,7 +398,10 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
     white = mth('MULTIPLY', ramp(low, 0.12, 0.38), ramp(mth('DIVIDE', low, top), 0.66, 0.82))
     yellow = mth('MULTIPLY', ramp(mth('DIVIDE', mth('SUBTRACT', ag, ab), top), 0.24, 0.42), ramp(top, 0.01, 0.04))
     red = mth('MULTIPLY', ramp(mth('DIVIDE', mth('SUBTRACT', ar, mth('MAXIMUM', ag, ab)), top), 0.55, 0.74), ramp(top, 0.02, 0.06))
-    lamp = mth('MULTIPLY', rl.outputs['Alpha'], ramp(top, 0.0015, 0.02, 1.0, 0.0))        # no colour of its own at all: it shines
+    # and what shines by itself is known by the share of its light that is its own
+    bpy.context.view_layer.use_pass_emit = True
+    lum_ = lambda c: mth('MULTIPLY_ADD', c[0], 0.2126, mth('MULTIPLY_ADD', c[1], 0.7152, mth('MULTIPLY', c[2], 0.0722)))
+    lamp = ramp(mth('DIVIDE', lum_(split(rl.outputs['Emission'])), mth('MAXIMUM', lum_(split(img)), 1e-3)), 0.25, 0.75)
     for s_, nm in ((white, 'white'), (yellow, 'yellow'), (red, 'red'), (lamp, 'lamp')):
         s_.node.label = nm
     # night vision: surfaces lit only by the moon lose most of their colour (and lean cool);
@@ -620,7 +653,7 @@ def raw_layers(sc, folder, name):
     fo.directory, fo.file_name = os.path.abspath(folder), name + '_'
     f = fo.format
     f.media_type, f.file_format, f.color_mode, f.color_depth, f.exr_codec = 'IMAGE', 'OPEN_EXR', 'RGBA', '32', 'NONE'
-    for nm, sk in (('image', 'Image'), ('colour', 'Diffuse Color'), ('haze', 'haze'), ('dawn', 'dawn'), ('sky', 'Environment')):
+    for nm, sk in (('image', 'Image'), ('colour', 'Diffuse Color'), ('emit', 'Emission'), ('haze', 'haze'), ('dawn', 'dawn'), ('sky', 'Environment')):
         if sk not in rl.outputs:
             continue
         fo.file_output_items.new('FLOAT' if nm in ('haze', 'dawn') else 'RGBA', nm)

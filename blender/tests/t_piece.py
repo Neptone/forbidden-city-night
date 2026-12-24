@@ -105,7 +105,7 @@ if piece == 'lion':                           # the guardian lions: mat=stone_li
 if piece == 'vat':
     dressing.vats('Vats', [(-1.6, -628, 0), (2.2, -626.5, 0)], C)
 if piece == 'brazier':
-    dressing.braziers('Bz', [(-1.5, -630), (2.5, -627.5)], C)
+    dressing.braziers('Bz', [(-1.5, -630), (2.5, -627.5)], C, power=float(kw.get('power', 24)))
     dressing.racks('R', [(-6.5, -621, 0)], [0.0], C, w=7.0, h=6.0, n=4)
 if piece == 'trees':
     dressing.trees('T_cyp', [(-7, -622, 0), (9, -617, 0)], 'cypress', C, seed=3, scale=(0.8, 0.8), variants=2)

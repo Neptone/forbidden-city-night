@@ -54,7 +54,7 @@ SHOTS = [
         (0.00, (-10, Y['qianqing_men'] - 31, 2.2), (0, Y['qianqing_men'], 8.5)),
         (0.40, (-7, Y['qianqing_men'] - 12, 21.0), (0, Y['qianqing'], 12)),
         (0.70, (-9, Y['qianqing_men'] + 4, 18.5), (0.5, Y['qianqing'] - 3, 11.5)),
-        (1.00, (-13, Y['qianqing_men'] + 11, 9.4), (1.5, Y['qianqing'] - 13, 9.2))], 1.0),
+        (1.00, (-13, Y['qianqing_men'] + 13, 10.0), (1.5, Y['qianqing'] - 13, 9.2))], 1.0),
     ('S10_garden', 14.0, 30, [                 # walking behind the watch, between the old trees of the garden
         (0.00, (-3.4, 288.5, 1.9), (1.4, Y['qinan'], 6.3)),
         (1.00, (-2.2, 313.0, 2.3), (0.6, Y['qinan'], 7.8))], 1.0),
@@ -189,38 +189,35 @@ def ease(u):
     return u * u * (3 - 2 * u)
 
 
-def catmull(P, u):
-    """Centripetal-ish Catmull-Rom through points P at parameter u in [0,1] (uniform knots)."""
+def through(us, P, u):
+    """Points P passed at the times us: a smooth curve without a jolt at any of them, which between two of them never swings out
+    past either (cubic, with the tangents of Fritsch and Butland) - so a camera set to rise does not duck first."""
     P = np.asarray(P, float)
-    n = len(P)
-    if n == 1:
+    if len(P) == 1:
         return P[0]
-    if n == 2:
-        return P[0] * (1 - u) + P[1] * u
-    seg = min(int(u * (n - 1)), n - 2)
-    t = u * (n - 1) - seg
-    p0 = P[max(seg - 1, 0)]
-    p1 = P[seg]
-    p2 = P[seg + 1]
-    p3 = P[min(seg + 2, n - 1)]
-    if seg == 0:
-        p0 = 2 * p1 - p2
-    if seg + 2 > n - 1:
-        p3 = 2 * p2 - p1
-    t2, t3 = t * t, t * t * t
-    return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3)
+    h = np.diff(us)[:, None]
+    d = np.diff(P, axis=0) / h
+    m = np.empty_like(P)
+    if len(P) == 2:
+        m[:] = d
+    else:
+        a, b = d[:-1], d[1:]
+        w1, w2 = 2 * h[1:] + h[:-1], h[1:] + 2 * h[:-1]
+        same = a * b > 0
+        m[1:-1] = np.where(same, (w1 + w2) / np.where(same, w1 / np.where(same, a, 1.0) + w2 / np.where(same, b, 1.0), 1.0), 0.0)
+        for e, h0, h1, d0, d1 in ((0, h[0], h[1], d[0], d[1]), (-1, h[-1], h[-2], d[-1], d[-2])):
+            v = ((2 * h0 + h1) * d0 - h0 * d1) / (h0 + h1)
+            v = np.where(v * d0 <= 0, 0.0, np.where((d0 * d1 <= 0) & (np.abs(v) > 3 * np.abs(d0)), 3 * d0, v))
+            m[e] = v
+    k = int(np.clip(np.searchsorted(us, u, side='right') - 1, 0, len(P) - 2))
+    t = (u - us[k]) / h[k, 0]
+    return ((1 + 2 * t) * (1 - t) ** 2) * P[k] + t * (1 - t) ** 2 * h[k] * m[k] + t * t * (3 - 2 * t) * P[k + 1] + t * t * (t - 1) * h[k] * m[k + 1]
 
 
 def shot_eval(shot, u):
     name, dur, lens, keys, _ = shot
     us = np.array([k[0] for k in keys])
-    # map eased u through the key parameter spacing
-    ue = ease(u) if len(keys) > 1 else 0
-    # remap: keys are at us; find equivalent uniform-knot parameter
-    k = np.interp(ue, us, np.linspace(0, 1, len(keys)))
-    cam = catmull([kk[1] for kk in keys], k)
-    tgt = catmull([kk[2] for kk in keys], k)
-    return cam, tgt, lens
+    return through(us, [k[1] for k in keys], ease(u)), through(us, [k[2] for k in keys], ease(u)), lens
 
 
 def low_path(height=16.0, step=24):

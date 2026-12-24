@@ -1079,11 +1079,17 @@ def _marble(name, hi, lo, grime):
     m = new_mat(name)
     b = NB(m.node_tree)
     pos = b.geom('Position')
+    # a slab that was cut and laid by itself has a tone and a grain of its own (hall._taiming: v = 9000 + tone)
+    v = b.sep(b.coord('UV'))[1]
+    own = b.math('GREATER_THAN', v, 8999.0)
+    tone = b.math('MULTIPLY', own, b.math('SUBTRACT', v, 9000.0))
+    pos = b.vmath('ADD', pos, b.comb(b.math('MULTIPLY', tone, 61.0), b.math('MULTIPLY', tone, 37.0), 0.0))
     s = b.sep(pos)
     nz = b.sep(b.geom('Normal'))[2]
     n = b.noise(pos, 0.8, 6, 0.6)
     n2 = b.noise(pos, 7.0, 4, 0.6)
     c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), hi, lo)
+    c = b.mixc(b.math('MULTIPLY', own, b.maprange(tone, 0.0, 1.0, 0.62, 0.0)), c, (0.3, 0.29, 0.268))
     # the bed of the stone: faint grey veins running with the block
     v = b.noise(b.comb(b.math('MULTIPLY', b.math('ADD', s[0], s[1]), 0.5), b.math('MULTIPLY', s[2], 2.6), b.math('MULTIPLY', s[1], 0.2)),
                 1.3, 5, 0.62, dist=1.4)

@@ -81,6 +81,11 @@ class Hall:
         # between 角柱 standing at the corners (a blank face read as a charcoal slab)
         h0, h1 = -th + 0.1, -0.16
         rs = np.random.default_rng(int(abs(x1 - x0) * 37 + abs(y1 - y0) * 11) % 9973)
+
+        def slab(c, size):
+            """A stone with a colour and a grain of its own: mats._marble reads its tone in the UV (v = 9000 + tone)."""
+            box(mb, c, size, mat=B_MARBLE)
+            mb.UV[-1] = np.full_like(mb.UV[-1], 9000.0 + float(np.clip(rs.normal(0.5, 0.24), 0.02, 0.98)))
         for (ax, ay, bx, by, nx, ny) in ((x0, y0, x1, y0, 0, -1), (x1, y0, x1, y1, 1, 0), (x1, y1, x0, y1, 0, 1), (x0, y1, x0, y0, -1, 0)):
             L_ = math.hypot(bx - ax, by - ay) - 0.7
             ns = max(1, int(round(L_ / 1.35)))
@@ -90,11 +95,21 @@ class Hall:
             for c0, c1 in zip(cuts[:-1], cuts[1:]):
                 t = 0.35 + (c0 + c1) / 2
                 cxs, cys = ax + ux * t + nx * 0.02, ay + uy * t + ny * 0.02
-                wl = c1 - c0 - 0.014
-                box(mb, (cxs, cys, (h0 + h1) / 2), (abs(ux) * wl + abs(nx) * 0.04, abs(uy) * wl + abs(ny) * 0.04, h1 - h0 - 0.012), mat=B_MARBLE)
+                wl = c1 - c0 - 0.02
+                slab((cxs, cys, (h0 + h1) / 2), (abs(ux) * wl + abs(nx) * 0.04, abs(uy) * wl + abs(ny) * 0.04, h1 - h0 - 0.012))
         for (qx, qy, sx, sy) in ((x0, y0, -1, -1), (x1, y0, 1, -1), (x1, y1, 1, 1), (x0, y1, -1, 1)):
-            box(mb, (qx - sx * 0.14, qy - sy * 0.14, (h0 + h1) / 2), (0.36, 0.36, h1 - h0), mat=B_MARBLE)      # 角柱, 4 cm proud
-        boxz(mb, x0 - 0.04, y0 - 0.04, -0.16, x1 + 0.04, y1 + 0.04, 0.0, mat=B_MARBLE)
+            slab((qx - sx * 0.14, qy - sy * 0.14, (h0 + h1) / 2), (0.36, 0.36, h1 - h0))      # 角柱, 4 cm proud
+        # 階條石: long stones round the edge, a hand's breadth out over the facing so that they draw a line of shadow along it
+        lip, wide = 0.09, 0.62
+        boxz(mb, x0 + 0.1, y0 + 0.1, -0.16, x1 - 0.1, y1 - 0.1, -0.012, mat=B_STONE)
+        for a0, a1, across, turned in ((x0 - lip, x1 + lip, y0 - lip, False), (x0 - lip, x1 + lip, y1 + lip - wide, False),
+                                       (y0 - lip + wide, y1 + lip - wide, x0 - lip, True), (y0 - lip + wide, y1 + lip - wide, x1 + lip - wide, True)):
+            ns = max(1, int(round((a1 - a0) / 2.3)))
+            cuts = np.linspace(a0, a1, ns + 1)
+            cuts[1:-1] += rs.uniform(-0.4, 0.4, ns - 1)
+            for c0, c1 in zip(cuts[:-1], cuts[1:]):
+                mid, w_, sink = (c0 + c1) / 2, c1 - c0 - 0.012, rs.uniform(0.0, 0.006)
+                slab((across + wide / 2, mid, -0.08 - sink) if turned else (mid, across + wide / 2, -0.08 - sink), (wide, w_, 0.16) if turned else (w_, wide, 0.16))
         k = 0.5
         mb.add([(x0 + k, y0 + k, 0.004), (x1 - k, y0 + k, 0.004), (x1 - k, y1 - k, 0.004), (x0 + k, y1 - k, 0.004)], [(0, 1, 2, 3)],
                UV=[(x0 + k, y0 + k), (x1 - k, y0 + k), (x1 - k, y1 - k), (x0 + k, y1 - k)], mat=B_FLOOR)

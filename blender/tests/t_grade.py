@@ -1,6 +1,6 @@
 """Try a grade on raw passes in seconds: python3 t_grade.py <dir> <out.png> view[,view...] [name:key=value,...]...
 
-<dir> holds <view>_image/_colour/_haze/_sky .exr (tests/t_review.py raw=1).  Each `name:...` is one column, with those look
+<dir> holds <view>_image/_colour/_emit/_haze/_sky .exr (tests/t_review.py raw=1).  Each `name:...` is one column, with those look
 parameters changed from look.LOOK.  The arithmetic is that of env.compositor (bloom only roughly) and of the view transform."""
 import os
 import struct
@@ -90,11 +90,11 @@ def reds(col):
     return ramp((col[..., 0] - np.maximum(col[..., 1], col[..., 2])) / top, 0.55, 0.74) * ramp(top, 0.02, 0.06)
 
 
-def lamps(col, alpha):
-    return alpha * (1 - ramp(np.maximum(col[..., :3].max(-1), 1e-3), 0.0015, 0.02))
+def lamps(img, emit):
+    return ramp(lum(emit) / np.maximum(lum(img), 1e-3), 0.25, 0.75)
 
 
-def grade(img, col, P, alpha=1.0):
+def grade(img, col, P, lamp=0.0):
     """env.compositor's part that treats surfaces by what they are."""
     f = lambda c: (c[..., 0], c[..., 1], c[..., 2])
     raw = img
@@ -114,7 +114,7 @@ def grade(img, col, P, alpha=1.0):
     grey = rod[..., None] * np.array(P['desat_tint'])
     img = img * (1 - fac[..., None]) + grey * fac[..., None]
     L = lum(img)
-    fac = ramp(L, 0.12, 0.8, 0.0, P['pale']) * (1 - red - 0.8 * lamps(col, alpha))
+    fac = ramp(L, 0.12, 0.8, 0.0, P['pale']) * (1 - red - 0.8 * lamp)
     fac = np.maximum(fac, white * ramp(L, 0.05, 0.3, 0.0, max(P['pale'], P['snow_pale'])))
     img = img * (1 - fac[..., None]) + L[..., None] * fac[..., None]
     r, g, b = f(img)
@@ -164,6 +164,7 @@ if __name__ == '__main__':
     for v in views:
         img, col, haze, sky = (read(os.path.join(d, f'{v}_{k}.exr')) for k in ('image', 'colour', 'haze', 'sky'))
         a = img[..., 3]
+        lamp = lamps(img, read(os.path.join(d, f'{v}_emit.exr')))
         st, dome = STOPS.get(v, (0, 1))
         row = []
         for c in cols:
@@ -175,6 +176,6 @@ if __name__ == '__main__':
             P['exposure'] += st
             g = P['sky'] * P['sky_cam'] * P['fog_gain'] * dome
             fog = [(h * P['hor_band'] + w) * g for h, w in zip(P['hor'], P['glow'])]
-            row.append((finish(grade(img[..., :3], col, P, a), haze[..., 0], sky, P, fog, a, reds(col), lamps(col, a)) * 255).astype(np.uint8))
+            row.append((finish(grade(img[..., :3], col, P, lamp), haze[..., 0], sky, P, fog, a, reds(col), lamp) * 255).astype(np.uint8))
         rows.append(np.concatenate(row, 1))
     Image.fromarray(np.concatenate(rows, 0)).save(out)
