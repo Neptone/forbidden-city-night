@@ -9,7 +9,7 @@ LOOK = dict(
     # and even, the sky keeps shadowed snow readable, the horizon is pale with moonlit haze; and wherever there are lanterns
     # they outshine it all by a good deal, as real ones do, in pools of their own
     sky=0.273, sky_cam=1.935, hor=(0.046, 0.070, 0.118), zen=(0.012, 0.021, 0.052), glow=(0.012, 0.0055, 0.0015), stars=7.0,
-    star_cut=0.985, moon_glow=0.25, hor_band=2.0,
+    star_cut=0.985, moon_glow=0.25, hor_band=2.0, dawn=0.0,
     clouds=0.35, moon=1.12, moon_col=(0.6, 0.76, 1.0), exposure=0.8, mist_start=40.0, mist_depth=3400.0, mist_falloff='LINEAR',
     # haze (env.haze_group): loss per kilometre in the clear air, and in the smoke lying on the city
     # (at the ground; it thins to a third in haze_top metres)
@@ -50,7 +50,7 @@ def apply(**over):
     env.world(P['sky'], hor=P['hor'], zen=P['zen'], glow=P['glow'], star_gain=P['stars'],
               mist_start=P['mist_start'], mist_depth=P['mist_depth'], clouds=P['clouds'], cam_gain=P['sky_cam'],
               falloff=P['mist_falloff'], star_cut=P['star_cut'], moon_glow=P['moon_glow'],
-              hor_band=P['hor_band'], az=P['moon_az'], el=P['moon_el'])
+              hor_band=P['hor_band'], dawn=P['dawn'], az=P['moon_az'], el=P['moon_el'])
     moon = bpy.data.objects.get('Moon')
     if not moon:
         moon, _ = env.moon(energy=P['moon'], az=P['moon_az'], el=P['moon_el'])

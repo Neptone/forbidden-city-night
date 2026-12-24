@@ -1,6 +1,7 @@
 """Build one dressing piece in isolation and render it at night.
 python t_piece.py <out.png> <piece> [cam=x,y,z tgt=x,y,z lens=28 spp=16 look.k=v]"""
 import sys, os, math, time
+import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import bpy, addon_utils
 args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
@@ -131,13 +132,20 @@ if piece == 'stairs':                         # a flight of the great terrace wi
 if piece == 'hall':
     from fc.hall import Hall
     if kw.get('kind') == 'zhong':              # (as site.build_halls has it)
-        Hall('T_zhong', 0, -628, 0.0, bw=[4.2, 5.0, 5.4, 5.0, 4.2], bd=[4.2, 5.0, 5.4, 5.0, 4.2], ch=6.6, roof='zanjian', gallery='around', dg=(2, 0.1), ove=2.2, plaque='zhongji_dian',
+        hh = Hall('T_zhong', 0, -628, 0.0, bw=[4.2, 5.0, 5.4, 5.0, 4.2], bd=[4.2, 5.0, 5.4, 5.0, 4.2], ch=6.6, roof='zanjian', gallery='around', dg=(2, 0.1), ove=2.2, plaque='zhongji_dian',
              beasts=7, finial=True, tm=(1.05, 1.5), steps='FBs', glow=0.08, doors=5, back_doors=True, back_n=1, side_doors=1, slopes=(0.42, 0.58, 0.8, 1.06, 1.36)).build(C)
     else:
-      Hall('T_hall', 0, -628, 0.0, bw=[4.2, 5.0, 5.6, 5.0, 4.2], bd=[4.4, 5.2, 4.4], ch=5.6,
+        hh = Hall('T_hall', 0, -628, 0.0, bw=[4.2, 5.0, 5.6, 5.0, 4.2], bd=[4.4, 5.2, 4.4], ch=5.6,
          roof=kw.get('roof', 'xieshan'), double=kw.get('double', '0') == '1',
          tm=(1.05, 1.5) if kw.get('tm', '0') == '1' else None).build(C)
-    for x, y in ((-6, -640), (6, -640)):
+    if 'porch' in kw:                         # porch=1: lanterns under the eave as site.festival hangs them on the great hall
+        bpy.data.objects[hh.name + '_body']['porch'] = float(kw['porch']) * 0.075
+        I_ = hh.info
+        xm = [(a_ + b_) / 2 for a_, b_ in zip(I_['xs'][:-1], I_['xs'][1:])]
+        P_ = [(x, -628 + I_['ys'][0] - 1.1, I_['zbb'] - 1.0 - 0.1 * (i % 3)) for i, x in enumerate(xm)]
+        pw = np.array([44.0, 26.0, 92.0, 66.0, 18.0])[:len(xm)] * 1.5
+        dressing.hang('T_lan', P_, C, 'gongdeng', 'red', 1.1, 3, yaw=0.0, power=pw, gain=np.array([0.45, 0.0, 0.45, 0.3, -0.38])[:len(xm)])
+    for x, y in ((-6, -640), (6, -640)) if 'porch' not in kw else ():
         lt = bpy.data.lights.new('l', 'POINT'); lt.energy = 400; lt.color = (1, 0.45, 0.2); lt.shadow_soft_size = 0.1
         o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (x, y, 3.0)
 if piece == 'roof':                           # a roof on its own, its eave at z 0: kind=wudian|xieshan|skirt|zanjian

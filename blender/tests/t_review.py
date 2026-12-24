@@ -87,7 +87,7 @@ for name, (tag, ov) in ((n, v) for n in sel for v in vary):
     cam.location = loc
     cam.rotation_euler = (Vector(tgt) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
     cam.data.lens = lens
-    sky = SKY.get(name, (P0['moon_az'], P0['moon_el'], 1.0, 1.0, 0.0, 1.0))
+    sky = SKY.get(name, (P0['moon_az'], P0['moon_el'], 1.0, 1.0, 0.0, 1.0, 0.0))
     if 'look.moon_az' in kw:
         sky = (P0['moon_az'], P0['moon_el'], 1.0, 1.0, 0.0, 1.0)
     ov = dict(ov)
@@ -98,6 +98,7 @@ for name, (tag, ov) in ((n, v) for n in sel for v in vary):
              'haze_low': P0['haze_low'] * sky[3], **ov}
         q['exposure'] = float(q.get('exposure', P0['exposure'])) + sky[4]
         q['sky'] = float(q.get('sky', P0['sky'])) * sky[5]
+        q.setdefault('dawn', sky[6])
         look.apply(**q)
         if 'expo' in kw:
             sc.view_settings.exposure = float(kw['expo'])

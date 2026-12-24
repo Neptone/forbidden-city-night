@@ -85,6 +85,11 @@ def two_lights(raw, img, col, white, E):
     return img * (1 - white[..., None]) + new * white[..., None]
 
 
+def reds(col):
+    top = np.maximum(col[..., :3].max(-1), 1e-3)
+    return ramp((col[..., 0] - np.maximum(col[..., 1], col[..., 2])) / top, 0.55, 0.74) * ramp(top, 0.02, 0.06)
+
+
 def grade(img, col, P):
     """env.compositor's part that treats surfaces by what they are."""
     f = lambda c: (c[..., 0], c[..., 1], c[..., 2])
@@ -94,7 +99,7 @@ def grade(img, col, P):
     low = col[..., :3].min(-1)
     white = ramp(low, 0.12, 0.38) * ramp(low / top, 0.66, 0.82)
     yellow = ramp((ag - ab) / top, 0.24, 0.42) * ramp(top, 0.01, 0.04)
-    red = ramp((ar - np.maximum(ag, ab)) / top, 0.55, 0.74) * ramp(top, 0.02, 0.06)
+    red = reds(col)
     L = lum(img)
     t = np.clip((L - P['desat_lo']) / (P['desat_hi'] - P['desat_lo']), 0, 1)
     fac = P['shadow_desat'] * (1 - t)
@@ -127,7 +132,7 @@ def blur(a, s):
     return np.fft.irfft2(np.fft.rfft2(a, axes=(0, 1)) * g, a.shape[:2], axes=(0, 1))[p:-p, p:-p]
 
 
-def finish(img, haze, sky, P, fog, alpha):
+def finish(img, haze, sky, P, fog, alpha, red):
     m = np.clip(haze / np.maximum(alpha, 1e-3), 0, 1)[..., None] * P['fog_max']
     img = img * (1 - m) + np.array(fog) * alpha[..., None] * m
     c = img + sky[..., :3]
@@ -137,7 +142,7 @@ def finish(img, haze, sky, P, fog, alpha):
     c = c + P['glare'] * (0.5 * bl + 0.35 * b2)
     c = c * (1.02, 1.0, 0.98)
     v = c.max(-1, keepdims=True)
-    c = v + (c - v) * 0.86
+    c = v + (c - v) * (0.86 + 0.14 * red * P.get('redsat', 0.6 * P['lacquer']))[..., None]
     return srgb(neutral(c * 2.0 ** P['exposure']))
 
 
@@ -150,7 +155,7 @@ if __name__ == '__main__':
     esrc = open(os.path.join(HERE, 'fc', 'env.py'), encoding='utf8').read()
     E = {}
     exec(esrc[esrc.index('MOONLIGHT, LAMPLIGHT'):esrc.index('def _unit(')], E)
-    STOPS = {'v4_aerial': (-0.25, 0.5), 'v5_roofs': (-0.25, 0.5), 'v8_qianbu': (0, 0.85), 'v7_aoshan': (0, 0.8), 'v6_wansui': (-0.05, 0.56), 'v1_wumen': (0, 0.7), 'v2_plaza': (0, 0.75), 'v3_porch': (0, 0.9)}
+    STOPS = {'v4_aerial': (-0.1, 0.5), 'v5_roofs': (-0.1, 0.5), 'v8_qianbu': (0, 0.85), 'v7_aoshan': (0, 0.8), 'v6_wansui': (0.2, 0.56), 'v1_wumen': (0, 0.7), 'v2_plaza': (0, 0.75), 'v3_porch': (0, 0.9)}
     rows = []
     for v in views:
         img, col, haze, sky = (read(os.path.join(d, f'{v}_{k}.exr')) for k in ('image', 'colour', 'haze', 'sky'))
@@ -166,6 +171,6 @@ if __name__ == '__main__':
             P['exposure'] += st
             g = P['sky'] * P['sky_cam'] * P['fog_gain'] * dome
             fog = [(h * P['hor_band'] + w) * g for h, w in zip(P['hor'], P['glow'])]
-            row.append((finish(grade(img[..., :3], col, P), haze[..., 0], sky, P, fog, a) * 255).astype(np.uint8))
+            row.append((finish(grade(img[..., :3], col, P), haze[..., 0], sky, P, fog, a, reds(col)) * 255).astype(np.uint8))
         rows.append(np.concatenate(row, 1))
     Image.fromarray(np.concatenate(rows, 0)).save(out)

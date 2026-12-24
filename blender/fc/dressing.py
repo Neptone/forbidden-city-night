@@ -294,19 +294,21 @@ def hang(name, P, coll_, kind='gongdeng', color='red', scale=1.0, seed=0, yaw=No
     if power is None:
         power = 90.0 * scale ** 2
     centre = P + np.array([0, 0, -0.68 if kind == 'gongdeng' else -0.5]) * scale
-    light_rig(name, centre, coll_, LIGHT_COLORS.get(color, (1, 0.4, 0.18)), power, 0.22 * scale)
+    pw = np.broadcast_to(np.asarray(power, float), (len(P),))          # (one candle for all, or each his own)
+    for i, w in enumerate(np.unique(pw)):
+        light_rig(name if i == 0 else f'{name}_{i}', centre[pw == w], coll_, LIGHT_COLORS.get(color, (1, 0.4, 0.18)), float(w), 0.22 * scale)
     return ob
 
 
-def door_lanterns(name, P, coll_, scale=0.95, drop=1.6, seed=0, power=60.0, color='red'):
-    """Palace lanterns hung on a long cord from the crown of a gate passage: P = (x, y, crown z)."""
+def door_lanterns(name, P, coll_, scale=0.95, drop=1.6, seed=0, power=60.0, color='red', gain=0.0):
+    """Palace lanterns hung on a long cord from the crown of a gate passage: P = (x, y, crown z).  power, gain: one for all, or a list."""
     P = np.asarray(P, float).reshape(-1, 3)
     mb = MB()
     for (x, y, z) in P:
         cyl(mb, (x, y, z - drop - 0.05), 0.014, drop + 0.05, n=5, mat=0)
         cyl(mb, (x, y, z - 0.05), 0.07, 0.05, n=8, mat=0)
     mb.obj(name + '_cords', [mats.mat('wood_dark')], coll_)
-    return hang(name, P - np.array([0, 0, drop + 1.4 * scale]), coll_, 'gongdeng', color, scale, seed, yaw=0.0, power=power)
+    return hang(name, P - np.array([0, 0, drop + 1.4 * scale]), coll_, 'gongdeng', color, scale, seed, yaw=0.0, power=power, gain=gain)
 
 
 def proto_lamp_post():
@@ -348,7 +350,7 @@ def proto_lamp_post():
     return _p('lamppost', make)
 
 
-def lamp_posts(name, P, yaw, coll_, color='red', seed=3, scale=0.72):
+def lamp_posts(name, P, yaw, coll_, color='red', seed=3, scale=0.72, power=42.0, gain=0.0):
     P = np.asarray(P, float).reshape(-1, 3)
     yaw = np.broadcast_to(np.asarray(yaw, float), (len(P),))
     instance(name + '_posts', proto_lamp_post(), P, quat_z(yaw), None, coll_)
@@ -356,7 +358,7 @@ def lamp_posts(name, P, yaw, coll_, color='red', seed=3, scale=0.72):
     hz = 3.38 - 1.4 * scale
     hooks = P + np.stack([-np.sin(yaw) * 1.0, np.cos(yaw) * 1.0, np.full(len(P), hz)], 1)
     # (a candle's pool on the snow, not a floodlight: brighter, it turned the guards beside it pink)
-    return hang(name + '_lan', hooks, coll_, 'gongdeng', color, scale, seed, yaw=yaw, power=42.0)
+    return hang(name + '_lan', hooks, coll_, 'gongdeng', color, scale, seed, yaw=yaw, power=power, gain=gain)
 
 
 def proto_pole():

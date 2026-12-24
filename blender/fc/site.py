@@ -1431,6 +1431,8 @@ def festival(C, H, gates):
     # side buildings keep a watchman's light
     def eave_lanterns(h, back=False, kind='gongdeng', color='red', scale=None, every=1, seed=0, level=1.0):
         I = h.info
+        if level > 0.4 and h.name + '_body' in bpy.data.objects:
+            bpy.data.objects[h.name + '_body']['porch'] = 0.05 * level          # what little of it reaches the coffers (mats.m_ceiling)
         xs, ys = I['xs'], I['ys']
         sc = scale if scale else float(np.clip(I['ch'] / 6.0, 0.8, 1.4))
         zb = I['zbb'] - 0.9 * sc
@@ -1518,13 +1520,15 @@ def festival(C, H, gates):
     # 4. a lantern hung in the mouth of every gate passage, before the shut doors: it is seen, and
     #    it lights the vermilion leaves, their gilt studs and the jambs (well above the knockers, which
     #    would burn out beside it)
-    dressing.door_lanterns('Wumen_door_lan', [(0, -503.6, 10.0), (-13, -503.6, 8.5), (13, -503.6, 8.5)], L, 1.1, 0.9, seed=43, power=80.0)
+    dressing.door_lanterns('Wumen_door_lan', [(0, -503.6, 10.0), (-13, -503.6, 8.5), (13, -503.6, 8.5), (-39.6, -512.9, 7.4), (39.6, -512.9, 7.4)], L, 1.1, 0.9, seed=43,
+                           power=[52.0, 34.0, 22.0, 20.0, 30.0], gain=[0.9, 0.5, 0.2, 0.2, 0.5])
     for (nm, yf, arches, drop, power) in (
             ('Duan', Y['duan'] - 11.8, [(0, 10.0), (-14, 8.5), (14, 8.5), (-27, 7.1), (27, 7.1)], 0.8, 70.0),
             ('Chengtian', Y['chengtian'] - 16.2, [(0, 10.75), (-14, 9.25), (14, 9.25), (-27, 7.75), (27, 7.75)], 0.9, 75.0),
             ('Daming', Y['daming'] - 7.2, [(0, 7.1), (-11, 6.1), (11, 6.1)], 0.5, 46.0),
             ('Xuanwu', WALL_Y - 4.3 + 8.3, [(0, 8.6), (-10, 7.1), (10, 7.1)], 0.7, 46.0)):
-        dressing.door_lanterns(f'{nm}_door_lan', [(cx, yf, zc) for (cx, zc) in arches], L, 0.95, drop, seed=len(nm) + 40, power=power)
+        k = np.array([1.0, 0.4, 0.62, 0.3, 0.16])[:len(arches)]           # (the middle one is trimmed first)
+        dressing.door_lanterns(f'{nm}_door_lan', [(cx, yf, zc) for (cx, zc) in arches], L, 0.95, drop, seed=len(nm) + 40, power=0.6 * power * k, gain=0.1 + 0.8 * k)
     for sx, nm in ((1, 'Donghua'), (-1, 'Xihua')):
         dressing.door_lanterns(f'{nm}_door_lan', [(sx * (WALL_X - 4.3 + 8.3), -335.0, 8.5)], L, 0.95, 0.8, seed=47 + sx, power=46.0)
     # in the garden: a pair of posts where the walk opens before the hall
@@ -1534,16 +1538,13 @@ def festival(C, H, gates):
     dressing.lamp_posts('North_bridge', [(-11.0, 555.5, 0), (11.2, 555.8, 0), (-6.6, 583.0, 0), (6.8, 583.4, 0)], [math.pi, math.pi, 0.0, 0.0], L, seed=46, scale=0.8)
     dressing.lamp_posts('Side_door', [(sx * (WALL_X + 6.4), -335.0 + dy, 0) for sx in (-1, 1) for dy in (-5.0, 5.0)],
                         [-sx * math.pi / 2 for sx in (-1, 1) for _ in (0, 1)], L, seed=45, scale=0.8)
-    # the 午門's wall is lit by palace lanterns on dragon-armed posts standing on the snow three metres
-    # out from it, either side of each opening: a warm pool climbs the red plaster above each one,
-    # with the dark between them (the pool on the wall has its own light, from the same lantern, so
-    # the snow under it is not burnt out)
-    WP = [(ax + sx * (w / 2 + 2.3), -510.4 + 0.3 * sx * (1 if ax <= 0 else -1), 0.0) for (ax, w) in ((0, 6.0), (-13, 5.0), (13, 5.0))
-          for sx in (-1, 1)]
-    WP = [WP[0], WP[1], WP[2], WP[5]]                       # (one post, not two, between neighbouring openings)
-    dressing.lamp_posts('Wumen_door', WP, 0.0, L, seed=41, scale=0.8)
-    rig = dressing.light_rig('Wumen_wall_lan', [(x, y + 1.25, 2.35) for (x, y, _) in WP], L, dressing.LIGHT_COLORS['red'], 150.0)
-    dressing.only_lights(rig, ['Wumen_platform'])
+    # palace lanterns on dragon-armed posts stand close under the red walls of the 午門 and the 承天門, between the openings:
+    # each throws a small hot pool on the plaster at its own height and on the snow at its foot, dying half-way up the
+    # wall, and no two burn alike.  The lantern itself is the brightest thing there
+    for nm, yw, posts in (('Wumen', -506.5, ((-18.3, 1.0), (-6.1, 0.5), (5.9, 0.8), (17.7, 0.35))),
+                          ('Chengtian', Y['chengtian'] - 20.4, ((-33.0, 0.3), (-20.4, 0.75), (-7.2, 1.0), (7.0, 0.55), (20.7, 0.9), (32.6, 0.25)))):
+        k = np.array([q[1] for q in posts])
+        dressing.lamp_posts(nm + '_door', [(x, yw - 2.35 - 0.12 * math.sin(3 * x), 0.0) for x, _ in posts], 0.0, L, seed=41, scale=0.8, power=60.0 * k, gain=0.5 + 1.3 * k)
     # (no lanterns on the 午門 parapets: arms fixed to the wall read as modern sconces; the wall
     # is lit from the forecourt by the dragon-post lanterns and the 鳌山)
     # 6. the 鰲山 in the 午門 forecourt, astride the way

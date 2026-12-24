@@ -61,23 +61,23 @@ SHOTS = [
 ]
 
 
-# The light of each shot: (azimuth of the moon from north, its height, its strength × LOOK, haze × LOOK, exposure in stops over LOOK, sky × LOOK).
+# The light of each shot: (azimuth of the moon from north, its height, its strength × LOOK, haze × LOOK, exposure in stops over LOOK, sky × LOOK[, first light in the east]).
 # The moon stands where it stood over Beijing at the clock time beside it, on the night of 22-23 February 1644 (computed, in local mean time; it was
 # exactly full at about 23:00): in the east as we come up the axis, high in the south-south-east on the porch of the great hall, south-west over the
 # three halls, and low in the west before dawn for the last view from 萬歲山.  How strong it is, is chosen for the picture: near the ground the lanterns
 # are the key and the moon fills; from the air a view is exposed for the snow.
 SKY = {                                               # local mean time
-    'S01_zhengyang_aerial': (91.3, 15.7, 1.7, 1.3, 0.0, 0.6),       # 19:00
+    'S01_zhengyang_aerial': (91.3, 15.7, 1.9, 1.3, 0.2, 0.6),       # 19:00
     'S02_qianbulang': (94.6, 19.4, 0.9, 1.0, 0.0, 0.85),            # 19:20
     'S03_chengtian': (98.7, 24.0, 0.95, 1.0, 0.0, 0.8),             # 19:45
     'S04_duanmen_aoshan': (103.1, 28.6, 0.5, 1.0, 0.0, 0.8),        # 20:10
     'S05_wumen_over': (108.7, 34.0, 0.8, 1.1, 0.0, 0.7),            # 20:40
     'S06_huangji_plaza': (117.5, 40.9, 0.7, 1.2, 0.0, 0.75),        # 21:20
     'S07_yulu_porch': (147.5, 54.7, 0.44, 1.0, 0.0, 0.9),           # 23:00, the moment of full moon
-    'S08_over_three_halls': (239.7, 41.8, 0.88, 2.5, -0.25, 0.5),  # 03:00
+    'S08_over_three_halls': (239.7, 41.8, 0.95, 2.5, -0.1, 0.5),  # 03:00
     'S09_qianqing': (249.5, 34.0, 0.7, 1.1, 0.0, 0.7),              # 03:45
     'S10_garden': (257.9, 25.9, 0.95, 1.0, 0.0, 0.8),               # 04:30
-    'S11_wansui_finale': (266.1, 16.5, 2.0, 2.4, -0.05, 0.56),        # 05:20, an hour and a half before sunrise
+    'S11_wansui_finale': (266.1, 16.5, 2.3, 2.4, 0.2, 0.56, 1.0),        # 05:20, an hour and a half before sunrise
 }
 
 
@@ -98,9 +98,9 @@ CAPTIONS = {
 
 
 def sky_of(name):
-    """(az, el, moon gain, haze, stops, sky gain) of a shot."""
+    """(az, el, moon gain, haze, stops, sky gain, dawn) of a shot."""
     s = SKY.get(name, (env.MOON_AZ, env.MOON_EL, 1.0))
-    return tuple(s) + (1.0, 0.0, 1.0)[len(s) - 3:]
+    return tuple(s) + (1.0, 0.0, 1.0, 0.0)[len(s) - 3:]
 
 
 def bake_sky():
@@ -112,6 +112,7 @@ def bake_sky():
     moon.data['base_moon'] = base
     nodes = [n for n in sc.world.node_tree.nodes if n.get('moon_dir')]
     domes = [n for n in sc.world.node_tree.nodes if n.get('sky_gain')]
+    dawns = [n for n in sc.world.node_tree.nodes if n.get('dawn')]
     comp = sc.compositing_node_group
     fogs = [(n, tuple(n.inputs[6].default_value)) for n in comp.nodes if n.get('fog')] if comp else []
     hz = env.haze_group()
@@ -119,7 +120,7 @@ def bake_sky():
     h0 = {k: s.default_value for k, s in hn.items()}
     e0 = sc.view_settings.exposure
     for (name, f, n) in shot_frames():
-        az, el, gain, haze, stops, dome = sky_of(name)
+        az, el, gain, haze, stops, dome, dawn = sky_of(name)
         md = env.moon_dir(az, el)
         moon.rotation_euler = md.to_track_quat('Z', 'Y').to_euler()
         moon.keyframe_insert('rotation_euler', frame=f)
@@ -137,8 +138,8 @@ def bake_sky():
             s.default_value = h0[k] * haze
             s.keyframe_insert('default_value', frame=f)
         # the sky dome - its light and what the camera sees of it - and the haze, which has its colour
-        for nd in domes:
-            nd.outputs[0].default_value = dome
+        for nd, v in [(q, dome) for q in domes] + [(q, dawn) for q in dawns]:
+            nd.outputs[0].default_value = v
             nd.outputs[0].keyframe_insert('default_value', frame=f)
         for nd, c in fogs:
             nd.inputs[6].default_value = (*(v * dome for v in c[:3]), 1.0)
@@ -147,8 +148,8 @@ def bake_sky():
         sc.keyframe_insert('view_settings.exposure', frame=f)
     for k, s in hn.items():
         s.default_value = h0[k]
-    for nd in domes:
-        nd.outputs[0].default_value = 1.0
+    for nd, v in [(q, 1.0) for q in domes] + [(q, 0.0) for q in dawns]:
+        nd.outputs[0].default_value = v
     for nd, c in fogs:
         nd.inputs[6].default_value = c
     sc.view_settings.exposure = e0

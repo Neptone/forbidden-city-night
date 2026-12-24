@@ -900,8 +900,8 @@ def m_verm(name):
     obj = b.coord('Object')
     n = b.noise(obj, 2.0, 6, 0.6)
     n2 = b.noise(b.vmath('MULTIPLY', obj, (1, 1, 0.08)), 6.0, 3, 0.5)
-    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.40, 0.035, 0.018), (0.30, 0.025, 0.014))
-    c = b.mixc(b.maprange(n2, 0.55, 0.75, 0, 0.5), c, (0.22, 0.05, 0.03))
+    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.30, 0.023, 0.012), (0.205, 0.016, 0.01))
+    c = b.mixc(b.maprange(n2, 0.55, 0.75, 0, 0.5), c, (0.15, 0.026, 0.016))
     # satin lacquer over the 一麻五灰 ground: fine crackle (断纹) and a soft sheen, not a plastic gloss
     vor = b.N.new('ShaderNodeTexVoronoi')
     vor.feature = 'DISTANCE_TO_EDGE'
@@ -912,7 +912,7 @@ def m_verm(name):
     # a century of weather: broad patches faded toward brick-pink and brown where the lacquer has
     # chalked, darker runs down the grain - no two columns or metres alike
     fade = b.noise(b.vmath('MULTIPLY', obj, (1.0, 1.0, 0.35)), 0.7, 3, 0.55)
-    c = b.mixc(b.maprange(fade, 0.5, 0.72, 0.0, 0.55), c, (0.3, 0.075, 0.045))
+    c = b.mixc(b.maprange(fade, 0.5, 0.72, 0.0, 0.42), c, (0.19, 0.042, 0.027))
     run = b.noise(b.vmath('MULTIPLY', obj, (3.0, 3.0, 0.06)), 5.0, 2, 0.5)
     dk = b.maprange(run, 0.55, 0.8, 1.0, 0.7)
     c = b.mixc(1.0, c, b.comb(dk, dk, dk), 'MULTIPLY')
@@ -929,11 +929,11 @@ def m_verm(name):
     chip = b.math('MAXIMUM', b.math('MULTIPLY', chip, 0.6), b.math('MULTIPLY', foot, b.maprange(b.noise(obj, 14.0, 4, 0.7), 0.6, 0.66, 0.0, 0.8)))
     c = b.mixc(chip, c, (0.2, 0.165, 0.13))
     nrm = b.bump(b.math('ADD', b.math('ADD', b.math('MULTIPLY', n2, 0.6), b.math('MULTIPLY', crack, -0.4)), b.math('MULTIPLY', b.math('ADD', split, chip), -0.9)), 0.16, 0.01)
-    rough = b.math('ADD', b.maprange(n, 0, 1, 0.5, 0.68), b.maprange(fade, 0.5, 0.72, 0.0, 0.14))
+    rough = b.math('ADD', b.maprange(n, 0, 1, 0.42, 0.6), b.maprange(fade, 0.5, 0.72, 0.0, 0.14))
     # what is left of the polish: a sheen in upright streaks, that breaks a lamp's reflection into a long ragged line
     streak = b.noise(b.vmath('MULTIPLY', obj, (13.0, 13.0, 0.35)), 1.0, 3, 0.6)
-    polish = b.math('MULTIPLY', b.maprange(streak, 0.42, 0.62, 0.0, 0.42), b.math('SUBTRACT', 1.0, b.math('MAXIMUM', b.maprange(fade, 0.45, 0.68, 0.0, 1.0), b.math('MAXIMUM', chip, foot))))
-    b.out(b.principled(base=c, rough=rough, sheen=0.05, normal=nrm, coat=polish, coat_rough=b.maprange(streak, 0.4, 0.7, 0.34, 0.2)))
+    polish = b.math('MULTIPLY', b.maprange(streak, 0.4, 0.6, 0.08, 0.62), b.math('SUBTRACT', 1.0, b.math('MAXIMUM', b.maprange(fade, 0.45, 0.68, 0.0, 1.0), b.math('MAXIMUM', chip, foot))))
+    b.out(b.principled(base=c, rough=rough, sheen=0.05, normal=nrm, coat=polish, coat_rough=b.maprange(streak, 0.4, 0.7, 0.3, 0.16)))
     return m
 
 
@@ -985,12 +985,12 @@ def m_wall_red(name):
     rise = b.math('ADD', b.maprange(b.noise(b.comb(b.math('MULTIPLY', h, 0.35), 0.0, 1.0), 1.0, 4, 0.6), 0.3, 0.7, 0.9, 2.5),
                   b.math('MULTIPLY', b.math('SUBTRACT', patch, 0.5), 0.8))
     c = b.mixc(b.maprange(b.math('SUBTRACT', rise, z), 0.0, 0.7, 0.0, 0.5), c, (0.085, 0.032, 0.027))
-    line = b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', z, rise)), 0.0, 0.32, 1.0, 0.0, 'SMOOTHSTEP')
-    c = b.mixc(b.math('MULTIPLY', line, b.maprange(b.noise(pos, 2.6, 4, 0.65), 0.42, 0.7, 0.0, 0.55)), c, (0.43, 0.32, 0.29))
+    line = b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', z, rise)), 0.0, 0.55, 1.0, 0.0, 'SMOOTHSTEP')
+    c = b.mixc(b.math('MULTIPLY', line, b.maprange(b.noise(pos, 1.3, 4, 0.65), 0.46, 0.72, 0.0, 0.3)), c, (0.33, 0.2, 0.17))
     # tonight's snow, blown against the foot and caught in the rough of the plaster
-    sn = b.math('ADD', b.maprange(b.noise(pos, 1.1, 4, 0.65), 0.3, 0.7, -0.1, 0.75), 0.12)
-    frost = b.maprange(b.math('SUBTRACT', sn, z), 0.0, 0.12, 0.0, 0.85)
-    c = b.mixc(b.math('MULTIPLY', frost, b.maprange(b.noise(pos, 14.0, 3, 0.6), 0.35, 0.55, 0.35, 1.0)), c, SNOW['col'])
+    sn = b.maprange(b.noise(b.comb(b.math('MULTIPLY', h, 0.22), 0.0, 5.0), 1.0, 3, 0.6), 0.3, 0.7, 0.5, 1.5)              # it thins upward over a metre
+    frost = b.math('MULTIPLY', b.maprange(b.math('DIVIDE', z, sn), 0.0, 1.0, 0.95, 0.0), 0.9)
+    c = b.mixc(b.maprange(b.math('SUBTRACT', b.noise(pos, 24.0, 4, 0.72), b.math('SUBTRACT', 0.8, b.math('MULTIPLY', frost, 0.62))), 0.0, 0.1, 0.0, 0.85), c, SNOW['col'])
     grain = b.noise(pos, 40.0, 3, 0.7)
     nrm = b.bump(b.math('ADD', b.math('MULTIPLY', patch, 1.6), b.math('MULTIPLY', grain, 0.35)), 0.3, 0.02)
     b.out(b.principled(base=c, rough=0.9, spec=0.2, normal=nrm))        # (lime plaster is dead matt: any sheen on it reads as pink)
@@ -1487,7 +1487,16 @@ def m_pingban(name):
 
 
 def m_ceiling(name):
-    return _image_paint(name, 'ceiling.png', rough=0.7)
+    """天花, the coffers over the porch.  The lanterns hang below it under canopies of their own, and it gets only what floor
+    and doors throw back: two bounces in the render do not reach it, so that is given here (object attribute 'porch')."""
+    m = _image_paint(name, 'ceiling.png', rough=0.7)
+    b = NB(m.node_tree, clear=False)
+    p = next(n for n in b.N if n.type == 'BSDF_PRINCIPLED')
+    warm = b.mixc(1.0, p.inputs['Base Color'].links[0].from_socket, (1.0, 0.6, 0.3), 'MULTIPLY')
+    b.link(warm, p.inputs['Emission Color'])
+    k = b.maprange(b.noise(b.geom('Position'), 0.13, 2, 0.5), 0.35, 0.65, 0.35, 1.3)
+    b.link(b.math('MULTIPLY', b.attr('porch', 'OBJECT', 'Fac'), k), p.inputs['Emission Strength'])
+    return m
 
 
 def m_shanhua(name):

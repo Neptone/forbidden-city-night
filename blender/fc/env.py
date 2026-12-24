@@ -34,9 +34,12 @@ def light_sampling(w):
         pass
 
 
+SUNRISE_AZ = 102.0                        # over Beijing on 23 February
+
+
 def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(0.006, 0.011, 0.030), glow=(0.0, 0.0, 0.0),
           star_gain=6.0, mist_start=30.0, mist_depth=1400.0, clouds=0.0, cam_gain=1.0, falloff='LINEAR',
-          star_cut=0.985, moon_glow=0.035, hor_band=1.0):
+          star_cut=0.985, moon_glow=0.035, hor_band=1.0, dawn=0.0):
     w = bpy.data.worlds.get('Night') or bpy.data.worlds.new('Night')
     try:
         w.use_nodes = True
@@ -59,6 +62,14 @@ def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(
     # warm glow low on the horizon: the lantern-lit city reflected by haze
     gl = b.maprange(zc, 0.0, 0.12, 1.0, 0.0)
     sky = b.mixc(1.0, sky, b.comb(b.math('MULTIPLY', gl, glow[0]), b.math('MULTIPLY', gl, glow[1]), b.math('MULTIPLY', gl, glow[2])), 'ADD')
+    # first light: a pale band low in the east-south-east, where the sun will come up, straw-grey at its foot
+    dw = b.N.new('ShaderNodeValue')
+    dw['dawn'] = True                     # (keyed per shot by shots.bake_sky)
+    dw.outputs[0].default_value = dawn
+    toward = b.math('MAXIMUM', b.vmath('DOT_PRODUCT', dn, tuple(moon_dir(SUNRISE_AZ, 0.0)), out=1), 0.0)
+    band = b.math('MULTIPLY', b.math('MULTIPLY', b.math('MULTIPLY', toward, toward), b.maprange(zc, 0.0, 0.24, 1.0, 0.0, 'SMOOTHSTEP')), dw.outputs[0])
+    tint = b.mixc(b.maprange(zc, 0.0, 0.07, 0.0, 1.0), (0.27, 0.215, 0.19), (0.12, 0.18, 0.25))
+    sky = b.mixc(1.0, sky, b.vmath('MULTIPLY', tint, b.comb(band, band, band)), 'ADD')
     # moon halo
     dm = b.vmath('DOT_PRODUCT', dn, tuple(md), out=1)
     dm.node['moon_dir'] = True            # (keyed per shot by shots.bake_sky)
@@ -515,9 +526,11 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
         setc('Gain', (1.02, 1.0, 0.98))
         L.new(cur, cb.inputs['Image'])
         cur = cb.outputs['Image']
-        # one restrained look for the whole film: colour held back everywhere, so what saturation
-        # there is belongs to the lantern light
+        # one restrained look for the whole film: colour held back everywhere, so what saturation there is belongs to the
+        # lantern light - and to lacquer, which a little grey turns to salmon
         hs = N.new('CompositorNodeHueSat')
+        if lacquer > 0:
+            L.new(mth('SUBTRACT', 1.0, mth('MULTIPLY', red, 0.6 * lacquer)), next(q for q in hs.inputs if q.name in ('Fac', 'Factor')))
         try:
             hs.inputs['Saturation'].default_value = 0.86
         except Exception:
