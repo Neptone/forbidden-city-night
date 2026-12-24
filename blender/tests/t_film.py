@@ -3,8 +3,9 @@
   python t_film.py <blend> <outdir> [at=S01@0.5,S03@1.0,...] [res=640x360] [spp=12] [rebake=1]
 
 Without `at`: every shot at a third and at its end.  rebake=1: camera, light and grade as fc/shots.py and fc/look.py have them
-now, not as the .blend was built.  Writes one PNG per still and sheet.png."""
+now, not as the .blend was built.  Writes one PNG per still and sheet.png.  Every shot is rendered by a process of its own."""
 import os
+import subprocess
 import sys
 import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -20,6 +21,12 @@ F = {n: (f, k) for (n, f, k) in shots.shot_frames()}
 at = [a.split('@') for a in kw['at'].split(',')] if 'at' in kw else [(n[:3], t) for n in F for t in (0.33, 1.0)]
 os.makedirs(out, exist_ok=True)
 names, loaded = [], None
+if len({s for s, _ in at}) > 1:                         # (what Blender keeps of one shot leaves no room for the next in 16 GB)
+    for s in dict.fromkeys(s for s, _ in at):
+        mine = [f'{q}@{t}' for q, t in at if q == s]
+        r = subprocess.run([sys.executable, os.path.abspath(__file__), blend, out, *(f'{k}={v}' for k, v in kw.items() if k != 'at'), 'at=' + ','.join(mine)])
+        names += [f'{q}_{int(float(t) * 100):03d}' for q, t in at if q == s] if r.returncode == 0 else []
+    at = []
 for (s, t) in at:
     n = next(k for k in F if k.startswith(s))
     if n != loaded:                                 # as render_film.py: a fresh copy of the scene for every shot, stripped of what it cannot see

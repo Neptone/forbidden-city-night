@@ -110,8 +110,8 @@ again with the same command: finished frames are kept, and empty ones it left be
 (`--stale 0`: at once, when nobody else works in the folder). After a change to the camera, light or grade in
 `fc/shots.py` or `fc/look.py`, `--rebake` uses it without building the scene again.
 
-Every shot is rendered from its own copy of the scene, stripped of what it cannot see (`fc/cull.py`): about 7 GB
-of memory instead of more than 14. `--whole` keeps everything. `assemble.py` adds a title and an end card and, at
+Every shot is rendered by a process of its own, from a copy of the scene stripped of what it cannot see (`fc/cull.py`):
+8 to 12 GB of memory instead of more than 14. `--whole` keeps everything. `assemble.py` adds a title and an end card and, at
 the start of each shot, a small caption with the place and the hour; `--no-titles` and `--no-captions` leave
 them out. `--grain 2.2` sets the film grain, `--size 3840x2160` scales the cut.
 

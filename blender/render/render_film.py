@@ -22,8 +22,8 @@ Options
   --stale M        an empty frame older than M minutes (default 60) was left by a run that was stopped, and is rendered again;
                    0 when no other machine is at work on the same folder
 
-Each shot is rendered from its own copy of the scene in memory, stripped of everything it cannot see (fc/cull.py; --whole
-keeps all): a third to a half of the memory and time.  Frames already on disk are skipped (placeholders are written first),
+Each shot is rendered by a process of its own, from a copy of the scene stripped of everything it cannot see (fc/cull.py;
+--whole keeps all): a third to a half of the memory and time.  Frames already on disk are skipped (placeholders are written first),
 so several machines can share one output folder and an interrupted run can simply be restarted.
 A shots.json describing the edit is written next to the frames for render/assemble.py.
 """
@@ -31,6 +31,7 @@ import sys
 import os
 import json
 import argparse
+import subprocess
 import time
 
 import numpy as np
@@ -241,6 +242,21 @@ def load(blend, a):
     return sc
 
 
+def one_by_one(a, blend, names):
+    """Every shot in a process of its own: what Blender still holds of one when it opens the next would not fit into 16 GB."""
+    argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
+    me = os.path.abspath(__file__)
+    start = [bpy.app.binary_path, '-b', '-P', me, '--'] if bpy.app.binary_path else [sys.executable, me]
+    if bpy.data.filepath:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+    failed = []
+    for n in names:
+        if subprocess.run(start + argv + ['--blend', blend, '--shots', n]).returncode:
+            failed.append(n)
+    if failed:
+        sys.exit(f'[render] not finished: {", ".join(failed)} (the same command goes on from here)')
+
+
 def main():
     a = args_()
     addon_utils.enable('cycles', default_set=True)
@@ -255,9 +271,13 @@ def main():
     want = [s.strip() for s in a.shots.split(',') if s.strip()]
     lo, hi = (int(v) for v in a.frames.split('-')) if a.frames else (1, 10 ** 9)
     t0 = time.time()
-    for i, e in enumerate(edit):
-        if want and not (e['name'] in want or e['name'].split('_')[0] in want or str(i + 1) in want):
-            continue
+    mine = [e for i, e in enumerate(edit) if (not want or e['name'] in want or e['name'].split('_')[0] in want or str(i + 1) in want)
+            and e['first'] <= hi and e['first'] + e['n'] > lo]
+    if len(mine) > 1:
+        one_by_one(a, blend, [e['name'] for e in mine])
+        print(f'[render] all done in {time.time() - t0:.0f}s')
+        return
+    for e in mine:
         f0, f1 = max(lo, e['first']), min(hi, e['first'] + e['n'] - 1)
         if a.keys:
             last = e['first'] + e['n'] - 1

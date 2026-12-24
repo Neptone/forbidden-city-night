@@ -462,11 +462,18 @@ def block(x0, x1, y0, y1, dx, dy, r, jitter=0.45, keep=1.0):
     return pts
 
 
-def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, files=(-1.6, 1.6), z=0.0, power=11.0, seed=0, rank=0, who='bearer'):
+def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, files=(-1.6, 1.6), z=0.0, power=11.0, seed=0, rank=0, who='bearer', bow=0.0):
     """Files of lantern bearers (or, who='official', of officials in twos) walking from `start` along `heading` (radians, 0 = +y) over the frame range,
-    each at his own pace and with his own pole; each lantern carries a small warm point light."""
+    each at his own pace and with his own pole; each lantern carries a small warm point light.
+    bow: how far to the right of their line the trail behind them lies sixty metres back - nobody crosses a court as if by a ruler."""
     from . import dressing
     r = rng(seed)
+    turn = rng(seed + 77).uniform(0, 2 * math.pi)
+
+    def bent(t):
+        """Sideways offset of the trail t metres along the line (0 where the first man starts, less behind him)."""
+        q = np.minimum(np.asarray(t, float), 0.0) / -60.0
+        return bow * q ** 1.6 + 1.3 * np.sin(q * 7.0 + turn) * np.clip(q * 3.0, 0, 1) * (bow != 0)
     f0, f1 = frames
     d = np.array([-math.sin(heading), math.cos(heading), 0.0])
     side = np.array([d[1], -d[0], 0.0])
@@ -497,6 +504,7 @@ def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, fi
             ts = np.linspace(-r.uniform(45.0, 70.0), float(np.dot(pe - p0, d)), 10)
             lat = r.normal(0, 0.6, len(ts))
             lat[-2:] = 0.0
+            lat = lat + bent(ts - i * spacing)
             for k in range(len(ts) - 1):
                 if k < len(ts) - 3 and r.random() < 0.2:
                     continue
@@ -525,11 +533,15 @@ def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, fi
                 a_ = c0 - d * (n * spacing + 60.0)
                 b_ = c0 + d * speed * (f1 - f0) / 24.0
                 hw = (max(files) - min(files)) / 2 + 0.9
-                FOOTFALL.append(('line', float(a_[0]), float(a_[1]), float(b_[0]), float(b_[1]), hw, 0.45))
-                WALKED.append(FOOTFALL[-1])
-                if n * len(files) > 2:                          # and behind the last of them the snow is broken up
-                    b_ = c0 - d * ((n - 1) * spacing + 0.6)
-                    FOOTFALL.append(('line', float(a_[0]), float(a_[1]), float(b_[0]), float(b_[1]), max(0.55, hw - 0.55), min(0.8, 0.44 + 0.03 * n * len(files))))
+                far, last_ = -(n * spacing + 60.0), -((n - 1) * spacing + 0.6)
+                q = np.linspace(far, 0.0, 12) if bow else np.array([far, 0.0])
+                q = np.r_[q[q < last_ - 0.5], last_, q[q > last_ + 0.5]]
+                way = [c0 + d * t + side * float(bent(t)) for t in q] + [b_]
+                for t, a_, b_ in zip(np.r_[q, 1.0], way[:-1], way[1:]):
+                    FOOTFALL.append(('line', float(a_[0]), float(a_[1]), float(b_[0]), float(b_[1]), hw, 0.45))
+                    WALKED.append(FOOTFALL[-1])
+                    if t < last_ and n * len(files) > 2:        # and behind the last of them the snow is broken up
+                        FOOTFALL.append(('line', float(a_[0]), float(a_[1]), float(b_[0]), float(b_[1]), max(0.55, hw - 0.55), min(0.8, 0.44 + 0.03 * n * len(files))))
             for f in sorted({1, f0, f1}):       # stand still until f0, then walk
                 ob.location = tuple(p0 + d * sp * max(f - f0, 0) / 24.0)
                 ob.keyframe_insert('location', frame=f)
@@ -809,7 +821,7 @@ def night_watch(C, L):
     s6, s7, s8, s9, s10, s11 = F['S06'][0], F['S07'][1], F['S08'], F['S09'], F['S10'], F['S11']
     for (name, start, heading, n, fr, files) in (
             ('Watch_court', (17.5, -208.0, 0.0), 0.0, 2, (s6, s7), (-0.5, 0.5)),
-            ('Watch_wenlou', (-62.0, -205.0, 0.0), math.pi / 2, 3, (s6, s7), (0.0,)),
+            ('Watch_wenlou', (-60.0, -199.0, 0.0), math.pi / 2 - 0.2, 3, (s6, s7), (0.0,)),
             ('Watch_rear_e', (90.0, -46.0, 0.0), 0.0, 2, s8, (-0.5, 0.5)),
             ('Watch_rear_w', (-90.0, -20.0, 0.0), math.pi, 2, s8, (-0.5, 0.5)),
             ('Watch_terrace_e', (24.0, -58.0, 0.0), 0.05, 2, s8, (-0.5, 0.5)),
@@ -831,5 +843,7 @@ def night_watch(C, L):
             ('Watch_yard_w', (-46.0, 596.2, 0.0), math.pi / 2, 3, s11, (0.0,)),
             ('Watch_moat_s', (150.0, -486.8, 0.0), -math.pi / 2, 3, (1, F['S05'][1]), (0.0,)),
             ('Watch_moat_e', (382.8, -240.0, 0.0), 0.0, 3, (1, s8[1]), (0.0,))):
+        bow = {'Watch_court': -5.0, 'Watch_wenlou': -20.0, 'Watch_rear_e': 4.0, 'Watch_yard_nw': -8.0, 'Watch_yard_ne': 8.0, 'Watch_yard_e': 5.0,
+               'Watch_yard_w': -6.0}.get(name, 0.0)
         procession(C, L, name, start, heading, n, fr, speed=0.95, spacing=2.6, files=files, power=28.0, seed=zlib.crc32(name.encode()) % 1000,
-                   z=8.13 if 'terrace' in name else 0.0)
+                   z=8.13 if 'terrace' in name else 0.0, bow=bow)

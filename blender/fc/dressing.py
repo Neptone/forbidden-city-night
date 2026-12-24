@@ -319,8 +319,20 @@ def proto_lamp_post():
     whose mouth holds the lantern cord at (0, 1.0, 3.38)."""
     def make():
         mb = MB()
-        boxz(mb, -0.42, -0.42, 0, 0.42, 0.42, 0.12, mat=1)
-        lathe(mb, [(0.0, 0.12), (0.30, 0.12), (0.36, 0.22), (0.37, 0.34), (0.33, 0.46), (0.22, 0.52), (0.0, 0.53)], n=14, mat=1)
+        # its stone: a drum on a stepped plinth, lotus petals turned down over the foot, a row of studs under the
+        # rim, and what is left of the snow on top
+        boxz(mb, -0.42, -0.42, 0, 0.42, 0.42, 0.085, mat=1)
+        boxz(mb, -0.39, -0.39, 0.085, 0.39, 0.39, 0.12, mat=1)
+        lathe(mb, [(0.0, 0.12), (0.352, 0.12), (0.355, 0.15), (0.325, 0.165), (0.318, 0.18), (0.342, 0.24), (0.354, 0.31), (0.352, 0.37), (0.338, 0.42), (0.316, 0.45),
+                   (0.314, 0.46), (0.33, 0.47), (0.334, 0.5), (0.318, 0.522), (0.24, 0.54), (0.0, 0.545)], n=30, mat=1)
+        for k in range(12):
+            M = Matrix.Rotation(k * math.pi / 6, 4, 'Z')
+            parts._loft(mb, [(0.312, 0.176, 0.03, 0.012), (0.335, 0.2, 0.062, 0.016), (0.352, 0.245, 0.082, 0.02), (0.36, 0.295, 0.076, 0.02), (0.362, 0.335, 0.046, 0.016),
+                             (0.358, 0.362, 0.012, 0.008)], 1, M=M, n=8, square=2.0)
+        for k in range(24):
+            q = (k + 0.5) * math.pi / 12
+            parts._ball(mb, (0.342 * math.cos(q), 0.342 * math.sin(q), 0.415), (0.017, 0.017, 0.017), 1, n=7, m=4)
+        lathe(mb, [(0.1, 0.54), (0.13, 0.562), (0.2, 0.574), (0.27, 0.567), (0.312, 0.543), (0.32, 0.52)], n=22, mat=3)
         cyl(mb, (0, 0, 0.5), 0.075, 3.4, n=10, mat=0, r2=0.065)
         for zb in (0.62, 3.05, 3.72):
             cyl(mb, (0, 0, zb), 0.085, 0.07, n=10, mat=2)
@@ -348,7 +360,7 @@ def proto_lamp_post():
                     2, n=10)
         for (y, z, w) in ((0.17, 2.93, 0.05), (0.3, 3.1, 0.042), (0.1, 3.08, 0.04)):
             parts._ball(mb, (0, y, z), (0.034, w, w), 2, n=10, m=6)
-        return mb.obj('proto_lamppost', [mats.mat('verm'), mats.mat('stone_gray'), mats.mat('gold')], proto_coll())
+        return mb.obj('proto_lamppost', [mats.mat('verm'), mats.mat('stone_gray'), mats.mat('gold'), mats.mat('snow')], proto_coll())
     return _p('lamppost', make)
 
 
