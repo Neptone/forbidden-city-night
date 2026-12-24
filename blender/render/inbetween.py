@@ -1,7 +1,7 @@
 """Make the frames between rendered key frames, so that a film of 4 440 frames costs one render in eight.
 
   python render/render_film.py --blend cache/fc_full.blend --out keys --res 1280x720 --spp 12 --keys 8
-  python render/inbetween.py keys frames [--jobs 4] [--shots S04,S05] [--frames A-B] [--shutter 0.5]
+  python render/inbetween.py keys frames [--jobs 4] [--shots S04,S05] [--frames A-B] [--shutter 0.5] [--pack]
   python render/assemble.py frames film.mp4
 
 The scene hardly moves; the camera does, and its path is known.  So every key frame is carried over to the wanted
@@ -15,11 +15,13 @@ along its way across the picture for as long as the shutter of a film camera is 
 
 Needs numpy and OpenCV (pip install opencv-python-headless).  Reads what render_film.py --keys has written: f_####.png,
 z_####.exr (depth), i_####, a_####, r_####.exr (the walkers), walk_S##.npz, shots.json and camera.json; writes f_####.png for every
-frame, and a shots.json for render/assemble.py.
+frame (--pack: one all but lossless video for every shot instead, which takes a tenth of the room), and a shots.json for
+render/assemble.py.
 """
 import argparse
 import json
 import os
+import subprocess
 import sys
 import time
 from multiprocessing import Pool
@@ -450,6 +452,29 @@ def work(job):
     return n
 
 
+def pack(folder, s, fps):
+    """All pictures of a finished shot as one all but lossless video, <shot>.mkv, and the pictures gone (at 4K a shot's would take
+    some 25 GB).  render/assemble.py takes either."""
+    at = os.path.join(folder, 'f_%04d.png')
+    span = range(s['first'], s['first'] + s['n'])
+    gone = [f for f in span if not os.path.exists(at % f)]
+    if gone:
+        print(s['name'], 'is not packed:', len(gone), 'frames are missing')
+        return
+    out = os.path.join(folder, s['name'] + '.mkv')
+    subprocess.run(['ffmpeg', '-y', '-v', 'error', '-framerate', str(fps), '-start_number', str(s['first']), '-i', at, '-frames:v', str(s['n']),
+                    '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv444p10le', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '5',
+                    '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', out[:-4] + '.part.mkv'], check=True)
+    n = subprocess.run(['ffprobe', '-v', 'error', '-count_packets', '-select_streams', 'v', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0',
+                        out[:-4] + '.part.mkv'], capture_output=True, text=True, check=True).stdout.strip(' ,\n')
+    if int(n) != s['n']:
+        raise SystemExit(f"{s['name']}: {n} of {s['n']} frames in the video, the pictures are kept")
+    os.replace(out[:-4] + '.part.mkv', out)
+    for f in span:
+        os.remove(at % f)
+    print(f"[between] {out}: {os.path.getsize(out) / 1e6:.0f} MB", flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('keys')
@@ -458,6 +483,7 @@ def main():
     ap.add_argument('--shots', default='')
     ap.add_argument('--frames', default='')
     ap.add_argument('--shutter', type=float, default=0.5, help='part of the time between two frames that the shutter is open (0: no blur)')
+    ap.add_argument('--pack', action='store_true', help='make each finished shot one all but lossless video and delete its pictures')
     a = ap.parse_args()
     meta = json.load(open(os.path.join(a.keys, 'shots.json')))
     cams = {int(k): v for k, v in json.load(open(os.path.join(a.keys, 'camera.json'))).items()}
@@ -466,7 +492,7 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     jobs = []
     for s in meta['shots']:
-        if want and s['name'].split('_')[0] not in want:
+        if (want and s['name'].split('_')[0] not in want) or os.path.exists(os.path.join(a.out, s['name'] + '.mkv')):
             continue
         span = range(s['first'], s['first'] + s['n'])
         at = lambda c, f: os.path.join(a.keys, f'{c}_{f:04d}.' + ('png' if c == 'f' else 'exr'))
@@ -477,17 +503,19 @@ def main():
         fs = [f for f in span if keyed[0] <= f <= keyed[-1] and lo <= f <= hi]
         if len(fs) < s['n'] and not a.frames:
             print(s['name'], f'covered from {keyed[0]} to {keyed[-1]} of {span[0]}-{span[-1]}')
-        for k in range(0, len(fs), 32):
-            jobs.append((a.keys, a.out, s['name'], s['first'], fs[k:k + 32], keyed, cams, a.shutter))
+        jobs.append((s, [(a.keys, a.out, s['name'], s['first'], fs[k:k + 32], keyed, cams, a.shutter) for k in range(0, len(fs), 32)]))
     meta.update(step=1, keys=0)
     with open(os.path.join(a.out, 'shots.json'), 'w') as fh:
         json.dump(meta, fh, indent=1)
     t0, n = time.time(), 0
-    total = sum(len(j[4]) for j in jobs)
+    total = sum(len(j[4]) for _, js in jobs for j in js)
     with Pool(a.jobs) as pool:
-        for k in pool.imap_unordered(work, jobs):
-            n += k
-            print(f'[between] {n} of {total} frames, {time.time() - t0:.0f}s', flush=True)
+        for s, js in ([(s, js) for s, js in jobs] if a.pack else [(None, [j for _, js in jobs for j in js])]):
+            for k in pool.imap_unordered(work, js):
+                n += k
+                print(f'[between] {n} of {total} frames, {time.time() - t0:.0f}s', flush=True)
+            if s:
+                pack(a.out, s, meta['fps'])
 
 
 if __name__ == '__main__':

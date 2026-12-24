@@ -5,7 +5,8 @@ caption with the place and the hour at the start of every shot, light film grain
   python render/assemble.py <frames_dir> <out.mp4> [--size 3840x2160] [--crf 16] [--codec libx265]
                             [--no-titles] [--no-captions] [--audio render/soundtrack.wav]
 
-Reads <frames_dir>/shots.json written by render_film.py.  Needs ffmpeg and, for the lettering, Pillow and the
+Reads <frames_dir>/shots.json written by render_film.py, and each shot either as pictures or as the video that inbetween.py --pack
+makes of them.  Needs ffmpeg and, for the lettering, Pillow and the
 Noto Serif CJK fonts (without them the film is cut without it).
 """
 import os
@@ -99,7 +100,7 @@ def main():
     a = ap.parse_args()
     meta = json.load(open(os.path.join(a.frames, 'shots.json')))
     fps, step, handle = meta['fps'], meta['step'], meta['handle']
-    ext = 'png' if any(f.endswith('.png') for f in os.listdir(a.frames)) else 'exr'
+    ext = 'exr' if not any(f.endswith('.png') for f in os.listdir(a.frames)) else 'png'
     tmp = tempfile.mkdtemp(prefix='fc_cut_')
     inputs, chains = [], []
     total = 0.0
@@ -107,8 +108,8 @@ def main():
     for i, s in enumerate(meta['shots']):
         d = os.path.join(tmp, f's{i:02d}')
         os.makedirs(d)
-        k = 0
-        for f in range(s['first'], s['first'] + s['n']):
+        k, whole = 0, os.path.join(a.frames, s['name'] + '.mkv')
+        for f in range(s['first'], s['first'] + s['n']) if not os.path.exists(whole) else ():
             if (f - 1) % step:
                 continue
             src = os.path.join(a.frames, f'f_{f:04d}.{ext}')
@@ -116,10 +117,13 @@ def main():
                 continue
             os.symlink(os.path.abspath(src), os.path.join(d, f'{k:05d}.{ext}'))
             k += 1
-        if k == 0:
+        if os.path.exists(whole):
+            inputs += ['-r', f'{fps / step}', '-i', whole]
+        elif k:
+            inputs += ['-framerate', f'{fps / step}', '-i', os.path.join(d, f'%05d.{ext}')]
+        else:
             print('missing frames for', s['name'])
             continue
-        inputs += ['-framerate', f'{fps / step}', '-i', os.path.join(d, f'%05d.{ext}')]
         idx = len(inputs) // 4 - 1
         f = f'[{idx}:v]{YUV}'
         if step > 1:
@@ -142,7 +146,7 @@ def main():
         W, H = (int(v) for v in a.size.lower().split('x'))
         fc.append(f'{cur}scale={W}:{H}:flags=lanczos[t0]')
     else:
-        out = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', '-i', inputs[3] % 0], capture_output=True, text=True, check=True)
+        out = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', '-i', inputs[3].replace('%05d', '00000')], capture_output=True, text=True, check=True)
         W, H = (int(v) for v in out.stdout.strip().split(',')[:2])
         fc.append(f'{cur}null[t0]')
     # title and end card stand in the empty sky of the first and the last shot; the captions low on the left
