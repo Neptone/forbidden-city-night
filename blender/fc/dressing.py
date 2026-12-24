@@ -1413,12 +1413,14 @@ def proto_brazier():
                   @ Matrix.Rotation(r.uniform(-0.6, 0.6), 4, 'X') @ Matrix.Diagonal((1.0, r.uniform(0.6, 1.0), r.uniform(0.6, 1.0), 1.0)))
         # flames: thin tongues curling up from the hottest middle of the heap, flat like torn sheets, no two of a height
         t = np.linspace(0, 1, 13)
-        for k in range(9):
-            rr, a = 0.23 * math.sqrt(r.random()), r.uniform(0, 2 * math.pi)
-            hk, wk = r.uniform(0.34, 0.72) * (1.0 - 1.7 * rr), r.uniform(0.07, 0.125)
+        for k in range(17):
+            # (three tall ones from the middle, the rest low licks among the coals)
+            rr, a = (0.1 if k < 3 else 0.33) * math.sqrt(r.random()), r.uniform(0, 2 * math.pi)
+            hk, wk = (r.uniform(0.5, 0.82), r.uniform(0.085, 0.12)) if k < 3 else (r.uniform(0.2, 0.52) * (1.0 - 1.2 * rr), r.uniform(0.055, 0.095))
             f1, f2, turn = r.uniform(0, 6.3), r.uniform(0, 6.3), r.uniform(0, math.pi)
-            cx = (0.05 * np.sin(4.2 * t + f1) - 0.05 * math.sin(f1)) * t ** 0.7 + 0.05 * t * math.cos(a) * -1
-            cy = (0.05 * np.sin(3.7 * t + f2) - 0.05 * math.sin(f2)) * t ** 0.7 + 0.05 * t * math.sin(a) * -1
+            sw = 0.03 + 0.07 * hk
+            cx = (sw * np.sin(5.2 * t + f1) - sw * math.sin(f1)) * t ** 0.7 + (0.1 * hk - 0.6 * rr * hk * math.cos(a)) * t ** 1.5
+            cy = (sw * np.sin(4.7 * t + f2) - sw * math.sin(f2)) * t ** 0.7 + (-0.05 * hk - 0.6 * rr * hk * math.sin(a)) * t ** 1.5
             w = wk * np.sin(math.pi * np.minimum(t ** 0.62 + 0.13, 1.0)) ** 0.85 + 0.002
             th = np.linspace(0, 2 * math.pi, 12, endpoint=False)
             X, Y_ = np.cos(th)[None] * w[:, None], np.sin(th)[None] * w[:, None] * r.uniform(0.3, 0.55)
@@ -1449,7 +1451,7 @@ def proto_brazier_smoke():
     return _p('brazier_smoke', make)
 
 
-def braziers(name, XY, coll_, power=24.0):
+def braziers(name, XY, coll_, power=52.0):
     """Charcoal braziers at XY [(x, y)], each with its fire light, a smoke plume and a ring of
     trodden, half-melted snow where people have stood round it."""
     from . import people
@@ -1618,9 +1620,9 @@ def m_brazier_iron(name):
     b = mats.NB(m.node_tree)
     pos = b.coord('Object')
     n = b.noise(pos, 5.0, 5, 0.62)
-    col = b.mixc(b.maprange(n, 0.35, 0.65, 0.0, 1.0), (0.007, 0.006, 0.005), (0.02, 0.015, 0.011))
+    col = b.mixc(b.maprange(n, 0.35, 0.65, 0.0, 1.0), (0.0065, 0.0042, 0.0026), (0.017, 0.0095, 0.005))
     ash = b.math('MULTIPLY', b.maprange(b.sep(b.geom('Normal'))[2], 0.5, 0.9, 0.0, 0.5), b.maprange(b.noise(pos, 14.0, 4, 0.65), 0.45, 0.6, 0.0, 1.0))
-    col = b.mixc(ash, col, (0.05, 0.047, 0.044))
+    col = b.mixc(ash, col, (0.04, 0.034, 0.029))
     p = b.principled(base=col, metal=0.0, rough=b.maprange(n, 0.3, 0.7, 0.5, 0.8), normal=b.bump(n, 0.25, 0.01))
     p.inputs['Specular IOR Level'].default_value = 0.22
     b.out(p)
@@ -1638,17 +1640,21 @@ def m_brazier_flame(name):
     up = b.math('SUBTRACT', b.math('MULTIPLY', pos[2], 6.0), mats.frame_value(b, 0.42))
     n = b.noise(b.comb(b.math('MULTIPLY', pos[0], 17.0), b.math('MULTIPLY', pos[1], 17.0), up), 1.0, 3.0, 0.55, dist=0.9)
     lw = b.n('ShaderNodeLayerWeight', Blend=0.5)
-    soft = b.math('POWER', b.math('SUBTRACT', 1.0, lw.outputs['Facing']), 0.9)
+    soft = b.math('POWER', b.math('SUBTRACT', 1.0, lw.outputs['Facing']), 1.5)
     torn = b.maprange(n, b.maprange(t, 0.0, 1.0, 0.2, 0.46), b.maprange(t, 0.0, 1.0, 0.5, 0.66), 0.0, 1.0, 'SMOOTHSTEP')
-    dens = b.math('MULTIPLY', b.math('MULTIPLY', soft, torn), b.math('MULTIPLY', b.maprange(t, 0.0, 0.22, 0.12, 1.0), b.maprange(t, 0.45, 1.0, 1.0, 0.25)))
+    dens = b.math('MULTIPLY', b.math('MULTIPLY', soft, torn), b.math('MULTIPLY', b.maprange(t, 0.0, 0.3, 0.05, 1.0, 'SMOOTHSTEP'), b.maprange(t, 0.4, 1.0, 1.0, 0.0, 'SMOOTHSTEP')))
     col = b.mixc(b.maprange(t, 0.1, 0.6, 0.0, 1.0), (1.0, 0.6, 0.07), (1.0, 0.33, 0.015))
     col = b.mixc(b.maprange(t, 0.55, 1.0, 0.0, 1.0), col, (0.9, 0.11, 0.008))
     e = b.n('ShaderNodeEmission')
     b.link(col, e.inputs['Color'])
-    b.link(b.maprange(t, 0.0, 1.0, 1.5, 0.6), e.inputs['Strength'])
+    # (yellow and burnt out only in the thick of it, orange at its edges and where it tears)
+    core = b.math('POWER', soft, 2.0)
+    col = b.mixc(b.math('MULTIPLY', core, b.maprange(t, 0.15, 0.75, 1.0, 0.0)), col, (1.0, 0.72, 0.13))
+    b.link(col, e.inputs['Color'])
+    b.link(b.math('MULTIPLY', b.maprange(t, 0.0, 1.0, 1.7, 0.7), b.math('ADD', 0.75, b.math('MULTIPLY', core, 1.3))), e.inputs['Strength'])
     tr = b.n('ShaderNodeBsdfTransparent', Color=(1, 1, 1))
     lp = b.n('ShaderNodeLightPath')
-    fac = b.math('MULTIPLY', b.math('SUBTRACT', 1.0, lp.outputs['Is Shadow Ray']), b.math('MULTIPLY', dens, 0.85))
+    fac = b.math('MULTIPLY', b.math('SUBTRACT', 1.0, lp.outputs['Is Shadow Ray']), b.math('MULTIPLY', dens, 0.95))
     mix = b.n('ShaderNodeMixShader')
     b.link(env.veil(b, fac, smoke=False), mix.inputs[0])
     b.link(tr.outputs[0], mix.inputs[1])

@@ -40,7 +40,7 @@ DAWN_FOOT, DAWN_BAND = (0.27, 0.215, 0.19), (0.12, 0.18, 0.25)      # first ligh
 
 def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(0.006, 0.011, 0.030), glow=(0.0, 0.0, 0.0),
           star_gain=6.0, mist_start=30.0, mist_depth=1400.0, clouds=0.0, cam_gain=1.0, falloff='LINEAR',
-          star_cut=0.985, moon_glow=0.035, hor_band=1.0, dawn=0.0):
+          star_cut=0.985, moon_glow=0.035, hor_band=1.0, dawn=0.0, fill=1.0):
     w = bpy.data.worlds.get('Night') or bpy.data.worlds.new('Night')
     try:
         w.use_nodes = True
@@ -123,7 +123,10 @@ def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(
     sg = b.N.new('ShaderNodeValue')
     sg['sky_gain'] = True                 # (keyed per shot by shots.bake_sky)
     sg.outputs[0].default_value = 1.0
-    b.link(b.math('MULTIPLY', b.mixf(lp2.outputs['Is Camera Ray'], strength, strength * cam_gain), sg.outputs[0]), bg.inputs['Strength'])
+    fl = b.N.new('ShaderNodeValue')
+    fl['sky_fill'] = True                 # (how much more of its light the snow gets than the picture of the sky lets on; keyed likewise)
+    fl.outputs[0].default_value = fill
+    b.link(b.math('MULTIPLY', b.mixf(lp2.outputs['Is Camera Ray'], b.math('MULTIPLY', fl.outputs[0], strength), strength * cam_gain), sg.outputs[0]), bg.inputs['Strength'])
     b.link(sky, bg.inputs['Color'])
     o = b.N.new('ShaderNodeOutputWorld')
     b.link(bg.outputs[0], o.inputs['Surface'])
@@ -359,8 +362,10 @@ def set_haze(air, low, top):
 
 
 MOONLIGHT, LAMPLIGHT = (0.6, 0.76, 1.0), (1.0, 0.64, 0.33)         # the lights of the scene, as look.apply colours them
-SNOW_MOON, SNOW_FAINT, SNOW_LAMP = (0.52, 0.81, 1.45), (0.9, 0.97, 1.18), (1.0, 0.72, 0.36)      # and snow under them: moon, weak lamp, strong lamp
-SNOW_WARM = (0.08, 0.4)                                               # how much lamplight counts as weak, and as strong
+SNOW_MOON, SNOW_FAINT, SNOW_LAMP = (0.52, 0.81, 1.45), (0.9, 0.97, 1.18), (1.0, 0.655, 0.29)      # and snow under them: moon, weak lamp, strong lamp
+SNOW_WARM = (0.05, 0.3)                                               # how much lamplight counts as weak, and as strong
+SNOW_RATIO = (0.5, 0.82)                                              # and where it outshines the moon by this share, it is seen as lamplight however weak
+SNOW_TOE = (0.2, 0.0, 0.16)                                           # of the weakest only this share is seen, all of it from the last figure on
 
 
 def _unit(c):
@@ -368,7 +373,7 @@ def _unit(c):
     return tuple(v / y for v in c)
 
 
-def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignette=0.35, grade=True, shadow_desat=0.0,
+def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, halo=0.0, vignette=0.35, grade=True, shadow_desat=0.0,
                desat_lo=0.02, desat_hi=0.2, desat_tint=(0.93, 0.98, 1.08), pale=0.0, amber=0.0, lacquer=0.0, snow_cool=0.0, snow_pale=0.0, snow_two=0.0, dawn_col=(0.0, 0.0, 0.0), dawn=0.0):
     sc = bpy.context.scene
     ng = bpy.data.node_groups.get('FC_Comp')
@@ -443,6 +448,8 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
             # yellow glaze and gilding are let keep most of their colour: without it the palace's roofs went to slate
             # wherever no lamp reached them
             fac = mth('MULTIPLY', fac, mth('SUBTRACT', 1.0, mth('MULTIPLY', yellow, amber)))
+        # (nor does silk with a flame behind it go grey where the light in it is weak)
+        fac = mth('MULTIPLY', fac, mth('SUBTRACT', 1.0, mth('MULTIPLY', lamp, 0.9)))
         if snow_cool > 0:
             # snow and marble take their colour from how brightly they are lit: pale gold close under a lamp, neutral a little
             # farther off, blue again beyond.  Left alone, the thin edge of a lamp's pool goes through brown, and reads as earth.
@@ -492,7 +499,10 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
         alb = mth('MULTIPLY_ADD', ar, 0.2126, mth('MULTIPLY_ADD', ag, 0.7152, mth('MULTIPLY', ab, 0.0722)))
         cold = mth('MULTIPLY', alb, mth('MAXIMUM', mth('MULTIPLY_ADD', er, Q[2] / det, mth('MULTIPLY', eb, -Q[0] / det)), 0.0))
         warm = mth('MULTIPLY', alb, mth('MAXIMUM', mth('MULTIPLY_ADD', eb, M[0] / det, mth('MULTIPLY', er, -M[2] / det)), 0.0))
-        k = ramp(warm, *SNOW_WARM)
+        # (an eye used to the lanterns does not see how far the last of their light carries: without this every lamp stood in a
+        # wide white disc that had nothing to do with its flame)
+        warm = mth('MULTIPLY', warm, ramp(warm, SNOW_TOE[1], SNOW_TOE[2], SNOW_TOE[0], 1.0))
+        k = mth('MAXIMUM', ramp(warm, *SNOW_WARM), ramp(mth('DIVIDE', warm, mth('MAXIMUM', mth('ADD', warm, cold), 1e-3)), *SNOW_RATIO))
         cc = N.new('CompositorNodeCombineColor')
         for i, (c0, c1, c2) in enumerate(zip(_unit(SNOW_MOON), _unit(SNOW_FAINT), _unit(SNOW_LAMP))):
             L.new(mth('MULTIPLY_ADD', cold, c0, mth('MULTIPLY', warm, mth('MULTIPLY_ADD', k, c2 - c1, c1))), cc.inputs[i])
@@ -587,6 +597,18 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
         gl.inputs['Size'].default_value = 0.7 if gl.inputs['Size'].type == 'VALUE' else gl.inputs['Size'].default_value
         L.new(cur, gl.inputs['Image'])
         cur = gl.outputs['Image']
+        if halo > 0:
+            # and close round a flame the light that strays inside the lens and the film: it spills over whatever is next to it
+            g3 = N.new('CompositorNodeGlare')
+            g3.inputs['Type'].default_value = 'Bloom'
+            g3.inputs['Threshold'].default_value = 1.1
+            g3.inputs['Strength'].default_value = halo
+            g3.inputs['Size'].default_value = 0.22
+            for s in g3.inputs:
+                if s.name == 'Tint' and s.type == 'RGBA':
+                    s.default_value = (1.0, 0.66, 0.36, 1.0)
+            L.new(cur, g3.inputs['Image'])
+            cur = g3.outputs['Image']
         # wide soft halo (fog glow) for lanterns in mist
         g2 = N.new('CompositorNodeGlare')
         g2.inputs['Type'].default_value = 'Fog Glow'

@@ -1642,56 +1642,69 @@ def flicker(b, amount=0.12, speed=0.22):
     return b.maprange(nd.outputs['Fac'], 0.3, 0.7, 1.0 - amount, 1.0 + amount)
 
 
-def m_lantern_silk(name, color=(1.0, 0.3, 0.06), strength=3.1):
-    """Silk lantern skin lit by one candle standing low inside: a small hot amber core on the
-    silk nearest the flame, the rest a deep saturated colour that darkens toward the caps, the
-    frame ribs in silhouette; every lantern its own brightness, the odd one guttering."""
+def _through(b, at, flame, tall=1.7):
+    """How far (m, in the lantern's own measure) the line of sight through a point of the silk passes from the flame behind
+    it.  Thin silk hardly scatters: one sees the candle through it as a soft spot that stays where the flame is, wherever
+    one stands, and everything else of the lantern only by the light that the flame throws on it."""
+    vt = b.n('ShaderNodeVectorTransform', b.geom('Incoming'), props={'vector_type': 'VECTOR', 'convert_from': 'WORLD', 'convert_to': 'OBJECT'})
+    I = b.vmath('NORMALIZE', vt.outputs[0])
+    q = b.vmath('SUBTRACT', flame, at)
+    t = b.vmath('DOT_PRODUCT', q, I, out=1)
+    off = b.vmath('SUBTRACT', q, b.vmath('MULTIPLY', I, b.comb(t, t, t)))
+    return b.vmath('LENGTH', b.vmath('MULTIPLY', off, (1.0, 1.0, 1.0 / tall)), out=1)
+
+
+def _spot(b, d, w):
+    return b.math('EXPONENT', b.math('MULTIPLY', b.math('POWER', b.math('DIVIDE', d, w), 2.0), -1.0))
+
+
+def m_lantern_silk(name, color=(1.0, 0.21, 0.022), strength=3.1):
+    """Silk lantern skin lit by one candle standing low inside: the flame itself seen through it, burnt out as a camera
+    has it that is set for the dark around; round it the silk glows, and falls off to a deep saturated colour toward the
+    caps; the frame's ribs in silhouette; every lantern its own brightness, the odd one guttering."""
     m = new_mat(name)
     b = NB(m.node_tree)
     uv = b.sep(b.coord('UV'))
     ribs = b.math('POWER', b.math('ABSOLUTE', b.math('SINE', b.math('MULTIPLY', uv[0], 37.7))), 14.0)
-    obj = b.coord('Object')
     rnd = b.n('ShaderNodeObjectInfo').outputs['Random']
     rnd2 = b.attr('lan_rnd', 'INSTANCER', 'Factor')
-    k = b.maprange(b.math('ADD', rnd, rnd2), 0, 2, 0.35, 1.45)
+    k = b.maprange(b.math('ADD', rnd, rnd2), 0, 2, 0.4, 1.4)
     k = b.math('MULTIPLY', k, b.math('ADD', 1.0, b.attr('lan_gain', 'INSTANCER', 'Factor')))
     k = b.math('MULTIPLY', k, b.mixf(b.math('GREATER_THAN', rnd2, 0.965), 1.0, 0.18))       # guttering
     # a lantern carried in the open (a bearer's) burns a smaller candle: 'lan_dim' on its mesh
     k = b.math('MULTIPLY', k, b.math('SUBTRACT', 1.0, b.attr('lan_dim', 'GEOMETRY', 'Factor')))
     # the flame: ~0.65 below the hook in every prototype's frame; a lantern built into a larger
     # mesh (a bearer's pole lantern) carries the flame's offset from there in 'lan_off'
-    obj = b.vmath('SUBTRACT', obj, b.attr('lan_off', 'GEOMETRY', 'Vector'))
-    d = b.vmath('LENGTH', b.vmath('SUBTRACT', obj, (0.0, 0.0, -0.66)), out=1)
-    near = b.math('DIVIDE', 0.022, b.math('ADD', b.math('MULTIPLY', d, d), 0.022))        # 1 at the flame, ~0.2 at 0.3 m
-    lw = b.n('ShaderNodeLayerWeight', Blend=0.35)
-    face = b.math('POWER', b.math('SUBTRACT', 1.0, lw.outputs['Facing']), 2.0)            # silk seen face-on shows the flame
-    core = b.math('MULTIPLY', near, b.maprange(face, 0.0, 1.0, 0.3, 1.0))
-    # a brighter lamp shows a hotter colour through its silk (the lantern mountain's crowded,
-    # hotter lamps read amber, not salmon, once the tone curve compresses them)
-    heat = b.math('MINIMUM', b.math('MULTIPLY', b.math('MULTIPLY', core, 2.1), b.math('ADD', 1.0, b.math('MULTIPLY', b.attr('lan_gain', 'INSTANCER', 'Factor'), 0.55))), 1.0)
-    # colour follows heat, as in a flame-lit lantern photographed at night: deep saturated silk
-    # where it is dim, orange as it brightens, a small yellow-white core over the candle - so a
-    # lantern never passes through pink on its way to white
-    c_deep = (color[0] * 0.42, color[1] * 0.17, color[2] * 0.14)
-    c_mid = color
-    c_org = tuple(0.5 * c + 0.5 * f for c, f in zip(color, (1.0, 0.52, 0.12)))
-    c_hot = tuple(0.2 * c + 0.8 * f for c, f in zip(color, (1.0, 0.76, 0.4)))
-    col = b.mixc(b.maprange(heat, 0.0, 0.3, 0.0, 1.0), c_deep, c_mid)
-    col = b.mixc(b.maprange(heat, 0.3, 0.6, 0.0, 1.0), col, c_org)
-    col = b.mixc(b.maprange(heat, 0.6, 0.95, 0.0, 1.0), col, c_hot)
-    # hot over the flame, falling away fast: a lantern near the camera is a lamp behind paper, not a painted ball
-    es = b.math('ADD', 0.075, b.math('MULTIPLY', b.math('POWER', b.math('MULTIPLY', core, 2.75), 2.5), 1.5))
-    # the paper itself: cockled where it was pasted wet, its fibres, soot under the top ring
     pos = b.coord('Object')
+    obj = b.vmath('SUBTRACT', pos, b.attr('lan_off', 'GEOMETRY', 'Vector'))
+    flame = (0.0, 0.0, -0.66)
+    d = b.vmath('LENGTH', b.vmath('SUBTRACT', obj, flame), out=1)
+    near = b.math('DIVIDE', 0.03, b.math('ADD', b.math('MULTIPLY', d, d), 0.03))          # 0.43 of it at 0.2 m, 0.25 at 0.3, 0.1 at 0.5
+    dl = _through(b, obj, flame)
+    # the paper itself: cockled where it was pasted wet, its fibres, soot under the top ring
     crease = b.noise(b.vmath('MULTIPLY', pos, (1.0, 1.0, 0.45)), 17.0, 4, 0.62)
     fibre = b.noise(b.vmath('MULTIPLY', pos, (1.0, 1.0, 0.2)), 90.0, 2, 0.6)
-    es = b.math('MULTIPLY', es, b.math('MULTIPLY', b.maprange(crease, 0.3, 0.7, 0.72, 1.24), b.maprange(fibre, 0.3, 0.7, 0.9, 1.1)))
-    es = b.math('MULTIPLY', es, b.maprange(b.sep(obj)[2], -0.5, -0.4, 1.0, 0.55))
+    paper = b.math('MULTIPLY', b.maprange(crease, 0.3, 0.7, 0.62, 1.3), b.maprange(fibre, 0.3, 0.7, 0.88, 1.12))
+    glow = b.math('ADD', b.math('MULTIPLY', near, 1.0), b.math('MULTIPLY', _spot(b, dl, 0.17), 0.4))
+    glow = b.math('MULTIPLY', b.math('MULTIPLY', glow, paper), b.maprange(b.sep(obj)[2], -0.52, -0.24, 1.0, 0.55))
+    es = b.math('ADD', b.math('ADD', 0.02, glow), b.math('MULTIPLY', _spot(b, dl, 0.062), 1.75))
     es = b.math('MULTIPLY', b.math('MULTIPLY', es, k), b.maprange(ribs, 0, 1, 1.0, 0.1))
-    es = b.math('MULTIPLY', es, flicker(b, 0.14, 0.3))
+    es = b.math('MULTIPLY', es, strength * 0.85)
+    # colour follows heat, as in a flame-lit lantern photographed at night: deep saturated silk
+    # where it is dim, orange, then gold as it brightens, white-yellow only over the candle - so a
+    # lantern never passes through pink on its way to white
+    # (yellow silk too goes through orange where it is dim: dark yellow is olive)
+    c_deep = (color[0] * 0.7, color[1] * 0.24, color[2] * 0.08)
+    c_dim = (color[0], color[1] * 0.74, color[2] * 0.6)
+    c_org = tuple(0.4 * c + 0.6 * f for c, f in zip(color, (1.0, 0.46, 0.04)))
+    c_gold = tuple(0.12 * c + 0.88 * f for c, f in zip(color, (1.0, 0.68, 0.12)))
+    col = b.mixc(b.maprange(es, 0.04, 0.35, 0.0, 1.0), c_deep, c_dim)
+    col = b.mixc(b.maprange(es, 0.4, 0.95, 0.0, 1.0), col, c_org)
+    col = b.mixc(b.maprange(es, 0.95, 2.1, 0.0, 1.0), col, c_gold)
+    col = b.mixc(b.maprange(es, 2.1, 4.5, 0.0, 1.0), col, (1.0, 0.8, 0.28))
     e = b.n('ShaderNodeEmission')
     b.link(col, e.inputs['Color'])
-    b.link(b.math('MULTIPLY', es, strength * 0.85), e.inputs['Strength'])
+    b.link(b.math('MULTIPLY', es, flicker(b, 0.14, 0.3)), e.inputs['Strength'])
     # emission only: the point light inside sits a hand's breadth from the silk, so any diffuse or
     # translucent response to it clips the skin to white; the light is for the surroundings
     b.out(shadow_pass(b, e.outputs[0]))
@@ -1709,31 +1722,31 @@ def m_palace_silk(name):
     gain = b.attr('lan_gain', 'INSTANCER', 'Factor')
     k = b.math('MULTIPLY', b.maprange(b.math('ADD', rnd, rnd2), 0, 2, 0.5, 1.35), b.math('ADD', 1.0, gain))
     k = b.math('MULTIPLY', k, b.mixf(b.math('GREATER_THAN', rnd2, 0.965), 1.0, 0.18))
-    d = b.vmath('LENGTH', b.vmath('MULTIPLY', b.vmath('SUBTRACT', b.coord('Object'), (0.0, 0.0, -0.75)), (1.0, 1.0, 0.72)), out=1)
-    near = b.math('DIVIDE', 0.03, b.math('ADD', b.math('MULTIPLY', d, d), 0.03))
-    lw = b.n('ShaderNodeLayerWeight', Blend=0.35)
-    face = b.math('POWER', b.math('SUBTRACT', 1.0, lw.outputs['Facing']), 1.6)
-    core = b.math('MULTIPLY', near, b.maprange(face, 0.0, 1.0, 0.35, 1.0))
+    flame = (0.0, 0.0, -0.79)
+    d = b.vmath('LENGTH', b.vmath('MULTIPLY', b.vmath('SUBTRACT', b.coord('Object'), flame), (1.0, 1.0, 0.85)), out=1)
+    near = b.math('DIVIDE', 0.034, b.math('ADD', b.math('MULTIPLY', d, d), 0.034))
+    dl = _through(b, b.coord('Object'), flame, 1.9)
     red = b.math('LESS_THAN', b.math('FRACT', b.math('ADD', b.math('MULTIPLY', rnd2, 7.31), b.math('MULTIPLY', rnd, 3.17))), 0.55)
     red = b.math('MULTIPLY', red, b.math('SUBTRACT', 1.0, b.attr('lan_pale', 'INSTANCER', 'Factor')))
-    # the light of the flame as each silk passes it on: deeper toward the frame, yellow-white over the candle
-    # (toward yellow as it brightens, as an overexposed flame does: an orange made bright turns to pink)
-    amber = b.mixc(b.maprange(core, 0.06, 0.24, 0.0, 1.0), (0.95, 0.26, 0.03), (1.0, 0.43, 0.065))
-    amber = b.mixc(b.maprange(core, 0.24, 0.42, 0.0, 1.0), amber, (1.0, 0.64, 0.15))
-    dyed = b.mixc(b.maprange(core, 0.05, 0.22, 0.0, 1.0), (0.66, 0.022, 0.003), (1.0, 0.17, 0.01))
-    dyed = b.mixc(b.maprange(core, 0.22, 0.42, 0.0, 1.0), dyed, (1.0, 0.47, 0.06))
-    es = b.math('MULTIPLY', b.math('ADD', 0.24, b.math('MULTIPLY', b.math('POWER', core, 1.7), 2.8)), b.math('MULTIPLY', k, 2.4))
-    es = b.math('MULTIPLY', b.math('MULTIPLY', es, b.mixf(red, 1.0, 0.7)), flicker(b, 0.14, 0.3))
-    # a hot lamp goes to gold and stays there: held under what the film can take (0.8, then a knee toward 1.6), or red silk turns salmon pink
-    hot = b.maprange(es, 0.7, 2.6, 0.0, 1.0, 'SMOOTHSTEP')
-    amber = b.mixc(hot, amber, (1.0, 0.7, 0.19))
-    dyed = b.mixc(b.math('MULTIPLY', hot, 0.85), dyed, (1.0, 0.6, 0.09))
-    knee = b.math('ADD', 0.8, b.math('MULTIPLY', 0.8, b.math('SUBTRACT', 1.0, b.math('EXPONENT', b.math('MULTIPLY', b.math('SUBTRACT', es, 0.8), -1.25)))))
+    # the light of the flame on the silk, falling off toward the head of the lantern; the silk itself is never quite even
+    weave = b.maprange(b.noise(b.vmath('MULTIPLY', b.coord('Object'), (1.0, 1.0, 0.4)), 11.0, 4, 0.6), 0.3, 0.7, 0.74, 1.22)
+    glow = b.math('ADD', b.math('MULTIPLY', b.math('POWER', near, 1.25), 1.75), b.math('MULTIPLY', _spot(b, dl, 0.19), 0.42))
+    es = b.math('MULTIPLY', b.math('MULTIPLY', b.math('ADD', 0.06, b.math('MULTIPLY', glow, weave)), k), b.mixf(red, 1.0, 0.72))
+    # held under what the film can take (0.8, then a knee toward 1.4), or red silk turns salmon pink
+    knee = b.math('ADD', 0.8, b.math('MULTIPLY', 0.6, b.math('SUBTRACT', 1.0, b.math('EXPONENT', b.math('MULTIPLY', b.math('SUBTRACT', es, 0.8), -1.6)))))
     es = b.mixf(b.math('GREATER_THAN', es, 0.8), es, knee)
-    col = b.mixc(1.0, b.mixc(red, amber, dyed), c, 'MULTIPLY')
+    # and the flame itself through it, small and burnt out
+    es = b.math('ADD', es, b.math('MULTIPLY', b.math('MULTIPLY', _spot(b, dl, 0.058), 4.2), b.math('MINIMUM', k, 1.3)))
+    # as each silk passes it on: deep toward the frame, orange, gold (an orange made bright turns to pink), white-yellow over the candle
+    amber = b.mixc(b.maprange(es, 0.12, 0.6, 0.0, 1.0), (0.9, 0.2, 0.012), (1.0, 0.42, 0.04))
+    dyed = b.mixc(b.maprange(es, 0.1, 0.55, 0.0, 1.0), (0.6, 0.02, 0.003), (1.0, 0.17, 0.01))
+    dyed = b.mixc(b.maprange(es, 0.55, 1.2, 0.0, 1.0), dyed, (1.0, 0.48, 0.05))
+    col = b.mixc(b.maprange(es, 0.6, 1.4, 0.0, 1.0), b.mixc(red, amber, dyed), b.mixc(red, (1.0, 0.66, 0.12), (1.0, 0.52, 0.05)))
+    col = b.mixc(b.maprange(es, 1.5, 4.0, 0.0, 1.0), col, (1.0, 0.8, 0.28))
+    col = b.mixc(1.0, col, b.mixc(b.maprange(es, 1.5, 3.5, 0.0, 0.8), c, (1.0, 1.0, 1.0)), 'MULTIPLY')
     e = b.n('ShaderNodeEmission')
     b.link(col, e.inputs['Color'])
-    b.link(es, e.inputs['Strength'])
+    b.link(b.math('MULTIPLY', es, flicker(b, 0.14, 0.3)), e.inputs['Strength'])
     b.out(shadow_pass(b, e.outputs[0]))
     return m
 

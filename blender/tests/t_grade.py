@@ -80,7 +80,8 @@ def two_lights(raw, img, col, white, E):
     det = M[0] * Q[2] - M[2] * Q[0]
     cold = lum(col) * np.maximum((er * Q[2] - eb * Q[0]) / det, 0)
     warm = lum(col) * np.maximum((eb * M[0] - er * M[2]) / det, 0)
-    k = ramp(warm, *E['SNOW_WARM'])[..., None]
+    warm = warm * ramp(warm, E['SNOW_TOE'][1], E['SNOW_TOE'][2], E['SNOW_TOE'][0], 1.0)
+    k = np.maximum(ramp(warm, *E['SNOW_WARM']), ramp(warm / np.maximum(warm + cold, 1e-3), *E['SNOW_RATIO']))[..., None]
     new = cold[..., None] * unit(E['SNOW_MOON']) + warm[..., None] * (unit(E['SNOW_FAINT']) * (1 - k) + unit(E['SNOW_LAMP']) * k)
     return img * (1 - white[..., None]) + new * white[..., None]
 
@@ -107,7 +108,7 @@ def grade(img, col, P, lamp=0.0):
     L = lum(img)
     t = np.clip((L - P['desat_lo']) / (P['desat_hi'] - P['desat_lo']), 0, 1)
     fac = P['shadow_desat'] * (1 - t)
-    fac = fac * (1 - yellow * P['amber'])
+    fac = fac * (1 - yellow * P['amber']) * (1 - 0.9 * lamp)
     fac = np.maximum(fac, white * ramp(L, P.get('cool_lo', 0.04), P.get('cool_hi', 0.25), P['snow_cool'], 0.0))
     r, g, b = f(img)
     rod = b * 0.35 + g * 0.6 + r * 0.05
@@ -144,6 +145,7 @@ def finish(img, haze, sky, P, fog, alpha, red, lamp):
     W = c.shape[1]
     bl, b2 = blur(hot, W / 60), blur(hot, W / 14)
     c = c + P['glare'] * (0.5 * bl + 0.35 * b2)
+    c = c + P['halo'] * blur(np.maximum(c - 1.1, 0), W / 260) * (1.0, 0.62, 0.3)
     c = c * (1.02, 1.0, 0.98)
     v = c.max(-1, keepdims=True)
     c = v + (c - v) * (0.86 + 0.14 * np.maximum(red * P.get('redsat', 0.6 * P['lacquer']), 0.9 * lamp))[..., None]

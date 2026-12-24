@@ -1575,6 +1575,9 @@ def festival(C, H, gates):
     return L
 
 
+BRAZIERS = [(-8.0, -706.0), (8.5, -703.5), (-30.0, -687.0), (30.5, -684.5), (-7.4, -515.5), (8.1, -514.2)]       # (people.populate puts men about them)
+
+
 def build_all(parent=None, lod='full'):
     hall.reset()
     root = coll('ForbiddenCity', parent)
@@ -1610,8 +1613,7 @@ def build_all(parent=None, lod='full'):
     people.FOOTFALL.extend(ming.footpaths() + yards.FOOT + _world.get('garden_foot', []))
     # charcoal braziers in the 午門 forecourt, south of the 鳌山 crowd (after populate: their trodden
     # rings go into the footfall list it resets)
-    dressing.braziers('Braziers', [(-8.0, -706.0), (8.5, -703.5), (-30.0, -687.0), (30.5, -684.5), (-7.4, -515.5), (8.1, -514.2)],
-                      coll('Festival_fire', root))
+    dressing.braziers('Braziers', BRAZIERS, coll('Festival_fire', root))
     # bronze vats and incense burners in the main courtyards
     dressing.vats('Vats', [(-48, -150, 0), (48, -150, 0), (-30, 130, 0), (30, 130, 0), (-50, -280, 0), (50, -280, 0), (-23.5, Y['qianqing_men'] - 6.5, 0), (23.5, Y['qianqing_men'] - 6.5, 0)], C_main)
     dressing.objects('Incense', 'incense', [(-20, Y['huangji'] - 24, 8.13), (20, Y['huangji'] - 24, 8.13)], 0.0, C_main)

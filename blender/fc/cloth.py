@@ -444,6 +444,11 @@ FIGURES = {
     # leaning over to speak in someone's ear, a sleeve raised to the mouth
     'ear': dict(OFF, pose=_p(handL=(0.12, -0.2, 1.42), handR=(-0.06, -0.24, 1.02), elbL=(0.9, -0.2, -0.8), elbR=(-1.0, 0.4, -0.4), side=0.17, lean=0.1, head=(0.5, 0.05, 0.12),
                              hip=(-0.04, 0.0, -0.01), footL=(0.13, 0.0, 0, 0), footR=(-0.1, 0.06, 0, 0))),
+    # at a brazier: leaning over it with both hands spread to the coals, and one who gives it a hand at a time
+    'warm': dict(OFF, pose=_p(cuffL=-0.15, cuffR=-0.15, handL=(0.13, -0.47, 1.1), handR=(-0.12, -0.45, 1.13), elbL=(0.8, 0.5, -0.6), elbR=(-0.8, 0.5, -0.6), lean=0.17, shrug=0.015, head=(0.05, 0.2, 0.0),
+                              footL=(0.11, -0.1, 0, 0), footR=(-0.12, 0.05, 0, 0), turnL=0.3)),
+    'warm2': dict(OFF, pose=_p(cuffR=-0.15, handR=(-0.14, -0.45, 1.05), handL=(0.05, -0.23, 1.04), elbR=(-0.8, 0.4, -0.6), elbL=(1.0, 0.4, -0.4), lean=0.09, twist=0.14, side=0.04, head=(-0.42, 0.1, -0.05),
+                               hip=(0.035, 0.0, -0.01), footL=(0.1, 0.0, 0, 0), footR=(-0.14, -0.13, 0, 0), turnR=-0.4)),
     # stout, sleeves folded over the belly
     'stout': dict(OFF, cut=dict(hem=0.5),
                   pose=_p(girth=1.34, handL=(0.05, -0.34, 1.05), handR=(-0.05, -0.33, 1.06), elbL=(1.0, 0.4, -0.4), elbR=(-1.0, 0.4, -0.4), lean=-0.05, head=(0.0, -0.18, 0.0),

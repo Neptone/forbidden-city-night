@@ -9,14 +9,14 @@ LOOK = dict(
     # and even, the sky keeps shadowed snow readable, the horizon is pale with moonlit haze; and wherever there are lanterns
     # they outshine it all by a good deal, as real ones do, in pools of their own
     sky=0.273, sky_cam=1.935, hor=(0.046, 0.070, 0.118), zen=(0.012, 0.021, 0.052), glow=(0.012, 0.0055, 0.0015), stars=7.0,
-    star_cut=0.985, moon_glow=0.25, hor_band=2.0, dawn=0.0,
+    star_cut=0.985, moon_glow=0.25, hor_band=2.0, dawn=0.0, fill=1.0,
     clouds=0.35, moon=1.12, moon_col=(0.6, 0.76, 1.0), exposure=0.8, mist_start=40.0, mist_depth=3400.0, mist_falloff='LINEAR',
     # haze (env.haze_group): loss per kilometre in the clear air, and in the smoke lying on the city
     # (at the ground; it thins to a third in haze_top metres)
     haze_air=0.17, haze_low=0.62, haze_top=15.0,
     # fog None: the haze takes the colour of the horizon sky as the camera sees it, so the far
     # city fades into the sky with no line where the ground ends
-    fog=None, fog_max=1.0, fog_gain=1.02, glare=0.85, vignette=0.36,
+    fog=None, fog_max=1.0, fog_gain=1.02, glare=0.85, halo=0.6, vignette=0.36,
     # night vision: what is dim loses its colour toward blue, so lamplight dying away on snow turns blue, not brown,
     # and red walls out of the lamps' reach go nearly black
     shadow_desat=0.8, amber=0.75, pale=0.4, lacquer=1.0, snow_cool=0.9, snow_pale=0.58, snow_two=1.0, desat_lo=0.015, desat_hi=0.15, desat_tint=(0.74, 0.93, 1.26),
@@ -50,7 +50,7 @@ def apply(**over):
     env.world(P['sky'], hor=P['hor'], zen=P['zen'], glow=P['glow'], star_gain=P['stars'],
               mist_start=P['mist_start'], mist_depth=P['mist_depth'], clouds=P['clouds'], cam_gain=P['sky_cam'],
               falloff=P['mist_falloff'], star_cut=P['star_cut'], moon_glow=P['moon_glow'],
-              hor_band=P['hor_band'], dawn=P['dawn'], az=P['moon_az'], el=P['moon_el'])
+              hor_band=P['hor_band'], dawn=P['dawn'], fill=P['fill'], az=P['moon_az'], el=P['moon_el'])
     moon = bpy.data.objects.get('Moon')
     if not moon:
         moon, _ = env.moon(energy=P['moon'], az=P['moon_az'], el=P['moon_el'])
@@ -68,7 +68,7 @@ def apply(**over):
     sc.view_settings.look = P['vlook']
     env.haze_outputs()
     env.set_haze(P['haze_air'], P['haze_low'], P['haze_top'])
-    env.compositor(fog_color=P['fog'], fog_max=P['fog_max'], glare=P['glare'], vignette=P['vignette'],
+    env.compositor(fog_color=P['fog'], fog_max=P['fog_max'], glare=P['glare'], halo=P['halo'], vignette=P['vignette'],
                    shadow_desat=P['shadow_desat'], desat_lo=P['desat_lo'], desat_hi=P['desat_hi'], desat_tint=P['desat_tint'], pale=P['pale'], amber=P['amber'],
                    lacquer=P['lacquer'], snow_cool=P['snow_cool'], snow_pale=P['snow_pale'], snow_two=P['snow_two'],
                    dawn_col=tuple(v * P['sky'] * P['sky_cam'] for v in env.DAWN_FOOT), dawn=P['dawn'])

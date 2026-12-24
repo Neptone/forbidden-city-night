@@ -105,7 +105,11 @@ if piece == 'lantern':                        # palace lanterns at arm's length,
     if 'posts' in kw:
         k_ = np.array([1.0, 0.5, 0.8])
         dressing.lamp_posts('Post', [(-7.0, -628.0, 0.0), (0.0, -628.0, 0.0), (7.0, -628.0, 0.0)], 0.0, C, seed=41, scale=0.8, power=float(kw.get('power', 18)) * k_, gain=0.8 + 1.2 * k_, pale=True)
-    for i_, x_ in enumerate((-1.15, 0.0, 1.15) if 'posts' not in kw else ()):
+    if 'kinds' in kw:                          # kinds=1: one of each in a row, half of them in red silk, the rest pale; far=60: a second row that far behind
+        for r_, y_ in enumerate((-627.6,) + ((-627.6 + float(kw['far']),) if 'far' in kw else ())):
+            for i_, (k_, c_) in enumerate((('ball', 'red'), ('ball', 'yellow'), ('shadeng', 'red'), ('shadeng', 'yellow'), ('tong', 'red'), ('gourd', 'yellow'), ('gongdeng', 'red'), ('gongdeng', 'red'))):
+                dressing.hang(f'Pk{r_}{i_}', [(-3.5 + i_, y_, 2.7)], C, k_, c_, 0.8, seed=3 + i_, power=float(kw.get('power', 6)), pale=k_ == 'gongdeng' and i_ % 2 == 0)
+    for i_, x_ in enumerate((-1.15, 0.0, 1.15) if 'posts' not in kw and 'kinds' not in kw else ()):
         dressing.hang(f'Pl{i_}', [(x_, -627.2 - 0.2 * i_, 2.9)], C, 'gongdeng', 'red', 1.0, seed=3 + i_, power=float(kw.get('power', 9)))
 if piece == 'lion':                           # the guardian lions: mat=stone_lion|gilt_lion|bronze_lion; the pair 5 m apart, facing the camera
     from fc import sculpt
@@ -122,7 +126,8 @@ if piece == 'vat':
     dressing.vats('Vats', [(-1.6, -628, 0), (2.2, -626.5, 0)], C)
 if piece == 'brazier':
     dressing.braziers('Bz', [(-1.5, -630), (2.5, -627.5)], C, power=float(kw.get('power', 24)))
-    dressing.racks('R', [(-6.5, -621, 0)], [0.0], C, w=7.0, h=6.0, n=4)
+    if 'racks' in kw:
+        dressing.racks('R', [(-6.5, -621, 0)], [0.0], C, w=7.0, h=6.0, n=4)
 if piece == 'plume':                          # chimney smoke over a few dark houses in the snow, as the film sees it from the air
     mb2 = core.MB()
     r_ = np.random.default_rng(4)

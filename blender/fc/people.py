@@ -44,6 +44,8 @@ def _gown(b, base, badge, skirt=False):
     crease = b.noise(b.vmath('MULTIPLY', pv, (1.0, 0.45, 1.0)), 13.0, 4, 0.6)
     wet = b.maprange(b.math('ADD', oz, b.math('MULTIPLY', b.noise(pv, 6.0, 3, 0.6), 0.14)), 0.12, 0.34, 0.5, 1.0)
     f = b.math('MULTIPLY', b.math('MULTIPLY', k, wet), b.math('MULTIPLY', b.maprange(crease, 0.3, 0.7, 0.86, 1.06), b.mixf(fig, 1.0, 1.05)))
+    # the dye is worn pale along the ridges of the folds and lies dark in the hollows
+    f = b.math('MULTIPLY', f, b.maprange(b.geom('Pointiness'), 0.44, 0.56, 0.38, 1.5))
     col = b.mixc(1.0, base, b.comb(f, f, f), 'MULTIPLY')
     rough = b.mixf(fig, 0.8, 0.6)
     metal = None
@@ -98,10 +100,15 @@ def _gown(b, base, badge, skirt=False):
         col = b.mixc(crust, col, tuple(c * 0.9 for c in mats.SNOW['col']))
         col, rough = _dust(b, col, rough, thr=0.62, cover=0.2, scale=55.0)
     p = b.principled(base=col, rough=rough, normal=b.bump(relief, 0.55, 0.014), **({'metal': metal} if metal is not None else {}))
-    # (a white sheen turned the blue robes grey under the lanterns)
-    for nm, v_ in (('Sheen Weight', 0.1 if skirt else 0.25), ('Sheen Roughness', 0.5), ('Specular IOR Level', 0.16 if skirt else 0.28), *((('Sheen Tint', (0.16, 0.34, 1.0, 1.0)),) if skirt else ())):
+    # (a white sheen turned the blue robes grey under the lanterns: it takes the colour of the dye)
+    for nm, v_ in (('Sheen Weight', 0.1 if skirt else 0.14), ('Sheen Roughness', 0.45), ('Specular IOR Level', 0.16 if skirt else 0.2)):
         if nm in p.inputs:
             p.inputs[nm].default_value = v_
+    if skirt:
+        p.inputs['Sheen Tint'].default_value = (0.16, 0.34, 1.0, 1.0)
+    else:
+        top = b.math('MAXIMUM', b.math('MAXIMUM', b.sep(base)[0], b.sep(base)[1]), b.math('MAXIMUM', b.sep(base)[2], 0.01))
+        b.link(b.mixc(0.8, (1.0, 1.0, 1.0), b.vmath('DIVIDE', base, b.comb(top, top, top))), p.inputs['Sheen Tint'])
     b.out(p)
 
 
@@ -110,8 +117,8 @@ def m_robe(name):
     m = new_mat(name)
     b = NB(m.node_tree)
     rnd = b.attr('pcol', 'INSTANCER', 'Fac')
-    col = b.ramp(rnd, [(0.0, (0.3, 0.028, 0.02)), (0.3, (0.2, 0.022, 0.018)), (0.45, (0.034, 0.056, 0.125)), (0.7, (0.026, 0.04, 0.085)),
-                       (0.78, (0.036, 0.085, 0.05)), (0.9, (0.028, 0.062, 0.042)), (0.93, (0.025, 0.025, 0.03))])
+    col = b.ramp(rnd, [(0.0, (0.21, 0.0125, 0.0135)), (0.3, (0.15, 0.01, 0.0125)), (0.45, (0.017, 0.042, 0.128)), (0.7, (0.012, 0.029, 0.088)),
+                       (0.78, (0.023, 0.07, 0.036)), (0.9, (0.016, 0.049, 0.029)), (0.93, (0.02, 0.02, 0.026))])
     _gown(b, col, 0)
     return m
 
@@ -196,11 +203,21 @@ def m_skin(name):
                   b.math('GREATER_THAN', z, 1.64))
     hair = b.math('MULTIPLY', hair, head)
     dark = b.math('MINIMUM', b.math('MAXIMUM', b.math('MAXIMUM', eyes, brows), hair), 1.0)
-    skin = b.mixc(rnd, (0.40, 0.235, 0.15), (0.33, 0.19, 0.115))
+    skin = b.mixc(rnd, (0.29, 0.155, 0.088), (0.215, 0.11, 0.06))
+    # the sockets of the eyes, the hollows under the cheekbones and the folds beside the mouth, a shaven chin: weather and years
+    def soft(cx, cz, rx, rz, xx=ax):
+        dx, dz = b.math('DIVIDE', b.math('SUBTRACT', xx, cx), rx), b.math('DIVIDE', b.math('SUBTRACT', z, cz), rz)
+        return b.math('EXPONENT', b.math('MULTIPLY', b.math('ADD', b.math('MULTIPLY', dx, dx), b.math('MULTIPLY', dz, dz)), -1.0))
+    lined = b.math('ADD', b.math('MULTIPLY', soft(0.031, 1.6165, 0.019, 0.0105), 0.62), b.math('MULTIPLY', soft(0.031, 1.603, 0.014, 0.004), 0.3))
+    lined = b.math('ADD', lined, b.math('MULTIPLY', soft(0.052, 1.565, 0.016, 0.022), 0.34))
+    lined = b.math('ADD', lined, b.math('MULTIPLY', soft(b.math('ADD', 0.027, b.math('MULTIPLY', b.math('SUBTRACT', 1.575, z), 0.28)), 1.568, 0.0035, 0.015), 0.4))
+    lined = b.math('ADD', lined, b.math('MULTIPLY', soft(0.0, 1.566, 0.012, 0.0045, x), 0.35))
+    skin = b.mixc(b.math('MULTIPLY', b.math('MINIMUM', lined, 0.8), front), skin, (0.062, 0.028, 0.017))
+    skin = b.mixc(b.math('MULTIPLY', b.math('MULTIPLY', soft(0.0, 1.528, 0.05, 0.02), front), 0.3), skin, (0.085, 0.06, 0.05))
     # colder and redder at the nose, ears and cheeks: it is a freezing night
     ruddy = b.math('MULTIPLY', b.math('ADD', b.math('MULTIPLY', ell(0.0, 1.584, 0.02, 0.024, x), 0.5), b.math('MULTIPLY', ell(0.046, 1.588, 0.026, 0.022), 0.4)), front)
-    skin = b.mixc(ruddy, skin, (0.42, 0.13, 0.085))
-    col = b.mixc(b.math('MULTIPLY', mouth, 0.7), skin, (0.24, 0.085, 0.065))
+    skin = b.mixc(ruddy, skin, (0.27, 0.075, 0.045))
+    col = b.mixc(b.math('MULTIPLY', mouth, 0.7), skin, (0.15, 0.05, 0.038))
     col = b.mixc(dark, col, (0.012, 0.01, 0.009))
     b.out(b.principled(base=col, rough=b.mixf(dark, 0.55, 0.45), sss=0.05))
     return m
@@ -462,6 +479,17 @@ PARTIES = [
     (('point', 0.0, 1.35, 2.2), ('gaze', -0.95, 0.35, -0.5), ('behind', -0.3, -0.15, -0.1), ('talk', 0.55, 0.0, 0.25), ('cloaked2', 1.3, 0.5, 0.9), ('stout', -1.55, -0.25, -0.35), ('ear', 1.15, -0.45, 0.3)),
     (('old', 0.0, 0.0, 0.15), ('cloaked2', -0.75, -0.35, -0.2), ('talk', 0.72, 0.05, 1.05), ('gong', 1.6, -0.6, 0.5)),
 ]
+
+
+def round_fire(x, y, r, who, gap=None):
+    """Men about a brazier at (x, y): who = [(figure, bearing seen from the fire, how far off, turned)], all facing it."""
+    out = []
+    for nm, a, d, da in who:
+        a, d = a + r.normal(0, 0.06), d + r.normal(0, 0.04)
+        px, py = x + d * math.cos(a), y + d * math.sin(a)
+        out.append((figures.official(nm, int(r.random() < 0.5)), px, py, 0.0, a - math.pi / 2 + da, int(r.random() < 0.5)))
+        FOOTFALL.append(('spot', px, py, 0.7, 0.9))
+    return out
 
 
 def party(x, y, target, kind, r, z=0.0, turn=0.0):
@@ -767,12 +795,26 @@ def populate(root, Y):
             if (o[0] - x) ** 2 + (o[1] - y) ** 2 < 90:
                 FOOTFALL.append(('line', o[0], o[1], x, y, 0.5, 0.45))
     # those nearest the way, seen close from the shot that comes up to the mountain
-    for (x, y, kind) in ((-11.6, -688.4, 1), (-19.6, -690.6, 10), (-24.4, -680.0, 13), (-8.9, -678.8, 3), (-14.8, -668.6, 12), (-24.0, -667.4, 4), (-9.4, -663.6, 2), (-30.6, -671.5, 6),
-                         (13.4, -686.0, 11), (8.2, -676.4, 4), (20.0, -681.6, 12), (14.6, -669.8, 13), (26.4, -673.5, 0), (10.6, -662.6, 8), (29.0, -688.5, 6), (6.6, -694.6, 4)):
+    for (x, y, kind) in ((-19.6, -690.6, 10), (-24.4, -680.0, 13), (-8.9, -678.8, 3), (-14.8, -668.6, 12), (-24.0, -667.4, 4), (-9.4, -663.6, 2), (-30.6, -671.5, 6),
+                         (13.4, -686.0, 11), (8.2, -676.4, 4), (20.0, -681.6, 12), (14.6, -669.8, 13), (26.4, -673.5, 0), (10.6, -662.6, 8), (29.0, -688.5, 6)):
         stand(x, y, kind)
+    # The best places are close under the mountain: there they stand shoulder to shoulder in a crescent round its south side,
+    # five or six deep before the middle, thinning out toward the wings, on snow that is trodden to a crust
+    arc = lambda q, k: (18.0 * k * math.sin(q), -628.0 - (9.5 * k + 3.0) * math.cos(q))                              # noqa: E731
+    for k in (1.02, 1.16, 1.3, 1.44):
+        for q0, q1 in zip(np.linspace(-1.9, 1.8, 25), np.linspace(-1.75, 1.95, 25)):
+            FOOTFALL.append(('line', *arc(q0, k), *arc(q1, k), 1.3, 0.92 - 0.3 * max(0.0, k - 1.16)))
+    for k, n_ in ((1.06, 27), (1.18, 25), (1.31, 20), (1.46, 13), (1.63, 8)):
+        for q in np.linspace(-1.62, 1.62, n_) + r.normal(0, 0.028, n_):
+            x, y = arc(q, k * r.uniform(0.985, 1.025))
+            if abs(x) < 4.6 or r.random() < 0.1 + 0.16 * abs(q) or near(x, y, spots, 2.05) or near(x, y, lane_, 3.4):
+                continue
+            items.extend(party(x, y, (r.normal(0, 4.0), -628.0), int(r.choice(len(PARTIES), p=[0.13, 0.05, 0.05, 0.06, 0.21, 0.11, 0.17, 0.05, 0.05, 0.1, 0.0, 0.0, 0.0, 0.02])), r,
+                               turn=r.normal(0, 0.1)))
+            spots.append((x, y))
     # the rest wherever there is room
-    for (x0, x1, y0, y1, n_, gap) in ((-32, -5.5, -662, -642, 11, 3.3), (5.5, 32, -662, -642, 11, 3.3), (20, 45, -652, -602, 26, 2.8), (-45, -20, -652, -602, 26, 2.8),
-                                      (-44, -26, -712, -664, 7, 4.5), (26, 44, -712, -664, 7, 4.5), (-24, -10, -735, -698, 4, 5.0), (10, 24, -735, -698, 4, 5.0)):
+    for (x0, x1, y0, y1, n_, gap) in ((-32, -5.5, -672, -650, 5, 4.6), (5.5, 32, -672, -650, 5, 4.6), (22, 45, -652, -602, 15, 3.0), (-45, -22, -652, -602, 15, 3.0),
+                                      (-44, -26, -712, -664, 7, 4.5), (26, 44, -712, -664, 7, 4.5), (-30, -20, -735, -698, 3, 5.0), (10, 24, -735, -698, 4, 5.0)):
         for _ in range(n_):
             for _t in range(40):
                 # drawn toward the mountain: of two places the nearer to it is taken
@@ -780,6 +822,13 @@ def populate(root, Y):
                 if not near(*q, spots, gap) and not near(*q, keep, 2.2) and not near(*q, lane_, 3.6) and math.hypot(q[0] / 20.0, (q[1] + 628) / 11.5) > 1.0:
                     stand(*q, int(r.choice(len(PARTIES), p=[0.07, 0.15, 0.05, 0.1, 0.17, 0.09, 0.1, 0.06, 0.06, 0.05, 0.03, 0.02, 0.02, 0.03])))
                     break
+    # and a few who have had enough of the cold stand about the braziers
+    for (x, y, who) in ((-8.0, -706.0, (('warm', 2.15, 1.32, 0.0), ('cold', 1.25, 1.5, -0.2), ('warm2', 0.35, 1.36, 0.1))),
+                        (8.5, -703.5, (('warm', 1.9, 1.32, 0.0), ('warm2', 2.9, 1.36, 0.1), ('cloaked', 0.9, 1.6, 0.1), ('cold', -0.2, 1.5, 0.0))),
+                        (-30.0, -687.0, (('warm2', 1.2, 1.34, 0.0), ('stout', 2.5, 1.6, 0.1), ('warm', -0.3, 1.32, 0.0))),
+                        (30.5, -684.5, (('warm', 2.4, 1.32, 0.0), ('gong', 1.2, 1.55, 0.0)))):
+        items.extend(round_fire(x, y, r, who))
+        spots.append((x, y))
     _place(C, 'Officials', items, r)
     P = [(it[1], it[2], 0.0) for it in items]
     # attendants with lanterns beside them
@@ -830,7 +879,7 @@ def populate(root, Y):
     from .shots import shot_frames
     F = {n[:3]: (f, f + k) for (n, f, k) in shot_frames()}
     items2 = []
-    for (x, y, kind) in ((-18.5, -556.0, 1), (-13.0, -538.5, 3), (16.0, -546.0, 0), (21.5, -533.0, 6), (-16.5, -583.0, 5), (9.5, -585.0, 2), (-24.0, -575.0, 6), (12.5, -527.0, 1)):
+    for (x, y, kind) in ((-18.5, -556.0, 1), (-13.0, -538.5, 3), (16.0, -546.0, 0), (21.5, -533.0, 6), (-14.4, -575.5, 13), (9.5, -585.0, 2), (-24.0, -575.0, 6), (12.5, -527.0, 1)):
         items2 += party(x, y, (0.0, -628.0), kind, r, turn=r.normal(0, 0.15))
         FOOTFALL.append(('spot', x, y, 2.0, 0.6))
         FOOTFALL.append(('line', 13.0 if x > 0 else -13.0, -508.0, x, y, 0.6, 0.6))

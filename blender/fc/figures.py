@@ -556,7 +556,8 @@ LOOKS = {
     'gong': (1, 2, False, ()), 'cold': (1, 1, False, ()), 'point': (1, 3, False, (('R', 'point', (0.0, -0.3, 1.0)),)), 'behind': (0, 2, False, (('R', 'mitt', (1.0, 0.0, 0.3)),)),
     'talk': (1, 1, False, (('L', 'open', (-0.6, 0.4, 0.6)),)), 'beard': (0, 2, False, (('R', 'mitt', (0.4, 0.3, 1.0)),)), 'old': (1, 2, True, (('R', 'grip', (0.0, 0.0, 1.0)),)),
     'gaze': (0, 3, False, (('L', 'mitt', (0.0, -1.0, 0.0)), ('R', 'mitt', (0.0, -1.0, 0.0)))), 'ear': (1, 1, False, ()), 'stout': (1, 2, False, ()),
-    'cloaked': (1, 1, False, ()), 'cloaked2': (1, 0, False, ()), 'walk': (0, 1, False, ())}
+    'cloaked': (1, 1, False, ()), 'cloaked2': (1, 0, False, ()), 'walk': (0, 1, False, ()),
+    'warm': (1, 2, False, (('L', 'open', (-1.0, 0.0, 0.1)), ('R', 'open', (1.0, 0.0, 0.1)))), 'warm2': (1, 1, False, (('R', 'open', (1.0, 0.0, 0.1)),))}
 
 
 def official(name, look=0):
