@@ -467,10 +467,10 @@ def _fresh(b, col, rough, up=(0.7, 0.9), holes=0.0, scale=0.3, joint=None, joint
         # (greyest where crowds stood a long while; a lane walked once only dulls the crust)
         # (packed snow stays snow: a dulled, dimpled white, greying only a little - never the dark
         # smudge of bare wet paving except in a few churned spots)
-        k2 = b.maprange(b.math('POWER', trc, 1.3), 0.02, 0.85, 1.0, 0.78)
+        k2 = b.maprange(b.math('POWER', trc, 1.3), 0.02, 0.85, 1.0, 0.85)
         sc = b.mixc(1.0, sc, b.comb(k2, k2, k2), 'MULTIPLY')
         # packed down it greys and cools - a duller, bluer white than the fresh crust beside it
-        sc = b.mixc(b.maprange(trc, 0.2, 0.9, 0.0, 0.3), sc, (0.6, 0.63, 0.68))
+        sc = b.mixc(b.maprange(trc, 0.2, 0.9, 0.0, 0.22), sc, (0.6, 0.63, 0.68))
         sc = b.mixc(b.maprange(trc, 0.5, 1.0, 0.0, 0.12), sc, (0.5, 0.48, 0.45))                # (a little grit off the boots, where many stood)
         # each print a shallow dimple of packed snow, only a little greyer than the crust round it -
         # a lane of prints, not a dark band

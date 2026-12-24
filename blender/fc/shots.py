@@ -62,8 +62,8 @@ SHOTS = [
         (1.00, (-7.6, 312.6, 10.2), (1.0, Y['qinan'], 6.0))], 1.0),
     ('S11_wansui_finale', 20.0, 60, [          # and away, back over the hill: roof behind roof up the axis, from the north gate to the 午門
         (0.00, (-25, Y['wansui'] - 128, 49.0), (0.5, 392, 9.0)),
-        (0.50, (-36, Y['wansui'] - 46, 70.0), (-2, 240, 5.0)),
-        (1.00, (-46, Y['wansui'] + 40, 92.0), (-4, 122, 4.0))], 0.0),
+        (0.50, (-36, Y['wansui'] - 46, 70.0), (-2, 240, 8.0)),
+        (1.00, (-46, Y['wansui'] + 40, 92.0), (-4, 122, 17.0))], 0.0),         # (and the first light comes into the picture over the city)
 ]
 
 
@@ -83,7 +83,7 @@ SKY = {                                               # local mean time
     'S08_over_three_halls': (239.7, 41.8, 1.9, 2.5, -0.1, 0.5, 0.0, 3.0),   # 03:00; the shadows between the halls kept open and blue
     'S09_qianqing': (249.5, 34.0, 0.95, 1.1, 0.0, 0.7, 0.0, 1.6),    # 03:45
     'S10_garden': (257.9, 25.9, 0.95, 1.0, 0.0, 0.8),               # 04:30
-    'S11_wansui_finale': (266.1, 16.5, 3.3, 2.9, 0.2, 0.56, 1.8, 1.6),   # 05:20, an hour and a half before sunrise
+    'S11_wansui_finale': (272.3, 9.0, 3.3, 2.6, 0.2, 0.7, 8.0, 2.2),     # 06:00, the sun nine degrees under the horizon: first light
 }
 
 
@@ -99,7 +99,7 @@ CAPTIONS = {
     'S08_over_three_halls': ('皇極殿　中極殿　建極殿', 'Over the three great halls · 3 am'),
     'S09_qianqing': ('乾清宮', 'The Palace of Heavenly Purity · 3.45 am'),
     'S10_garden': ('宮後苑', 'The palace garden · 4.30 am'),
-    'S11_wansui_finale': ('萬歲山南望　卯初', 'From Prospect Hill · 5.20 am'),
+    'S11_wansui_finale': ('萬歲山南望　卯正', 'From Prospect Hill · 6 am, first light'),
 }
 
 

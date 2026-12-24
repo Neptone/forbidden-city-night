@@ -485,8 +485,9 @@ def streamer(mb, x, y, z, w, L, yaw, r, col=(0.4, 0.235, 0.05), edge=(0.2, 0.024
                   0.2 * np.sin(2 * math.pi * (5.1 * U + 1.3 * V) + f[2]))
     # the cloth keeps its width, so where it folds it draws in
     half = w / 2 * (1 - 1.35 * amp / 0.117 * 0.3)
-    sway = 0.5 * V ** 1.8 * math.sin(f[3]) * 0.7 + 0.16 * V * np.sin(4.2 * V + f[4])
-    swing = 0.24 * V ** 1.6 * math.cos(f[5]) + 0.07 * V * np.sin(6.0 * V + f[2])
+    way = 1.0 if math.sin(f[3]) > 0 else -1.0                # (never quite still: the foot of it drifts out and back on what wind there is)
+    sway = way * (0.38 + 0.3 * abs(math.sin(f[3]))) * V ** 1.8 + 0.2 * V * np.sin(4.6 * V + f[4])
+    swing = (0.2 + 0.28 * abs(math.cos(f[5]))) * V ** 1.6 * (1.0 if math.cos(f[5]) > 0 else -1.0) + 0.12 * V * np.sin(6.0 * V + f[2])
     twist = 0.55 * V * np.sin(2.3 * V + f[1])
     p, q = (U - 0.5) * 2 * half, fold
     P = W(p * np.cos(twist) - q * np.sin(twist) + swing, p * np.sin(twist) + q * np.cos(twist) + sway, -L * V)

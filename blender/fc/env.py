@@ -56,8 +56,18 @@ def weigh_moon(L, k=MOON_WEIGHT):
     nt.links.new(em.outputs[0], out.inputs[0])
 
 
-SUNRISE_AZ = 102.0                        # over Beijing on 23 February
-DAWN_FOOT, DAWN_BAND = (0.27, 0.215, 0.19), (0.12, 0.18, 0.25)      # first light, on the horizon and a hand above it
+DAWN_AZ = 97.0                            # where the sun stands under the horizon of Beijing about 6 in the morning, 23 February
+# first light, by the sine of the height above the horizon: a dusty rose on the horizon itself (the far city fades into it), a thin
+# line of gold a finger above, straw, then a greenish blue that thins out over the dome
+# (added to the moonlit haze, whose blue it takes away: orange and blue in equal parts are grey)
+DAWN_FOOT = (0.27, 0.06, -0.045)
+DAWN = ((0.0, DAWN_FOOT), (0.017, (0.53, 0.215, 0.0)), (0.036, (0.3, 0.17, 0.04)), (0.062, (0.105, 0.095, 0.07)), (0.12, (0.014, 0.034, 0.05)), (0.4, (0.0, 0.0, 0.0)))
+
+
+def _dawnward(b, dot):
+    """How much of the first light is seen in a direction, from its cosine to the sun's: widest and brightest over the sun, a
+    fifth of it sixty degrees of the compass away, next to none beyond a right angle."""
+    return b.math('POWER', b.math('MULTIPLY', b.math('ADD', dot, 1.0), 0.5), 6.0)
 
 
 def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(0.006, 0.011, 0.030), glow=(0.0, 0.0, 0.0),
@@ -85,13 +95,15 @@ def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(
     # warm glow low on the horizon: the lantern-lit city reflected by haze
     gl = b.maprange(zc, 0.0, 0.12, 1.0, 0.0)
     sky = b.mixc(1.0, sky, b.comb(b.math('MULTIPLY', gl, glow[0]), b.math('MULTIPLY', gl, glow[1]), b.math('MULTIPLY', gl, glow[2])), 'ADD')
-    # first light: a pale band low in the east-south-east, where the sun will come up, straw-grey at its foot
+    # first light: a band low in the east, over the place where the sun will come up
     dw = b.N.new('ShaderNodeValue')
     dw['dawn'] = True                     # (keyed per shot by shots.bake_sky)
     dw.outputs[0].default_value = dawn
-    toward = b.math('MAXIMUM', b.vmath('DOT_PRODUCT', dn, tuple(moon_dir(SUNRISE_AZ, 0.0)), out=1), 0.0)
-    band = b.math('MULTIPLY', b.math('MULTIPLY', b.math('MULTIPLY', toward, toward), b.maprange(zc, 0.0, 0.24, 1.0, 0.0, 'SMOOTHSTEP')), dw.outputs[0])
-    tint = b.mixc(b.maprange(zc, 0.0, 0.07, 0.0, 1.0), DAWN_FOOT, DAWN_BAND)
+    band = b.math('MULTIPLY', _dawnward(b, b.vmath('DOT_PRODUCT', dn, tuple(moon_dir(DAWN_AZ, 0.0)), out=1)), dw.outputs[0])
+    band = b.math('MULTIPLY', band, b.mixf(b.N.new('ShaderNodeLightPath').outputs['Is Camera Ray'], 0.25, 1.0))     # (it is seen long before it lights anything)
+    tint = DAWN[0][1]
+    for (z0, _), (z1, c1) in zip(DAWN[:-1], DAWN[1:]):
+        tint = b.mixc(b.maprange(zc, z0, z1, 0.0, 1.0), tint, c1)
     sky = b.mixc(1.0, sky, b.vmath('MULTIPLY', tint, b.comb(band, band, band)), 'ADD')
     # moon halo
     dm = b.vmath('DOT_PRODUCT', dn, tuple(md), out=1)
@@ -312,8 +324,7 @@ def haze_group():
     o = b.N.new('NodeGroupOutput')
     b.link(hz, o.inputs[0])
     # and how much of that air lies toward the sunrise, for first light in it (as in world())
-    toward = b.math('MAXIMUM', b.vmath('DOT_PRODUCT', b.geom('Incoming'), tuple(-moon_dir(SUNRISE_AZ, 0.0)), out=1), 0.0)
-    b.link(b.math('MULTIPLY', hz, b.math('MULTIPLY', toward, toward)), o.inputs[1])
+    b.link(b.math('MULTIPLY', hz, _dawnward(b, b.vmath('DOT_PRODUCT', b.geom('Incoming'), tuple(-moon_dir(DAWN_AZ, 0.0)), out=1))), o.inputs[1])
     return g
 
 

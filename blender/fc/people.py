@@ -604,7 +604,7 @@ def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, fi
             p0[2] = z
             sp = speed
             period = cloth.CYCLE * r.uniform(0.95, 1.06)          # his own cadence at the common pace: shorter men take more steps
-            fl = f0 + r.uniform(0, period)                        # a frame on which his left heel comes down
+            fl = f0 + period * ((0.382 * len(last) + turn / 6.283 + r.uniform(-0.05, 0.05)) % 1.0)      # a frame on which his left heel comes down (never in step with his neighbours)
             pe = p0 + d * sp * (f1 - f0) / 24.0
             # they came up this way: each man's own line of prints behind him, wandering a little and
             # broken where he stepped wide - not a ruled pair of ruts
@@ -922,7 +922,7 @@ def populate(root, Y):
         procession(C, L, f'Walk_ao_{nm}', (x, y, 0.0), hd, n_, s4, speed=sp_, spacing=1.9, files=files, seed=sd + 10, who='official')
     # beside the 御路 (the axial way itself is the emperor's), on its west side
     procession(C, L, 'Bearers_qianbu', (-7.3, Y['daming'] + 127, 0.0), 0.0, 9, (1, F['S03'][0]), speed=1.0, spacing=3.4, files=(-1.2, 1.2),
-               power=22.0, seed=3)
+               power=22.0, seed=7)          # (a seed that leaves nobody cut in half by the edge of the shot's last frame)
     # (two of rank at their head, in red)
     procession(C, L, 'Leaders_qianbu', (-7.3, Y['daming'] + 131.2, 0.0), 0.0, 1, (1, F['S03'][0]), speed=1.0, files=(-0.8, 0.9), power=20.0, seed=41, rank=1, poles=(0, 1, 3))
     # and on the east side a few officials on their way in to see the lanterns, a servant lighting them along
@@ -968,12 +968,12 @@ def night_watch(C, L):
             ('Watch_moat_n1', (-92.0, 486.6, 0.0), -math.pi / 2, 3, s11, (0.0,)),
             ('Watch_moat_n2', (196.0, 486.8, 0.0), math.pi / 2, 2, s11, (0.0,)),
             ('Watch_bridge_n', (-1.6, 511.0, 0.0), 0.0, 4, s11, (-0.6, 0.65)),
-            ('Watch_bridge_s', (4.6, 547.0, 0.0), math.pi, 2, s11, (0.0,)),
+            ('Watch_bridge_s', (3.0, 515.0, 0.0), math.pi, 1, s11, (-0.5, 0.55)),                # (two going home by the gate as it grows light)
             ('Watch_yard_e', (128.0, 596.6, 0.0), math.pi / 2, 2, s11, (-0.5, 0.5)),
             ('Watch_yard_w', (-46.0, 596.2, 0.0), math.pi / 2, 3, s11, (0.0,)),
             ('Watch_moat_s', (150.0, -486.8, 0.0), -math.pi / 2, 3, (1, F['S05'][1]), (0.0,)),
             ('Watch_moat_e', (382.8, -240.0, 0.0), 0.0, 3, (1, s8[1]), (0.0,))):
-        bow = {'Watch_court': -5.0, 'Watch_wenlou': -20.0, 'Watch_rear_e': 4.0, 'Watch_yard_nw': -8.0, 'Watch_yard_ne': 8.0, 'Watch_yard_e': 5.0,
+        bow = {'Watch_court': -5.0, 'Watch_wenlou': -5.0, 'Watch_rear_e': 4.0, 'Watch_yard_nw': -8.0, 'Watch_yard_ne': 8.0, 'Watch_yard_e': 5.0,
                'Watch_yard_w': -6.0}.get(name, 0.0)
         procession(C, L, name, start, heading, n, fr, speed=0.95, spacing=2.6, files=files, power=12.0, seed=zlib.crc32(name.encode()) % 1000,
                    z=8.13 if 'terrace' in name else 0.0, bow=bow)

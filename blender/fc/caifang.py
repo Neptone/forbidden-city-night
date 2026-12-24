@@ -77,6 +77,25 @@ def snow_roll(mb, x0, x1, y, z, w, h, r, ends=0.35):
     grid(mb, G, mat=SNOW, smooth=True, flip=True)
 
 
+def snow_foot(mb, x, y, w, d, r, h=0.1, reach=0.34, yaw=0.0):
+    """Snow blown up against a block that stands in it, so that it sits in the ground and not on a sheet of paper: a low uneven
+    collar, deepest at one corner, worn away at another."""
+    n = 44
+    a = np.linspace(0, 2 * math.pi, n, endpoint=False)
+    c, s = np.cos(a), np.sin(a)
+    edge = 1.0 / np.maximum(np.abs(c) / (w / 2), np.abs(s) / (d / 2))
+    wob = lambda q: sum(np.sin(k * a + r.uniform(0, 6.28)) * r.uniform(0.4, 1.0) / k ** 0.5 for k in range(1, q)) / q ** 0.5  # noqa: E731
+    f = np.clip(0.62 + 0.45 * wob(5), 0.12, 1.3)
+    out = reach * np.clip(0.8 + 0.4 * wob(6), 0.35, 1.4) * (0.5 + 0.5 * f)
+    t = np.linspace(0, 1, 7)
+    R = (edge - 0.03)[:, None] + (out + 0.03)[:, None] * t[None]
+    z = (h * f)[:, None] * (1 - t[None]) ** 1.7 + r.normal(0, 0.004, (n, 7)) * (1 - t[None]) - 0.012 * t[None] ** 3
+    ca, sa = math.cos(yaw), math.sin(yaw)
+    px, py = R * c[:, None], R * s[:, None]
+    G = np.stack([x + px * ca - py * sa, y + px * sa + py * ca, z], -1)
+    grid(mb, np.concatenate([G, G[:1]], 0), mat=SNOW, smooth=True)
+
+
 def frame(bays, r):
     """The archway across the x axis: (mesh, hooks for the lanterns, sprays of pine).  bays: (x0, x1, height of the upper beam)."""
     mb = MB()
@@ -89,10 +108,13 @@ def frame(bays, r):
         r0 = 0.2 if big else 0.17
         pole(mb, (x, 0, 0), (x + r.normal(0, 0.03), r.normal(0, 0.03), h), r0, r0 * 0.78, r, mat=RED)
         # its socket: a rough block with a hole through it, wedged tight, and what snow has kept to it
-        s = 0.92 if big else 0.8
+        s = (0.92 if big else 0.8) * r.uniform(0.94, 1.06)
+        tw = r.normal(0, 0.07)                                    # (set down by eye, no two hewn alike)
         q = [(-s / 2, -s / 2), (s / 2, -s / 2), (s / 2, s / 2), (-s / 2, s / 2)]
+        q = [((a * math.cos(tw) - b * math.sin(tw)) * r.uniform(0.93, 1.04), (a * math.sin(tw) + b * math.cos(tw)) * r.uniform(0.93, 1.04)) for a, b in q]
+        snow_foot(mb, x, 0.0, s, s, r, h=0.15, yaw=tw)
         for z0, z1, k0, k1 in ((0.0, 0.34, 1.0, 0.97), (0.34, 0.44, 0.97, 0.8)):
-            V = [(x + a * k, b * k, z) for z, k in ((z0, k0), (z1, k1)) for a, b in q]
+            V = [(x + a * k, b * k, z + (0.012 * math.sin(9 * a + 5 * b + x) if z > 0.3 else 0.0)) for z, k in ((z0, k0), (z1, k1)) for a, b in q]
             mb.add(V, [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 6, 7)], mat=STONE)
         for a in range(4):
             box(mb, (0, r0 + 0.035, 0.5), (0.1, 0.07, 0.26), mat=POLE, M=Matrix.Translation((x, 0, 0)) @ Matrix.Rotation(a * math.pi / 2 + 0.6, 4, 'Z') @ Matrix.Rotation(0.12, 4, 'X'))
@@ -204,6 +226,7 @@ def stand(name, x, y, z, C, seed=77):
         pole(mb, (px, 0, 0), (px + r.normal(0, 0.02), 0, h), 0.13, 0.09, r, mat=RED)
         for z0, w, d in ((0.0, 0.7, 0.3), (0.3, 0.52, 0.1)):
             box(mb, (px, 0, z0 + d / 2), (w, w, d), mat=STONE)
+        snow_foot(mb, px, 0.0, 0.7, 0.7, r, h=0.12, reach=0.28)
         dressing._snow_load(mb, (px, 0.18, 0.4), 0.2, 0.12, 0.07, r, mat=SNOW, flat=True, lift=0.03)
         dressing._snow_load(mb, (px + 0.05, -0.18, 0.4), 0.2, 0.12, 0.07, r, mat=SNOW, flat=True, lift=0.03)
         for sy in (-1, 1):

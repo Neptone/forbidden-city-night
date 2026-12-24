@@ -34,7 +34,9 @@ def m_snow_print(name):
     lie = b.vmath('NORMALIZE', b.mixc(level, b.geom('Normal'), (0.0, 0.0, 1.0)))
     # (a hole some 10 cm deep in truth: less sky reaches its floor, and what does has gone through snow and is bluer.  Any
     # darker than this and a track across a white court is a smear of soot)
-    k = b.mixf(deep, 1.0, 0.74)
+    # (and from the air, where no single print is made out, a trail is only a duller white: as dark as its deepest dents it would be a crack)
+    far = b.maprange(b.N.new('ShaderNodeCameraData').outputs['View Distance'], 30.0, 110.0, 0.0, 1.0)
+    k = b.mixf(deep, 1.0, b.mixf(far, 0.74, 0.93))
     c = b.mixc(1.0, c, b.comb(b.math('MULTIPLY', k, b.mixf(deep, 1.0, 0.94)), k, b.math('MULTIPLY', k, b.mixf(deep, 1.0, 1.07))), 'MULTIPLY')
     rough = b.mixf(deep, rough, 0.5)
     cw, cn = mats._sparkle(b, sm)

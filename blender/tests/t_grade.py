@@ -167,7 +167,7 @@ if __name__ == '__main__':
     esrc = open(os.path.join(HERE, 'fc', 'env.py'), encoding='utf8').read()
     E = {}
     exec(esrc[esrc.index('MOONLIGHT, LAMPLIGHT'):esrc.index('def _unit(')], E)
-    exec(esrc[esrc.index('DAWN_FOOT, DAWN_BAND'):].split('\n')[0], E)
+    exec(esrc[esrc.index('DAWN_FOOT = '):].split('\n')[0], E)
     ssrc = open(os.path.join(HERE, 'fc', 'shots.py'), encoding='utf8').read()
     exec(ssrc[ssrc.index('SKY = {'):ssrc.index('CAPTIONS')], E)
     SHOT = {'v1_wumen': 'S05', 'v2_plaza': 'S06', 'v3_porch': 'S07', 'v4_aerial': 'S08', 'v5_roofs': 'S08', 'v6_wansui': 'S11', 'v7_aoshan': 'S04', 'v8_qianbu': 'S02'}

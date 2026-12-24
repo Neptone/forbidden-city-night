@@ -20,8 +20,8 @@ was the last Lantern Festival before the palace burned.
 The film is one night, dusk to before dawn, under the full moon of the fifteenth. Each shot has a clock
 time, and **the moon stands where it stood at that time**: its path for 22–23 February 1644 at Beijing was
 computed (local mean time), and it was exactly full at about 23:00. The brightness of the moon in each shot
-is still chosen for the picture. In the last shot a pale band stands low in the east: at 05:20 the first light of
-astronomical twilight was only just beginning, so it is drawn stronger than anyone would have seen it.
+is still chosen for the picture. The last shot is set at 06:00, when the sun stood 9° under the horizon, a little
+south of east: first light, with the moon still up in the west.
 
 | Shot | Local time | Moon: azimuth / height |
 |---|---|---|
@@ -31,7 +31,7 @@ astronomical twilight was only just beginning, so it is drawn stronger than anyo
 | The porch of 皇極殿 | 23:00, full moon | 148° (south-south-east) / 55° |
 | Over the three halls | 03:00 | 240° (south-west) / 42° |
 | 乾清宮, the garden | 03:45–04:30 | 250–258° / 34–26° |
-| From 萬歲山 | 05:20 | 266° (west) / 17° |
+| From 萬歲山 | 06:00, first light | 272° (west) / 9° |
 
 ## Names: Ming forms used in the model (Qing / modern name in brackets)
 
