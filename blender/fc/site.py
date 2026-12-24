@@ -1451,13 +1451,15 @@ def festival(C, H, gates):
                 if not centre and every == 1 and rr.random() < 0.22:
                     continue                                     # not every bay is hung
                 # the central bays carry big palace lanterns, the rest smaller ones of mixed kinds; and no
-                # two candles burn alike: some new and tall, some half gone, a few down to the stub
-                burn = 'b' if centre else rr.choice(['a', 'b', 'b', 'c'])
+                # two candles burn alike: the middle door has new ones, farther out some are half gone and a few gutter at the stub,
+                # so that the light on the front falls away to the dark at its ends
+                out = abs(i - (nb - 1) / 2)
+                burn = ('a' if out < 0.6 else 'b' if out < 1.6 else str(rr.choice(['a', 'b', 'c', 'd'], p=[0.12, 0.33, 0.37, 0.18] if out < 2.6 else [0.08, 0.22, 0.4, 0.3])))
                 if centre:
                     key = ('gongdeng', color, round(sc * 1.18, 2), burn)
                 else:
                     key = (kind if rr.random() < 0.7 else ('shadeng' if kind == 'gongdeng' else 'gongdeng'), color, round(sc * rr.choice([0.85, 0.95]), 2), burn)
-                drop = rr.uniform(-0.12, 0.2) * sc
+                drop = rr.uniform(-0.12, 0.2) * sc + (0.85 * sc if out < 0.6 else 0.0)          # (the middle one well below the name board)
                 if every == 1 and not centre and rr.random() < 0.3:
                     # a pair hung either side of the bay's middle
                     for f in (0.36, 0.64):
@@ -1466,7 +1468,7 @@ def festival(C, H, gates):
                     groups.setdefault(key, []).append(((a + b) / 2, yy, zb - drop))
         for gi, ((kd, col, s_, burn), pts) in enumerate(sorted(groups.items())):
             P = xf(np.array(pts), h.M)
-            power, gain = {'a': (44.0, 0.45), 'b': (26.0, 0.0), 'c': (12.0, -0.38)}[burn]
+            power, gain = {'a': (44.0, 0.45), 'b': (25.0, 0.0), 'c': (10.0, -0.4), 'd': (2.5, -0.82)}[burn]
             if kd == 'shadeng':                    # (a round gauze lantern's skin is farther from its candle)
                 gain = 1.7 + 1.6 * gain
             # the lanterns themselves are the brightest thing under the eaves; what they throw on the doors

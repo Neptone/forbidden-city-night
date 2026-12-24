@@ -12,11 +12,13 @@ FPS = 24
 HANDLE = 12  # extra frames rendered at each shot end for dissolves
 
 # (name, seconds, lens, [(u, cam_xyz, target_xyz)], dissolve_out_s)
+# One walk through the palace as a small crew would film it: at eye level wherever there is something to walk up to, off the axis more often than on
+# it (the buildings are symmetrical enough), a crane over each great gate, and three views from the air to show the plan.
 SHOTS = [
-    ('S01_zhengyang_aerial', 16.0, 32, [
-        (0.00, (0, Y['zhengyang'] - 260, 120), (0, Y['zhengyang'] + 400, 20)),
-        (0.55, (0, Y['zhengyang'] - 60, 95), (0, Y['daming'] + 300, 10)),
-        (1.00, (0, Y['zhengyang'] + 120, 70), (0, Y['tianjie'] + 120, 12))], 1.0),
+    ('S01_zhengyang_aerial', 16.0, 32, [       # over the front gate of the inner city, sliding in toward the axis
+        (0.00, (92, Y['zhengyang'] - 266, 118), (4, Y['zhengyang'] + 330, 14)),
+        (0.55, (48, Y['zhengyang'] - 66, 93), (0, Y['daming'] + 290, 8)),
+        (1.00, (9, Y['zhengyang'] + 118, 66), (-2, Y['tianjie'] + 120, 10))], 1.0),
     ('S02_qianbulang', 14.0, 30, [            # down onto the 天街 and in behind a lantern procession going under its archway
         (0.00, (-2.0, Y['daming'] + 82, 6.6), (-0.6, Y['daming'] + 330, 4.6)),
         (0.50, (-2.4, Y['daming'] + 104, 3.8), (-1.2, Y['daming'] + 245, 4.7)),
@@ -25,39 +27,41 @@ SHOTS = [
         (0.00, (-48, Y['wai_jinshui'] - 70, 4.0), (0, Y['chengtian'], 16)),
         (0.50, (-20, Y['wai_jinshui'] - 30, 8.0), (0, Y['chengtian'], 20)),
         (1.00, (18, Y['wai_jinshui'] - 8, 26.0), (0, Y['chengtian'] + 10, 24))], 1.0),
-    ('S04_duanmen_aoshan', 18.0, 30, [
-        (0.00, (0, Y['duan'] + 30, 6.0), (0, -620, 12)),
-        (0.45, (-10, -700, 10.0), (0, -628, 12)),
-        (1.00, (0, -660, 48.0), (0, Y['wu'], 30))], 1.0),
-    ('S05_wumen_over', 16.0, 28, [
-        (0.00, (0, -596, 40.0), (0, Y['wu'], 30)),
-        (0.45, (0, -500, 52.0), (0, -400, 10)),
-        (1.00, (0, -420, 20.0), (0, Y['huangji_men'], 12))], 1.0),
-    ('S06_huangji_plaza', 18.0, 26, [          # crane up the face of 皇極門 and over its ridge (27 m)
-        (0.00, (0, Y['huangji_men'] - 62, 11.0), (0, Y['huangji_men'], 17)),
-        (0.40, (0, Y['huangji_men'] - 12, 34.0), (0, Y['huangji'], 20)),
-        (1.00, (0, Y['santai_s'] - 70, 26.0), (0, Y['huangji'], 22))], 1.0),
-    ('S07_yulu_porch', 16.0, 30, [
-        (0.00, (-3, Y['santai_s'] - 30, 3.0), (0, Y['huangji'], 16)),
-        (0.50, (-2, Y['santai_s'] + 2, 10.5), (0, Y['huangji'], 16)),
-        (1.00, (-8, Y['huangji'] - 26, 11.0), (2, Y['huangji'] - 18, 15.5))], 1.0),
-    ('S08_over_three_halls', 16.0, 30, [
-        (0.00, (30, Y['huangji'] - 40, 46.0), (0, Y['zhongji'], 20)),
-        (0.50, (12, Y['zhongji'], 48.0), (0, Y['qianqing_men'], 10)),
-        (1.00, (0, Y['jianji'] + 40, 30.0), (0, Y['qianqing'], 16))], 1.0),
+    ('S04_duanmen_aoshan', 18.0, 30, [         # on foot through the snow, beside the swept way, up to the lantern mountain and past its shoulder
+        (0.00, (-10.5, -764, 2.0), (0, -628, 9.5)),
+        (0.52, (-13.3, -716, 2.7), (-1, -622, 10.5)),
+        (1.00, (-25, -672, 12.0), (2, -602, 15.5))], 1.0),
+    ('S05_wumen_over', 16.0, 28, [             # a man's view of the gate, then up its face and over the gatehouse (ridge 38 m)
+        (0.00, (-8.5, -598, 2.0), (1, Y['wu'], 18.5)),
+        (0.22, (-8.0, -580, 3.4), (0.5, Y['wu'], 22)),
+        (0.70, (-5, -524, 41.0), (0, -430, 16)),
+        (1.00, (-2, -487, 51.0), (0, Y['huangji_men'] - 14, 5))], 1.0),
+    ('S06_huangji_plaza', 18.0, 26, [          # crane up the face of 皇極門, over its ridge (27 m) and down into the great court
+        (0.00, (-16, Y['huangji_men'] - 46, 3.0), (0, Y['huangji_men'], 15)),
+        (0.27, (-9, Y['huangji_men'] - 19, 32.5), (0, -170, 12)),
+        (0.49, (-13, Y['huangji_men'] + 15, 32.0), (1, -122, 16)),
+        (1.00, (-24, Y['huangji_men'] + 91, 8.6), (4, Y['huangji'], 19))], 1.0),
+    ('S07_yulu_porch', 16.0, 30, [             # up the great stair by its west lane and along under the porch
+        (0.00, (-10.0, -186, 1.9), (0, Y['huangji'], 18)),
+        (0.45, (-5.4, -155, 3.4), (0, Y['huangji'], 17)),
+        (0.74, (-5.8, -137, 9.2), (0.5, Y['huangji'] - 8, 16)),
+        (1.00, (-16.5, -130, 10.7), (2, Y['huangji'] - 15, 14.6))], 1.0),
+    ('S08_over_three_halls', 16.0, 30, [       # past the three halls on the moon's side
+        (0.00, (64, Y['huangji'] - 52, 42.0), (0, Y['zhongji'] - 6, 13)),
+        (0.50, (50, Y['zhongji'] - 22, 27.0), (2, Y['zhongji'] + 32, 13)),
+        (1.00, (35, Y['jianji'] + 22, 25.0), (-2, Y['qianqing_men'] + 18, 9))], 1.0),
     ('S09_qianqing', 16.0, 28, [               # rise over 乾清門 (ridge 17 m) onto the procession and the lantern archway
-        (0.00, (0, Y['qianqing_men'] - 26, 3.5), (0, Y['qianqing_men'], 8)),
-        (0.40, (0, Y['qianqing_men'] - 12, 21.0), (0, Y['qianqing'], 12)),
-        (0.70, (-5, Y['qianqing_men'] + 4, 18.5), (0.5, Y['qianqing'] - 3, 11.5)),
-        (1.00, (-12, Y['qianqing_men'] + 11, 9.8), (1.5, Y['qianqing'] - 13, 9.2))], 1.0),
-    ('S10_garden', 14.0, 30, [                 # down the garden allée between the old trees
-        (0.00, (0, 292, 3.5), (0, Y['qinan'], 7)),
-        (0.50, (0, 316, 5.5), (0, Y['qinan'], 9)),
-        (1.00, (0, 330, 18.0), (0, 480, 18))], 1.0),
-    ('S11_wansui_finale', 20.0, 38, [
-        (0.00, (0, Y['wansui'] - 60, 52.0), (0, 300, -18)),
-        (0.50, (0, Y['wansui'] - 10, 62.0), (0, 0, -63)),
-        (1.00, (0, Y['wansui'] + 40, 80.0), (0, -200, -85))], 0.0),
+        (0.00, (-10, Y['qianqing_men'] - 31, 2.2), (0, Y['qianqing_men'], 8.5)),
+        (0.40, (-7, Y['qianqing_men'] - 12, 21.0), (0, Y['qianqing'], 12)),
+        (0.70, (-9, Y['qianqing_men'] + 4, 18.5), (0.5, Y['qianqing'] - 3, 11.5)),
+        (1.00, (-13, Y['qianqing_men'] + 11, 9.4), (1.5, Y['qianqing'] - 13, 9.2))], 1.0),
+    ('S10_garden', 14.0, 30, [                 # walking behind the watch, between the old trees of the garden
+        (0.00, (-3.4, 288.5, 1.9), (1.4, Y['qinan'], 6.3)),
+        (1.00, (-2.2, 313.0, 2.3), (0.6, Y['qinan'], 7.8))], 1.0),
+    ('S11_wansui_finale', 20.0, 38, [          # and away, back over the hill, the whole palace below
+        (0.00, (-52, Y['wansui'] - 42, 60.0), (0, 170, -12)),
+        (0.50, (-72, Y['wansui'] + 12, 78.0), (0, 130, -20)),
+        (1.00, (-90, Y['wansui'] + 72, 108.0), (0, 60, -22))], 0.0),
 ]
 
 
@@ -67,7 +71,7 @@ SHOTS = [
 # three halls, and low in the west before dawn for the last view from 萬歲山.  How strong it is, is chosen for the picture: near the ground the lanterns
 # are the key and the moon fills; from the air a view is exposed for the snow.
 SKY = {                                               # local mean time
-    'S01_zhengyang_aerial': (91.3, 15.7, 1.9, 1.3, 0.2, 0.6),       # 19:00
+    'S01_zhengyang_aerial': (91.3, 15.7, 1.9, 2.1, 0.2, 0.6),       # 19:00
     'S02_qianbulang': (94.6, 19.4, 0.9, 1.0, 0.0, 0.85),            # 19:20
     'S03_chengtian': (98.7, 24.0, 0.95, 1.0, 0.0, 0.8),             # 19:45
     'S04_duanmen_aoshan': (103.1, 28.6, 0.5, 1.0, 0.0, 0.8),        # 20:10
@@ -77,7 +81,7 @@ SKY = {                                               # local mean time
     'S08_over_three_halls': (239.7, 41.8, 0.95, 2.5, -0.1, 0.5),  # 03:00
     'S09_qianqing': (249.5, 34.0, 0.7, 1.1, 0.0, 0.7),              # 03:45
     'S10_garden': (257.9, 25.9, 0.95, 1.0, 0.0, 0.8),               # 04:30
-    'S11_wansui_finale': (266.1, 16.5, 2.3, 2.4, 0.2, 0.56, 1.0),        # 05:20, an hour and a half before sunrise
+    'S11_wansui_finale': (266.1, 16.5, 2.3, 2.4, 0.2, 0.56, 0.7),        # 05:20, an hour and a half before sunrise
 }
 
 
@@ -115,6 +119,7 @@ def bake_sky():
     dawns = [n for n in sc.world.node_tree.nodes if n.get('dawn')]
     comp = sc.compositing_node_group
     fogs = [(n, tuple(n.inputs[6].default_value)) for n in comp.nodes if n.get('fog')] if comp else []
+    firsts = [(n, tuple(n['dawn_fog'])) for n in comp.nodes if n.get('dawn_fog') is not None] if comp else []
     hz = env.haze_group()
     hn = {k: hz.nodes[k].outputs[0] for k in ('air', 'low')}
     h0 = {k: s.default_value for k, s in hn.items()}
@@ -144,6 +149,9 @@ def bake_sky():
         for nd, c in fogs:
             nd.inputs[6].default_value = (*(v * dome for v in c[:3]), 1.0)
             nd.inputs[6].keyframe_insert('default_value', frame=f)
+        for nd, c in firsts:
+            nd.inputs[6].default_value = (*(v * dome * dawn for v in c), 1.0)
+            nd.inputs[6].keyframe_insert('default_value', frame=f)
         sc.view_settings.exposure = e0 + stops
         sc.keyframe_insert('view_settings.exposure', frame=f)
     for k, s in hn.items():
@@ -152,6 +160,8 @@ def bake_sky():
         nd.outputs[0].default_value = v
     for nd, c in fogs:
         nd.inputs[6].default_value = c
+    for nd, c in firsts:
+        nd.inputs[6].default_value = (0.0, 0.0, 0.0, 1.0)
     sc.view_settings.exposure = e0
     seen = set()
     for idb in (moon, moon.data, disc, sc.world.node_tree, hz, sc, comp):

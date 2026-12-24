@@ -7,7 +7,7 @@ buildings stand and join.
 what: court = the three great halls, their terrace, galleries and gates; inner, side, que, arch, huts
 (fc/ming.py); walls = the palace wall, its towers and side gates; moat = moat and ground; terrain; garden;
 wumen; south; fill = the side courts; lanterns; people; bake = the snow maps, drifts and prints.
-like=S11 lights it as that shot of the film; frame=N puts the people where they are on that frame."""
+view=name:S01@0.4 takes the film's own camera at that point of the shot.  like=S11 lights it as that shot of the film; frame=N puts the people where they are on that frame."""
 import sys
 import os
 import time
@@ -103,8 +103,15 @@ sc = bpy.context.scene
 cam = env.camera('TestCam', 30.0)
 sc.camera = cam
 os.makedirs(out, exist_ok=True)
-for name, c, t, lens in views:
-    c, t = Vector([float(v) for v in c.split(',')]), Vector([float(v) for v in t.split(',')])
+for name, c, *rest in views:
+    if '@' in c:                                  # view=name:S01@0.4 - the film's camera at that point of the shot
+        from fc import shots
+        k, u = c.split('@')
+        c, t, lens = shots.shot_eval(next(s_ for s_ in shots.SHOTS if s_[0].startswith(k)), float(u))
+        c, t = Vector(c), Vector(t)
+    else:
+        t, lens = rest
+        c, t = Vector([float(v) for v in c.split(',')]), Vector([float(v) for v in t.split(',')])
     cam.location = c
     cam.rotation_euler = (t - c).to_track_quat('-Z', 'Y').to_euler()
     cam.data.lens = float(lens)

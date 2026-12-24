@@ -35,6 +35,7 @@ def light_sampling(w):
 
 
 SUNRISE_AZ = 102.0                        # over Beijing on 23 February
+DAWN_FOOT, DAWN_BAND = (0.27, 0.215, 0.19), (0.12, 0.18, 0.25)      # first light, on the horizon and a hand above it
 
 
 def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(0.006, 0.011, 0.030), glow=(0.0, 0.0, 0.0),
@@ -68,7 +69,7 @@ def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(
     dw.outputs[0].default_value = dawn
     toward = b.math('MAXIMUM', b.vmath('DOT_PRODUCT', dn, tuple(moon_dir(SUNRISE_AZ, 0.0)), out=1), 0.0)
     band = b.math('MULTIPLY', b.math('MULTIPLY', b.math('MULTIPLY', toward, toward), b.maprange(zc, 0.0, 0.24, 1.0, 0.0, 'SMOOTHSTEP')), dw.outputs[0])
-    tint = b.mixc(b.maprange(zc, 0.0, 0.07, 0.0, 1.0), (0.27, 0.215, 0.19), (0.12, 0.18, 0.25))
+    tint = b.mixc(b.maprange(zc, 0.0, 0.07, 0.0, 1.0), DAWN_FOOT, DAWN_BAND)
     sky = b.mixc(1.0, sky, b.vmath('MULTIPLY', tint, b.comb(band, band, band)), 'ADD')
     # moon halo
     dm = b.vmath('DOT_PRODUCT', dn, tuple(md), out=1)
@@ -233,6 +234,7 @@ def haze_group():
     g = bpy.data.node_groups.new('FC_Haze', 'ShaderNodeTree')
     g.use_fake_user = True
     g.interface.new_socket('Haze', in_out='OUTPUT', socket_type='NodeSocketFloat')
+    g.interface.new_socket('Dawn', in_out='OUTPUT', socket_type='NodeSocketFloat')
     b = NB(g)
 
     def val(name, v):
@@ -254,11 +256,16 @@ def haze_group():
     # the smoke lies in banks a few hundred metres long, drawn out by the north-west wind
     p2 = b.comb(b.math('MULTIPLY', b.math('ADD', pos[0], b.math('MULTIPLY', pos[1], 0.6)), 0.0042),
                 b.math('MULTIPLY', b.math('SUBTRACT', pos[1], b.math('MULTIPLY', pos[0], 0.6)), 0.0085), 0.0)
-    bank = b.maprange(b.noise(p2, 1.0, 4, 0.58, dims='2D'), 0.32, 0.68, 0.35, 1.75, 'SMOOTHSTEP')
+    bank = b.maprange(b.noise(p2, 1.0, 4, 0.58, dims='2D'), 0.32, 0.68, 0.25, 2.1, 'SMOOTHSTEP')
+    # and thicker over one yard than over the next
+    bank = b.math('MULTIPLY', bank, b.maprange(b.noise(p2, 5.5, 3, 0.55, dims='2D'), 0.32, 0.68, 0.45, 1.55, 'SMOOTHSTEP'))
     tau = b.math('MULTIPLY', b.math('MULTIPLY', D, 0.001), b.math('ADD', air, b.math('MULTIPLY', b.math('MULTIPLY', low, E), bank)))
     hz = b.math('SUBTRACT', 1.0, b.math('EXPONENT', b.math('MULTIPLY', tau, -1.0)))
     o = b.N.new('NodeGroupOutput')
     b.link(hz, o.inputs[0])
+    # and how much of that air lies toward the sunrise, for first light in it (as in world())
+    toward = b.math('MAXIMUM', b.vmath('DOT_PRODUCT', b.geom('Incoming'), tuple(-moon_dir(SUNRISE_AZ, 0.0)), out=1), 0.0)
+    b.link(b.math('MULTIPLY', hz, b.math('MULTIPLY', toward, toward)), o.inputs[1])
     return g
 
 
@@ -268,10 +275,11 @@ HAZE_FIXED = {'moon': 0.0, 'far_hills': 0.8}
 def haze_outputs():
     """Give every material the haze output, and the view layer the pass that collects it."""
     vl = bpy.context.scene.view_layers[0]
-    if 'haze' not in [a.name for a in vl.aovs]:
-        a = vl.aovs.add()
-        a.name = 'haze'
-        a.type = 'VALUE'
+    for nm in ('haze', 'dawn'):
+        if nm not in [a.name for a in vl.aovs]:
+            a = vl.aovs.add()
+            a.name = nm
+            a.type = 'VALUE'
     g = haze_group()
     for m in bpy.data.materials:
         nt = m.node_tree
@@ -286,6 +294,10 @@ def haze_outputs():
         gn = nt.nodes.new('ShaderNodeGroup')
         gn.node_tree = g
         nt.links.new(gn.outputs[0], o.inputs['Value'])
+        if len(gn.outputs) > 1:
+            o = nt.nodes.new('ShaderNodeOutputAOV')
+            o.aov_name = 'dawn'
+            nt.links.new(gn.outputs[1], o.inputs['Value'])
 
 
 def set_haze(air, low, top):
@@ -305,7 +317,7 @@ def _unit(c):
 
 
 def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignette=0.35, grade=True, shadow_desat=0.0,
-               desat_lo=0.02, desat_hi=0.2, desat_tint=(0.93, 0.98, 1.08), pale=0.0, amber=0.0, lacquer=0.0, snow_cool=0.0, snow_pale=0.0, snow_two=0.0):
+               desat_lo=0.02, desat_hi=0.2, desat_tint=(0.93, 0.98, 1.08), pale=0.0, amber=0.0, lacquer=0.0, snow_cool=0.0, snow_pale=0.0, snow_two=0.0, dawn_col=(0.0, 0.0, 0.0), dawn=0.0):
     sc = bpy.context.scene
     ng = bpy.data.node_groups.get('FC_Comp')
     if ng:
@@ -456,6 +468,19 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
     L.new(mf.outputs[0], mix.inputs[0])
     L.new(img, mix.inputs[6])
     L.new(fogp.outputs[2], mix.inputs[7])
+    if 'dawn' in rl.outputs:                                          # first light in the haze, as in the sky behind it
+        dl = N.new('ShaderNodeMix')
+        dl.data_type, dl.blend_type = 'RGBA', 'MULTIPLY'
+        dl.inputs[0].default_value = 1.0
+        dl.inputs[6].default_value = (*(v * dawn for v in dawn_col), 1.0)
+        dl['dawn_fog'] = tuple(dawn_col)                              # (keyed per shot by shots.bake_sky)
+        L.new(rl.outputs['dawn'], dl.inputs[7])
+        both = N.new('ShaderNodeMix')
+        both.data_type, both.blend_type = 'RGBA', 'ADD'
+        both.inputs[0].default_value = 1.0
+        L.new(mix.outputs[2], both.inputs[6])
+        L.new(dl.outputs[2], both.inputs[7])
+        mix = both
     sa = N.new('CompositorNodeSetAlpha')
     try:
         sa.mode = 'REPLACE_ALPHA'
@@ -594,6 +619,8 @@ def raw_layers(sc, folder, name):
     fo.directory, fo.file_name = os.path.abspath(folder), name + '_'
     f = fo.format
     f.media_type, f.file_format, f.color_mode, f.color_depth, f.exr_codec = 'IMAGE', 'OPEN_EXR', 'RGBA', '32', 'NONE'
-    for nm, sk in (('image', 'Image'), ('colour', 'Diffuse Color'), ('haze', 'haze'), ('sky', 'Environment')):
-        fo.file_output_items.new('FLOAT' if nm == 'haze' else 'RGBA', nm)
+    for nm, sk in (('image', 'Image'), ('colour', 'Diffuse Color'), ('haze', 'haze'), ('dawn', 'dawn'), ('sky', 'Environment')):
+        if sk not in rl.outputs:
+            continue
+        fo.file_output_items.new('FLOAT' if nm in ('haze', 'dawn') else 'RGBA', nm)
         ng.links.new(rl.outputs[sk], fo.inputs[nm])

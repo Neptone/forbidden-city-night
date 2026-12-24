@@ -16,11 +16,29 @@ from . import mats
 from .mats import NB, new_mat
 
 # material slots of every house prototype
-S_WALL, S_ROOF, S_RIDGE, S_WIN, S_WOOD, S_PAVE, S_LAN = range(7)
+S_WALL, S_ROOF, S_RIDGE, S_WIN, S_WOOD, S_PAVE, S_LAN, S_POOL = range(8)
 
 
 def city_mats():
-    return [mats.mat(n) for n in ('house_wall', 'tile_city', 'ridge_gray', 'window_city', 'wood_dark', 'pave', 'lantern_city')]
+    return [mats.mat(n) for n in ('house_wall', 'tile_city', 'ridge_gray', 'window_city', 'wood_dark', 'pave', 'lantern_city', 'pool_city')]
+
+
+# Every window and every gate's pair of lanterns has a number, and so has the snow it lights: the whole part of UV.x.  The shader
+# draws lots by the number, so a window is lit or dark together with the ground before it (in the rest of UV, where on the pane or
+# the ground we are).
+_NUM = [0]
+
+
+def _number():
+    _NUM[0] = (_NUM[0] * 61 + 17) % 251
+    return _NUM[0]
+
+
+def _pool(mb, x0, x1, y0, y1, z, num, M=None):
+    """The ground a lamp lights: from y0 at its foot out to y1 (y1 < y0)."""
+    z += 0.0002 * num                                     # (neighbours overlap: at one height they would shade each other black)
+    mb.add([(x0, y0, z), (x0, y1, z), (x1, y1, z), (x1, y0, z)], [(0, 1, 2, 3)],
+           UV=[(num + 0.02, 0), (num + 0.02, 1), (num + 0.98, 1), (num + 0.98, 0)], mat=S_POOL, M=M)
 
 
 # ─────────────────────────────────────────────────────────── materials
@@ -46,28 +64,66 @@ def m_tile_city(name):
     return m
 
 
-def m_window_city(name):
-    """Paper windows of the compounds: ~45 % lit by oil lamps, brightness varies per window."""
-    m = new_mat(name)
-    b = NB(m.node_tree)
-    pos = b.coord('Object')
-    cell = b.vmath('FLOOR', b.vmath('MULTIPLY', pos, (0.45, 0.45, 0.45)))
-    rnd = b.attr('wrnd', 'INSTANCER', 'Fac')
+def _lot(b, w=None):
+    """(two numbers drawn for this window or lantern, where on it we are): see _number."""
+    uv = b.sep(b.coord('UV'))
+    num = b.math('FLOOR', uv[0])
     nd = b.N.new('ShaderNodeTexWhiteNoise')
     nd.noise_dimensions = '4D'
-    b.link(cell, nd.inputs['Vector'])
-    b.link(b.math('MULTIPLY', rnd, 97.0), nd.inputs['W'])
-    v = nd.outputs['Value']
-    c = nd.outputs['Color']
-    # most households are dark (lamp oil was dear); whole compounds stay unlit
-    # an oil lamp behind paper: few windows, dim, the glow diffused across the whole paper pane
-    lit = b.math('MULTIPLY', b.math('GREATER_THAN', v, 0.8), b.math('GREATER_THAN', rnd, 0.3))       # festival night: many up late
-    lvl = b.maprange(b.sep(c)[0], 0, 1, 0.25, 1.0)
+    b.link(b.comb(num, b.math('MULTIPLY', num, 0.37), 0.0), nd.inputs['Vector'])
+    if w is not None:
+        b.link(b.math('MULTIPLY', w, 97.0), nd.inputs['W'])
+    return nd.outputs['Value'], b.sep(nd.outputs['Color']), b.math('SUBTRACT', uv[0], num), uv[1]
+
+
+def _pane(b, c, u, v):
+    """An oil lamp behind paper: it stands low and to one side, and the pane pales away from it; the lattice crosses it."""
+    du = b.math('SUBTRACT', u, b.maprange(c[2], 0, 1, 0.22, 0.78))
+    dv = b.math('SUBTRACT', v, 0.36)
+    r2 = b.math('ADD', b.math('MULTIPLY', b.math('MULTIPLY', du, du), 7.0), b.math('MULTIPLY', b.math('MULTIPLY', dv, dv), 5.0))
+    glow = b.math('MULTIPLY_ADD', b.math('EXPONENT', b.math('MULTIPLY', r2, -1.0)), 0.85, 0.15)
+    bar = b.math('MAXIMUM', *(b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', b.math('FRACT', b.math('MULTIPLY', q, k)), 0.5)), 0.38, 0.44, 0.0, 0.7) for q, k in ((u, 7.0), (v, 6.0))))
+    return b.math('MULTIPLY', glow, b.math('SUBTRACT', 1.0, bar))
+
+
+def _on_snow(m, s, col=(1.0, 0.6, 0.28)):
+    """Add lamplight to a ground material: the light it has thrown on the snow, s strong."""
+    b = NB(m.node_tree, clear=False)
+    bs = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    bs.inputs['Emission Color'].default_value = (*col, 1.0)
+    b.link(s(b), bs.inputs['Emission Strength'])
+    m.cycles.emission_sampling = 'NONE'
+    return m
+
+
+def _spill(b, u, v):
+    """What comes through a window or a door: widening as it goes out, gone in three metres."""
+    side = b.math('DIVIDE', b.math('ABSOLUTE', b.math('SUBTRACT', u, 0.5)), b.math('MULTIPLY_ADD', v, 0.2, 0.3))
+    return b.math('MULTIPLY', b.maprange(side, 0.35, 1.0, 1.0, 0.0, 'SMOOTHSTEP'), b.math('MULTIPLY', b.math('EXPONENT', b.math('MULTIPLY', v, -2.2)), b.maprange(v, 0.5, 1.0, 1.0, 0.0, 'SMOOTHSTEP')))
+
+
+def _round(b, u, v):
+    """The pool under a pair of gate lanterns, on the lane."""
+    du, dv = b.math('MULTIPLY', b.math('SUBTRACT', u, 0.5), 2.0), b.math('MULTIPLY_ADD', v, 1.25, -0.25)
+    r = b.math('SQRT', b.math('ADD', b.math('MULTIPLY', du, du), b.math('MULTIPLY', dv, dv)))
+    return b.math('POWER', b.maprange(r, 0.0, 1.0, 1.0, 0.0), 2.0)
+
+
+def _city_lit(b, v, rnd):
+    # most households are dark (lamp oil was dear); whole compounds stay unlit; but on festival night many are up late
+    return b.math('MULTIPLY', b.math('GREATER_THAN', v, 0.76), b.math('GREATER_THAN', rnd, 0.28))
+
+
+def m_window_city(name):
+    """Paper windows of the compounds: about one in six lit by an oil lamp, each as bright as its lamp."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    rnd = b.attr('wrnd', 'INSTANCER', 'Fac')
+    v, c, x, y = _lot(b, rnd)
     # (dim: a lamp behind paper glows, it does not shine like an electric window)
-    s = b.math('MULTIPLY', b.math('MULTIPLY', lit, lvl), 0.24)
-    warm = b.mixc(b.sep(c)[1], (1.0, 0.4, 0.13), (1.0, 0.5, 0.2))
+    s = b.math('MULTIPLY', b.math('MULTIPLY', _city_lit(b, v, rnd), b.maprange(c[0], 0, 1, 0.3, 1.0)), b.math('MULTIPLY', _pane(b, c, x, y), 0.46))
     e = b.n('ShaderNodeEmission')
-    b.link(warm, e.inputs['Color'])
+    b.link(b.mixc(c[1], (1.0, 0.42, 0.14), (1.0, 0.54, 0.24)), e.inputs['Color'])
     b.link(s, e.inputs['Strength'])
     dark = b.principled(base=(0.05, 0.035, 0.025), rough=0.7)
     mx = b.n('ShaderNodeAddShader')
@@ -78,29 +134,36 @@ def m_window_city(name):
     return m
 
 
+GATE = 200                                                # numbers from here on are gates
+
+
 def m_lantern_city(name):
     """Small red gate lanterns seen from afar: emission only."""
     m = new_mat(name)
     b = NB(m.node_tree)
-    rnd = b.attr('wrnd', 'INSTANCER', 'Fac')
-    # each lantern its own: about half the gates lit, brightness and colour varying (red silk, amber gauze)
-    nd = b.N.new('ShaderNodeTexWhiteNoise')
-    nd.noise_dimensions = '4D'
-    b.link(b.vmath('FLOOR', b.vmath('MULTIPLY', b.coord('Object'), (1.3, 1.3, 1.3))), nd.inputs['Vector'])
-    b.link(b.math('MULTIPLY', rnd, 53.0), nd.inputs['W'])
-    v = nd.outputs['Value']
-    c2 = b.sep(nd.outputs['Color'])
-    lit = b.math('GREATER_THAN', v, 0.3)                    # the Lantern Festival: most gates hang one out
+    v, c, _, _ = _lot(b, b.attr('wrnd', 'INSTANCER', 'Fac'))
     e = b.n('ShaderNodeEmission')
-    b.link(b.mixc(b.math('GREATER_THAN', c2[1], 0.72), (1.0, 0.22, 0.05), (1.0, 0.45, 0.12)), e.inputs['Color'])
-    # (bright enough that from the air, through the haze, the city glitters with them)
-    b.link(b.math('MULTIPLY', lit, b.maprange(c2[0], 0, 1, 12.0, 36.0)), e.inputs['Strength'])
+    # brightness and colour vary (red silk, amber gauze); the Lantern Festival: most gates hang a pair out
+    b.link(b.mixc(b.math('GREATER_THAN', c[1], 0.72), (1.0, 0.24, 0.06), (1.0, 0.45, 0.14)), e.inputs['Color'])
+    b.link(b.math('MULTIPLY', b.math('GREATER_THAN', v, 0.34), b.maprange(c[0], 0, 1, 5.0, 15.0)), e.inputs['Strength'])
     b.out(e)
     m.cycles.emission_sampling = 'NONE'
     return m
 
 
-for _f in (m_tile_city, m_window_city, m_lantern_city):
+def m_pool_city(name):
+    """The snow before those windows and gates."""
+    def s(b):
+        rnd = b.attr('wrnd', 'INSTANCER', 'Fac')
+        v, c, x, y = _lot(b, rnd)
+        gate = b.math('GREATER_THAN', b.math('FLOOR', b.sep(b.coord('UV'))[0]), GATE - 0.5)
+        win = b.math('MULTIPLY', b.math('MULTIPLY', _city_lit(b, v, rnd), b.maprange(c[0], 0, 1, 0.3, 1.0)), b.math('MULTIPLY', _spill(b, x, y), 0.2))
+        lan = b.math('MULTIPLY', b.math('MULTIPLY', b.math('GREATER_THAN', v, 0.34), b.maprange(c[0], 0, 1, 0.45, 1.0)), b.math('MULTIPLY', _round(b, x, y), 0.55))
+        return b.mixf(gate, win, lan)
+    return _on_snow(mats.m_pave(name), s)
+
+
+for _f in (m_tile_city, m_window_city, m_lantern_city, m_pool_city):
     setattr(mats, _f.__name__, _f)
 
 
@@ -154,16 +217,23 @@ def house(mb, cx, cy, w, d, h, rz=0.0, ov=0.55, rise=None, win=True, bays=None, 
             x0 = -hw + i * bw + 0.16
             x1 = -hw + (i + 1) * bw - 0.16
             z0 = 0.15 if i == nb // 2 else 0.85
-            mb.add([(x0, y, z0), (x1, y, z0), (x1, y, h - 0.45), (x0, y, h - 0.45)], [(0, 1, 2, 3)], mat=S_WIN, M=M)
+            num = _number() % GATE
+            mb.add([(x0, y, z0), (x1, y, z0), (x1, y, h - 0.45), (x0, y, h - 0.45)], [(0, 1, 2, 3)],
+                   UV=[(num + 0.02, 0), (num + 0.98, 0), (num + 0.98, 1), (num + 0.02, 1)], mat=S_WIN, M=M)
+            _pool(mb, x0 - 0.4, x1 + 0.4, y - 0.02, y - 3.0, 0.03, num, M=M)
 
 
 def gate_lanterns(mb, cx, cy, rz, z=2.6, sep=1.3):
-    """Pair of small red lanterns hanging at a compound gate (front local -y)."""
+    """Pair of small red lanterns hanging at a compound gate (front local -y), and the pool of light under them on the lane."""
     M = T(cx, cy, 0.0, rz)
+    num, k0 = GATE + _number() % 50, len(mb.UV)
     for sx in (-1, 1):
         prof = [(0.0, z - 0.32), (0.16, z - 0.26), (0.22, z - 0.12), (0.22, z + 0.02), (0.16, z + 0.14), (0.0, z + 0.2)]
         from .core import lathe
         lathe(mb, prof, n=6, c=(sx * sep / 2, -0.6, 0.0), mat=S_LAN, M=M, smooth=False)
+    for k in range(k0, len(mb.UV)):
+        mb.UV[k] = np.full_like(mb.UV[k], 0.5) + np.array((num, 0.0), np.float32)
+    _pool(mb, -2.9, 2.9, 0.12, -3.9, 0.0, num, M=M)
 
 
 def _wall(mb, x0, y0, x1, y1, h=2.5, mat=S_WALL):
@@ -515,9 +585,11 @@ def build(C, zones, lakes, seed=17):
         g = grp == v
         instance(f'City_trees_{v}', proto_tree_lite(v), T_[g], quat_z(r.uniform(0, 2 * math.pi, g.sum())),
                  r.uniform(0.9, 1.6, g.sum()) ** 1.7, C)
-    # a few chimneys still smoking at this hour
+    # every heated bed has its flue, and on a still night the smoke of the city stands over it: thick where we look over it
     q = P[(np.abs(P[:, 0]) < 1900) & (P[:, 1] > -2700)]
-    dressing.plumes('City_smoke', q[r.choice(len(q), 90, replace=False)] + (0, 6, 5.2), C, scale=(0.55, 1.1), seed=12)
+    w = np.where((np.abs(q[:, 0]) < 1000) & (q[:, 1] < -850), 5.0, 1.0)
+    q = q[r.choice(len(q), 420, replace=False, p=w / w.sum())]
+    dressing.plumes('City_smoke', q + np.c_[r.uniform(-5, 5, len(q)), r.uniform(-3, 9, len(q)), r.uniform(4.4, 5.6, len(q))], C, scale=(0.4, 1.15), seed=12)
     dressing.plumes('Imperial_smoke', np.array(G['smoke']), C, scale=(0.6, 1.1), seed=13)
     # dark evergreens mark the temples
     te = P[K == len(protos) - 1]
@@ -554,14 +626,21 @@ def m_tile_town(name):
     return m
 
 
+def _town_lit(b):
+    """(how bright this window's lamp burns, or 0; lots; where on it we are): Col.r is the share of the building's windows that are lit."""
+    pos = b.geom('Position')
+    v, c, x, y = _lot(b, b.white(b.vmath('FLOOR', b.vmath('MULTIPLY', pos, (0.004, 0.004, 0.0)))))
+    lit = b.math('GREATER_THAN', b.math('MULTIPLY', b.sep(b.attr('Col'))[0], 0.75), v)
+    return b.math('MULTIPLY', lit, b.maprange(c[0], 0.0, 1.0, 0.35, 1.0)), c, x, y
+
+
 def m_window_town(name):
     """Paper windows of the same: here and there one lit (Col.r)."""
     m = new_mat(name)
     b = NB(m.node_tree)
-    pos = b.geom('Position')
-    v = b.white(b.vmath('FLOOR', b.vmath('MULTIPLY', pos, (0.36, 0.36, 0.2))))
-    s = b.math('MULTIPLY', b.math('GREATER_THAN', b.math('MULTIPLY', b.sep(b.attr('Col'))[0], 0.75), v), b.maprange(v, 0.0, 0.5, 0.34, 0.12))
-    b.out(b.principled(base=(0.05, 0.035, 0.025), rough=0.7, emit=(1.0, 0.45, 0.16), emit_s=s))
+    lit, c, x, y = _town_lit(b)
+    s = b.math('MULTIPLY', lit, b.math('MULTIPLY', _pane(b, c, x, y), 0.62))
+    b.out(b.principled(base=(0.05, 0.035, 0.025), rough=0.7, emit=(1.0, 0.48, 0.18), emit_s=s))
     m.cycles.emission_sampling = 'NONE'
     return m
 
@@ -570,14 +649,22 @@ def m_lantern_town(name):
     m = new_mat(name)
     b = NB(m.node_tree)
     e = b.n('ShaderNodeEmission')
-    e.inputs['Color'].default_value = (1.0, 0.26, 0.06, 1)
-    b.link(b.math('MULTIPLY', b.sep(b.attr('Col'))[0], 26.0), e.inputs['Strength'])
+    e.inputs['Color'].default_value = (1.0, 0.28, 0.07, 1)
+    b.link(b.math('MULTIPLY', b.sep(b.attr('Col'))[0], 14.0), e.inputs['Strength'])
     b.out(e)
     m.cycles.emission_sampling = 'NONE'
     return m
 
 
-for _f in (m_tile_town, m_window_town, m_lantern_town):
+def m_pool_town(name):
+    def s(b):
+        lit, c, x, y = _town_lit(b)
+        gate = b.math('GREATER_THAN', b.math('FLOOR', b.sep(b.coord('UV'))[0]), GATE - 0.5)
+        return b.mixf(gate, b.math('MULTIPLY', lit, b.math('MULTIPLY', _spill(b, x, y), 0.17)), b.math('MULTIPLY', b.sep(b.attr('Col'))[0], b.math('MULTIPLY', _round(b, x, y), 0.55)))
+    return _on_snow(mats.m_pave(name), s)
+
+
+for _f in (m_tile_town, m_window_town, m_lantern_town, m_pool_town):
     setattr(mats, _f.__name__, _f)
 
 
@@ -741,10 +828,10 @@ def imperial_city(C, zones, lakes):
                     sg = -1.0 if yaw else 1.0
                     green += [(cx + sg * x, cy + sg * y, 0.0) for (x, y) in g_]
                     bare += [(cx + sg * x, cy + sg * y, 0.0) for (x, y) in b_]
-                    if kind in ('houses', 'works', 'office') and r.random() < 0.09:
+                    if kind in ('houses', 'works', 'office') and r.random() < 0.3:
                         smoke.append((cx + r.uniform(-0.3, 0.3) * W, cy + r.uniform(0.1, 0.35) * D, 5.6))
                     n += 1
-    mb.obj('Imperial_yards', [mats.mat(m) for m in ('house_wall', 'tile_town', 'ridge_gray', 'window_town', 'wood_dark', 'pave', 'lantern_town')], C)
+    mb.obj('Imperial_yards', [mats.mat(m) for m in ('house_wall', 'tile_town', 'ridge_gray', 'window_town', 'wood_dark', 'pave', 'lantern_town', 'pool_town')], C)
     worn_ways(C, 'Imperial_lanes', lanes, zones, lakes)
     print(f'[imperial city] yards {n}, trees {len(green)} + {len(bare)}')
     return dict(green=np.array(green).reshape(-1, 3), bare=np.array(bare).reshape(-1, 3), smoke=smoke)

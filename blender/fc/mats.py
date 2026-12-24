@@ -1840,37 +1840,32 @@ def m_ice(name):
     col = b.mixc(1.0, SNOW['col'], b.comb(k, k, k), 'MULTIPLY')
     thin = b.maprange(b.noise(pos, 0.012, 2, 0.5), 0.66, 0.78, 0.0, 0.5)
     col = b.mixc(thin, col, (0.3, 0.33, 0.37))
-    # the wind runs down the moat: snow combed into long drifts, scoured to the black ice between
-    # them; and the ruts of the ice sleds (冰床) that ply the moats all winter
+    # the wind runs down the moat: snow combed into long drifts, scoured to the black ice between them
     s = b.sep(pos)
     ns_ = b.math('GREATER_THAN', b.math('ABSOLUTE', s[0]), 380.0)          # east / west moats run north-south
     along = b.mixf(ns_, s[0], s[1])
     across = b.mixf(ns_, s[1], s[0])
-    # (dry powder does not lie on smooth ice: half of it is bare, black-green and glassy, in broad reaches with scalloped edges,
-    # and the snow it has lost is heaped in tongues between them and all along the foot of either bank)
+    # (dry powder does not lie on smooth ice: most of it is bare, black-green and glassy, and what it has lost is heaped along the
+    # foot of either bank, more under the north-west wind's side, and runs out from there in tongues)
     ax_, ay_ = b.math('ABSOLUTE', s[0]), b.math('ABSOLUTE', s[1])
     moat = b.math('MAXIMUM', ns_, b.math('MULTIPLY', b.math('GREATER_THAN', ay_, 495.0), b.math('LESS_THAN', ay_, 560.0)))
-    e = b.math('SUBTRACT', 26.0, b.math('ABSOLUTE', b.mixf(ns_, b.math('SUBTRACT', ay_, 526.5), b.math('SUBTRACT', ax_, 422.5))))      # metres from the nearer bank
-    lee = b.math('MULTIPLY', moat, b.math('ADD', b.maprange(e, 0.0, 9.0, 0.34, 0.0, 'SMOOTHSTEP'), b.maprange(e, 3.0, 16.0, 0.06, 0.0)))
-    wind = b.noise(b.comb(b.math('MULTIPLY', along, 0.013), b.math('MULTIPLY', across, 0.05), 0.0), 1.0, 5, 0.6)
-    tongue = b.noise(b.comb(b.math('MULTIPLY', along, 0.07), b.math('MULTIPLY', across, 0.26), 3.0), 1.0, 4, 0.6)
-    v = b.math('SUBTRACT', b.math('ADD', wind, b.math('MULTIPLY', b.math('SUBTRACT', tongue, 0.5), 0.34)), lee)
-    bare = b.maprange(v, 0.455, 0.5, 0.0, 0.94, 'SMOOTHSTEP')
-    film = b.maprange(v, 0.5, 0.62, 0.55, 0.0)                              # a grey film of frost and blown grains toward the edges
-    frost = b.maprange(b.noise(b.comb(b.math('MULTIPLY', along, 0.35), b.math('MULTIPLY', across, 1.6), 0.0), 1.0, 4, 0.65), 0.45, 0.7, 0.0, 0.5)
-    ice = b.mixc(fine, (0.02, 0.034, 0.042), (0.05, 0.072, 0.085))
-    ice = b.mixc(b.math('MAXIMUM', film, frost), ice, (0.2, 0.225, 0.25))
-    crk = b.math('MULTIPLY', b.maprange(vor.outputs['Distance'], 0.0, 0.012, 0.8, 0.0), bare)          # pressure cracks, white in black ice
-    ice = b.mixc(crk, ice, (0.34, 0.37, 0.4))
+    off = b.math('SUBTRACT', b.math('ABSOLUTE', b.mixf(ns_, b.math('SUBTRACT', ay_, 526.5), b.math('SUBTRACT', ax_, 422.5))), 0.0)
+    e = b.math('SUBTRACT', 26.0, off)                                      # metres from the nearer bank
+    lee = b.math('MULTIPLY', moat, b.math('ADD', b.maprange(e, 0.0, 6.0, 0.36, 0.05, 'SMOOTHSTEP'), b.maprange(e, 3.0, 14.0, 0.05, -0.05)))
+    wind = b.noise(b.comb(b.math('MULTIPLY', along, 0.011), b.math('MULTIPLY', across, 0.045), 0.0), 1.0, 5, 0.6)
+    tongue = b.noise(b.comb(b.math('MULTIPLY', along, 0.05), b.math('MULTIPLY', across, 0.21), 3.0), 1.0, 4, 0.6)
+    v = b.math('SUBTRACT', b.math('ADD', wind, b.math('MULTIPLY', b.math('SUBTRACT', tongue, 0.5), 0.3)), lee)
+    bare = b.maprange(v, 0.395, 0.43, 0.0, 0.97, 'SMOOTHSTEP')
+    film = b.maprange(v, 0.43, 0.51, 0.45, 0.0)                             # a grey film of frost and blown grains toward the edges
+    frost = b.maprange(b.noise(b.comb(b.math('MULTIPLY', along, 0.35), b.math('MULTIPLY', across, 1.6), 0.0), 1.0, 4, 0.65), 0.52, 0.75, 0.0, 0.32)
+    ice = b.mixc(fine, (0.012, 0.022, 0.028), (0.026, 0.04, 0.048))
+    ice = b.mixc(b.math('MAXIMUM', film, frost), ice, (0.15, 0.175, 0.2))
+    crk = b.math('MULTIPLY', b.maprange(vor.outputs['Distance'], 0.0, 0.008, 0.6, 0.0), bare)          # pressure cracks, white in black ice
+    ice = b.mixc(crk, ice, (0.3, 0.33, 0.36))
     col = b.mixc(bare, col, ice)
-    trk = b.math('ADD', across, b.math('MULTIPLY', b.noise(b.comb(b.math('MULTIPLY', along, 0.015), 0.0, 0.0), 1.0, 2, 0.5), 3.0))
-    rut = b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', b.math('FRACT', b.math('DIVIDE', trk, 2.9)), 0.5)), 0.42, 0.47, 0.0, 1.0)
-    rut = b.math('MULTIPLY', rut, b.maprange(b.noise(b.comb(b.math('MULTIPLY', along, 0.01), b.math('MULTIPLY', across, 0.3), 1.0), 1.0, 2, 0.5),
-                                              0.5, 0.58, 0.0, 0.7))
-    col = b.mixc(b.math('MULTIPLY', rut, b.math('SUBTRACT', 1.0, bare)), col, (0.4, 0.42, 0.46))
     h = b.math('ADD', b.math('MULTIPLY', ridge, 0.5), b.math('MULTIPLY', b.noise(pos, 0.3, 2, 0.5), 0.6))
     h = b.math('ADD', h, b.math('MULTIPLY', b.math('SUBTRACT', 1.0, bare), 0.9))
-    b.out(b.principled(base=col, rough=b.mixf(bare, b.mixf(thin, 0.88, 0.45), b.maprange(b.math('MAXIMUM', film, frost), 0.0, 0.5, 0.07, 0.32)), spec=b.mixf(bare, 0.4, 0.6),
+    b.out(b.principled(base=col, rough=b.mixf(bare, b.mixf(thin, 0.88, 0.45), b.maprange(b.math('MAXIMUM', film, frost), 0.0, 0.5, 0.06, 0.3)), spec=b.mixf(bare, 0.4, 0.6),
                        normal=b.bump(h, 0.4, 0.12)))
     return m
 

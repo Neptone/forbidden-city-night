@@ -69,7 +69,8 @@ def apply(**over):
     env.set_haze(P['haze_air'], P['haze_low'], P['haze_top'])
     env.compositor(fog_color=P['fog'], fog_max=P['fog_max'], glare=P['glare'], vignette=P['vignette'],
                    shadow_desat=P['shadow_desat'], desat_lo=P['desat_lo'], desat_hi=P['desat_hi'], desat_tint=P['desat_tint'], pale=P['pale'], amber=P['amber'],
-                   lacquer=P['lacquer'], snow_cool=P['snow_cool'], snow_pale=P['snow_pale'], snow_two=P['snow_two'])
+                   lacquer=P['lacquer'], snow_cool=P['snow_cool'], snow_pale=P['snow_pale'], snow_two=P['snow_two'],
+                   dawn_col=tuple(v * P['sky'] * P['sky_cam'] for v in env.DAWN_FOOT), dawn=P['dawn'])
     # light groups: lantern point lights, door glow areas, 鳌山 wash
     # (snow under a candle is pale gold to the eye beside it, not the orange of the flame's own colour temperature:
     # every warm light is drawn part of the way toward that)

@@ -14,28 +14,21 @@ blend, outdir = args[:2]
 pos = [a for a in args[2:] if '=' not in a]
 kw = dict(a.split('=', 1) for a in args[2:] if '=' in a)
 w, h, spp = (int(pos[0]), int(pos[1]), int(pos[2])) if len(pos) >= 3 else (960, 540, 16)
-VIEWS = {
-    'v1_wumen': ((0, -589, 5), (0, -489, 22), 26),
-    'v2_plaza': ((0, -262, 6.2), (0, -110, 12.8), 32),
-    'v3_porch': ((-17, -131, 10.4), (2, -114, 14.5), 28),
-    'v4_aerial': ((260, -560, 170), (0, -130, 5), 40),
-    'v5_roofs': ((52, -76, 23), (4, -24, 15.5), 32),
-    'v6_wansui': ((0, 780, 60.0), (0, 60, -54), 38),            # S11's own framing
-    'v7_aoshan': ((-16, -702, 3.4), (-1, -622, 10.5), 28),
-    'v8_qianbu': ((-2.6, -1714, 2.5), (-0.4, -1600, 5.2), 30),
-}
+# each view is a moment of the film - (shot, how far through it) - or a place of its own, lit as that shot and with its people where they are then
+MOMENTS = {'v1_wumen': ('S05', 0.0), 'v2_plaza': ('S06', 1.0), 'v3_porch': ('S07', 1.0), 'v4_aerial': ('S08', 0.35), 'v5_roofs': ('S08', 0.5),
+           'v6_wansui': ('S11', 0.5), 'v7_aoshan': ('S04', 0.52), 'v8_qianbu': ('S02', 1.0)}
+VIEWS = {'v4_aerial': ((260, -560, 170), (0, -130, 5), 40)}
 if 'cam' in kw:                                   # a one-off view: cam=x,y,z tgt=x,y,z lens=.. name=..
     VIEWS[kw.get('name', 'custom')] = (tuple(map(float, kw['cam'].split(','))), tuple(map(float, kw['tgt'].split(','))),
                                        float(kw.get('lens', 30)))
     kw['views'] = kw.get('name', 'custom')
-# each view is lit as the shot of the film it stands for: (azimuth, elevation, gain[, haze[, stops[, sky]]])
-LIKE = {'v1_wumen': 'S05', 'v2_plaza': 'S06', 'v3_porch': 'S07', 'v4_aerial': 'S08', 'v5_roofs': 'S08', 'v6_wansui': 'S11', 'v7_aoshan': 'S04',
-        'v8_qianbu': 'S02'}
-# and at that shot's moment, as a fraction of it: people on the move stand where they are just then
-AT = {'v1_wumen': 0.0, 'v2_plaza': 0.45, 'v3_porch': 0.9, 'v4_aerial': 0.35, 'v5_roofs': 0.4, 'v6_wansui': 0.4, 'v7_aoshan': 0.45, 'v8_qianbu': 1.0}
-sel = kw['views'].split(',') if 'views' in kw else list(VIEWS)
 addon_utils.enable('cycles', default_set=True)
 from fc import look, city, shots, env, cull  # noqa: F401,E402  (city registers its material factories)
+LIKE, AT = {v: k for v, (k, u) in MOMENTS.items()}, {v: u for v, (k, u) in MOMENTS.items()}
+for v, (k, u) in MOMENTS.items():
+    if v not in VIEWS:
+        VIEWS[v] = shots.shot_eval(next(q for q in shots.SHOTS if q[0].startswith(k)), u)
+sel = kw['views'].split(',') if 'views' in kw else list(MOMENTS)
 lk = {k[5:]: v for k, v in kw.items() if k.startswith('look.')}
 SKY = {v: next(shots.sky_of(n) for n in shots.SKY if n.startswith(k)) for v, k in LIKE.items()}
 if 'like' in kw:                                  # light a one-off view as a given shot
@@ -89,10 +82,10 @@ for name, (tag, ov) in ((n, v) for n in sel for v in vary):
     cam.data.lens = lens
     sky = SKY.get(name, (P0['moon_az'], P0['moon_el'], 1.0, 1.0, 0.0, 1.0, 0.0))
     if 'look.moon_az' in kw:
-        sky = (P0['moon_az'], P0['moon_el'], 1.0, 1.0, 0.0, 1.0)
+        sky = (P0['moon_az'], P0['moon_el'], 1.0, 1.0, 0.0, 1.0, 0.0)
     ov = dict(ov)
     g, hz = float(ov.pop('gain', 1.0)), float(ov.pop('haze', 1.0))
-    sky = (sky[0], sky[1], sky[2] * g, sky[3] * hz, sky[4], sky[5], tuple(sorted(ov.items())))
+    sky = (sky[0], sky[1], sky[2] * g, sky[3] * hz, sky[4], sky[5], sky[6], tuple(sorted(ov.items())))
     if sky != lit:
         q = {**lk, 'moon_az': sky[0], 'moon_el': sky[1], 'moon': P0['moon'] * sky[2], 'haze_air': P0['haze_air'] * sky[3],
              'haze_low': P0['haze_low'] * sky[3], **ov}

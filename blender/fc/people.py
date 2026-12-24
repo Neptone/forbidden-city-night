@@ -667,6 +667,8 @@ def populate(root, Y):
     def near(x, y, L, d):
         return any((x - a) ** 2 + (y - b) ** 2 < d * d for a, b in L)
     keep = [(-8.0, -706.0), (8.5, -703.5), (-30.0, -687.0), (30.5, -684.5), (-9.0, -690.0), (9.0, -690.0)]        # braziers, posts
+    from .shots import low_path
+    lane_ = [tuple(p[:2]) for p in low_path(5.0, 6) if -800 < p[1] < -640]                                           # and the way the camera comes
 
     def stand(x, y, kind, turn=0.0):
         items.extend(party(x, y, (r.normal(0, 5.0), -628.0), kind, r, turn=turn))
@@ -699,7 +701,7 @@ def populate(root, Y):
             for _t in range(40):
                 # drawn toward the mountain: of two places the nearer to it is taken
                 q = min(((r.uniform(x0, x1), r.uniform(y0, y1)) for _ in range(2)), key=lambda q: math.hypot(q[0], (q[1] + 628) * 1.3))
-                if not near(*q, spots, gap) and not near(*q, keep, 2.2) and math.hypot(q[0] / 20.0, (q[1] + 628) / 11.5) > 1.0:
+                if not near(*q, spots, gap) and not near(*q, keep, 2.2) and not near(*q, lane_, 3.6) and math.hypot(q[0] / 20.0, (q[1] + 628) / 11.5) > 1.0:
                     stand(*q, int(r.choice(len(PARTIES), p=[0.07, 0.15, 0.05, 0.1, 0.17, 0.09, 0.1, 0.06, 0.06, 0.05, 0.03, 0.02, 0.02, 0.03])))
                     break
     _place(C, 'Officials', items, r)
@@ -752,7 +754,7 @@ def populate(root, Y):
     from .shots import shot_frames
     F = {n[:3]: (f, f + k) for (n, f, k) in shot_frames()}
     items2 = []
-    for (x, y, kind) in ((-18.5, -556.0, 1), (-13.0, -538.5, 3), (16.0, -546.0, 0), (21.5, -533.0, 6), (-6.5, -592.0, 5), (9.5, -585.0, 2), (-24.0, -575.0, 6), (12.5, -527.0, 1)):
+    for (x, y, kind) in ((-18.5, -556.0, 1), (-13.0, -538.5, 3), (16.0, -546.0, 0), (21.5, -533.0, 6), (-16.5, -583.0, 5), (9.5, -585.0, 2), (-24.0, -575.0, 6), (12.5, -527.0, 1)):
         items2 += party(x, y, (0.0, -628.0), kind, r, turn=r.normal(0, 0.15))
         FOOTFALL.append(('spot', x, y, 2.0, 0.6))
         FOOTFALL.append(('line', 13.0 if x > 0 else -13.0, -508.0, x, y, 0.6, 0.6))

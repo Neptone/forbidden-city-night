@@ -291,6 +291,7 @@ def hang(name, P, coll_, kind='gongdeng', color='red', scale=1.0, seed=0, yaw=No
     ang = r.uniform(0, math.pi, len(P)) if yaw is None else np.full(len(P), yaw)
     S = np.full(len(P), scale) * r.uniform(0.95, 1.05, len(P))
     ob = instance(name, proto, P, quat_z(ang), S, coll_, attrs={'lan_rnd': r.random(len(P)), 'lan_gain': np.broadcast_to(np.asarray(gain, float), (len(P),)).copy()})
+    ob.visible_shadow = False                    # (its candle is a light inside it: the frame and the next lantern threw dark blots on the doors)
     if power is None:
         power = 90.0 * scale ** 2
     centre = P + np.array([0, 0, -0.68 if kind == 'gongdeng' else -0.5]) * scale
@@ -829,33 +830,81 @@ def proto_juniper(seed=0):
 
 
 def proto_pine(seed=0):
-    """Pine (油松) with flat layered crowns: each layer a lobed, domed plate of needle tufts on
-    radiating branchlets, snow lodged on its upper face, the needles' tips showing green."""
+    """Pine (油松): a bent trunk and limbs going round it in storeys, each limb a flat fan of branchlets set with needle tufts and
+    bowed under what lies on it.  The snow follows the branchlets in long loaves: from above a tree is storeys of white fingers with
+    the dark between them, from below dark boughs edged with white.
+    Three habits: 0 an old one, broad and flat-headed; 1 a young one, still pointed; 2 a tall one, bare for half its height."""
     def make():
         r = rng(200 + seed)
         mb = MB()
-        h = 12.0
-        zs = np.linspace(0, h * 0.85, 10)
-        wob = np.cumsum(r.normal(0, 0.25, (10, 2)), 0)
-        path = np.c_[wob, zs]
-        prof = [(0.35 * math.cos(a), 0.35 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 8)[:-1]]
         from .core import sweep as sw
-        sw(mb, prof, path, up=(1, 0, 0), mat=1, caps=False, smooth=True)
-        for i in range(13):
-            z = r.uniform(h * 0.45, h * 1.0)
-            a = r.uniform(0, 2 * math.pi)
-            d = r.uniform(0.5, 3.3)
-            c = np.array((wob[-1][0] + d * math.cos(a), wob[-1][1] + d * math.sin(a), z))
-            s = r.uniform(1.6, 2.7)
-            _pine_layer(mb, c, s * 1.25, s * r.uniform(0.95, 1.3), s * 0.42, r, mat=0)
-            # limb from the trunk, then branchlets radiating under the layer
-            sw(mb, [(0.09, 0), (0, 0.09), (-0.09, 0), (0, -0.09)], np.array([(wob[-1][0] * 0.7, wob[-1][1] * 0.7, z - 1.0), c - (0, 0, 0.15)]),
-               up=(0, 0, 1), mat=1, smooth=True)
-            for j in range(4):
-                b_ = r.uniform(0, 2 * math.pi)
-                tip = c + (math.cos(b_) * s * 0.9, math.sin(b_) * s * 0.9, -s * 0.12)
-                sw(mb, [(0.04, 0), (0, 0.04), (-0.04, 0), (0, -0.04)], np.array([c - (0, 0, 0.15), (c + tip) / 2 + (0, 0, 0.05), tip]),
-                   up=(0, 0, 1), mat=1)
+        kind = seed % 3
+        h, z0, n = ((10.5, 3.6, 21), (10.0, 1.7, 30), (14.5, 7.0, 19))[kind]
+        m = 13
+        zs = np.linspace(-0.4, h * 0.95, m)
+        wob = np.cumsum(r.normal(0, (0.3, 0.07, 0.17)[kind], (m, 2)), 0)
+        wob -= wob[0]
+        trunk = np.c_[wob, zs]
+        for a_, b_, q in ((0, 5, 0.33), (4, 9, 0.24), (8, m, 0.13)):
+            sw(mb, [(q * math.cos(t), q * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 8)[:-1]], trunk[a_:b_], up=(1, 0, 0), mat=1, smooth=True)
+        C, R, N, SN, spines, wide = [], [], [], [], [], []
+        for i in range(n):
+            t = (i + r.uniform(0.1, 0.9)) / n
+            if kind == 0:                                            # gathered into four or five storeys
+                t = 0.72 * t + 0.28 * (math.floor(t * 4.6) + 0.55) / 4.6
+            z = z0 + (h - z0) * min(t, 0.99)
+            L = (3.9 * (1 - 0.5 * t ** 2.2), 3.0 * (1 - t) ** 0.85 + 0.45, 3.1 * math.sin(math.pi * (0.3 + 0.55 * t)))[kind] * r.uniform(0.72, 1.12)
+            az = i * 2.4 + r.normal(0, 0.35)
+            rise, sag = (r.uniform(0.05, 0.32), r.uniform(0.2, 0.36)) if t < 0.85 else (r.uniform(0.25, 0.55), r.uniform(0.2, 0.35))
+            u = np.linspace(0, 1, 8)
+            root = np.array([np.interp(z, zs, wob[:, 0]), np.interp(z, zs, wob[:, 1]), z])
+            bend = az + np.cumsum(r.normal(0, 0.07, 8))
+            step = np.c_[np.cos(bend), np.sin(bend)] * L / 7.0
+            xy = root[:2] + np.r_[np.zeros((1, 2)), np.cumsum(step[1:], 0)]
+            limb = np.c_[xy, z + L * (rise * u - sag * u ** 2)]
+            for a_, b_, q in ((0, 4, 0.085), (3, 8, 0.045)):
+                sw(mb, [(q, 0), (0, q), (-q, 0), (0, -q)], limb[a_:b_], up=(0, 0, 1), mat=1, smooth=True)
+            nb = int(4 + 2.6 * L)
+            twigs = [(limb[2:], 0.75)]                               # the end of the limb itself, then the branchlets either side of it
+            for j in range(nb):
+                g = 0.2 + 0.78 * (j + r.uniform(0.2, 0.8)) / nb
+                p = np.array([np.interp(g, u, limb[:, k]) for k in range(3)])
+                d = az + (1 if j % 2 else -1) * (1.12 - 0.6 * g) + r.normal(0, 0.14)
+                l = L * 0.44 * (1 - 0.6 * g) * min(1.0, 0.45 + 2.2 * g) * r.uniform(0.75, 1.25) + 0.22
+                v = np.linspace(0, 1, 6)
+                d = d + np.cumsum(r.normal(0, 0.08, 6))
+                twigs.append((np.c_[p[0] + np.cos(d) * v * l, p[1] + np.sin(d) * v * l, p[2] + l * (0.05 * v - 0.2 * v ** 2)], 1.0))
+            for q, k in twigs:
+                l = float(np.linalg.norm(q[-1] - q[0]))
+                nt = int(max(4, l / 0.105))
+                g = np.r_[r.uniform(0.08, 1.0, nt), 1.02]
+                f = np.clip(g, 0, 1) * (len(q) - 1)
+                k0 = np.minimum(f.astype(int), len(q) - 2)
+                p = q[k0] + (q[k0 + 1] - q[k0]) * (f - k0)[:, None]
+                d = q[-1] - q[0]
+                d = d / max(1e-6, np.linalg.norm(d))
+                s_ = np.array((-d[1], d[0], 0.0))
+                off = r.normal(0, 0.12, len(g)) * (1.15 - 0.6 * g)
+                low = r.uniform(0, 1, len(g)) < 0.3                  # some hang below, in the dark
+                p = p + s_ * off[:, None] + np.c_[np.zeros((len(g), 2)), np.where(low, r.uniform(-0.2, -0.05, len(g)), r.uniform(-0.02, 0.07, len(g)))]
+                C.append(p)
+                R.append(r.uniform(0.15, 0.29, len(g)))
+                N.append((0, 0, 1.0) + d * (0.25 + 0.75 * g)[:, None] + s_ * (off * 3.0)[:, None] + r.normal(0, 0.28, (len(g), 3)))
+                SN.append(np.where(low, 0.0, (r.uniform(0, 1, len(g)) > 0.3) * r.uniform(0.6, 1.0, len(g))))
+                # its load: one loaf, or two with a gap where some has slipped off
+                cut = [(r.uniform(0.0, 0.2), r.uniform(0.8, 0.98))]
+                if l > 0.8 and r.random() < 0.35:
+                    e = r.uniform(0.35, 0.65)
+                    cut = [(cut[0][0], e - 0.07), (e + 0.07, cut[0][1])]
+                for e0, e1 in cut:
+                    f = np.linspace(e0, e1, 7) * (len(q) - 1)
+                    k0 = np.minimum(f.astype(int), len(q) - 2)
+                    spines.append(q[k0] + (q[k0 + 1] - q[k0]) * (f - k0)[:, None] + (0, 0, 0.05))
+                    wide.append(r.uniform(0.2, 0.38) * k * min(1.0, 0.55 + 0.45 * l))
+        C, R, N, SN = np.concatenate(C), np.concatenate(R), np.concatenate(N), np.concatenate(SN)
+        _tufts(mb, C, R, N, SN, r.uniform(0, 1, len(C)), r, mat=0)
+        wide = np.array(wide)
+        _loaves(mb, spines, wide, wide * r.uniform(0.34, 0.52, len(wide)), r)
         return mb.obj(f'proto_pine_{seed}', [mats.mat('pine'), mats.mat('bark'), mats.mat('snow')], proto_coll())
     return _p(('pine', seed), make)
 
@@ -890,6 +939,45 @@ def _tufts(mb, C, R, N, snow, tone, r, mat=0, k=13, inner=(0.13, 0.24), droop=0.
     radial = np.concatenate([np.zeros((m, 1)), rad / (1.2 * R[:, None])], 1).ravel()
     vcol = np.stack([np.repeat(snow, nv), np.repeat(tone, nv), radial, np.ones(m * nv)], -1).astype(np.float32)
     mb.add(V, F, mat=mat, smooth=True, col=vcol[F.ravel()])
+
+
+def _loaves(mb, S, W, H, r, mat=2, sec=6, rag=0.2):
+    """Snow lying along twigs: over each spine S[i] (k points) a long soft loaf, W[i] wide and H[i] high at its thickest, its
+    two edges wandering each on its own, running out to nothing at both ends."""
+    S = np.asarray(S, float)
+    if len(S) == 0:
+        return
+    m, k = S.shape[:2]
+    side = np.cross(np.gradient(S, axis=1), (0.0, 0.0, 1.0))
+    side /= np.maximum(np.linalg.norm(side, axis=2, keepdims=True), 1e-6)
+    u = np.linspace(0.0, 1.0, k)
+    prof = np.clip(np.sin(np.pi * (0.03 + 0.94 * u)), 0, 1) ** 0.55
+    prof[0], prof[-1] = 0.12, 0.12
+    W, H = (np.broadcast_to(np.asarray(v, float), (m,))[:, None] * prof for v in (W, H))
+    lim = lambda q: np.clip(1 + r.normal(0, rag, (m, k)), 0.45, 1.6) * q  # noqa: E731
+    a = np.linspace(0, np.pi, sec)
+    ca, sa = np.cos(a), np.sin(a) ** 0.75
+    half = np.where(ca[None, None, :] >= 0, lim(0.5 * W)[:, :, None], lim(0.5 * W)[:, :, None])
+    P = S[:, :, None, :] + side[:, :, None, :] * (half * ca)[..., None]
+    P[..., 2] += lim(H)[:, :, None] * sa - 0.03 * (1 - sa)
+    n = k * sec
+    j, q = np.meshgrid(np.arange(k - 1), np.arange(sec - 1), indexing='ij')
+    f = np.stack([j * sec + q, (j + 1) * sec + q, (j + 1) * sec + q + 1, j * sec + q + 1], -1).reshape(-1, 4)
+    F = (f[None] + (np.arange(m) * n)[:, None, None]).reshape(-1, 4)
+    mb.add(P.reshape(-1, 3), F, mat=mat, smooth=True, col=(1.0, 1.0, 1.0, 1.0))
+
+
+def _snow_sprays(mb, c, s, r, load=1.0, mat=2):
+    """What a clump of sprays has caught: long dabs running out from its crown and down over its shoulders, each on a spray of
+    its own, the needles dark between them."""
+    n = int(np.clip((5 + 16 * s[0] * s[1]) * (0.4 + 0.6 * load), 5, 44))
+    q0 = r.uniform(0.0, 0.62, n) * load ** 0.5
+    q = q0[:, None] + (r.uniform(0.16, 0.46, n) * (0.55 + 0.45 * load))[:, None] * np.linspace(0, 1, 6)
+    az = (np.arange(n) * 2.4 + r.normal(0, 0.35, n))[:, None] + np.cumsum(r.normal(0, 0.09, (n, 6)), 1)
+    th = np.minimum(q * 1.35, 1.45)
+    P = np.stack([c[0] + np.cos(az) * np.sin(th) * s[0], c[1] + np.sin(az) * np.sin(th) * s[1], c[2] + np.cos(th) * s[2] + r.uniform(-0.02, 0.07, (n, 1))], -1)
+    W = r.uniform(0.09, 0.27, n) * min(1.0, 0.5 + 0.4 * max(s[0], s[1])) * (1.1 - 0.45 * q0)
+    _loaves(mb, P, W, W * r.uniform(0.3, 0.5, n), r, mat=mat)
 
 
 def _snow_load(mb, c, sx, sy, sz, r, mat=2, reach=(0.6, 1.0), lift=0.07, flat=False):
@@ -932,36 +1020,6 @@ def _snow_load(mb, c, sx, sy, sz, r, mat=2, reach=(0.6, 1.0), lift=0.07, flat=Fa
     mb.add(np.array(V, float), F, mat=mat, smooth=True, col=(1.0, 1.0, 1.0, 1.0))
 
 
-def _pine_layer(mb, c, sx, sy, t, r, mat=0):
-    """One flat crown layer of a pine: tufts packed in a lobed, domed plate of radii (sx, sy) and
-    thickness t; the uppermost hold snow, the rim ones lean out and down so the edge is ragged."""
-    n = int(np.clip(math.pi * sx * sy * 19.0, 90, 640))
-    ph = r.uniform(0, 2 * np.pi, 3)
-    u = r.uniform(0, 2 * np.pi, n)
-    lob = 1 + 0.2 * np.sin(3 * u + ph[0]) + 0.12 * np.sin(5 * u + ph[1]) + 0.08 * np.sin(2 * u + ph[2])
-    rho = np.sqrt(r.uniform(0, 1, n)) * lob
-    x = c[0] + np.cos(u) * rho * sx
-    y = c[1] + np.sin(u) * rho * sy
-    top = c[2] + t * 0.5 * (1 - np.clip(rho, 0, 1.25) ** 2)
-    depth = t * np.clip(np.abs(r.normal(0, 0.42, n)), 0, 1)
-    z = top - depth
-    out = np.c_[np.cos(u), np.sin(u), np.zeros(n)]
-    lean = np.clip(rho, 0, 1.3) ** 1.5 * 1.2
-    N = np.c_[np.zeros((n, 2)), np.ones(n)] + out * lean[:, None] + r.normal(0, 0.3, (n, 3))
-    under = depth > t * 0.65
-    N[under, 2] = -np.abs(N[under, 2])
-    R = r.uniform(0.16, 0.34, n)
-    snow = np.clip(1.25 - depth / (0.38 * t), 0, 1) * (r.uniform(0, 1, n) > 0.07) * np.clip(1.45 - rho, 0, 1)
-    _tufts(mb, np.c_[x, y, z], R, N, snow, r.uniform(0, 1, n), r, mat=mat)
-    _snow_load(mb, c, sx, sy, t, r, reach=(0.3, 0.8), lift=0.1, flat=True)
-    for _ in range(3):                                               # and pillows out along the boughs
-        a = r.uniform(0, 2 * math.pi)
-        q = r.uniform(0.45, 0.85)
-        k = r.uniform(0.16, 0.3)
-        _snow_load(mb, (c[0] + math.cos(a) * q * sx, c[1] + math.sin(a) * q * sy, c[2] + t * 0.5 * (1 - q * q) - 0.02), sx * k, sy * k, 0.1, r,
-                   reach=(0.6, 1.0), lift=0.11, flat=True)
-
-
 def _clump(mb, c, s, r, mat=0, load=1.0):
     """A lumpy cypress clump: tufts on (and just inside) an ellipsoid shell made knobbly by a few
     random bulges, facing outward; those on the upper shell hold snow."""
@@ -983,13 +1041,7 @@ def _clump(mb, c, s, r, mat=0, load=1.0):
     snow = np.clip((nz - 0.3) / 0.5, 0, 1) * (r.uniform(0, 1, n) > 0.35) * np.clip((shell - 0.55) / 0.3, 0, 1) * load
     _tufts(mb, P, r.uniform(0.15, 0.3, n), N, snow, r.uniform(0, 1, n), r, mat=mat, k=15, inner=(0.18, 0.3), droop=0.16)
     if r.random() < 0.85 * load + 0.1:
-        _snow_load(mb, c, s[0] * 0.95, s[1] * 0.95, s[2] * 0.95, r, reach=(0.16 * load + 0.04, 0.62 * load + 0.08), lift=0.1)
-    for _ in range(2 if load > 0.8 else 1):                          # lodged lower down, on the sprays that lean out
-        a = r.uniform(0, 2 * math.pi)
-        e = r.uniform(0.15, 0.6)
-        q = c + s * (math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e))
-        k = r.uniform(0.15, 0.3)
-        _snow_load(mb, q, s[0] * k, s[1] * k, 0.1, r, reach=(0.6, 1.0), lift=0.08, flat=True)
+        _snow_sprays(mb, c, s, r, load)
 
 
 def proto_bare(seed=0):
@@ -1405,17 +1457,17 @@ def braziers(name, XY, coll_, power=120.0):
 
 def proto_plume(v=0):
     """Kitchen and chimney smoke on a still, freezing night: it climbs, cools, bends over at one level and
-    trails away downwind (to the south-east), widening until it is lost.  Unit: about 60 m long, 11 m high."""
+    trails away downwind (to the south-east), widening until it is lost.  Unit: about 50 m long, 14 m high."""
     def make():
         r = rng(640 + v)
         n, k = 34, 14
         t = np.linspace(0, 1, n)
-        rise = 11.0 * (1 - np.exp(-5.2 * t)) + 1.4 * t
-        run = 58.0 * t ** 1.55
+        rise = 12.5 * (1 - np.exp(-3.4 * t)) + 2.0 * t
+        run = 50.0 * t ** 1.9
         w = np.cumsum(r.normal(0, 0.22, n)) * t
         a = math.radians(-42 + r.uniform(-7, 7))                      # downwind
         P = np.c_[run * math.cos(a) - w * math.sin(a), run * math.sin(a) + w * math.cos(a), rise + 0.35 * np.sin(9 * t + v) * t]
-        R = 0.34 + 0.5 * t ** 0.5 + 4.4 * t ** 1.35
+        R = 0.4 + 2.5 * t ** 0.75 + 3.4 * t ** 1.5
         d = np.gradient(P, axis=0)
         d /= np.linalg.norm(d, axis=1)[:, None]
         A = np.cross(d, (0.3, 0.9, 0.2))
@@ -1611,8 +1663,8 @@ def m_plume(name):
     lw = b.n('ShaderNodeLayerWeight', Blend=0.5)
     core = b.math('POWER', b.math('SUBTRACT', 1.0, lw.outputs['Facing']), 1.2)
     torn = b.maprange(n, b.maprange(t, 0.0, 1.0, 0.18, 0.42), b.maprange(t, 0.0, 1.0, 0.5, 0.68), 0.0, 1.0, 'SMOOTHSTEP')
-    fade = b.math('MULTIPLY', b.math('POWER', b.math('SUBTRACT', 1.0, t), 1.5), b.maprange(t, 0.0, 0.03, 0.4, 1.0))
-    dens = b.math('MULTIPLY', b.math('MULTIPLY', core, torn), b.math('MULTIPLY', fade, 0.85))
+    fade = b.math('MULTIPLY', b.math('POWER', b.math('SUBTRACT', 1.0, t), 1.4), b.maprange(t, 0.0, 0.16, 0.45, 1.0))
+    dens = b.math('MULTIPLY', b.math('MULTIPLY', core, torn), b.math('MULTIPLY', fade, 0.62))
     bs = b.n('ShaderNodeBsdfDiffuse', Color=(0.55, 0.56, 0.58, 1))
     # smoke lights through: as bright on the side away from the moon
     tl = b.n('ShaderNodeBsdfTranslucent', Color=(0.55, 0.56, 0.58, 1))

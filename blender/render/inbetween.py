@@ -45,6 +45,9 @@ class Key:
         # a pixel on an edge is a mixture; let it go with the nearer of the things in it
         n = cv2.dilate(w, box(3))
         edge = n > 1.04 * w
+        # and on either side of the edge its colour is not to be relied on: once the things have moved apart, a bit of the one would
+        # be seen lying on the other
+        self.sure = 1.0 - (edge | (w > 1.04 * cv2.erode(w, box(3)))).astype(np.float32)
         self.w = np.where(edge, n, w)
         own = cv2.dilate(np.where(who > 0, w, 0), box(3))
         self.who = np.where(edge, np.where(own >= n, cv2.dilate(who.astype(np.float32), box(3)).astype(np.int32), 0), who)
@@ -73,7 +76,7 @@ class Between:
         return (self.walk[:, f1 - self.first] - self.walk[:, f0 - self.first])[np.minimum(who, len(self.walk) - 1)]
 
     def carry(self, k, f):
-        """Key frame k as it would look at frame f: [picture, which pixels it knows, nearness, who]."""
+        """Key frame k as it would look at frame f: [picture, which pixels it knows, nearness, who, how far each is to be trusted]."""
         key = self.key(k)
         H, W = key.w.shape
         a, b = camera(key.cam, W), camera(self.cams[f], W)
@@ -105,7 +108,8 @@ class Between:
         mx, my, s = project(b, a, u, v, w, self.shift(bw, f, k), W, H)
         known &= (s > 0.02) & (mx > -0.6) & (mx < W - 0.4) & (my > -0.6) & (my < H - 0.4)
         im = cv2.remap(key.im, mx, my, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
-        return [np.clip(im, 0, 1), known, w, bw]
+        sure = cv2.remap(key.sure, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        return [np.clip(im, 0, 1), known, w, bw, 0.03 + 0.97 * sure]
 
     def missed(self, k, f, w, who):
         """Things of nearness w seen at frame f: could key frame k have seen them, and does it see farther there instead?
@@ -143,7 +147,7 @@ class Between:
         for C, _ in outer:
             m = lost & C[1]
             for P in (A, B):
-                P[0][m], P[2][m] = C[0][m], C[2][m]
+                P[0][m], P[2][m], P[4][m] = C[0][m], C[2][m], C[4][m]
                 P[1] = P[1] | m
             lost &= ~m
         if lost.any():
@@ -175,7 +179,7 @@ class Between:
             # keep the moved pictures only where they agree better than the unmoved ones did
             good = smooth(dif - soft(np.abs(ja - jb).max(-1), 1.5), 0.0, 0.02)[..., None]
             ia, ib = ia + (ja - ia) * good, ib + (jb - ib) * good
-        pa, pb = wa * soft(cv2.erode(A[1].astype(np.float32), box(3)), 1.0) + 1e-4, wb * soft(cv2.erode(B[1].astype(np.float32), box(3)), 1.0) + 1e-4
+        pa, pb = (p * soft(cv2.erode(P[1].astype(np.float32), box(3)), 1.0) * P[4] + 1e-4 for p, P in ((wa, A), (wb, B)))
         if t in (0.0, 1.0):                               # on a key frame, only that one knows how a moving thing looks
             still = 1 - np.maximum(smooth(dif, 0.03, 0.08), soft(cv2.dilate(gone, box(5)), 1.0))
             pa, pb = (pa, pb * still) if t == 0.0 else (pa * still, pb)
@@ -183,7 +187,7 @@ class Between:
         lo, hi = cv2.erode(np.minimum(ia, ib), box(3)), cv2.dilate(np.maximum(ia, ib), box(3))
         quiet = (1 - np.clip(moving, 0, 1)) * (1 - smooth(dif, 0.03, 0.1))
         for C, p in outer:                                # the two farther ones only calm the noise, and may not bring anything of their own
-            p = p * cv2.erode(C[1].astype(np.float32), box(3)) * quiet
+            p = p * cv2.erode(C[1].astype(np.float32), box(3)) * quiet * C[4]
             out += np.clip(C[0], lo, hi) * p[..., None]
             tot += p
         im = out / tot[..., None]
