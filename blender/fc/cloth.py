@@ -757,6 +757,26 @@ def prepare(names=None, jobs=4):
         print(f'[cloth] {n}')
 
 
+def hung(o, by=0.24, top=1.2):
+    """A winter cloak is heavy: it falls from the shoulders and closes round the legs, where the simulated one stood off them like a
+    hooped skirt.  Drawn in toward the middle of the figure the more the lower, robe and cloak alike, so that neither comes
+    through the other; and what is drawn in goes into folds."""
+    c0 = np.median(o['Vc'][o['Vc'][:, 2] > 1.25][:, :2], 0)
+    c1 = np.median(o['Vc'][o['Vc'][:, 2] < 0.6][:, :2], 0)
+    for k in ('V', 'Vc'):
+        V = o[k].copy()
+        t = np.clip((top - V[:, 2]) / (top - 0.12), 0, 1)
+        t = t * t * (3 - 2 * t)
+        c = c0 + (c1 - c0) * t[:, None]
+        d = V[:, :2] - c
+        s = 1 - by * t
+        if k == 'Vc':
+            a = np.arctan2(d[:, 1], d[:, 0])
+            s = s * (1 + 0.05 * t * (np.sin(9 * a + 1.3 * V[:, 2]) + 0.6 * np.sin(17 * a + 2.0)))
+        V[:, :2] = c + d * s[:, None]
+        o[k] = V
+
+
 def figure(name, fine=0):
     """The draped figure: V, F, pat (and Vc, Fc, patc for a cloak; walk = the poses of a stride)."""
     if not ready(name):
@@ -768,6 +788,7 @@ def figure(name, fine=0):
         o['walk'] = np.array([relax(w, o['F']) for w in o['walk']])
     if 'Vc' in o:
         o['Vc'] = relax(o['Vc'], o['Fc'], 1)
+        hung(o, 0.24 if name.startswith('cloaked') else 0.06)                # (a guard's lies over armour, which keeps its shape)
     for _ in range(fine):
         o['V'], o['F'], o['pat'] = refine(o['V'], o['F'], o['pat'])
         if 'Vc' in o:
