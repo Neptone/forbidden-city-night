@@ -740,7 +740,7 @@ def m_tile_y(name, hi=(0.57, 0.262, 0.032), lo=(0.37, 0.16, 0.02)):
     prof = b.math('FRACT', b.math('DIVIDE', uv[0], 10.0))
     dist = b.math('ABSOLUTE', b.math('SUBTRACT', b.math('MULTIPLY', prof, 10.0), 0.5))
     left = b.noise(b.comb(b.math('MULTIPLY', rib, 0.83), b.math('MULTIPLY', uv[1], 0.9), orand), 1.0, 4, 0.62)
-    crest = b.math('MULTIPLY', b.maprange(dist, 0.1, 0.17, 1.0, 0.0), b.maprange(left, 0.54, 0.6, 0.0, 1.0))
+    crest = b.math('MULTIPLY', b.maprange(dist, 0.1, 0.17, 1.0, 0.0), b.maprange(left, 0.6, 0.68, 0.0, 0.8))
     col, rough, sm = _fresh(b, col, rough, up=(0.05, 0.3), scale=0.5, extra=crest, sheltered=False)
     coat = 0.6 if sm is None else b.mixf(sm, 0.6, 0.0)
     bs = b.principled(base=col, rough=rough, coat=coat, coat_rough=0.11, spec=0.5, normal=nrm)
@@ -777,8 +777,10 @@ def m_tile_y_pan(name, hi=(0.4, 0.185, 0.024), lo=(0.24, 0.105, 0.014)):
         gn = b.sep(b.geom('Normal'))
         streak = b.noise(b.comb(b.math('MULTIPLY', uv[0], 2.6), b.math('MULTIPLY', uv[1], 0.22), b.n('ShaderNodeObjectInfo').outputs['Random']),
                          1.0, 3, 0.5)
-        # (seen only where the slab over them has gone: packed snow left lodged in some of the channels, in streaks)
-        sm = b.maprange(b.math('ADD', streak, b.math('MULTIPLY', b.math('SUBTRACT', b.noise(b.geom('Position'), 0.5, 3, 0.6), 0.5), 0.7)), 0.47, 0.53, 0.0, 1.0)
+        # (seen only where the slab over them has gone: a film of packed snow left lodged in nearly all the channels, so that the
+        # scoured part is a pinstripe of glaze and white and not a pattern of dashes; here and there it is worn through)
+        sm = b.maprange(b.math('ADD', streak, b.math('MULTIPLY', b.math('SUBTRACT', b.noise(b.geom('Position'), 0.35, 3, 0.6), 0.5), 0.6)), 0.3, 0.52, 0.0, 1.0)
+        sm = b.math('MULTIPLY', sm, b.maprange(b.noise(b.geom('Position'), 7.0, 4, 0.7), 0.3, 0.5, 0.45, 1.0))
         sm = b.math('MULTIPLY', sm, SNOW['amount'])
         fine = b.noise(b.geom('Position'), 3.0, 3, 0.5)
         sc = b.mixc(fine, SNOW['col'], tuple(c * 0.86 for c in SNOW['col']))

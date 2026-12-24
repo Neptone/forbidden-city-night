@@ -180,8 +180,19 @@ if piece == 'roof':                           # a roof on its own, its eave at z
     from fc import roof
     rb = core.MB()
     k_ = kw.get('kind', 'wudian')
-    roof.Roof(k_, 20.0, 12.0 if k_ != 'zanjian' else 20.0, 0.0, 2.6, scale=float(kw.get('scale', 1.0)), beasts=9, finial=k_ == 'zanjian',
-              skirt_t=0.4 if k_ == 'skirt' else None).build(rb, M=core.T(0, -628, 0))
+    r_ = roof.Roof(k_, 20.0, 12.0 if k_ != 'zanjian' else 20.0, 0.0, 2.6, scale=float(kw.get('scale', 1.0)), beasts=9, finial=k_ == 'zanjian',
+                   skirt_t=0.4 if k_ == 'skirt' else None)
+    r_.shelter = float(kw.get('shelter', 0.0))
+    r_.at(core.T(0, -628, 0))
+    if 'seed' in kw:                                                # (another place, another way the snow lies)
+        for q_ in range(int(kw['seed']), int(kw['seed']) + 60):     # the first from there on whose south slope has been scoured, unless any=1
+            r_.spot = (float(q_), 0.0)
+            pl_ = r_._lie(0)
+            bare_ = float(np.median(pl_['run'] - pl_['end']))
+            if 'any' in kw or 1.2 < bare_ < 0.4 * pl_['run']:
+                break
+        print('ROOF seed', q_, 'bare for', round(bare_, 2), 'm of', round(pl_['run'], 2))
+    r_.build(rb, M=core.T(0, -628, 0))
     ro = rb.obj('T_roof', roof.roof_mats('y'), C)
     print('ROOF verts', rb.n, 'ridge', [round(v, 2) for v in ro.dimensions])
 cam = env.camera('Cam', float(kw.get('lens', 28)))

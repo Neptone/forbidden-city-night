@@ -638,7 +638,8 @@ def snow_lip(mb, poly, z, gaps=(), inner=0.25, h=(0.11, 0.21), over=0.09, mat=0,
 def tread_snow(mb, cx, y_top, z0, z1, width, run=0.32, rise=0.15, direction=-1, yulu=0.0, lane=None, t=0.085, mat=0, seed=0):
     """Snow lying on the steps of a flight made by stairs() with the same measures: on each tread a soft slab as thick as a
     hand, banked against the riser behind it.  lane: half-width swept clear in the middle of each side of the flight (None:
-    nobody has swept it, only a line of feet has gone up)."""
+    nobody has swept it, only a line of feet has gone up).  The broom was not laid to a line: its margin wanders from step to
+    step, trails off in a film, and leaves a little in the corner under every riser."""
     from .core import rng, smoothstep
     r = rng(8200 + seed)
     n = max(1, int(round((z1 - z0) / rise)))
@@ -650,6 +651,10 @@ def tread_snow(mb, cx, y_top, z0, z1, width, run=0.32, rise=0.15, direction=-1, 
         end = np.ones(len(x))
         end[[1, 2, -3, -2]] = 0.55, 0.88, 0.88, 0.55
         mid, wob = (xa + xb) / 2, r.uniform(0, 6, 2)
+        edge = np.zeros((n, 2))                                              # how much farther in the margin lies on each step, at either side
+        for i in range(n):
+            edge[i] = (0.82 * edge[i - 1] if i else r.normal(0, 0.12, 2)) + r.normal(0, 0.075, 2)
+        edge = edge + r.normal(0, 0.05, (n, 2)) + (r.random((n, 2)) < 0.13) * r.uniform(0.1, 0.5, (n, 2)) - (r.random((n, 2)) < 0.1) * r.uniform(0.1, 0.3, (n, 2))
         for i in range(n):
             zt, y0 = z1 - i * rh, y_top + direction * i * run
             k = t * (0.7 + 0.45 * _noise1(r, x, 0.9) + 0.25 * _noise1(r, x, 0.23))
@@ -657,15 +662,19 @@ def tread_snow(mb, cx, y_top, z0, z1, width, run=0.32, rise=0.15, direction=-1, 
                 c = mid + 0.17 * (xb - xa) * math.sin(wob[0]) + 0.12 * math.sin(0.9 * i + wob[1]) + (0.11 if i % 2 else -0.11)
                 k = k * (0.2 + 0.8 * smoothstep(0.1, 0.2, np.abs(x - c) + 0.05 * (_noise1(r, x, 0.2) - 0.5)))
             else:                                                        # swept to a ragged margin
-                m = np.abs(x - mid) - lane + 0.3 * (_noise1(r, x, 0.5) - 0.5) + r.normal(0, 0.05)
-                k = k * smoothstep(-0.04, 0.22, m)
+                room = (xb - xa) / 2 - lane
+                m = np.abs(x - mid) - lane + np.where(x < mid, edge[i, 0], edge[i, 1]) * min(1.0, room / 0.45) + 0.42 * (_noise1(r, x, 0.45) - 0.5)
+                bits = np.clip(2.4 * _noise1(r, x, 0.13) - 0.7, 0, 1)
+                k = k * smoothstep(0.0, 0.5, m) ** 0.8 * (1 - 0.75 * (1 - bits) * smoothstep(0.34, 0.05, m)) + 0.011 * bits * smoothstep(-0.38, 0.02, m)
             e = np.minimum(x - xa, xb - x)
             k = k * (1.0 + 0.5 * np.exp(-(e / 0.18) ** 2))                          # drifted into the corners
             up = np.minimum(k * 1.3, rh - 0.03)
             o = np.ones_like(x)
             u = np.stack([0.004 * o, 0.09 * o, run * 0.7 * o, (run + 0.012) * o, run + 0.03 + 0.16 * k, run + 0.034 + 0.02 * k], 1)
-            zz = np.stack([up, k * 1.06, k, k * 0.86, k * 0.42, -0.012 * o], 1)
-            zz = np.where((k < 0.006)[:, None], -0.02, zz * end[:, None])
+            left = 0.045 * np.clip(1.9 * _noise1(r, x, 0.38) - 0.55, 0, 1) * (0.5 + 0.8 * _noise1(r, x, 0.1)) if lane is not None else 0.0 * o
+            zz = np.stack([np.maximum(up, left), np.maximum(k * 1.06, 0.25 * left), k, k * 0.86, k * 0.42, -0.012 * o], 1) * end[:, None]
+            zz[k < 0.004, 2:] = -0.02
+            zz[:, :2] = np.where(zz[:, :2] < 0.003, -0.02, zz[:, :2])
             zz[[0, -1]] = -0.02
             G = np.zeros((*u.shape, 3))
             G[..., 0] = x[:, None]
