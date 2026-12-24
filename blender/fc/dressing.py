@@ -487,7 +487,7 @@ def masts(name, P, coll_, seed=5, h=10.0, scale=0.9, yaw=None, power=95.0, low=3
     return n + len(big)
 
 
-def streamer(mb, x, y, z, w, L, yaw, r, col=(0.4, 0.235, 0.05), edge=(0.2, 0.024, 0.016), mat=0, wood=1, nu=15, nv=52):
+def streamer(mb, x, y, z, w, L, yaw, r, col=(0.4, 0.235, 0.05), edge=(0.2, 0.024, 0.016), mat=0, wood=1, nu=15, nv=52, deep=1.0):
     """幡: a length of silk hung from a small turned rod at (x, y, z), facing yaw: flat where it is sewn to
     the rod, falling into deep soft folds, swung a little by the night air, cut in three tails with tassels."""
     c, s_ = math.cos(yaw), math.sin(yaw)
@@ -503,7 +503,7 @@ def streamer(mb, x, y, z, w, L, yaw, r, col=(0.4, 0.235, 0.05), edge=(0.2, 0.024
     U, V = np.meshgrid(u, t, indexing='ij')
     amp = 0.012 + 0.105 * V ** 0.75
     fold = amp * (np.sin(2 * math.pi * (1.35 * U + 0.32 * V) + f[0]) + 0.5 * np.sin(2 * math.pi * (2.7 * U - 0.55 * V) + f[1]) +
-                  0.2 * np.sin(2 * math.pi * (5.1 * U + 1.3 * V) + f[2]))
+                  0.2 * np.sin(2 * math.pi * (5.1 * U + 1.3 * V) + f[2])) * deep
     # the cloth keeps its width, so where it folds it draws in
     half = w / 2 * (1 - 1.35 * amp / 0.117 * 0.3)
     way = 1.0 if math.sin(f[3]) > 0 else -1.0                # (never quite still: the foot of it drifts out and back on what wind there is)
@@ -515,7 +515,7 @@ def streamer(mb, x, y, z, w, L, yaw, r, col=(0.4, 0.235, 0.05), edge=(0.2, 0.024
     # three tails: the hem cut up between the points
     hem = np.abs(((U * 3) % 1.0) - 0.5) * 2
     P[..., 2] += np.where(V > 0.9, (V - 0.9) / 0.1, 0.0) * 0.32 * hem ** 1.4
-    band = (np.minimum(U, 1 - U) < 0.085) | (V < 0.02) | ((V > 0.86) & (V < 0.875)) | ((V > 0.045) & (V < 0.058))
+    band = (np.minimum(U, 1 - U) < 0.056 / w) | (V < 0.02) | ((V > 0.86) & (V < 0.875)) | ((V > 0.045) & (V < 0.058))
     C = np.ones((nu, nv, 4))
     C[..., :3] = np.where(band[..., None], np.array(edge), np.array(col))
     grid(mb, P, mat=mat, UV=np.stack([U * w, V * L], -1), smooth=True, vcol=C)
@@ -556,12 +556,13 @@ def tiandeng(name, P, coll_, seed=5, h=14.0, scale=1.35, low=6.3):
         for k in range(2):
             small.append(at(top + 1.3 * scale + 1.0 + 1.25 * k))
         bx, by = p[0] - 1.15 * c, p[1] - 1.15 * s_
-        w = 0.66
+        w = 1.12
         for sx in (-1, 1):                                                                                          # two cords to the rod
             q0, q1 = np.array([bx, by, z0]), np.array([bx + sx * w / 2 * c, by + sx * w / 2 * s_, z0 - 0.55])
             sweep(bm, [(-0.006, -0.006), (0.006, -0.006), (0.006, 0.006), (-0.006, 0.006)], [tuple(q0), tuple(q1)], mat=1)
-        streamer(bm, bx, by, z0 - 0.56, w, 5.4 + r.uniform(-0.4, 0.5), a + r.uniform(-0.4, 0.4), r,
-                 col=(0.4, 0.235, 0.05) if i % 2 == 0 else (0.29, 0.034, 0.022), edge=(0.2, 0.024, 0.016) if i % 2 == 0 else (0.36, 0.22, 0.06))
+        # (wide soft silk of one dye, its border only a shade darker: narrow, with a border of another colour, it was warning tape)
+        streamer(bm, bx, by, z0 - 0.56, w, 5.2 + r.uniform(-0.4, 0.5), a + r.uniform(-0.4, 0.4), r, nu=31, deep=1.9,
+                 col=(0.27, 0.032, 0.021) if i % 2 == 0 else (0.33, 0.2, 0.052), edge=(0.165, 0.02, 0.015) if i % 2 == 0 else (0.24, 0.135, 0.034))
     bm.obj(name + '_banners', [mats.mat('streamer_silk'), mats.mat('wood_dark')], coll_)
     hang(name + '_lan_s', np.array(small), coll_, 'shadeng', 'red', 0.62, seed + 1, power=14.0)
     return hang(name + '_lan', np.array(big), coll_, 'gongdeng', 'red', scale, seed, power=205.0)
@@ -1519,17 +1520,21 @@ def braziers(name, XY, coll_, power=52.0):
     sm = instance(name + '_smoke', proto_brazier_smoke(), P, None, r.uniform(0.85, 1.15, len(P)), C)
     camera_only(sm)
     camera_only(proto_brazier_smoke())
+    # A fire is a body of light half a man high.  Its glowing heart, level with the rim, lights hands, chests and chins from below
+    # and does not reach the ground near by; the tips of the flames look over the rim and lay a ring of light on the snow a step away.
     Ls = {}
     for w in np.unique(power):
-        L = Ls[w] = bpy.data.lights.new(name + '_fire', 'POINT')
-        L.energy = w * LIGHT_SCALE
-        L.color = (1.0, 0.4, 0.12)
-        L.shadow_soft_size = 0.26
-        near_softened(L, 1.5)
+        for q, (share, size, col) in enumerate(((0.75, 0.24, (1.0, 0.36, 0.1)), (0.85, 0.2, (1.0, 0.42, 0.13)))):
+            L = Ls[w, q] = bpy.data.lights.new(name + '_fire', 'POINT')
+            L.energy = share * w * LIGHT_SCALE
+            L.color = col
+            L.shadow_soft_size = size
+            near_softened(L, 1.0)
     for i, (x, y) in enumerate(XY):
-        lo = bpy.data.objects.new(f'{name}_fire_{i}', Ls[power[i]])
-        C.objects.link(lo)
-        lo.location = (x + 0.03, y - 0.04, 1.4)                                   # (in the tips of the flames: chins and hands are lit from below, and over the rim it reaches the snow a step away)
+        for q, z in enumerate((1.14, 1.52)):
+            lo = bpy.data.objects.new(f'{name}_fire_{i}{"ab"[q]}', Ls[power[i], q])
+            C.objects.link(lo)
+            lo.location = (x + 0.03, y - 0.04, z)
         people.FOOTFALL.append(('spot', float(x), float(y), 2.3, 0.95))
     return C
 
@@ -1586,15 +1591,16 @@ def proto_plume(v=0):
     return _p(('plume', v), make)
 
 
-def plumes(name, P, coll_, scale=(0.8, 1.25), seed=8):
-    """Smoke trailing from each point P (x, y, z of the louvre or chimney)."""
+def plumes(name, P, coll_, scale=(0.8, 1.25), seed=8, lit=0.0):
+    """Smoke trailing from each point P (x, y, z of the louvre or chimney).  lit: how strongly lamps standing at its foot shine into it."""
     P = np.asarray(P, float).reshape(-1, 3)
     r = rng(seed)
     g = r.integers(0, 3, len(P))
     for v in range(3):
         if (g == v).any():
             m = int((g == v).sum())
-            camera_only(instance(f'{name}_{v}', proto_plume(v), P[g == v], quat_z(r.normal(0, 0.12, m)), r.uniform(*scale, m), coll_))
+            camera_only(instance(f'{name}_{v}', proto_plume(v), P[g == v], quat_z(r.normal(0, 0.12, m)), r.uniform(*scale, m), coll_,
+                                 attrs={'lit': lit * r.uniform(0.6, 1.3, m)} if lit else None))
             camera_only(proto_plume(v))
 
 
@@ -1832,7 +1838,9 @@ def m_plume(name):
     uv = b.sep(b.coord('UV'))
     # (white with the frost it carries: as grey as the brazier's it was lost against the snow and the roofs; but thin and torn,
     # for a dense one drew a white stroke with a sharp edge across the town)
-    _smoke_out(b, *_smoke_line(b, uv[0], uv[1], tear=(0.17, 0.4, 0.58, 0.82), grow=0.07, die=1.25, most=0.74), shade=((0.5, 0.51, 0.53), (0.86, 0.87, 0.89)))
+    dens, roll = _smoke_line(b, uv[0], uv[1], tear=(0.17, 0.4, 0.58, 0.82), grow=0.07, die=1.25, most=0.74)
+    lit = b.math('MULTIPLY', b.attr('lit', 'INSTANCER', 'Fac'), b.math('POWER', b.maprange(uv[1], 0.0, 0.5, 1.0, 0.0), 1.6))
+    _smoke_out(b, dens, roll, fire=b.math('MULTIPLY', lit, b.maprange(roll, 0.3, 0.72, 0.5, 1.0)), shade=((0.5, 0.51, 0.53), (0.86, 0.87, 0.89)))
     m.blend_method = 'BLEND'
     return m
 

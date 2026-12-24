@@ -202,6 +202,8 @@ class Kit:
         """A swept way along the polyline P."""
         P = np.asarray(P, float)
         for a, b in zip(P[:-1], P[1:]):
+            s.nway = getattr(s, 'nway', 0) + 1
+            z_ = z + 0.0009 * (s.nway % 17)                       # (where two of them cross they must not lie in one plane)
             L = float(np.linalg.norm(b - a))
             u = (b - a) / max(L, 1e-6)
             n = np.array([-u[1], u[0]])
@@ -212,13 +214,46 @@ class Kit:
                 q = a_ + (b_ - a_) * i / k
                 end = 0.0 if i in (0, k) else 1.0
                 for d, r_ in ((-1.35, 0.0), (0.0, max(end, 0.45)), (1.35, 0.0)):
-                    V.append((*(q + n * hw * d), z))
+                    V.append((*(q + n * hw * d), z_))
                     c.append((r_, 0, 0, 1))
             F = [(3 * i + j, 3 * (i + 1) + j, 3 * (i + 1) + j + 1, 3 * i + j + 1) for i in range(k) for j in range(2)]
             F = [tuple(reversed(f)) for f in F] if np.cross(np.r_[u, 0], np.r_[n, 0])[2] < 0 else F
             F = [tuple(reversed(f)) for f in F] if np.cross(np.subtract(V[F[0][1]], V[F[0][0]]), np.subtract(V[F[0][2]], V[F[0][0]]))[2] < 0 else F
             cc = np.array(c, np.float32)
             s.P.add(np.array(V), F, col=cc[np.array(F).ravel()])
+
+    def ridges(s, a, b, hw, E, ways):
+        """What was shovelled off the way a-b, thrown out to either side of it: broken ridges, knee-high where the man stood longest,
+        with the gaps he left.  E: walls and buildings (m, 4); ways: all swept ways of the yard, [(a, b, half-width)], kept clear."""
+        from .core import grid
+        a, b, r = np.asarray(a, float), np.asarray(b, float), s.r
+        L = float(np.linalg.norm(b - a))
+        if L < 2.5:
+            return
+        u = (b - a) / L
+        n = np.array([-u[1], u[0]])
+        k = max(6, int(L / 0.5))
+        x = np.linspace(0, L, k + 1)
+        for sg in (-1, 1):
+            f = r.uniform(0, 6.28, 3)
+            h = 0.42 + 0.36 * np.sin(x * 0.8 + f[0]) + 0.3 * np.sin(x * 2.0 + f[1]) + 0.2 * np.sin(x * 4.3 + f[2]) + r.normal(0, 0.1, k + 1)
+            w = 0.42 + 0.3 * np.clip(h, 0, 1.2) + r.normal(0, 0.03, k + 1)
+            c = a + u * x[:, None] + n * (sg * (hw * 1.25 + w * 0.85 + 0.12 * np.sin(x * 1.3 + f[1])))[:, None]
+            if _blocked(c[:-1], c[1:], E).any() or _blocked(c[None, 0], c[None, -1], E).any():
+                continue
+            for (p, q, hq) in ways:                               # nobody heaps snow on another way
+                p, q = np.asarray(p, float), np.asarray(q, float)
+                d = q - p
+                t = np.clip(((c - p) @ d) / max(float(d @ d), 1e-6), 0, 1)
+                h = np.where(np.linalg.norm(c - p - t[:, None] * d, axis=1) < hq * 1.1 + w, 0.0, h)
+            h = 0.4 * np.clip(h, 0, 1.25) * np.clip(np.minimum(x, L - x) / 0.9, 0, 1) * r.uniform(0.75, 1.25)
+            if h.max() < 0.08:
+                continue
+            pr = np.array([(-1.0, -0.12), (-0.62, 0.55), (-0.2, 1.0), (0.3, 0.86), (0.7, 0.36), (1.0, -0.12)])
+            V = np.zeros((k + 1, len(pr), 3))
+            V[..., :2] = c[:, None] + n * (sg * pr[None, :, 0] * w[:, None])[..., None]
+            V[..., 2] = h[:, None] * pr[None, :, 1] * r.uniform(0.86, 1.14, (k + 1, len(pr))) - 0.03
+            grid(s.X, V, mat=2, smooth=True, flip=sg < 0)
 
     def walk(s, P, hw=0.5, w=0.42, wander=0.5, step=5.0):
         """Footprints along the polyline P (joined to fc.people.FOOTFALL)."""
@@ -1115,7 +1150,7 @@ def live(K):
             N.append((h['x'] + v * math.sin(h['rz']), h['y'] - v * math.cos(h['rz'])))
             t = USE.get(h['kind'], 0.5) * r.uniform(0.5, 1.5) * (1.5 if h['glow'] > 0 else 0.0 if r.random() < 0.3 else 0.75)
             use.append(t)
-            if h['glow'] <= 0 and h['kind'] in ('room', 'row', 'hall', 'rear', 'side') and r.random() < 0.13:
+            if h['glow'] <= 0 and h['kind'] in ('room', 'row', 'hall', 'rear', 'side') and r.random() < 0.26:
                 for o in h['hall'].C.objects:
                     if o.name.endswith('_body'):
                         o['glow'] = float(r.uniform(0.22, 0.45))
@@ -1162,10 +1197,27 @@ def live(K):
                 a = int(prev[a])
         # (people cut in behind one another: a walked line draws the next man onto it)
         # where somebody has charge of the yard the way most of them go has been swept down to the brick
-        sweep = not Y.swept and tot > 1.0 and r.random() < 0.6
+        sweep = not Y.swept and tot > 0.6 and r.random() < 0.85
+        clean = [(N[a], N[b], 0.5 + 0.12 * min(t, 2.0)) for (a, b), t in T_.items() if sweep and t > 0.24 * max(T_.values())]
+        # (and along the front of every room that is lived in, from its door to the end of its steps)
+        front = []
+        for k, h in zip(range(1, nd), solid):
+            if clean and use[k] > 0.4 and np.isfinite(far[k]):
+                e = np.array([math.cos(h['rz']), math.sin(h['rz'])]) * min(0.36 * h['w'], r.uniform(2.0, 5.5))
+                q = (N[k] - e * r.uniform(0.3, 1.0), N[k] + e * r.uniform(0.3, 1.0), r.uniform(0.55, 0.8))
+                if not _blocked(q[0][None], q[1][None], E).any():
+                    front.append(q)
+        for (p, q, hw_) in clean + front:
+            K.way([p, q], hw=hw_)
+        for i_, (p, q, hw_) in enumerate(clean):
+            K.ridges(p, q, hw_, E, [e for j_, e in enumerate(clean + front) if j_ != i_])
+        # a lantern left burning at the door most used
+        if tot > 0.8 and r.random() < 0.6:
+            k = 1 + int(np.argmax(np.where(np.isfinite(far[1:nd]), use[1:nd], -1.0)))
+            h = solid[k - 1]
+            v = h['d'] / 2 + 0.75
+            K.lamps.append((h['x'] + v * math.sin(h['rz']) + r.uniform(-1.5, 1.5) * math.cos(h['rz']), h['y'] - v * math.cos(h['rz']) + r.uniform(-1.5, 1.5) * math.sin(h['rz']), 3.05))
         for (a, b), t in T_.items():
-            if sweep and t > 0.42 * max(T_.values()):
-                K.way([N[a], N[b]], hw=0.5 + 0.12 * min(t, 2.0))
             K.walk([N[a], N[b]], hw=min(1.05, 0.32 + 0.3 * t ** 0.6), w=min(0.9, 0.3 + 0.32 * t ** 0.6), wander=0.3, step=4.0)
         if Y.gate and tot > 0:
             K.walk([Y.pt(Y.gu, 2.8), Y.pt(Y.gu, -3.2)], hw=min(1.2, 0.4 + 0.3 * tot ** 0.5), w=min(0.92, 0.38 + 0.3 * tot ** 0.5), wander=0.1, step=3.0)

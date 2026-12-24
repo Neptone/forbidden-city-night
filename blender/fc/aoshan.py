@@ -97,8 +97,11 @@ def m_scroll_silk(name):
     crease = b.maprange(b.noise(b.geom('Position'), 3.0, 4, 0.65), 0.3, 0.7, 0.7, 1.12)
     glow = b.math('MULTIPLY', b.math('ADD', 0.12, hot), b.math('MULTIPLY', b.maprange(ed, 0.0, 0.07, 0.3, 1.0), b.math('MULTIPLY', batten, crease)))
     glow = b.math('MULTIPLY', b.math('MULTIPLY', glow, b.maprange(rnd, 0.0, 1.0, 0.7, 1.25)), mats.flicker(b, 0.08, 0.15))
-    warm = b.mixc(1.0, b.vmath('MULTIPLY', c, c), b.mixc(b.math('MINIMUM', hot, 1.0), (0.9, 0.36, 0.09), (1.0, 0.62, 0.24)), 'MULTIPLY')
-    b.out(b.principled(base=b.vmath('MULTIPLY', c, (0.55, 0.5, 0.42)), rough=0.75, emit=warm, emit_s=b.math('MULTIPLY', glow, 1.35)))
+    # (ink and colour stand between the lamp and the eye: twice as dense as on a sheet looked at by day, and the lamps no brighter
+    # than lets one see what is painted - brighter, these were empty boxes of light)
+    dense = b.vmath('MULTIPLY', b.vmath('MULTIPLY', c, c), c)
+    warm = b.mixc(1.0, dense, b.mixc(b.math('MINIMUM', hot, 1.0), (0.9, 0.36, 0.09), (1.0, 0.58, 0.2)), 'MULTIPLY')
+    b.out(b.principled(base=b.vmath('MULTIPLY', c, (0.4, 0.36, 0.3)), rough=0.75, emit=warm, emit_s=b.math('MULTIPLY', glow, 0.85)))
     return m
 
 
@@ -529,7 +532,7 @@ def build(name, x, y, coll_, seed=11, wash=1.0):
             yi, yo = float(front(k, max(abs(px) - w / 2, 0.0))), float(front(k, abs(px) + w / 2))
             if px == 0.0:
                 yi = yo = float(front(k, w / 2, 0.02))
-            _screen(mb, px, pz, w, h, sg * ((yi + yo) / 2 + 0.17), sg, {1: (0, 2)[int(round(abs(px) / 3.45)) % 2], 2: 2, 3: 1, 4: 2}[k], int(r.integers(0, 5)), r,
+            _screen(mb, px, pz, w, h, sg * ((yi + yo) / 2 + 0.17), sg, {1: (0, 3)[int(round(abs(px) / 3.45)) % 2], 2: 2, 3: 1, 4: 2}[k], int(r.integers(0, 5)), r,
                     yaw=-sg * (1 if px >= 0 else -1) * math.atan2(yi - yo, w) * -1.0)
     # ── silk: swags under every terrace, knotted at the posts, in the five colours
     cols = [RED, GOLD_, RED, GREEN, RED, GOLD_, RED, BLUE]

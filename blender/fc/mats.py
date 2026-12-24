@@ -1947,7 +1947,7 @@ def m_lantern_wood(name):
 
 
 def m_lantern_yellow(name):
-    return m_lantern_silk(name, (1.0, 0.52, 0.10), 2.5)
+    return m_lantern_silk(name, (1.0, 0.45, 0.085), 2.6)
 
 
 def m_lantern_white(name):

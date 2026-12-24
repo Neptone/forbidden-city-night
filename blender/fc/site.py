@@ -568,7 +568,7 @@ def wumen(C):
     # passages turn north inside the platform; "three openings are seen, there are five")
     for sx in (-1, 1):
         parts.gate_platform(mb, 35, 12.5, h, [(-sx * 28.6, 4.6, 5.2)], 0, 1, 2, batter=0.35, M=T(sx * 50.5, -541.5, 0, -sx * math.pi / 2), parapet=True, mat_cap=3,
-                            square_front=True, door_at=0.11, mat_door=4, mat_base=5, mat_snow=6, blind=True, mat_vault=7)
+                            square_front=True, door_at=0.03, mat_door=4, mat_base=5, mat_snow=6, blind=True, mat_vault=7)
     mb.obj('Wumen_platform', M_mat(['wall_red', 'brick_gray', 'pave', 'ridge_y', 'gate_door', 'marble', 'snow', 'brick_vault']), C)
     hh = Hall('Wumen_tower', 0, yc, h + 0.5, bw=[5.2, 5.8, 6.4, 6.8, 7.6, 6.8, 6.4, 5.8, 5.2], bd=[4.4, 5.2, 5.6, 5.2, 4.4], ch=7.2, roof='wudian',
               double=True, gallery='around', dg=(2, 0.11), dg2=(3, 0.12), ove=2.2, ove2=2.7, plaque='wu_men', beasts=9, push=1.4, glow=0.06,
@@ -1647,7 +1647,8 @@ def festival(C, H, gates):
     # and in the great court before the 皇極殿 four 天燈 - a tall mast each with one big palace
     # lantern hoisted to the crossbar and a silk streamer, as the court set up for the New Year -
     # so the festival carries on through the 皇極門 and the court is not a dark, empty field
-    court = [(-31.0, -268.0, 0.0), (30.0, -271.0, 0.0), (-30.0, -177.0, 0.0), (31.5, -174.0, 0.0)]
+    # (the north-west one a little outside the flight of steps behind it, as the camera comes to rest: before it, mast, silk and steps were one tangle)
+    court = [(-31.0, -268.0, 0.0), (30.0, -271.0, 0.0), (-33.6, -175.0, 0.0), (31.5, -174.0, 0.0)]
     dressing.tiandeng('Tiandeng', court, L, seed=76)
     rack_pts = []
     # a festival archway of three bays spans the avenue, square to it: the tall middle bay over the 御路, a lower one
@@ -1667,7 +1668,7 @@ def festival(C, H, gates):
     # 4. a lantern hung in the mouth of every gate passage, before the shut doors: it is seen, and
     #    it lights the vermilion leaves, their gilt studs and the jambs (well above the knockers, which
     #    would burn out beside it)
-    dressing.door_lanterns('Wumen_door_lan', [(0, -503.6, 10.0), (-13, -503.6, 8.5), (13, -503.6, 8.5), (-39.6, -512.9, 7.4), (39.6, -512.9, 7.4)], L, 1.1, 0.9, seed=43,
+    dressing.door_lanterns('Wumen_door_lan', [(0, -503.6, 10.0), (-13, -503.6, 8.5), (13, -503.6, 8.5), (-38.35, -512.9, 7.4), (38.35, -512.9, 7.4)], L, 1.1, 0.9, seed=43,
                            power=[105.0, 68.0, 46.0, 9.0, 13.0], gain=[0.9, 0.5, 0.2, 0.2, 0.4])
     for (nm, yf, arches, drop, power) in (
             ('Duan', Y['duan'] - 11.8, [(0, 10.0), (-14, 8.5), (14, 8.5), (-27, 7.1), (27, 7.1)], 0.8, 70.0),

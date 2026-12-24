@@ -185,16 +185,27 @@ def build(C, trees_c=None):
 
 # ─────────────────────────────────────────────────────────── the market before the 大明門
 def m_awning(name):
-    """Reed mats and patched cloth over a stall (Col: its colour), the snow half swept off."""
+    """Reed mats and patched cloth over a stall (Col: its colour), most of the snow knocked off it, and the lamps beneath shining
+    through: seen from the air a night market is its lit roofs."""
     m = mats.new_mat(name)
     b = mats.NB(m.node_tree)
     pos = b.geom('Position')
     n = b.noise(pos, 2.2, 4, 0.65)
     col = b.mixc(1.0, b.attr('Col'), b.mixc(n, (0.55, 0.55, 0.55), (1.25, 1.2, 1.15)), 'MULTIPLY')
-    keep = b.maprange(b.math('ADD', b.noise(pos, 0.55, 4, 0.62), b.math('MULTIPLY', b.math('SUBTRACT', n, 0.5), 0.35)), 0.38, 0.52, 0.0, 1.0)
+    keep = b.maprange(b.math('ADD', b.noise(pos, 0.55, 4, 0.62), b.math('MULTIPLY', b.math('SUBTRACT', n, 0.5), 0.35)), 0.55, 0.68, 0.0, 1.0)
+    cloth = col
     col, rough, _ = mats._fresh(b, col, 0.85, up=(0.55, 0.8), scale=0.06, sheltered=False, extra=keep)
-    b.out(b.principled(base=col, rough=rough))
+    # light through the weave: strongest over the lamp at the front, none in the back wall or through what snow is left
+    obj = b.sep(b.coord('Object'))
+    rnd = b.n('ShaderNodeObjectInfo').outputs['Random']
+    near = b.math('MULTIPLY', b.maprange(obj[1], -2.0, 1.4, 1.0, 0.22), b.maprange(b.sep(b.geom('Normal'))[2], 0.3, 0.7, 0.12, 1.0))
+    near = b.math('MULTIPLY', b.math('MULTIPLY', near, b.maprange(rnd, 0.0, 1.0, 0.35, 1.25)), b.maprange(obj[2], 1.75, 1.95, 0.0, 1.0))
+    thin = b.mixc(1.0, b.mixc(0.35, cloth, (0.2, 0.15, 0.09)), (1.0, 0.46, 0.15), 'MULTIPLY')
+    b.out(b.principled(base=col, rough=rough, emit=thin, emit_s=b.math('MULTIPLY', b.math('MULTIPLY', near, b.math('SUBTRACT', 1.0, b.math('MULTIPLY', keep, 0.85))), AWNING_GLOW)))
     return m
+
+
+AWNING_GLOW = 4.2
 
 
 mats.m_awning = m_awning
@@ -205,7 +216,7 @@ def _stall(k):
     r = rng(300 + k)
     mb = MB()
     w, d, hf, hb = r.uniform(3.8, 4.8), r.uniform(2.4, 3.1), r.uniform(2.45, 2.75), r.uniform(1.9, 2.15)
-    mats_ = ((0.2, 0.155, 0.1, 1), (0.16, 0.13, 0.09, 1), (0.03, 0.06, 0.13, 1), (0.13, 0.02, 0.015, 1), (0.24, 0.21, 0.17, 1))
+    mats_ = ((0.24, 0.17, 0.095, 1), (0.3, 0.2, 0.08, 1), (0.035, 0.07, 0.15, 1), (0.22, 0.03, 0.02, 1), (0.32, 0.26, 0.18, 1))
     col = mats_[k % len(mats_)]
     for sx in (-1, 1):
         for (y, h) in ((-d / 2, hf), (d / 2, hb)):
@@ -243,7 +254,7 @@ def market(C, L):
     from .core import instance, quat_z
     r = rng(1368)
     protos = [_stall(k) for k in range(8)]
-    S, lamp, goods, items, steam = [], [], [], [], []
+    S, lamp, goods, items, steam, high, poles = [], [], [], [], [], [], MB()
     ys = [-1927.0, -1915.5, -1903.0, -1891.5, -1879.0, -1867.5]
     for j, y0 in enumerate(ys):
         up = j % 2                                        # two and two rows face one another across a lane; between the pairs their backs
@@ -264,13 +275,21 @@ def market(C, L):
                 s = np.array([math.cos(yaw), math.sin(yaw)])
                 p = np.array([cx, cy]) + f * (d / 2 + 0.25) + s * r.uniform(-0.3, 0.3) * w
                 lamp.append((*p, hf + 0.02))
+                if r.random() < 0.42:                     # a pole lashed to the corner of the stall, a string of lanterns down it: this is what one sees over the heads of the crowd
+                    e = np.array([cx, cy]) + f * (d / 2 + 0.1) + s * r.choice([-0.5, 0.5]) * w
+                    top = r.uniform(4.6, 6.2)
+                    boxz(poles, e[0] - 0.035, e[1] - 0.035, 0.0, e[0] + 0.035, e[1] + 0.035, top + 0.15)
+                    g = e + f * 0.42
+                    boxz(poles, min(e[0], g[0]) - 0.025, min(e[1], g[1]) - 0.025, top, max(e[0], g[0]) + 0.025, max(e[1], g[1]) + 0.025, top + 0.05)
+                    for q in range(int(r.integers(1, 4))):
+                        high.append((*g, top - 0.02 - 0.72 * q, float(q == 0)))
                 if k in (1, 6):                           # a seller of lanterns: his wares hang in two rows across the front
                     for q in np.linspace(-0.42, 0.42, 6):
                         for zz in (hf - 0.02, hf - 0.62):
                             if r.random() < 0.85:
                                 g = np.array([cx, cy]) + f * (d / 2 - 0.05 + r.normal(0, 0.05)) + s * q * w
                                 goods.append((*g, zz))
-                elif k in (3, 4) and r.random() < 0.6:    # a cook-stall
+                elif k in (3, 4, 5) and r.random() < 0.7:    # a cook-stall
                     steam.append((cx + 0.6 * f[0], cy + 0.6 * f[1], 1.1))
                 # the seller, and whoever has stopped before his stall
                 q = np.array([cx, cy]) - f * 0.35 + s * r.uniform(-0.25, 0.25) * w
@@ -320,8 +339,15 @@ def market(C, L):
     c = r.choice(['red', 'yellow', 'white', 'green'], len(goods), p=[0.4, 0.25, 0.2, 0.15])
     for col in ('red', 'yellow', 'white', 'green'):
         dressing.hang(f'Market_goods_{col}', goods[c == col], L, 'shadeng' if col != 'white' else 'gongdeng', col, 0.36, seed=len(col) + 9, power=0.0, gain=0.3)
-    if steam:
-        dressing.plumes('Market_steam', np.array(steam), C, scale=(0.12, 0.2), seed=31)
+    high = np.array(high)
+    poles.obj('Market_poles', [mats.mat('wood_dark')], C)
+    c = r.choice(['red', 'yellow'], len(high), p=[0.7, 0.3])
+    for col in ('red', 'yellow'):
+        for lead in (0.0, 1.0):                           # (one candle's light for each string)
+            q = (c == col) & (high[:, 3] == lead)
+            dressing.hang(f'Market_high_{col}_{int(lead)}', high[q, :3], L, 'shadeng', col, 0.6, seed=len(col) + 40 + int(lead), power=30.0 * lead, gain=1.0)
+    if steam:                                             # the breath of the cook-stalls, white over the lamps
+        dressing.plumes('Market_steam', np.array(steam), C, scale=(0.16, 0.3), seed=31, lit=0.5)
     # 東江米巷 and 西江米巷: lanterns in clusters on poles before the houses, no higher than a man can reach to light them,
     # thinning out away from the square
     P, posts = [], MB()
@@ -342,7 +368,7 @@ def market(C, L):
     c = r.choice(['red', 'yellow'], len(P), p=[0.7, 0.3])
     for col in ('red', 'yellow'):
         dressing.hang(f'Market_street_{col}', P[c == col], L, 'shadeng', col, 0.75, seed=17 + len(col), power=13.0, gain=1.5)      # (on snow in full moonlight a stronger candle only makes a white patch)
-    print(f'[market] stalls {len(S)}, people {len(items)}, lanterns {len(lamp)} + {len(goods)} for sale + {len(P)} in the street')
+    print(f'[market] stalls {len(S)}, people {len(items)}, lanterns {len(lamp)} + {len(high)} on poles + {len(goods)} for sale + {len(P)} in the street')
 
 
 LANE = (-1200.0, 1200.0, -1874.0, -1852.0)                # 江米巷, east and west of the square

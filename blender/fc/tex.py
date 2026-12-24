@@ -924,29 +924,43 @@ def lantern_silks(W=960, H=560, seed=5):
     U = W / H / 3
     ink, brown = (52, 38, 32), (92, 58, 40)
 
-    def twig(p, ang, ln, w, depth, u0):
-        pts = [np.array(p, float)]
-        for _ in range(4):
-            ang += rg.normal(0, 0.22)
-            pts.append(pts[-1] + ln / 4 * np.array([math.cos(ang), math.sin(ang)]))
-        pts = [np.array([min(max(q[0], u0 + 0.03), u0 + U - 0.03), q[1]]) for q in pts]
-        dragon.ribbon(pt, pts, w, w * 0.45, brown if depth else ink, ew=0, gold=False)
-        if depth < 2:
-            for k in (1, 2, 3, 4):
-                if rg.random() < 0.8:
-                    twig(pts[k], ang + rg.choice([-1, 1]) * rg.uniform(0.5, 1.0), ln * rg.uniform(0.4, 0.62), w * 0.5, depth + 1, u0)
-        for q in pts[1:]:
-            for _ in range(int(rg.integers(0, 3)) if depth else 1):
-                f = q + rg.normal(0, 0.012, 2)
-                R = rg.uniform(0.011, 0.02)
-                if not (u0 + 0.03 < f[0] < u0 + U - 0.03):
-                    continue
-                t0 = rg.uniform(0, 6)
-                for j in range(5):
-                    a = t0 + 2 * math.pi * j / 5
-                    pt.disc(f[0] + R * 0.62 * math.cos(a), f[1] + R * 0.62 * math.sin(a), R * 0.6, (196, 60, 52) if rg.random() < 0.75 else (232, 142, 122))
-                pt.disc(f[0], f[1], R * 0.24, (250, 214, 120))
-    twig((U * 0.12, 0.98), -1.15, 0.85, 0.017, 0, 0.0)
+    def flowers(q, n, spread):
+        for _ in range(n):
+            f = np.asarray(q) + rg.normal(0, spread, 2)
+            R = rg.uniform(0.013, 0.023)
+            if not (0.02 < f[0] < U - 0.02 and 0.02 < f[1] < 0.98):
+                continue
+            t0, tone = rg.uniform(0, 6), (188, 44, 40) if rg.random() < 0.72 else (226, 118, 100)
+            if rg.random() < 0.22:                                       # a bud
+                pt.disc(f[0], f[1], R * 0.55, tone)
+                continue
+            for j in range(5):
+                a = t0 + 2 * math.pi * j / 5
+                pt.disc(f[0] + R * 0.62 * math.cos(a), f[1] + R * 0.62 * math.sin(a), R * 0.6, tone)
+            pt.disc(f[0], f[1], R * 0.24, (250, 214, 120))
+
+    # an old plum: the trunk leans in from the foot of the picture, breaks back on itself and goes out at the head; its boughs
+    # fill the silk to either side, twigs shooting straight up from them, flowers in knots where they part
+    P = lambda L: [np.array([x * U, y]) for x, y in L]
+    trunk = P([(0.06, 1.02), (0.2, 0.86), (0.36, 0.76), (0.31, 0.62), (0.45, 0.5), (0.6, 0.4), (0.55, 0.28), (0.72, 0.17), (0.9, 0.1)])
+    boughs = [(P([(0.36, 0.76), (0.56, 0.73), (0.72, 0.64), (0.94, 0.62)]), 0.011), (P([(0.31, 0.62), (0.16, 0.52), (0.2, 0.4), (0.07, 0.3)]), 0.011),
+              (P([(0.6, 0.4), (0.76, 0.42), (0.86, 0.35), (0.95, 0.36)]), 0.009), (P([(0.55, 0.28), (0.38, 0.22), (0.3, 0.12), (0.14, 0.1)]), 0.009),
+              (P([(0.2, 0.86), (0.4, 0.92), (0.58, 0.88), (0.78, 0.92)]), 0.009)]
+    pt.disc(U * 0.8, 0.24, 0.085, (238, 208, 150))                       # (the full moon behind it)
+    dragon.ribbon(pt, trunk, 0.03, 0.008, ink, ew=0, gold=False)
+    for L, w in boughs:
+        dragon.ribbon(pt, L, w, w * 0.35, brown, ew=0, gold=False)
+        for q0, q1 in zip(L[:-1], L[1:]):
+            for t in rg.uniform(0.1, 0.95, 2):
+                q, up = q0 + (q1 - q0) * t, rg.uniform(0.05, 0.12)
+                e = q + np.array([rg.normal(0, 0.018), -up if rg.random() < 0.75 else up * 0.6])
+                dragon.ribbon(pt, [q, (q + e) / 2 + rg.normal(0, 0.006, 2), e], w * 0.38, 0.0015, brown, ew=0, gold=False)
+                flowers((q + e) / 2, int(rg.integers(1, 4)), 0.016)
+                flowers(e, 1, 0.004)
+        for q in L[1:]:
+            flowers(q, int(rg.integers(3, 6)), 0.024)
+    for q in trunk[2:]:
+        flowers(q, int(rg.integers(2, 5)), 0.028)
     # bamboo: jointed stems, leaves in downward sprays
     u0 = U
     for x, lean, tone in ((0.3, 0.1, (74, 108, 78)), (0.58, -0.05, (48, 82, 58)), (0.8, 0.06, (110, 138, 104))):
