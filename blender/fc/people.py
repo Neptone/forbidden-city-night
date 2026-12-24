@@ -101,11 +101,12 @@ def _gown(b, base, badge, skirt=False):
         col, rough = _dust(b, col, rough, thr=0.62, cover=0.2, scale=55.0)
     p = b.principled(base=col, rough=rough, normal=b.bump(relief, 0.55, 0.014), **({'metal': metal} if metal is not None else {}))
     # (a white sheen turned the blue robes grey under the lanterns: it takes the colour of the dye)
-    for nm, v_ in (('Sheen Weight', 0.1 if skirt else 0.14), ('Sheen Roughness', 0.45), ('Specular IOR Level', 0.16 if skirt else 0.2)):
+    # (the gloss of the silk itself has the colour of the light: near a lantern every shoulder and fold is edged with amber)
+    for nm, v_ in (("Sheen Weight", 0.2 if skirt else 0.14), ('Sheen Roughness', 0.4), ('Specular IOR Level', 0.42 if skirt else 0.32)):
         if nm in p.inputs:
             p.inputs[nm].default_value = v_
     if skirt:
-        p.inputs['Sheen Tint'].default_value = (0.16, 0.34, 1.0, 1.0)
+        p.inputs['Sheen Tint'].default_value = (0.8, 0.52, 0.5, 1.0)
     else:
         top = b.math('MAXIMUM', b.math('MAXIMUM', b.sep(base)[0], b.sep(base)[1]), b.math('MAXIMUM', b.sep(base)[2], 0.01))
         b.link(b.mixc(0.8, (1.0, 1.0, 1.0), b.vmath('DIVIDE', base, b.comb(top, top, top))), p.inputs['Sheen Tint'])
@@ -511,7 +512,7 @@ def _tread(k):
     F = [(i * n + j, (i + 1) * n + j, (i + 1) * n + (j + 1) % n, i * n + (j + 1) % n) for i in range(len(S) - 1) for j in range(n)]
     mb = MB()
     mb.add(V.reshape(-1, 3), F, smooth=True)
-    _TREADS[key] = mb.obj(key, [mats.mat('snow_bank')], proto_coll())
+    _TREADS[key] = mb.obj(key, [mats.mat('snow_tread')], proto_coll())
     return _TREADS[key]
 
 

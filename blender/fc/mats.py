@@ -400,6 +400,11 @@ def _snow_normal(b, m, nrm=None, amp=1.0, joint=None, trample=False, base=None):
     h = b.math('ADD', h, b.math('MULTIPLY', b.maprange(rip, 0.33, 0.67, 0.0, 1.0, 'SMOOTHSTEP'), 0.34))
     if joint is not None:
         h = b.math('SUBTRACT', h, b.math('MULTIPLY', joint, 0.022))
+    if hasattr(b, '_sw_edge'):                              # the layer ends in a rounded lip where the broom stopped, with a low, lumpy ridge of what it pushed there
+        out = b.math('MULTIPLY', b._sw_edge, -1.0)
+        ridge = b.math('MULTIPLY', b.maprange(out, 0.1, 0.34, 0.0, 1.0, 'SMOOTHSTEP'), b.maprange(out, 0.34, 0.95, 1.0, 0.0, 'SMOOTHSTEP'))
+        h = b.math('ADD', h, b.math('ADD', b.maprange(out, -0.05, 0.16, -0.5, 0.0, 'SMOOTHSTEP'),
+                                    b.math('MULTIPLY', ridge, b.maprange(b.noise(pos, 1.6, 4, 0.62), 0.3, 0.7, 0.05, 0.75))))
     sn = b.bump(h, 0.55 * amp, 0.16, **({} if base is None else {'normal': base}))
     if trample:
         sn = b.bump(b.math('SUBTRACT', 1.0, _footprints(b)), 0.4, 0.03, normal=sn)
@@ -501,12 +506,16 @@ def _swept(b):
         return b._sw
     pos = b.geom('Position')
     s = b.sep(pos)
-    w = b.math('MULTIPLY', b.math('SUBTRACT', b.noise(pos, 0.7, 4, 0.62), 0.5), 1.5)
-    acc = None
+    # (the sweeper follows no line: the edge wanders by a stride or two along the way, and is ragged by a hand's breadth)
+    w = b.math('ADD', b.math('MULTIPLY', b.math('SUBTRACT', b.noise(pos, 0.7, 4, 0.62), 0.5), 1.5),
+               b.math('MULTIPLY', b.math('SUBTRACT', b.noise(pos, 0.15, 2, 0.5), 0.5), 3.6))
+    acc = far = None
     for (x0, x1, y0, y1, turn) in SWEPT:
         mx = b.math('MINIMUM', b.math('SUBTRACT', s[0], x0), b.math('SUBTRACT', x1, s[0]))
         my = b.math('MINIMUM', b.math('SUBTRACT', s[1], y0), b.math('SUBTRACT', y1, s[1]))
-        t = b.maprange(b.math('ADD', b.math('MINIMUM', mx, my), w), -0.06, 0.12, 0.0, 1.0)
+        e = b.math('ADD', b.math('MINIMUM', mx, my), w)
+        far = e if far is None else b.math('MAXIMUM', far, e)
+        t = b.maprange(e, -0.06, 0.12, 0.0, 1.0)
         u, v = (s[0], s[1]) if turn == 0 else (s[1], s[0])
         # each sweep of the broom a shallow arc of fine parallel scratches
         row = b.math('FLOOR', b.math('MULTIPLY', v, 0.62))
@@ -516,12 +525,19 @@ def _swept(b):
         t = b.math('MULTIPLY', t, b.math('SUBTRACT', 1.0, left))
         acc = t if acc is None else b.math('MAXIMUM', acc, t)
     b._sw = acc
+    b._sw_edge = far                                       # (metres in from the edge of what was swept: _snow_normal heaps the broom's leavings along it)
     return acc
 
 
-def m_snow_bank(name):
+def m_snow_tread(name):
+    """The same snow turned over by feet: it never stands higher than a hand, so it keeps its own relief right down to the ground."""
+    return m_snow_bank(name, melt=False)
+
+
+def m_snow_bank(name, melt=True):
     """Snow shovelled off the ways into banks (fc.banks): where it runs out it is the very snow of the
-    court; as it rises it turns lumpy, greyer in the hollows, with grit carried up by the shovel."""
+    court; as it rises it turns lumpy, greyer in the hollows, with grit carried up by the shovel.
+    melt: its foot takes the light as the level ground does (under a low moon the slope would end in a hard, bright edge)."""
     m = new_mat(name)
     b = NB(m.node_tree)
     pos = b.geom('Position')
@@ -544,7 +560,10 @@ def m_snow_bank(name):
     h = b.math('ADD', b.math('MULTIPLY', clod, 0.42), b.math('MULTIPLY', b.noise(pos, 2.4, 2, 0.5), 1.0))
     h = b.math('ADD', b.math('MULTIPLY', h, up), b.math('MULTIPLY', face, b.math('MULTIPLY', scr, 0.6)))
     cw, cn = _sparkle(b, 1.0, 0.1)
-    b.out(b.principled(base=c, rough=0.66, normal=b.bump(h, 0.55, 0.05), coat=cw, coat_rough=0.03, **{'Coat Normal': cn}))
+    nrm = b.bump(h, 0.55, 0.05)
+    if melt:
+        nrm = b.vmath('NORMALIZE', b.mixc(b.math('MAXIMUM', b.maprange(s[2], 0.02, 0.13, 0.0, 1.0, 'SMOOTHSTEP'), face), (0.0, 0.0, 1.0), nrm))
+    b.out(b.principled(base=c, rough=0.66, normal=nrm, coat=cw, coat_rough=0.03, **{'Coat Normal': cn}))
     return m
 
 
@@ -1288,7 +1307,7 @@ def m_pave(name):
     # courts (from the air a wide court under an even sheet was a blank)
     al, ac = b.math('SUBTRACT', b.math('MULTIPLY', s[0], 0.011), b.math('MULTIPLY', s[1], 0.011)), b.math('ADD', b.math('MULTIPLY', s[0], 0.05), b.math('MULTIPLY', s[1], 0.05))
     worn = b.math('ADD', b.noise(b.comb(al, ac, 0.0), 1.0, 6, 0.62), b.math('MULTIPLY', b.math('SUBTRACT', b.noise(pos, 0.8, 4, 0.65), 0.5), 0.2))
-    c, rough, sm = _fresh(b, c, rough, up=(0.7, 0.9), scale=0.06, trample=True, swept=_swept(b), dust=0.92, extra=b.maprange(worn, 0.55, 0.7, 1.0, 0.36, 'SMOOTHSTEP'))
+    c, rough, sm = _fresh(b, c, rough, up=(0.7, 0.9), scale=0.06, trample=True, swept=_swept(b), dust=0.92, extra=b.maprange(worn, 0.55, 0.72, 1.0, 0.5, 'SMOOTHSTEP'))
     if sm is not None:
         sw = _swept(b)
         jn = b.math('MULTIPLY', b.maprange(jt, 0.25, 0.7, 0.0, 1.0), b.maprange(b.noise(pos, 1.4, 4, 0.62), 0.36, 0.56, 0.0, 0.9))

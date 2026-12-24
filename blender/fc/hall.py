@@ -95,7 +95,7 @@ class Hall:
             for c0, c1 in zip(cuts[:-1], cuts[1:]):
                 t = 0.35 + (c0 + c1) / 2
                 cxs, cys = ax + ux * t + nx * 0.02, ay + uy * t + ny * 0.02
-                wl = c1 - c0 - 0.02
+                wl = c1 - c0 - 0.007
                 slab((cxs, cys, (h0 + h1) / 2), (abs(ux) * wl + abs(nx) * 0.04, abs(uy) * wl + abs(ny) * 0.04, h1 - h0 - 0.012))
         for (qx, qy, sx, sy) in ((x0, y0, -1, -1), (x1, y0, 1, -1), (x1, y1, 1, 1), (x0, y1, -1, 1)):
             slab((qx - sx * 0.14, qy - sy * 0.14, (h0 + h1) / 2), (0.36, 0.36, h1 - h0))      # 角柱, 4 cm proud

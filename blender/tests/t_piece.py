@@ -98,7 +98,7 @@ if piece == 'bank':                           # the shovelled banks along a swep
     from fc import banks
     mb, L = core.MB(), []
     banks.bank(mb, 3.5, -648.0, -600.0, 0.0, 0, seed=int(kw.get('seed', 4)), lumps=L, close=[(-646.0, -615.0)])
-    mb.obj('T_bank', [mats.mat('snow_clod')], C)
+    mb.obj('T_bank', [mats.mat('snow_bank')], C)
     banks.clods('T_clods', L, C)
 if piece == 'carving':                        # a lantern post, a length of balustrade with its spouts
     from fc import parts, site

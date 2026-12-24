@@ -43,36 +43,36 @@ def office(mb, r, W, D, grand, bureaus, green, bare, lanes, night=0.0):
     y0, y1 = -D / 2, D / 2
     plain(_yard, W, D, 0.8, 3.6)
     # the front gate, three bays deep in the wall, with the porters' rooms either side and a pair of big lanterns
-    add(0.0, y0 + 3.4, 14.5 * grand, 8.4, 5.0, ov=1.0, win=False)
+    add(0.0, y0 + 3.6, 16.5 * grand, 9.4, 5.6, ov=1.2, win=False, rise=3.6)
     k0 = len(mb.V)
     gate_lanterns(mb, 0.0, y0 - 0.7, 0.0, z=3.5, sep=5.2)
     _tint(mb, k0, (0.85, 0, 0, 1))
     for sx in (-1, 1):
-        a = 7.8 * grand
+        a = 8.9 * grand
         L = (W / 2 - 1.0 - a) * r.uniform(0.62, 0.96)
         add(sx * (a + L / 2), y0 + 3.2, L, 5.0, 3.4, math.pi, lit=0.35 if r.random() < 0.5 else 0.03)
     # the middle of the plot, one court behind another
-    c = 23.0 * grand                                      # half its width
+    c = 26.5 * grand                                      # half its width
     ym = y0 + r.uniform(24.0, 28.0)
     yh = y1 - r.uniform(43.0, 47.0)
     for sx in (-1, 1):
         plain(_wall, sx * c - 0.3, y0 + 9.0, sx * c + 0.3, y1 - 0.8, 3.2)
         plain(_wall, min(sx * 9.6, sx * c), ym - 0.3, max(sx * 9.6, sx * c), ym + 0.3, 3.2)
-    add(0.0, ym, 18.5 * grand, 7.4, 4.7, ov=1.0, win=False)
+    add(0.0, ym, 22.0 * grand, 8.8, 5.3, ov=1.2, win=False, rise=3.3)
     add(-c + 4.2, (y0 + 9 + ym) / 2 + 1.0, ym - y0 - 14.0, 5.2, 3.4, math.pi / 2, lit=0.03)
     # galleries down both sides of the great court (周廡), and the great hall on its platform with a terrace before it
     L = yh - ym - 15.0
     for sx in (-1, 1):
         add(sx * (c - 4.0), ym + 7.5 + L / 2, L, 5.8, 3.8, -sx * math.pi / 2, lit=night if r.random() < 0.6 else 0.02)
-    hw = 29.0 * grand
-    plain(boxz, -hw / 2 - 1.6, yh - 8.6, 0.0, hw / 2 + 1.6, yh + 8.0, 1.0, mat=S_PAVE)
-    plain(boxz, -8.0, yh - 15.0, 0.0, 8.0, yh - 8.6, 0.85, mat=S_PAVE)
-    add(0.0, yh, hw, 13.6, 5.9, ov=1.5, rise=4.6, z=1.0, lit=0.02, bays=5 if grand < 1.02 else 7)
-    add(hw / 2 + 4.6, yh + 1.0, 7.6, 8.4, 4.0, lit=max(night, 0.02), bays=2, ridge_ends=False)       # 司務廳
-    add(-hw / 2 - 4.2, yh + 1.0, 6.4, 7.6, 3.8, lit=0.02, bays=2, ridge_ends=False)
+    hw = 33.0 * grand                                     # (it stands head and shoulders above everything else within the walls)
+    plain(boxz, -hw / 2 - 1.8, yh - 10.4, 0.0, hw / 2 + 1.8, yh + 9.2, 1.4, mat=S_PAVE)
+    plain(boxz, -9.5, yh - 16.0, 0.0, 9.5, yh - 10.4, 1.2, mat=S_PAVE)
+    add(0.0, yh, hw, 16.4, 6.7, ov=1.9, rise=6.3, z=1.4, lit=0.02, bays=5 if grand < 1.02 else 7)
+    add(hw / 2 + 5.4, yh + 1.0, 7.0, 8.0, 3.8, lit=max(night, 0.02), bays=2, ridge_ends=False)       # 司務廳
+    add(-hw / 2 - 5.0, yh + 1.0, 6.2, 7.2, 3.6, lit=0.02, bays=2, ridge_ends=False)
     # the rear hall between its guest rooms; kitchens and stores along the back
     yr = yh + 25.0
-    add(0.0, yr, 21.0 * grand, 9.6, 4.9, ov=1.2, rise=3.3, z=0.5, lit=night, bays=5)
+    add(0.0, yr, 24.0 * grand, 11.0, 5.4, ov=1.4, rise=4.0, z=0.6, lit=night, bays=5)
     for sx in (-1, 1):
         add(sx * (c - 3.7), yh + 17.5, 13.0, 5.4, 3.5, -sx * math.pi / 2, lit=0.4 * night)
     add(r.uniform(-2, 2), y1 - 4.2, 2 * c - r.uniform(5, 14), 5.6, 3.4, 0.0, lit=0.03)
@@ -89,6 +89,11 @@ def office(mb, r, W, D, grand, bureaus, green, bare, lanes, night=0.0):
                 plain(_wall, x - w / 2, ya - 0.25, x + w / 2, ya + 0.25, 2.8)
             if d < 15:
                 add(x, yb - 4.0, w - r.uniform(2, 6), 5.6, 3.6, lit=on)
+                continue
+            if r.random() < 0.24:                         # no bureau here but open ground: a stack-yard, a kitchen garden, old trees round a shed
+                add(x + r.uniform(-0.25, 0.25) * w, yb - 3.4, r.uniform(7.0, 11.0), 4.8, 2.9, lit=0.02, ridge_ends=False)
+                for _ in range(int(r.integers(2, 6))):
+                    (green if r.random() < 0.25 else bare).append((x + r.uniform(-0.42, 0.42) * w, ya + r.uniform(0.12, 0.7) * d))
                 continue
             add(x + r.uniform(-1, 1), yb - 4.4, min(w - 1.5, r.choice([14.0, 17.5, 21.0, 25.0])), r.uniform(6.2, 7.4), r.uniform(3.8, 4.3), lit=on)
             for q in (-1, 1):

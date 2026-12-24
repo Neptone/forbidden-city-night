@@ -68,6 +68,10 @@ def bank(mb, hw, y0, y1, z, mat, seed=0, skip=(), lumps=None, height=1.0, close=
             # both ends run out to nothing over a couple of metres
             end = smoothstep(0.0, 2.6, ys - a) * smoothstep(0.0, 2.6, b - ys)
             crest = (0.1 + 0.11 * noise1(r, ys, 5.0) + 0.07 * noise1(r, ys, 1.3)) * height
+            # who worked here: 0 the broom - a low, smooth roll of powder with a few crumbs on it; 1 the shovel - a high broken ridge of
+            # slabs and clods.  It changes every few paces (lump beside lump of one size, all the way along, read as a rope)
+            dug = smoothstep(0.32, 0.68, noise1(r, ys, 6.5))
+            crest = crest * (0.55 + 0.75 * dug)
             # trodden down where people stepped over
             for yc in np.arange(a + r.uniform(3, 12), b - 3, 21.0):
                 yc += r.uniform(-7, 7)
@@ -77,8 +81,8 @@ def bank(mb, hw, y0, y1, z, mat, seed=0, skip=(), lumps=None, height=1.0, close=
             edges = a - 0.4 + np.cumsum(np.clip(r.gamma(1.7, 0.4, int((b - a) / 0.3) + 6), 0.17, 2.2))
             k = np.searchsorted(edges, ys)
             mid = np.r_[a - 0.2, 0.5 * (edges[1:] + edges[:-1]), b + 0.2][np.clip(k, 0, len(edges))]
-            facet = r.normal(0, 0.035, len(edges) + 1)[np.clip(k, 0, len(edges))] + \
-                r.uniform(-0.16, 0.16, len(edges) + 1)[np.clip(k, 0, len(edges))] * (ys - mid)
+            facet = r.normal(0, 0.03, len(edges) + 1)[np.clip(k, 0, len(edges))] + \
+                (r.uniform(-0.15, 0.15, len(edges) + 1) * (r.random(len(edges) + 1) < 0.4))[np.clip(k, 0, len(edges))] * (ys - mid) * dug
             cut = -0.02 + 0.2 * noise1(r, ys, 9.0) ** 2 + 0.12 * noise1(r, ys, 1.9) + facet
             # cut nearly upright by most strokes, slumped where the next one broke it down
             face = 0.09 + 0.55 * smoothstep(0.3, 0.8, noise1(r, ys, 1.9)) + 0.08 * noise1(r, ys, 0.35)
@@ -88,8 +92,11 @@ def bank(mb, hw, y0, y1, z, mat, seed=0, skip=(), lumps=None, height=1.0, close=
             up = smoothstep(0.0, 1.0, d / face[:, None])
             dn = 1.0 - smoothstep(0.0, 1.0, (d - face[:, None] - top[:, None]) / out[:, None])
             h = crest[:, None] * up * dn
-            rough = (0.1 * (noise2(r, ys, D, 0.5, 0.4) - 0.5) + 0.075 * (noise2(r, ys, D, 0.22, 0.19) - 0.5)) * \
-                np.minimum(1.0, crest / 0.14)[:, None]
+            # broken into slabs of every size: plates with a steep edge here, crumbled between them
+            plates = noise2(r, ys, D, 0.8, 0.5)
+            plates = 0.6 * plates + 0.4 * np.floor(plates * 5.0) / 5.0
+            rough = (0.13 * (plates - 0.5) + 0.09 * (noise2(r, ys, D, 0.37, 0.3) - 0.5) + 0.06 * (noise2(r, ys, D, 0.19, 0.17) - 0.5)) * \
+                (np.minimum(1.0, crest / 0.14) * (0.18 + 1.1 * dug))[:, None]
             h = np.maximum(h + rough * up * dn, 0.0)
             # heaps left for the carts, here and there: one side, then the other
             piles = []
@@ -111,7 +118,7 @@ def bank(mb, hw, y0, y1, z, mat, seed=0, skip=(), lumps=None, height=1.0, close=
             P = np.zeros((len(ys), len(D), 3))
             P[..., 0] = sx * (hw + D[None, :])
             P[..., 1] = ys[:, None]
-            P[..., 2] = z + h - 0.035 * (h < 0.004)                          # where there is no bank it dips under the ground
+            P[..., 2] = z + h - 0.035 * (h < 0.012)                          # where there is no bank it dips under the ground
             grid(mb, P, mat=mat, smooth=True, flip=(sx > 0))
             if lumps is None:
                 continue
@@ -121,7 +128,9 @@ def bank(mb, hw, y0, y1, z, mat, seed=0, skip=(), lumps=None, height=1.0, close=
             i = at(yy)
             kind = r.random(n)
             dd = np.where(kind < 0.3, cut[i] + r.normal(-0.05, 0.12, n), cut[i] + face[i] * r.uniform(0.3, 1.0, n) + r.random(n) ** 1.7 * (top[i] + out[i] * 1.25))
-            rr = np.where(kind < 0.3, r.uniform(0.01, 0.036, n), np.clip(0.038 * np.exp(r.normal(0, 0.58, n)), 0.012, 0.115) * (0.6 + 2.6 * crest[i]))
+            rr = np.where(kind < 0.3, r.uniform(0.01, 0.036, n), np.clip(0.036 * np.exp(r.normal(0, 0.72, n)), 0.012, 0.17) * (0.5 + 2.6 * crest[i]))
+            use = r.random(n) < 0.14 + 0.86 * dug[i]                          # (few where the broom went)
+            yy, dd, rr = yy[use], dd[use], rr[use]
             for (yh, dc, R, ry) in piles:                                    # and heaped on the heaps
                 m = int(r.integers(26, 44))
                 t, q = r.uniform(0, 2 * math.pi, m), r.random(m) ** 0.7 * 1.3
@@ -147,10 +156,11 @@ def _proto_clod(v):
 
     def make():
         import bmesh
+        slab = v >= 7                                      # a plate of the crust, lying at a slant as it slid off the shovel
         r = rng(4100 + v)
         p = r.normal(size=(46, 3))
         p = p / (np.sum(np.abs(p) ** 3.6, 1) ** (1 / 3.6))[:, None]               # (toward a box)
-        p = p * r.uniform(0.86, 1.04, (46, 1)) * (1.0, r.uniform(0.62, 0.95), r.uniform(0.45, 0.72))
+        p = p * r.uniform(0.86, 1.04, (46, 1)) * ((1.35, r.uniform(0.8, 1.15), r.uniform(0.26, 0.36)) if slab else (1.0, r.uniform(0.62, 0.95), r.uniform(0.45, 0.72)))
         for _ in range(3):                                                          # spade cuts
             u = r.normal(size=3)
             u /= np.linalg.norm(u)
@@ -170,6 +180,9 @@ def _proto_clod(v):
         K, ph = r.normal(size=(9, 3)) * np.r_[[2.5] * 3, [6.0] * 3, [12.0] * 3][:, None], r.uniform(0, 6.3, 9)
         g = np.sin(V @ K.T + ph) @ np.r_[[0.05] * 3, [0.032] * 3, [0.018] * 3]
         V = V * (1.0 + g + r.normal(0, 0.012, len(V)))[:, None]
+        if slab:
+            a, c = r.uniform(0.15, 0.75), r.uniform(-0.3, 0.3)
+            V = V @ np.array([[1, 0, 0], [0, math.cos(a), math.sin(a)], [0, -math.sin(a), math.cos(a)]]) @ np.array([[math.cos(c), 0, math.sin(c)], [0, 1, 0], [-math.sin(c), 0, math.cos(c)]])
         bm.verts.index_update()
         mb = MB()
         mb.add(V, [tuple(w.index for w in f.verts) for f in bm.faces], mat=0, smooth=True)
@@ -183,8 +196,8 @@ def clods(name, L, C, seed=5):
     from .core import quat_z
     L = np.asarray(L, float).reshape(-1, 4)
     r = rng(seed)
-    k = r.integers(0, 7, len(L))
-    for v in range(7):
+    k = r.integers(0, 11, len(L))
+    for v in range(11):
         S = L[k == v]
         if len(S):
             instance(f'{name}_{v}', _proto_clod(v), S[:, :3], quat_z(r.uniform(0, 2 * math.pi, len(S))), S[:, 3], C)
