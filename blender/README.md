@@ -93,9 +93,16 @@ blender -b cache/fc_full.blend -P render/render_film.py -- --out frames_4k --res
 python render/soundtrack.py render/soundtrack.wav
 python render/assemble.py frames_4k film_4k.mp4 --codec libx265 --crf 16 --audio render/soundtrack.wav
 
-# without a GPU: render one frame in eight, make the others from them
+# without a GPU: render one frame in 8 to 16, make the others from them, shot by shot, and cut the film
+python render/make_film.py --blend cache/fc_full.blend --out film --res 3840x2160 --spp 4    # needs opencv-python-headless
+```
+
+`make_film.py` can be stopped at any moment and started again with the same command. It runs these three in turn for every
+shot, which can also be used by themselves:
+
+```bash
 python render/render_film.py --blend cache/fc_full.blend --out keys --res 1280x720 --spp 12 --keys 8
-python render/inbetween.py keys frames            # needs opencv-python-headless
+python render/inbetween.py keys frames --pack
 python render/assemble.py frames film.mp4 --audio render/soundtrack.wav
 ```
 
@@ -113,7 +120,10 @@ again with the same command: finished frames are kept, and empty ones it left be
 `fc/shots.py` or `fc/look.py`, `--rebake` uses it without building the scene again.
 
 Every shot is rendered by a process of its own, from a copy of the scene stripped of what it cannot see (`fc/cull.py`):
-8 to 12 GB of memory instead of more than 14. `--whole` keeps everything. `assemble.py` adds a title and an end card and, at
+8 to 12 GB of memory instead of more than 14. `--whole` keeps everything. A 4K picture would still not fit beside the scene
+in 16 GB, so without a GPU it is rendered in strips (`--strips`, three for 4K) whose raw layers go to disk; a last process,
+which knows nothing of the scene, joins and grades them (`render/strips.py`). `--keep-raw` keeps the layers, so that a changed
+grade costs seconds a frame and no rendering. `assemble.py` adds a title and an end card and, at
 the start of each shot, a small caption with the place and the hour; `--no-titles` and `--no-captions` leave
 them out. `--grain 2.2` sets the film grain, `--size 3840x2160` scales the cut.
 
@@ -159,5 +169,5 @@ The 4K master is therefore a GPU job. This repository includes everything needed
 | `fc/env.py`, `fc/look.py` | Sky, moon, render settings, compositor, look parameters |
 | `fc/shots.py` | The 11-shot camera tour: paths, the moon and light of each shot, captions |
 | `fc/cull.py` | What a shot can see: strips the scene for it before rendering, and thins every mesh to the detail the shot can show (`FINE`: as for a picture that many pixels wide) |
-| `render/` | `render_film.py` the frames, `inbetween.py` the frames between key frames, `assemble.py` cut and encoding, `soundtrack.py` the sound |
+| `render/` | `make_film.py` the whole film on one machine, `render_film.py` the frames, `strips.py` 4K frames in little memory, `inbetween.py` the frames between key frames, `assemble.py` cut and encoding, `soundtrack.py` the sound |
 | `tests/` | `t_piece.py` one object (`aoshan`, `figures row=a`, `mast`, `lantern`, `carving` …), `t_cloth.py` a draped robe in clay, `t_site.py` part of the palace (`what=wumen,moat,people …`), `t_review.py` the eight review angles, each a moment of the film (`raw=1` saves the layers before the grade, `whole=view` keeps what the stripping would remove), `t_grade.py` tries grades on such layers in a second, `t_film.py` stills from the tour, `t_path.py` what the camera comes close to on its way, `t_between.py` made frames against rendered ones |
