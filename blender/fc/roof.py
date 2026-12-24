@@ -434,8 +434,8 @@ class Roof:
             edge = run * (1 - rg.uniform(0.04, 0.11)) + wave(min(0.02 * run, 0.2), 14.0, 70.0) + steps(0.1 * small, 0.7, 3.2) + steps(0.02 * run, 2.0, 9.0)
         else:                                                       # scoured from a broad band under the ridge
             edge = run * (1 - rg.uniform(0.12, 0.24) * (0.4 + 0.6 * cosy)) + wave(min(0.03 * run, 0.3), 14.0, 80.0) + steps(0.12 * small, 0.6, 3.0) + steps(0.035 * run, 2.0, 10.0)
-        if own.random() < 0.09 and 1.5 < run < 9.0 and self.shelter <= 0.4:
-            # a room with a fire in it: over that room, and no farther along the roof, little is left but in the channels
+        if own.random() < 0.09 and 1.5 < run < 9.0 and self.shelter <= 0.4 and self.sc < 0.7:
+            # a room with a fire in it (never a gate or a great hall): over that room, and no farther along the roof, little is left but in the channels
             uc, wd = own.uniform(-0.75, 0.75) * uh, own.uniform(2.0, 5.0)
             dip = np.clip((np.abs(U - uc) + wave(0.35, 1.5, 6.0) - wd) / 1.6, 0.0, 1.0)
             low = run * own.uniform(0.25, 0.6) + steps(0.16 * small, 0.6, 2.4)
