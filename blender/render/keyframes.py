@@ -9,7 +9,7 @@ SENSOR = 36.0                       # mm, the width of the film (fc/env.py camer
 
 
 def read_exr(path):
-    """The one channel of an uncompressed float EXR."""
+    """An uncompressed EXR of half or whole floats: (h, w) if it has one channel, or (h, w, channels) in the order R, G, B, A."""
     b = open(path, 'rb').read()
     assert struct.unpack_from('<i', b)[0] == 20000630, path
     p, at = 8, {}
@@ -22,10 +22,21 @@ def read_exr(path):
     assert at['compression'] == b'\0', 'EXR must be uncompressed'
     x0, y0, x1, y1 = struct.unpack('<4i', at['dataWindow'])
     w, h = x1 - x0 + 1, y1 - y0 + 1
+    c, q, chans = at['channels'], 0, []
+    while c[q]:
+        e = c.index(b'\0', q)
+        chans.append((c[q:e].decode(), {1: 2, 2: 4}[struct.unpack_from('<i', c, e + 1)[0]]))     # (name, bytes a pixel)
+        q = e + 17
     first, = struct.unpack_from('<q', b, p + 1)
-    assert struct.unpack_from('<i', b, first + 4)[0] == 4 * w, 'one 32-bit channel expected'
-    a = np.frombuffer(b, np.uint8, h * (4 * w + 8), first).reshape(h, 4 * w + 8)[:, 8:]
-    return a.reshape(-1).view('<f4').reshape(h, w)
+    row = 8 + w * sum(n for _, n in chans)
+    assert struct.unpack_from('<i', b, first + 4)[0] == row - 8, path
+    a, o, out = np.frombuffer(b, np.uint8, h * row, first).reshape(h, row), 8, {}
+    for nm, n in chans:
+        out[nm.split('.')[-1]] = np.ascontiguousarray(a[:, o:o + n * w]).view('<f2' if n == 2 else '<f4').astype(np.float32)
+        o += n * w
+    if len(out) == 1:
+        return next(iter(out.values()))
+    return np.stack([out[k] for k in sorted(out, key='RGBA'.find)], -1)
 
 
 def nearness(folder, f):

@@ -1,8 +1,9 @@
 """Stills from the tour as the film will render them (camera, moon and people at their own frame).
 
-  python t_film.py <blend> <outdir> [at=S01@0.5,S03@1.0,...] [res=640x360] [spp=12]
+  python t_film.py <blend> <outdir> [at=S01@0.5,S03@1.0,...] [res=640x360] [spp=12] [rebake=1]
 
-Without `at`: every shot at a third and at its end.  Writes one PNG per still and sheet.png."""
+Without `at`: every shot at a third and at its end.  rebake=1: camera, light and grade as fc/shots.py and fc/look.py have them
+now, not as the .blend was built.  Writes one PNG per still and sheet.png."""
 import os
 import sys
 import time
@@ -25,6 +26,8 @@ for (s, t) in at:
         bpy.ops.wm.open_mainfile(filepath=blend)
         addon_utils.enable('cycles', default_set=True)
         sc = bpy.context.scene
+        if 'rebake' in kw:
+            shots.rebake()
         sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = w, h, 100
         sc.cycles.samples = int(kw.get('spp', 12))
         sc.render.use_persistent_data = True

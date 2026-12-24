@@ -106,8 +106,9 @@ if 'check' not in sys.argv:
     for d in (KEYS, FULL):
         shutil.rmtree(d, ignore_errors=True)
         os.makedirs(d)
-    fo = data_out(sc, FULL)
-    print('walkers', number_walkers(sc, os.path.join(KEYS, 'walk_T01.npz'), 1, n))
+    m = number_walkers(sc, os.path.join(KEYS, 'walk_T01.npz'), 1, n)
+    print('walkers', m)
+    fo = data_out(sc, FULL, m)
     path = {}
     for f in range(1, n + 1):
         u = (f - 1) / 24                                    # 5 m a second forward, 2 to the side, rising
@@ -118,7 +119,7 @@ if 'check' not in sys.argv:
         co.matrix_world = M
         key_frame(sc, fo, f)
     for f in sorted({*range(1, n, k), n}):
-        for nm in (f'f_{f:04d}.png', f'z_{f:04d}.exr', f'i_{f:04d}.exr'):
+        for nm in (f'f_{f:04d}.png', *(f'{c}_{f:04d}.exr' for c in 'ziar')):
             shutil.copy(os.path.join(FULL, nm), KEYS)
     json.dump(dict(fps=24, handle=0, step=1, keys=k, shots=[dict(name='T01', first=1, n=n, nominal=n)]), open(os.path.join(KEYS, 'shots.json'), 'w'))
     json.dump(path, open(os.path.join(KEYS, 'camera.json'), 'w'))

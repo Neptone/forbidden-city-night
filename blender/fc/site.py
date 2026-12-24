@@ -1523,7 +1523,7 @@ def festival(C, H, gates):
     #    it lights the vermilion leaves, their gilt studs and the jambs (well above the knockers, which
     #    would burn out beside it)
     dressing.door_lanterns('Wumen_door_lan', [(0, -503.6, 10.0), (-13, -503.6, 8.5), (13, -503.6, 8.5), (-39.6, -512.9, 7.4), (39.6, -512.9, 7.4)], L, 1.1, 0.9, seed=43,
-                           power=[52.0, 34.0, 22.0, 20.0, 30.0], gain=[0.9, 0.5, 0.2, 0.2, 0.5])
+                           power=[52.0, 34.0, 22.0, 5.0, 7.5], gain=[0.9, 0.5, 0.2, 0.2, 0.4])
     for (nm, yf, arches, drop, power) in (
             ('Duan', Y['duan'] - 11.8, [(0, 10.0), (-14, 8.5), (14, 8.5), (-27, 7.1), (27, 7.1)], 0.8, 70.0),
             ('Chengtian', Y['chengtian'] - 16.2, [(0, 10.75), (-14, 9.25), (14, 9.25), (-27, 7.75), (27, 7.75)], 0.9, 75.0),

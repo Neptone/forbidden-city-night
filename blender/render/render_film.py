@@ -17,6 +17,8 @@ Options
   --unseen X       with --keys: where one key frame shows more than this share of the picture that the one before could not see
                    (default 0.12; the camera passing close over a roof), render another half way, and so on down to every other frame
   --format PNG|EXR 16-bit PNG (default) or half-float EXR
+  --rebake         take the camera path, light and grade of every shot from fc/shots.py and fc/look.py as they are now, not as
+                   they were when the .blend was built
   --stale M        an empty frame older than M minutes (default 60) was left by a run that was stopped, and is rendered again;
                    0 when no other machine is at work on the same folder
 
@@ -56,6 +58,7 @@ def args_():
     ap.add_argument('--format', default='PNG')
     ap.add_argument('--stale', type=float, default=60.0)
     ap.add_argument('--whole', action='store_true')
+    ap.add_argument('--rebake', action='store_true')
     return ap.parse_args(argv)
 
 
@@ -74,48 +77,105 @@ def gpu(device):
     print(f'[render] {device}: {n} GPU device(s)')
 
 
-def data_out(sc, folder):
-    """Have the compositor write two more things beside each picture (plain float EXR, one channel each): the depth, and the
-    number of the walker that is seen (0: nobody); see key_frame()."""
-    sc.view_layers[0].use_pass_object_index = True
+def data_out(sc, folder, walkers=0):
+    """Have the compositor write more beside each picture (plain EXR files, see key_frame()): z, the depth; i, the number of the
+    walker that is seen (0: nobody); and if anybody walks, a, how much of the pixel walkers cover, and r, which point of their
+    bodies it shows (number_walkers())."""
+    vl = sc.view_layers[0]
+    vl.use_pass_object_index = True
     ng = sc.compositing_node_group
     fo = ng.nodes.new('CompositorNodeOutputFile')
     fo.directory = os.path.abspath(folder)
     f = fo.format
     f.media_type, f.file_format, f.color_mode, f.color_depth, f.exr_codec = 'IMAGE', 'OPEN_EXR', 'BW', '32', 'NONE'
     rl = next(n for n in ng.nodes if n.bl_idname == 'CompositorNodeRLayers')
-    for nm, sk in (('z', 'Depth'), ('i', 'Object Index')):
-        fo.file_output_items.new('FLOAT', nm)
+    for nm, sk in (('z', 'Depth'), ('i', 'Object Index')) + ((('a', 'fc_walk'), ('r', 'fc_rest')) if walkers else ()):
+        it = fo.file_output_items.new('RGBA' if nm == 'r' else 'FLOAT', nm)
+        if nm in 'ar':
+            it.override_node_format = True
+            g = it.format
+            g.media_type, g.file_format, g.color_mode, g.color_depth, g.exr_codec = 'IMAGE', 'OPEN_EXR', 'RGB' if nm == 'r' else 'BW', '16', 'NONE'
         ng.links.new(rl.outputs[sk], fo.inputs[nm])
     return fo
 
 
 def number_walkers(sc, path, first, n):
-    """Give everything that travels during the shot a number of its own (pass index), and write down where it is at every frame."""
+    """Give everything that travels during the shot a number of its own (pass index), and write down how it goes: for every walker
+    its mesh, its matrix and the weight of each pose of the stride at every frame; for every mesh its points at rest and how far
+    each pose takes them.  Two more passes tell in which pixels walkers are seen, and which point of the mesh at rest it is that
+    is seen there: with these render/inbetween.py knows where that point is at any other moment."""
+    from mathutils import Euler, Matrix, Vector
     from fc.shots import _fcurves
-    pos = [np.zeros((n, 3))]
-    for ob in sc.objects:
+    frames, mats, wts, which, meshes, names = range(first, first + n), [], [], [], [], {}
+    for ob in list(sc.objects):
         act = ob.animation_data and ob.animation_data.action
-        cs = [c for c in _fcurves(act) if c.data_path == 'location'] if act and ob.type == 'MESH' else []
-        if not cs:
+        cs = {(c.data_path, c.array_index): [c.evaluate(f) for f in frames] for c in _fcurves(act)} if act and ob.type == 'MESH' else {}
+        if not any(np.ptp(v) > 0.02 for (p, _), v in cs.items() if p == 'location'):
             continue
-        p = np.tile(np.array(ob.location, float), (n, 1))
-        for c in cs:
-            p[:, c.array_index] = [c.evaluate(f) for f in range(first, first + n)]
-        if np.ptp(p, axis=0).max() > 0.02:
-            pos.append(p)
-            ob.pass_index = len(pos) - 1
-    np.savez_compressed(path, pos=np.array(pos, np.float32))
-    return len(pos) - 1
+        at = lambda p, now: np.array([cs.get((p, a), [now[a]] * n) for a in range(3)]).T
+        L, R, S = at('location', ob.location), at('rotation_euler', ob.rotation_euler), at('scale', ob.scale)
+        mats.append([np.array(Matrix.LocRotScale(Vector(l), Euler(r, ob.rotation_mode), Vector(s)))[:3] for l, r, s in zip(L, R, S)])
+        me = ob.data
+        kb = me.shape_keys.key_blocks if me.shape_keys else []
+        rest = np.empty(3 * len(me.vertices), np.float32)
+        (kb[0].data if len(kb) else me.vertices).foreach_get('co', rest)
+        if 'fc_rest' not in me.attributes:
+            me.attributes.new('fc_rest', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', rest)
+        kind = (me.name.split('.')[0], len(rest))           # (every walker has a copy of the mesh for himself)
+        if kind not in names:
+            names[kind] = len(meshes)
+            P = []
+            for k in list(kb)[1:]:
+                co = np.empty_like(rest)
+                k.data.foreach_get('co', co)
+                P.append((co - rest).reshape(-1, 3))
+            meshes.append((rest.reshape(-1, 3), np.array(P, np.float32).reshape(-1, len(rest) // 3, 3)))
+        which.append(names[kind])
+        w = np.zeros((n, 8), np.float32)
+        act = len(kb) and me.shape_keys.animation_data and me.shape_keys.animation_data.action
+        curves = {c.data_path: c for c in _fcurves(act)} if act else {}
+        for j, k in enumerate(list(kb)[1:]):
+            c = curves.get(f'key_blocks["{k.name}"].value')
+            w[:, j] = [c.evaluate(f) for f in frames] if c else k.value
+        wts.append(w)
+        ob.pass_index = len(mats)
+        ob['fc_walk'] = 1.0
+        for m in {s.material for s in ob.material_slots if s.material}:
+            _walk_pass(m)
+    if mats:
+        vl = sc.view_layers[0]
+        for nm, ty in (('fc_walk', 'VALUE'), ('fc_rest', 'COLOR')):
+            if nm not in vl.aovs:
+                a = vl.aovs.add()
+                a.name, a.type = nm, ty
+    np.savez_compressed(path, mat=np.array(mats, np.float64).reshape(-1, n, 3, 4), weight=np.array(wts, np.float32).reshape(-1, n, 8), mesh=np.array(which, np.int32),
+                        **{f'rest{i}': r for i, (r, _) in enumerate(meshes)}, **{f'pose{i}': q.astype(np.float16) for i, (_, q) in enumerate(meshes)})
+    return len(mats)
+
+
+def _walk_pass(m):
+    """Have material m write the passes fc_walk (1 on a walker, 0 on anybody else who wears it) and fc_rest."""
+    nt = m.node_tree
+    if any(n.type == 'OUTPUT_AOV' and n.aov_name == 'fc_walk' for n in nt.nodes):
+        return
+    on, at, mul = nt.nodes.new('ShaderNodeAttribute'), nt.nodes.new('ShaderNodeAttribute'), nt.nodes.new('ShaderNodeVectorMath')
+    on.attribute_type, on.attribute_name = 'OBJECT', 'fc_walk'
+    at.attribute_name, mul.operation = 'fc_rest', 'SCALE'
+    nt.links.new(at.outputs['Vector'], mul.inputs[0])
+    nt.links.new(on.outputs['Fac'], mul.inputs['Scale'])
+    for nm, out, sk in (('fc_walk', on.outputs['Fac'], 'Value'), ('fc_rest', mul.outputs[0], 'Color')):
+        o = nt.nodes.new('ShaderNodeOutputAOV')
+        o.aov_name = nm
+        nt.links.new(out, o.inputs[sk])
 
 
 def key_frame(sc, fo, f, ext='png'):
-    """Render frame f as f_####.png, with z_####.exr and i_####.exr beside it."""
+    """Render frame f as f_####.png, with z_####.exr, i_####.exr and so on beside it."""
     sc.render.use_overwrite, sc.render.use_placeholder = True, False
     sc.render.filepath = os.path.join(fo.directory, f'f_{f:04d}.{ext}')
     fo.file_name = f'k_{f:04d}_'                        # (a still gets no frame number of its own)
     bpy.ops.render.render(write_still=True)
-    for c in 'iz':
+    for c in reversed([it.name for it in fo.file_output_items]):        # (z last: a frame that has it is complete)
         os.replace(os.path.join(fo.directory, f'k_{f:04d}_{c}.exr'), os.path.join(fo.directory, f'{c}_{f:04d}.exr'))
 
 
@@ -135,9 +195,11 @@ def taken(a, f, ext):
 def between_keys(a, span):
     """Frames half way between two key frames of a shot that have too little in common."""
     from keyframes import nearness, unseen
-    from fc.shots import camera_path
     done = [f for f in span if os.path.exists(os.path.join(a.out, f'z_{f:04d}.exr'))]
-    cams, out = camera_path(), []
+    if len(done) < 2:
+        return []
+    with open(os.path.join(a.out, 'camera.json')) as fh:
+        cams, out = {int(k): v for k, v in json.load(fh).items()}, []
     for p, q in zip(done, done[1:]):
         if q - p > 2:
             wp, wq = nearness(a.out, p), nearness(a.out, q)
@@ -148,10 +210,15 @@ def between_keys(a, span):
 
 def load(blend, a):
     """A fresh copy of the scene with this run's settings."""
-    from fc import env
+    from fc import env, shots
     bpy.ops.wm.open_mainfile(filepath=blend)
     addon_utils.enable('cycles', default_set=True)
     sc = bpy.context.scene
+    if a.rebake:
+        shots.rebake()
+    if a.keys:                                          # the way of the camera as it is in the scene, for inbetween.py
+        with open(os.path.join(a.out, 'camera.json'), 'w') as fh:
+            json.dump(shots.baked_path(), fh)
     sc.render.resolution_x, sc.render.resolution_y = (int(v) for v in a.res.lower().split('x'))
     sc.render.resolution_percentage = 100
     sc.cycles.samples = a.spp
@@ -185,9 +252,6 @@ def main():
             for (n, f, c), s in zip(shots.shot_frames(), shots.SHOTS)]
     with open(os.path.join(a.out, 'shots.json'), 'w') as fh:
         json.dump(dict(fps=shots.FPS, handle=shots.HANDLE, step=a.step, keys=a.keys, shots=edit), fh, indent=1)
-    if a.keys:
-        with open(os.path.join(a.out, 'camera.json'), 'w') as fh:
-            json.dump(shots.camera_path(), fh)
     want = [s.strip() for s in a.shots.split(',') if s.strip()]
     lo, hi = (int(v) for v in a.frames.split('-')) if a.frames else (1, 10 ** 9)
     t0 = time.time()
@@ -215,8 +279,8 @@ def main():
         if not a.keys:
             bpy.ops.render.render(animation=True)
             continue
-        fo = data_out(sc, a.out)
         m = number_walkers(sc, os.path.join(a.out, f"walk_{e['name'].split('_')[0]}.npz"), e['first'], e['n'])
+        fo = data_out(sc, a.out, m)
         print(f'[render] {m} walkers', flush=True)
         while todo:
             made = 0

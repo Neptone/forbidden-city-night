@@ -4,7 +4,7 @@ camera as keyframes (frame 1 .. N) so the .blend renders with `blender -b -a`.""
 import math
 import numpy as np
 import bpy
-from mathutils import Vector, Matrix
+from mathutils import Vector, Matrix, Euler
 from . import env
 from .site import Y
 
@@ -252,6 +252,15 @@ def cam_matrix(cam, tgt, roll=0.0):
     return M
 
 
+def _float(i, j, z):
+    """A camera carried by people is never quite still: a slow drift of a centimetre and a few hundredths of a degree, less
+    of it from the crane.  (offset of the camera in metres, of its aim in radians: each to the right and up)"""
+    t = j / FPS + 17.3 * i
+    a = [sum(m * math.sin(2 * math.pi * hz * t + 1.7 * k + p) for m, hz, p in ((1.0, 0.13, 0.4), (0.6, 0.31, 2.1), (0.3, 0.57, 4.4))) for k in range(4)]
+    g = 0.35 + 0.65 * (1.0 - ease(min(max((z - 12.0) / 20.0, 0.0), 1.0)))
+    return [0.008 * g * v for v in a[:2]] + [math.radians(0.045) * g * v for v in a[2:]]
+
+
 def camera_at(i, j):
     """Camera, target and lens at frame j (from 0) of shot i; past its end, through the handle, it keeps the speed it had."""
     s = SHOTS[i]
@@ -262,7 +271,42 @@ def camera_at(i, j):
         c1, t1, _ = shot_eval(s, 1.0 - 1.0 / n)
         ex = (min(u, 1.0 + HANDLE / max(n, 1)) - 1.0) * n
         cam, tgt = cam + (cam - c1) * ex, tgt + (tgt - t1) * ex
-    return cam, tgt, ln
+    d = tgt - cam
+    right = np.array([d[1], -d[0], 0.0]) / max(math.hypot(d[0], d[1]), 1e-6)
+    x, y, yaw, pitch = _float(i, j, cam[2])
+    move = right * x + np.array([0.0, 0.0, y])
+    return cam + move, tgt + move + np.linalg.norm(d) * (right * yaw + np.array([0.0, 0.0, pitch])), ln
+
+
+def baked_path():
+    """camera_path() as it stands in the open scene, where somebody may have moved the camera by hand."""
+    ob = bpy.data.objects['TourCam']
+    n = sum(k for _, _, k in shot_frames())
+    val = {('location', a): np.full(n, ob.location[a]) for a in range(3)}
+    val.update({('rotation_euler', a): np.full(n, ob.rotation_euler[a]) for a in range(3)})
+    val['lens', 0] = np.full(n, ob.data.lens)
+    seen = set()
+    for idb in (ob, ob.data):
+        act = idb.animation_data and idb.animation_data.action
+        if act and act.name not in seen:
+            seen.add(act.name)
+            for fc in _fcurves(act):
+                if (fc.data_path, fc.array_index) in val:
+                    val[fc.data_path, fc.array_index] = np.array([fc.evaluate(f) for f in range(1, n + 1)])
+    out = {}
+    for j in range(n):
+        M = Euler([val['rotation_euler', a][j] for a in range(3)], 'XYZ').to_matrix()
+        out[j + 1] = [[round(float(v), 7) for v in M[r]] + [round(float(val['location', r][j]), 7)] for r in range(3)] + [float(val['lens', 0][j])]
+    return out
+
+
+def rebake():
+    """Camera, light and grade of every shot anew from today's fc/shots.py and fc/look.py, in a scene built with older ones."""
+    from . import look
+    free_sky()
+    look.apply()
+    bpy.context.scene.timeline_markers.clear()
+    setup()
 
 
 def camera_path():

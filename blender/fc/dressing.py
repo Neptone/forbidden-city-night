@@ -1457,17 +1457,17 @@ def braziers(name, XY, coll_, power=120.0):
 
 def proto_plume(v=0):
     """Kitchen and chimney smoke on a still, freezing night: it climbs, cools, bends over at one level and
-    trails away downwind (to the south-east), widening until it is lost.  Unit: about 50 m long, 14 m high."""
+    trails away downwind (a little south of east), widening until it is lost.  Unit: about 62 m long, 13 m high."""
     def make():
         r = rng(640 + v)
         n, k = 34, 14
         t = np.linspace(0, 1, n)
-        rise = 12.5 * (1 - np.exp(-3.4 * t)) + 2.0 * t
-        run = 50.0 * t ** 1.9
+        rise = 8.5 * (1 - np.exp(-4.0 * t)) + 4.5 * t
+        run = 62.0 * t ** 1.55
         w = np.cumsum(r.normal(0, 0.22, n)) * t
-        a = math.radians(-42 + r.uniform(-7, 7))                      # downwind
+        a = math.radians(-14 + r.uniform(-8, 8))                      # downwind
         P = np.c_[run * math.cos(a) - w * math.sin(a), run * math.sin(a) + w * math.cos(a), rise + 0.35 * np.sin(9 * t + v) * t]
-        R = 0.4 + 2.5 * t ** 0.75 + 3.4 * t ** 1.5
+        R = 0.35 + 2.3 * t ** 0.75 + 4.6 * t ** 1.5
         d = np.gradient(P, axis=0)
         d /= np.linalg.norm(d, axis=1)[:, None]
         A = np.cross(d, (0.3, 0.9, 0.2))
@@ -1659,10 +1659,10 @@ def m_plume(name):
     b = mats.NB(m.node_tree)
     t = b.sep(b.coord('UV'))[1]
     pos = b.coord('Object')
-    n = b.noise(b.vmath('MULTIPLY', pos, (0.3, 0.3, 0.55)), 1.0, 5, 0.62, dist=0.8)
+    n = b.noise(b.vmath('MULTIPLY', pos, (0.16, 0.34, 0.5)), 1.0, 5, 0.62, dist=0.9)
     lw = b.n('ShaderNodeLayerWeight', Blend=0.5)
     core = b.math('POWER', b.math('SUBTRACT', 1.0, lw.outputs['Facing']), 1.2)
-    torn = b.maprange(n, b.maprange(t, 0.0, 1.0, 0.18, 0.42), b.maprange(t, 0.0, 1.0, 0.5, 0.68), 0.0, 1.0, 'SMOOTHSTEP')
+    torn = b.maprange(n, b.maprange(t, 0.0, 0.6, 0.18, 0.44), b.maprange(t, 0.0, 0.6, 0.5, 0.7), 0.0, 1.0, 'SMOOTHSTEP')
     fade = b.math('MULTIPLY', b.math('POWER', b.math('SUBTRACT', 1.0, t), 1.4), b.maprange(t, 0.0, 0.16, 0.45, 1.0))
     dens = b.math('MULTIPLY', b.math('MULTIPLY', core, torn), b.math('MULTIPLY', fade, 0.62))
     bs = b.n('ShaderNodeBsdfDiffuse', Color=(0.55, 0.56, 0.58, 1))
