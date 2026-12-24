@@ -1032,6 +1032,51 @@ def yulu_texture(W=640, H=1024, seed=4):
     return np.asarray(img).astype(float)
 
 
+def post_relief(W=1536, H=720, seed=5):
+    """雲龍望柱頭, the head of a balustrade post unrolled (once round it across, foot to crown up): a dragon wound once
+    and a third about the drum among 如意 clouds.  It closes on itself from right to left.  Red: the relief, 0 its ground
+    .. 1; green: the fine carving alone, what is left of it beside the broad forms the mesh has itself (0.5: nothing)."""
+    from . import dragon
+    S, U = 2, W / H
+    rg = np.random.default_rng(seed)
+    pt = _Paint(3 * W, H, S, (90, 90, 90))
+    w = W * S
+
+    def thrice(fn):
+        """Draw at three places a turn apart, what lies further along the turn on top."""
+        for k in (2, 1, 0):
+            fn(k * U)
+
+    def cut():
+        return np.asarray(pt.img.crop((w, 0, 2 * w, H * S)).resize((W, H), Image.LANCZOS)).astype(float)
+
+    def blur(a, q):
+        """Soft, round the drum without a seam."""
+        f = np.fft.rfft2(np.pad(a, ((H // 4, H // 4), (0, 0)), mode='edge'))
+        fy, fx = np.fft.fftfreq(H + 2 * (H // 4))[:, None], np.fft.rfftfreq(W)[None]
+        return np.fft.irfft2(f * np.exp(-2 * (math.pi * q) ** 2 * (fx ** 2 + fy ** 2)), s=(H + 2 * (H // 4), W))[H // 4:H // 4 + H]
+
+    def swell(m):
+        """A cut-out shape rounded off toward its edges: 0 there, 1 well inside."""
+        return np.mean([np.sqrt(np.clip(2 * blur(m, q) - 1, 0, 1)) for q in (4, 9, 17)], 0)
+    ground = cut()
+    q = np.linspace(0, 1, 34)
+    path = np.stack([0.05 + 1.33 * U * q, 0.86 - 0.6 * q + 0.085 * np.sin(2 * math.pi * 3.4 * q + 0.6)], 1)
+    for (u, v, R, sd) in [(rg.uniform(0, U), rg.uniform(0.06, 0.96), rg.uniform(0.042, 0.062), rg.choice((-1, 1))) for _ in range(46)]:
+        thrice(lambda o: dragon.cloud(pt, u + o, v, R, gold=dragon.GOLD, sd=sd))
+    c0 = cut()
+    thrice(lambda o: dragon.draw(pt, path + [o, 0], 0.062, head=1.05, up=(0, -1)))
+    c1 = cut()
+    lum = lambda c: (0.3 * c[..., 0] + 0.59 * c[..., 1] + 0.11 * c[..., 2]) / 255.0
+    mc = blur((np.abs(c0 - ground).max(-1) > 14).astype(float), 1.0)
+    md = blur((np.abs(c1 - c0).max(-1) > 10).astype(float), 1.6)
+    md = np.clip(md * 1.6 - 0.3, 0, 1)
+    h = mc * (0.16 + 0.26 * swell(mc) + 0.2 * (lum(c0) - 0.62))
+    hd = 0.3 + 0.52 * swell(md) + 0.26 * (lum(c1) - 0.62)
+    h = np.clip(blur(h * (1 - md) + hd * md, 1.3), 0, 1)
+    return np.stack([h, 0.5 + 0.5 * (h - blur(h, 9.0)), np.zeros_like(h)], -1) * 255.0
+
+
 def build_all(force=False):
     """Generate all textures (cached; all of them again once the code that draws them has changed)."""
     src = zlib.crc32(b''.join(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), f), 'rb').read() for f in ('tex.py', 'dragon.py')))
@@ -1074,6 +1119,8 @@ def build_all(force=False):
     if need('moon.png'):
         a = moon_texture()
         Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), 'RGBA').save(p('moon.png'))
+    if need('post_rel.png'):
+        save(post_relief(), 'post_rel.png')
     if need('yulu_hgt.png'):
         Image.fromarray(np.clip(yulu_texture(), 0, 255).astype(np.uint8), 'L').save(p('yulu_hgt.png'))
     for ch, nm in [('福', 'lan_fu'), ('壽', 'lan_shou'), ('喜', 'lan_xi')]:

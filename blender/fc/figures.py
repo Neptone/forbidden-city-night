@@ -693,7 +693,7 @@ def guard(v=0):
 POLES = {0: ((0.55, -0.85, 2.45), 0.10), 1: ((0.66, -1.1, 2.2), 0.16), 2: ((0.46, -0.72, 2.7), 0.06), 3: ((0.72, -1.0, 2.32), 0.2),
          4: ((-0.3, -0.93, 0.93), 0.02), 5: ((-0.21, 0.92, 2.02), 0.07)}
 BODY = {4: ('low_w', 'low_s'), 5: ('shoulder_w', 'shoulder_s')}
-CAP = {0: (0.55, 0), 1: (1.0, 1), 2: (None, 0), 3: (0.75, 1), 4: (1.0, 1), 5: (None, 0)}         # how far the gauze is tucked away (None: a round cap), fur over the ears
+CAP = {0: (0.55, 0), 1: (1.0, 1), 2: (None, 0), 3: (0.75, 1), 4: (1.0, 1), 5: (None, 0)}         # how far the gauze is tucked away (None: a round cap), fur over the ears (of those in the emperor's red alone: the others may not wear it)
 SIZE = {4: (0.15, 0.33)}
 
 
@@ -750,7 +750,7 @@ def _bearer(v, rank, name, phase):
         yuanmao(f, M)
     else:
         pingjin(f, M, sway=0.0 if phase is None else math.sin(ph) * (1 - CAP[v][0]), tuck=CAP[v][0])
-    if CAP[v][1]:
+    if rank and CAP[v][1]:
         _flaps(f.mb, M, -0.062, 0.05, hairs=200)
         f.mark((0.0, 0.0, 2.0))
     collar(f, J, 'wrap')

@@ -2,6 +2,7 @@
 platforms (须弥座 / 三台), railings (栏杆), stairs, arched gate platforms (墩台)."""
 import math
 import numpy as np
+from PIL import Image
 import bpy
 from mathutils.geometry import tessellate_polygon
 from mathutils import Matrix, Vector
@@ -394,37 +395,31 @@ def _carved_post(s=1.0, snow=True, sm=1):
         for (cx, cz, sx, sz) in ((-0.088, 0.57, 0.034, 0.672), (0.088, 0.57, 0.034, 0.672), (0.0, 0.923, 0.21, 0.034), (0.0, 0.217, 0.21, 0.034)):
             box(mb, (cx * s, -f * s, cz * s), (sx * s, 0.018 * s, sz * s), M=M)
     lathe(mb, [(0.115 * s, h * s), (0.142 * s, (h + 0.03) * s), (0.118 * s, (h + 0.065) * s), (0.086 * s, (h + 0.08) * s), (0.084 * s, (h + 0.105) * s),
-               (0.118 * s, (h + 0.125) * s), (0.138 * s, (h + 0.155) * s), (0.13 * s, (h + 0.185) * s), (0.1 * s, (h + 0.195) * s)], n=16)
-    # the head (雲龍望柱頭): a drum with a rounded crown, a dragon winding twice round it among cloud scrolls
-    nz, na = 32, 52
-    t = np.linspace(0, 1, nz)
-    a = np.linspace(0, 2 * math.pi, na + 1)
+               (0.118 * s, (h + 0.125) * s), (0.138 * s, (h + 0.155) * s), (0.13 * s, (h + 0.185) * s), (0.1 * s, (h + 0.195) * s)], n=28)
+    # the head (雲龍望柱頭): a drum with a rounded crown, a dragon wound about it among clouds.  The mesh carries the
+    # broad forms of the relief (tex.post_relief), the marble its fine lines (u = 50 + once round the drum)
+    nz, na = 38, 72
+    with Image.open(mats.T('post_rel.png')) as im:
+        R = np.asarray(im.split()[0].resize((na, nz), Image.BOX), float)[::-1] / 255.0
+    R = np.hstack([R, R[:, :1]])
+    t, a = (np.arange(nz) + 0.5) / nz, 2 * math.pi * (np.arange(na + 1) + 0.5) / na
+    t, R = np.r_[0.0, t, 1.0], np.vstack([R[:1], R, R[-1:]])
     A, Tt = np.meshgrid(a, t)
     r0 = np.interp(t, [0, 0.04, 0.1, 0.5, 0.78, 0.88, 0.95, 0.985, 1.0], [0.1, 0.114, 0.119, 0.123, 0.118, 0.103, 0.072, 0.036, 0.0])
-    q = np.linspace(0, 1, 160)
-    bx, bz = 2 * math.pi * 1.3 * q, 0.16 + 0.56 * q + 0.13 * np.sin(2 * math.pi * 3.2 * q)              # its body, once round and a third, in deep coils
-    wid = 0.05 * np.interp(q, [0, 0.12, 0.6, 0.93, 1], [0.35, 0.8, 1.0, 0.9, 1.25])
-    R = np.zeros_like(A)
-    U = A * 0.123 / 0.36                                              # both directions in the same unit (drum heights)
-    P2 = 2 * math.pi * 0.123 / 0.36
-    for x_, z_, w_, q_ in zip(bx * 0.123 / 0.36, bz, wid, q):
-        du = (U - x_ + P2 / 2) % P2 - P2 / 2
-        d2 = (du ** 2 + (Tt - z_) ** 2) / w_ ** 2
-        R = np.maximum(R, np.sqrt(np.maximum(0.0, 1 - d2)) * (0.9 + 0.1 * math.cos(q_ * 260)))
-    rs = np.random.default_rng(7)
-    for _ in range(60):                                                # curls of cloud in the gaps
-        x_, z_, w_ = rs.uniform(0, P2), rs.uniform(0.05, 0.9), rs.uniform(0.035, 0.065)
-        du = (U - x_ + P2 / 2) % P2 - P2 / 2
-        d = np.sqrt(du ** 2 + (Tt - z_) ** 2) / w_
-        R = np.maximum(R, 0.62 * np.sqrt(np.maximum(0.0, 1 - d ** 2)) * (0.75 + 0.25 * np.cos(d * 7)))
-    rr = r0[:, None] + 0.0125 * (R - 0.3) * np.minimum(1.0, 9 * Tt * (1 - Tt) ** 0.7)
-    rr[:, -1] = rr[:, 0]
+    rr = r0[:, None] + 0.017 * (R - 0.35) * np.minimum(1.0, 9 * Tt * (1 - Tt) ** 0.7)
     P = np.stack([rr * np.cos(A) * s, rr * np.sin(A) * s, (h + 0.195 + 0.36 * Tt) * s], -1)
-    grid(mb, P, smooth=True, flip=True)
+    grid(mb, P, smooth=True, flip=True, UV=np.stack([50.0 + A / (2 * math.pi), Tt], -1))
     if snow:
+        # a cap of snow, blown thinner on one side, its rim uneven
         zt = h + 0.195 + 0.36
-        lathe(mb, [(0.0, (zt - 0.05) * s), (0.082 * s, (zt - 0.052) * s), (0.094 * s, (zt - 0.03) * s), (0.083 * s, (zt + 0.008) * s),
-                   (0.05 * s, (zt + 0.034) * s), (0.0, (zt + 0.043) * s)], n=11, mat=sm, c=(0.008 * s, 0.012 * s, 0))
+        a = np.linspace(0, 2 * math.pi, 25)
+        lean = 0.5 + 0.5 * np.sin(a + 0.7)
+        rows = []
+        for (r_, z_, k) in ((0.1, -0.075, 1.0), (0.111, -0.055, 0.8), (0.107, -0.026, 0.5), (0.086, 0.006, 0.2), (0.05, 0.03, 0.0), (0.0, 0.04, 0.0)):
+            q = r_ * (1 + 0.05 * np.sin(3 * a + 1.0) + 0.03 * np.sin(5 * a)) * (0.92 + 0.1 * lean)
+            rows.append(np.stack([(q * np.cos(a) + 0.006) * s, (q * np.sin(a) + 0.008) * s,
+                                  (zt + z_ + k * (0.03 * (1 - lean) + 0.007 * np.sin(4 * a + 2.0))) * s], -1))
+        grid(mb, np.array(rows), mat=sm, smooth=True, flip=True)
     return mb
 
 
@@ -452,12 +447,12 @@ def _carved_panel(s=1.0, snow=True, sm=1, nom=1.32):
     box(mb, (0, 0, 0.612 * s), (1.0, 0.15 * s, 0.045 * s))
     for cx, half in ((0.0, 0), (-0.5, 1), (0.5, -1)):                    # a vase in mid-span, half a vase at each post
         S = Matrix.Diagonal((X, 1.0, 1.0, 1.0))
-        lathe(mb, [(0.05 * s, 0.63 * s), (0.036 * s, 0.655 * s), (0.066 * s, 0.705 * s), (0.07 * s, 0.735 * s), (0.04 * s, 0.78 * s), (0.05 * s, 0.8 * s)],
-              n=10, M=T(cx, 0, 0) @ S)
+        lathe(mb, [(0.05 * s, 0.63 * s), (0.036 * s, 0.655 * s), (0.05 * s, 0.675 * s), (0.066 * s, 0.705 * s), (0.071 * s, 0.735 * s), (0.056 * s, 0.76 * s), (0.04 * s, 0.78 * s),
+                   (0.05 * s, 0.8 * s)], n=16, M=T(cx, 0, 0) @ S)
         for dx, rr in ((-0.105, 0.045), (0.0, 0.056), (0.105, 0.045)):
             if half and dx * half < 0:
                 continue
-            lathe(mb, [(0.0, -1.0), (0.6, -0.8), (1.0, 0.0), (0.7, 0.7), (0.0, 1.0)], n=8,
+            lathe(mb, [(0.0, -1.0), (0.45, -0.9), (0.8, -0.6), (1.0, 0.0), (0.82, 0.57), (0.5, 0.87), (0.0, 1.0)], n=12,
                   M=T(cx + dx * X, 0, 0.815 * s) @ Matrix.Diagonal((rr * 1.25 * X, 0.055 * s, 0.036 * s, 1.0)))
     ring = [(0.068 * s * math.cos(a), 0.06 * s * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 10, endpoint=False)]
     sweep(mb, ring, [(-0.5, 0, 0.895 * s), (0.5, 0, 0.895 * s)], up=(0, 0, 1), smooth=True, caps=False)

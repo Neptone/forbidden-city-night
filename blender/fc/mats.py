@@ -1072,10 +1072,11 @@ def m_marble(name):
 def m_marble_rail(name):
     """The balustrades of the same stone: cut new for the halls of 1627, and rubbed clean by hands and sleeves since -
     white by moonlight against the stained bases under them."""
-    return _marble(name, (0.86, 0.84, 0.79), (0.76, 0.735, 0.68), 0.42)
+    return _marble(name, (0.86, 0.84, 0.79), (0.76, 0.735, 0.68), 0.42, heads=True)
 
 
-def _marble(name, hi, lo, grime):
+def _marble(name, hi, lo, grime, heads=False):
+    """heads: the posts' heads are of it too, with their dragon in relief (parts._carved_post)."""
     m = new_mat(name)
     b = NB(m.node_tree)
     pos = b.geom('Position')
@@ -1107,11 +1108,20 @@ def _marble(name, hi, lo, grime):
     c = b.mixc(b.maprange(n2, 0.55, 0.8, 0, 0.3 * grime), c, (0.33, 0.32, 0.295))
     pit = b.maprange(b.noise(pos, 19.0, 3, 0.6), 0.6, 0.72, 0.0, 1.0)
     c = b.mixc(b.math('MULTIPLY', pit, 0.5 * grime), c, (0.18, 0.17, 0.15))
+    cut = None
+    if heads:                                      # what the chisel left: soot in the ground of the relief, its fine lines as bump
+        uv = b.coord('UV')
+        on = b.math('GREATER_THAN', b.sep(uv)[0], 49.5)
+        rel = b.sep(b.img(T('post_rel.png'), uv, colorspace='Non-Color'))
+        c = b.mixc(b.math('MULTIPLY', on, b.maprange(rel[0], 0.05, 0.5, 0.5, 0.0)), c, (0.2, 0.186, 0.163))
+        near = b.maprange(b.n('ShaderNodeCameraData').outputs['View Distance'], 9.0, 30.0, 1.0, 0.0)
+        cut = b.bump(rel[1], 1.0, 0.034)
+        b.set(cut.node.inputs['Strength'], b.math('MULTIPLY', on, near))
     c, rough, sm = _fresh(b, c, b.maprange(n2, 0, 1, 0.5, 0.75), up=(0.72, 0.9), holes=0.04, scale=0.3, swept=_swept(b))
     cw, cn = _sparkle(b, sm)
     kw = {} if cn is None else {'Coat Normal': cn}
     h = b.math('SUBTRACT', b.math('ADD', n2, b.math('MULTIPLY', b.noise(pos, 2.2, 4, 0.6), 1.2)), b.math('MULTIPLY', pit, 0.6))
-    b.out(b.principled(base=c, rough=rough, normal=b.bump(h, 0.35, 0.012), coat=cw, coat_rough=0.03, **kw))
+    b.out(b.principled(base=c, rough=rough, normal=b.bump(h, 0.35, 0.012, normal=cut), coat=cw, coat_rough=0.03, **kw))
     return m
 
 
