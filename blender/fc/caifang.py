@@ -194,8 +194,9 @@ def stand(name, x, y, z, C, seed=77):
     r = rng(seed)
     mb = MB()
     inner, outer = 2.55, 5.3                                 # (the raised walkway is 12 m wide)
-    z1, rise = 4.35, 0.88                                    # the first rail, clear of the lanterns carried through underneath
-    H = {inner: z1 + 6 * rise + 0.5, outer: z1 + 3 * rise + 0.5}
+    z1 = 4.35                                                # the first rail, clear of the lanterns carried through underneath
+    Z = z1 + np.r_[0.0, np.cumsum((1.12, 0.98, 1.05, 0.84, 0.78, 0.72))]        # the tiers draw closer as they rise
+    H = {inner: Z[6] + 0.5, outer: Z[3] + 0.5}
     boughs, L = [], []
     for px in (-outer, -inner, inner, outer):
         h = H[abs(px)]
@@ -210,25 +211,53 @@ def stand(name, x, y, z, C, seed=77):
         lash(mb, (px, 0, 0.62 * h - 0.05), 0.15, 'z', r, 6, 0.2)
         a = np.linspace(0, 2 * math.pi, 6)[:-1] + r.uniform(0, 1)
         boughs.append((np.stack([px + 0.05 * np.cos(a), 0.05 * np.sin(a), np.full(5, h)], 1), np.stack([np.cos(a), np.sin(a)], 1), 0.4))
-    # rails and lanterns: every row its own kind, its own number, none of them quite level
-    KIND = [('gongdeng', 'red', 0.46), ('shadeng', 'red', 0.62), ('gongdeng', 'yellow', 0.42), ('ball', 'red', 0.62), ('gongdeng', 'red', 0.42), ('shadeng', 'yellow', 0.56), ('gongdeng', 'red', 0.44)]
+    # Rails and lanterns: every tier has its own kinds and its own rhythm - great and small by turns, one large one in the heart
+    # of the archway - and every lamp its own candle: most burn well, some low, one here and there is nearly out.
+    G, S, B_, T_, O, U, F = ('gongdeng', 'red'), ('shadeng', 'red'), ('ball', 'red'), ('tong', 'yellow'), ('lotus', 'red'), ('gourd', 'yellow'), ('fish', 'red')
+    TIER = [((G, 0.66, 1.0), (B_, 0.44, 0.62)), ((S, 0.6, 0.8), (S, 0.46, 0.62), (U, 0.5, 0.6)), ((O, 0.52, 0.8), (T_, 0.46, 0.55)), ((S, 0.58, 0.8), (F, 0.6, 0.95)),
+            ((G, 0.48, 0.78), (B_, 0.4, 0.56)), ((T_, 0.44, 0.52), (O, 0.42, 0.66)), ((S, 0.42, 0.56), (B_, 0.36, 0.5))]
     rows = {}
+
+    def lamp(kd, s, px, zr, low=0.0):
+        hot = float(r.choice([-0.8, -0.45, 0.1, 0.55, 1.0], p=[0.07, 0.13, 0.27, 0.33, 0.2])) + (0.0 if kd[0] == 'gongdeng' else 0.8)
+        rows.setdefault((*kd, s), []).append((x + px, y + r.normal(0, 0.03), z + zr - 0.1 - low - 0.1 * r.random(), hot))
     for (a, b, n) in ((-inner, inner, 7), (-outer, -inner, 4), (inner, outer, 4)):
         for k in range(n):
-            zr = z1 + k * rise
+            zr = Z[k]
             pole(mb, (a, 0.0, zr), (b, 0.0, zr + r.normal(0, 0.012)), 0.05, 0.045, r, mat=RED, sag=0.02)
             for e in (a, b):
                 lash(mb, (e, 0, zr), 0.115, 'z', r, 3, 0.07)
-            kind, col, s = KIND[(k + (0 if a == -inner else 2)) % 7]
-            m = int((b - a - 0.3) / (0.98 if kind == 'gongdeng' else 0.86) + 0.5)
-            for px in np.linspace(a + (b - a) / (2 * m), b - (b - a) / (2 * m), m) + r.normal(0, 0.025, m):
-                rows.setdefault((kind, col, s), []).append((x + px, y, z + zr - 0.12 - 0.02 * r.random(), float(r.choice([-0.5, 0.1, 0.5, 1.0], p=[0.1, 0.28, 0.38, 0.24])) + (0.0 if kind == 'gongdeng' else 1.0)))
+            # hung from the middle outward, the kinds of the tier by turns, till the rail is full
+            tier = TIER[(k + (0 if a == -inner else 2)) % 7]
+            mid, half = (a + b) / 2, (b - a) / 2 - 0.16
+            if k == 3 and a == -inner:                         # the great one, under the board of the sky
+                lamp(('huagai', 'red'), 0.72, mid, zr)
+                q = 0.72
+            else:
+                lamp(tier[0][0], tier[0][1], mid, zr)
+                q = tier[0][2] / 2
+            i = 1
+            while True:
+                kd, sz, wd = tier[i % len(tier)]
+                if q + wd > half + 0.1:
+                    break
+                for sg in (-1, 1):
+                    lamp(kd, sz * r.uniform(0.94, 1.06), mid + sg * (q + wd / 2) + r.normal(0, 0.03), zr, 0.12 * (i % 2))
+                q += wd * r.uniform(0.96, 1.1)
+                i += 1
             for px in np.linspace(a, b, int(round((b - a) / 1.28)) + 1)[1:-1]:      # thin uprights, from rail to rail
                 if k + 1 < n:
-                    pole(mb, (px, 0.05, zr), (px, 0.05, zr + rise), 0.02, 0.018, r)
-            for q in (-0.25, 0.25):
-                L.append((x + (a + b) / 2 + q * (b - a), y + (-0.3 if (k + (q > 0)) % 2 else 0.3), z + zr - 0.45))
-        zt = z1 + (n - 1) * rise
+                    pole(mb, (px, 0.05, zr), (px, 0.05, Z[k + 1]), 0.02, 0.018, r)
+            for q in (-0.3, 0.3):
+                L.append((x + mid + q * (b - a), y + (-0.3 if (k + (q > 0)) % 2 else 0.3), z + zr - 0.45))
+            # a narrow valance of silk along the rail, in short looped lengths of changing colour
+            if k:
+                m = int(round((b - a) / 0.85))
+                kn = np.linspace(a + 0.08, b - 0.08, m + 1)
+                for sy in (-1, 1):
+                    for i in range(m):
+                        swag(mb, (kn[i], sy * 0.075, zr - 0.02), (kn[i + 1], sy * 0.075, zr - 0.02), 0.12 * r.uniform(0.8, 1.2), 0.06, (MADDER, OCHRE, GREEN, MADDER, INDIGO)[(i + 2 * k + (sy > 0)) % 5], r, SILK)
+        zt = Z[n - 1]
         for zz, st, sg, sn in ((zt + 0.12, 0.2, 0.5, 0.8), (zt + 0.02, 0.26, 0.75, 0.5)):
             for sy in (-1, 1):
                 xs = np.arange(a - 0.1, b + 0.11, st)
@@ -251,5 +280,5 @@ def stand(name, x, y, z, C, seed=77):
     for i, ((kind, col, s), P) in enumerate(sorted(rows.items())):
         P = np.array(P)
         dressing.hang(f'{name}_lan_{i}', P[:, :3], C, kind, col, s, seed + i, yaw=None, power=0.0, gain=P[:, 3], cord=0.04)
-    dressing.light_rig(name + '_lights', np.array(L), C, dressing.LIGHT_COLORS['red'], 5.0)
+    dressing.light_rig(name + '_lights', np.array(L), C, dressing.LIGHT_COLORS['red'], 9.0)
     dressing.hang(name + '_lan_big', [(x, y, z + z1 - 1.0)], C, 'gongdeng', 'red', 0.8, seed + 9, yaw=0.0, power=16.0, cord=0.3)

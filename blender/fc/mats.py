@@ -1074,11 +1074,17 @@ def m_marble(name):
 def m_marble_rail(name):
     """The balustrades of the same stone: cut new for the halls of 1627, and rubbed clean by hands and sleeves since -
     white by moonlight against the stained bases under them."""
-    return _marble(name, (0.86, 0.84, 0.79), (0.76, 0.735, 0.68), 0.42, heads=True)
+    return _marble(name, (0.86, 0.84, 0.79), (0.76, 0.735, 0.68), 0.42, heads='post_rel.png')
 
 
-def _marble(name, hi, lo, grime, heads=False):
-    """heads: the posts' heads are of it too, with their dragon in relief (parts._carved_post)."""
+def m_marble_shaft(name):
+    """The 華表: two hundred winters out of doors, soot in the ground of the carving, what stands proud rubbed pale by the wind."""
+    return _marble(name, (0.8, 0.775, 0.72), (0.66, 0.635, 0.58), 0.6, heads='shaft_rel.png', reach=(35.0, 90.0), deep=0.075)
+
+
+def _marble(name, hi, lo, grime, heads=None, reach=(9.0, 30.0), deep=0.034):
+    """heads: the relief (tex) of what is carved of it, laid on where u > 49.5: the posts' heads (parts._carved_post), the shafts
+    of the 華表; reach: its fine lines are drawn to the first distance and gone at the second; deep: how deep they are cut."""
     m = new_mat(name)
     b = NB(m.node_tree)
     pos = b.geom('Position')
@@ -1114,10 +1120,10 @@ def _marble(name, hi, lo, grime, heads=False):
     if heads:                                      # what the chisel left: soot in the ground of the relief, its fine lines as bump
         uv = b.coord('UV')
         on = b.math('GREATER_THAN', b.sep(uv)[0], 49.5)
-        rel = b.sep(b.img(T('post_rel.png'), uv, colorspace='Non-Color'))
+        rel = b.sep(b.img(T(heads), uv, colorspace='Non-Color'))
         c = b.mixc(b.math('MULTIPLY', on, b.maprange(rel[0], 0.05, 0.5, 0.5, 0.0)), c, (0.2, 0.186, 0.163))
-        near = b.maprange(b.n('ShaderNodeCameraData').outputs['View Distance'], 9.0, 30.0, 1.0, 0.0)
-        cut = b.bump(rel[1], 1.0, 0.034)
+        near = b.maprange(b.n('ShaderNodeCameraData').outputs['View Distance'], *reach, 1.0, 0.0)
+        cut = b.bump(rel[1], 1.0, deep)
         b.set(cut.node.inputs['Strength'], b.math('MULTIPLY', on, near))
     c, rough, sm = _fresh(b, c, b.maprange(n2, 0, 1, 0.5, 0.75), up=(0.72, 0.9), holes=0.04, scale=0.3, swept=_swept(b))
     cw, cn = _sparkle(b, sm)

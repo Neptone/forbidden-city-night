@@ -2,7 +2,8 @@
 
 <dir> holds <view>_image/_colour/_emit/_haze/_sky .exr (tests/t_review.py raw=1).  Each `name:...` is one column, with those look
 parameters changed from look.LOOK; g_men=0.4 changes the strength of one kind of lamp (t_review.py groups=1 writes the
-light of each kind by itself: env.LAMP_GROUPS), g_lamps=0.4 that of all lamps at once.  The arithmetic is that of env.compositor (bloom only roughly) and of the view transform."""
+light of each kind by itself: env.LAMP_GROUPS), g_lamps=0.4 that of all lamps at once.  The arithmetic is that of env.compositor
+(bloom only roughly) and of the view transform.  A view that is not one of the review's is graded as the shot given by like=S11."""
 import os
 import struct
 import sys
@@ -140,9 +141,9 @@ def blur(a, s):
     return np.fft.irfft2(np.fft.rfft2(a, axes=(0, 1)) * g, a.shape[:2], axes=(0, 1))[p:-p, p:-p]
 
 
-def finish(img, haze, sky, P, fog, alpha, red, lamp):
-    m = np.clip(haze / np.maximum(alpha, 1e-3), 0, 1)[..., None] * P['fog_max']
-    img = img * (1 - m) + np.array(fog) * alpha[..., None] * m
+def finish(img, haze, sky, P, fog, alpha, red, lamp, first=0.0):
+    m = np.clip(haze * P.get('haze', 1.0) / np.maximum(alpha, 1e-3), 0, 1)[..., None] * P['fog_max']
+    img = img * (1 - m) + np.array(fog) * alpha[..., None] * m + first
     c = img + sky[..., :3]
     hot = np.maximum(c - 0.9, 0)
     W = c.shape[1]
@@ -156,6 +157,8 @@ def finish(img, haze, sky, P, fog, alpha, red, lamp):
 
 
 if __name__ == '__main__':
+    like = next((a[5:] for a in sys.argv if a.startswith('like=')), None)
+    sys.argv = [a for a in sys.argv if not a.startswith('like=')]
     d, out, views, cols = sys.argv[1], sys.argv[2], sys.argv[3].split(','), sys.argv[4:] or ['now:']
     src = open(os.path.join(HERE, 'fc', 'look.py'), encoding='utf8').read()
     env = types.SimpleNamespace(MOON_AZ=0, MOON_EL=0)
@@ -164,13 +167,19 @@ if __name__ == '__main__':
     esrc = open(os.path.join(HERE, 'fc', 'env.py'), encoding='utf8').read()
     E = {}
     exec(esrc[esrc.index('MOONLIGHT, LAMPLIGHT'):esrc.index('def _unit(')], E)
-    STOPS = {'v4_aerial': (-0.1, 0.5), 'v5_roofs': (-0.1, 0.5), 'v8_qianbu': (0, 0.85), 'v7_aoshan': (0, 0.8), 'v6_wansui': (0.2, 0.56), 'v1_wumen': (0, 0.7), 'v2_plaza': (0, 0.75), 'v3_porch': (0, 0.9)}
+    exec(esrc[esrc.index('DAWN_FOOT, DAWN_BAND'):].split('\n')[0], E)
+    ssrc = open(os.path.join(HERE, 'fc', 'shots.py'), encoding='utf8').read()
+    exec(ssrc[ssrc.index('SKY = {'):ssrc.index('CAPTIONS')], E)
+    SHOT = {'v1_wumen': 'S05', 'v2_plaza': 'S06', 'v3_porch': 'S07', 'v4_aerial': 'S08', 'v5_roofs': 'S08', 'v6_wansui': 'S11', 'v7_aoshan': 'S04', 'v8_qianbu': 'S02'}
     rows = []
     for v in views:
         img, col, haze, sky = (read(os.path.join(d, f'{v}_{k}.exr')) for k in ('image', 'colour', 'haze', 'sky'))
         a = img[..., 3]
         lamp = lamps(img, read(os.path.join(d, f'{v}_emit.exr')), sky)
-        st, dome = STOPS.get(v, (0, 1))
+        sh = next(t for k, t in E['SKY'].items() if k.startswith(SHOT.get(v, like or 'S06')))
+        st, dome, first = sh[4], sh[5], sh[6] if len(sh) > 6 else 0.0
+        fd = os.path.join(d, f'{v}_dawn.exr')
+        east = read(fd)[..., :1] * E['DAWN_FOOT'] if first and os.path.exists(fd) else 0.0
         row = []
         for c in cols:
             nm, _, ov = c.partition(':')
@@ -189,6 +198,7 @@ if __name__ == '__main__':
             mix = np.maximum(mix, 0).astype(np.float32)
             g = P['sky'] * P['sky_cam'] * P['fog_gain'] * dome
             fog = [(h * P['hor_band'] + w) * g for h, w in zip(P['hor'], P['glow'])]
-            row.append((finish(grade(mix[..., :3], col, P, lamp), haze[..., 0], sky, P, fog, a, reds(col), lamp) * 255).astype(np.uint8))
+            row.append((finish(grade(mix[..., :3], col, P, lamp), haze[..., 0], sky, P, fog, a, reds(col), lamp,
+                               east * P['sky'] * P['sky_cam'] * dome * P.get('dawn_', first)) * 255).astype(np.uint8))
         rows.append(np.concatenate(row, 1))
     Image.fromarray(np.concatenate(rows, 0)).save(out)

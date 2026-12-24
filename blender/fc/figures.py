@@ -16,7 +16,7 @@ from mathutils import Matrix
 from .core import MB, lathe, sweep, box, cyl, grid, proto_coll, rng
 from . import mats, cloth
 
-S_ROBE, S_SKIN, S_HAT, S_GOLD, S_WOOD, S_LAN, S_BUZI, S_CLOAK, S_LIN, S_SASH, S_FUR, S_GAUZE, S_BAND, S_HEMP = range(14)
+S_ROBE, S_SKIN, S_HAT, S_GOLD, S_WOOD, S_LAN, S_BUZI, S_CLOAK, S_LIN, S_SASH, S_FUR, S_GAUZE, S_BAND, S_HEMP, S_FIT = range(15)      # (S_FIT: gilt fittings, of those whose own gold is plates)
 FRONT_UV, BACK_UV = 50.0, 60.0                          # robes carry their pattern coordinates as UVs, x shifted by these
 EYE = 1.612                                             # height at which the face is painted (m_skin)
 
@@ -600,6 +600,33 @@ def official(name, look=0):
     return ob
 
 
+def townsman(v=0, woman=False):
+    """Somebody out in the streets on the festival's nights, for the crowd seen from the air: a plain padded robe, a round cap
+    or a hood; a woman's hair in a knot."""
+    key = ('town', v, woman)
+    if key in _PROTOS:
+        return _PROTOS[key]
+    name = ('cold', 'talk', 'stout', 'walk', 'gaze', 'ear')[v % 6]
+    fig, d, p, V, F, pat = _dressed(name, 1)
+    f = Fig()
+    gown(f, V, F, pat)
+    J = cloth.joints(p)
+    M = _M(J['Rh'], J['head'])
+    head(f, M, seed=200 + v)
+    if woman:
+        _shell(f.mb, [(0.03, 0.082, -0.1, 0.108), (0.06, 0.084, -0.1, 0.112), (0.095, 0.07, -0.08, 0.1), (0.12, 0.045, -0.035, 0.075), (0.135, 0.04, 0.0, 0.07), (0.17, 0.034, 0.005, 0.06), (0.185, 0.01, 0.02, 0.045)], S_HAT, M, square=2.05)
+        f.mark((0.0, 0.0, 2.0))
+    elif v % 3 == 2:
+        fengmao(f, M, seed=v)
+    else:
+        yuanmao(f, M)
+    collar(f, J, 'robe')
+    boots(f, p, J)
+    ob = f.obj(f'proto_towns{"woman" if woman else "man"}_{v}', slots('robe_plain'))
+    _PROTOS[key] = ob
+    return ob
+
+
 def eunuch(name='eunuch', rank=0):
     """A palace eunuch waiting, reaching up to a lantern, or carrying a covered dish.  rank 1: red, in the 官帽."""
     key = ('eun', name, rank)
@@ -637,13 +664,25 @@ def eunuch(name='eunuch', rank=0):
 
 def guard(v=0):
     """大漢將軍 at a gate: gilt helmet and lamellar coat over a red robe with narrow sleeves, the right hand on a
-    tall halberd, the left on the hip.  v=1: the same man in a heavy cloak with a fur collar, the armour showing only where it
-    falls open, leaning a little on his pole."""
+    tall halberd, the left on the hilt of his sabre.  v=1: the same man in a heavy cloak with a fur collar, the armour showing
+    only where it falls open, leaning a little on his pole."""
     key = ('guard', v)
     if key in _PROTOS:
         return _PROTOS[key]
     fig, d, p, V, F, pat = _dressed('guard_cloak' if v else 'guard', 1)
     f = Fig()
+    prof = [(0.5, 0.33, 0.285), (0.62, 0.32, 0.275), (0.76, 0.302, 0.258), (0.9, 0.275, 0.232), (0.99, 0.247, 0.206), (1.02, 0.243, 0.2), (1.12, 0.247, 0.2), (1.24, 0.258, 0.202), (1.33, 0.25, 0.19),
+            (1.4, 0.2, 0.155), (1.44, 0.135, 0.115), (1.455, 0.1, 0.095)]
+    # the robe under the coat stays under it, and the sleeves that cross it lie on the plates
+    V = np.array(V, float)
+    zz, ww, dd = np.array(prof).T
+    rho = np.hypot(V[:, 0] / np.interp(V[:, 2], zz, ww), V[:, 1] / np.interp(V[:, 2], zz, dd)) + 1e-6
+    inside = np.clip((V[:, 2] - 0.47) / 0.05, 0, 1) * np.clip((1.45 - V[:, 2]) / 0.03, 0, 1)
+    body = np.abs(pat[:, 0]) < 0.27
+    k = np.where(body, np.minimum(1.0, 0.86 / rho), np.where(rho < 1.07, 1.07 / rho, 1.0))
+    if v:
+        k = np.where(body, k, 1.0)
+    V[:, :2] *= (1 + (k - 1) * inside)[:, None]
     gown(f, V, F, pat)
     J = cloth.joints(p)
     boots(f, p, J, tall=0.28)
@@ -659,8 +698,6 @@ def guard(v=0):
     b = MB()
     n = 44
     a = np.linspace(0, 2 * math.pi, n + 1)
-    prof = [(0.5, 0.33, 0.285), (0.62, 0.32, 0.275), (0.76, 0.302, 0.258), (0.9, 0.275, 0.232), (0.99, 0.247, 0.206), (1.02, 0.243, 0.2), (1.12, 0.247, 0.2), (1.24, 0.258, 0.202), (1.33, 0.25, 0.19),
-            (1.4, 0.2, 0.155), (1.44, 0.135, 0.115), (1.455, 0.1, 0.095)]
     G = np.zeros((len(prof), n + 1, 3))
     for i, (z, w, dd) in enumerate(prof):
         k = 1 + (0.02 * np.sin(5 * a) if z < 0.95 else 0.0)
@@ -669,6 +706,19 @@ def guard(v=0):
     grid(b, G, mat=S_GOLD, smooth=True, flip=True)
     grid(b, G * np.array([0.965, 0.965, 1.0]), mat=S_SASH, smooth=True)
     rest_of(b, None)
+    # bound at the hem, up the slit and at the neck with red silk; one small domed plate (護心鏡) on the breast
+    cord = [(0.0085 * math.cos(q), 0.0085 * math.sin(q)) for q in np.linspace(0, 2 * math.pi, 7)[:-1]]
+    b = MB()
+    sweep(b, cord, np.vstack([G[0], G[0][:1]]), mat=S_SASH, smooth=True, caps=False)
+    sweep(b, cord, np.vstack([G[-2], G[-2][:1]]), mat=S_SASH, smooth=True, caps=False)
+    i0 = int(round(0.75 * n))
+    for di in (-1, 1):
+        sweep(b, cord, np.array([G[i][i0 + di] * (1.004, 1.004, 1.0) for i in range(5)]), mat=S_SASH, smooth=True)
+    mb.extend(b)
+    f.mark((0.0, 0.0, 0.5))
+    R = _frame((0.0, -0.99, 0.12), (0.0, 0.0, 1.0))
+    lathe(mb, [(0.0, 0.03), (0.018, 0.028), (0.034, 0.021), (0.045, 0.009), (0.049, 0.004), (0.053, 0.009), (0.06, 0.009), (0.064, 0.0), (0.064, -0.014)], n=26, mat=S_FIT, M=_M(R, np.array([0.0, -0.203, 1.215])))
+    f.mark()
     b = MB()
     lathe(b, [(0.0, 0.985), (0.252, 0.985), (0.262, 1.01), (0.252, 1.04), (0.0, 1.04)], n=30, mat=S_SASH, M=Matrix.Diagonal((1.0, 0.82, 1.0, 1.0)))
     rest_of(b, None)
@@ -678,6 +728,7 @@ def guard(v=0):
         b = MB()
         lathe(b, [(0.112, -0.225), (0.116, -0.2), (0.11, -0.1), (0.105, -0.02), (0.088, 0.045), (0.05, 0.082), (0.0, 0.092)], n=22, mat=S_GOLD, M=Matrix.Diagonal((1.0, 1.08, 1.0, 1.0)))
         lathe(b, [(0.108, -0.222), (0.1, -0.1), (0.09, 0.0)], n=22, mat=S_SASH)
+        lathe(b, [(0.11, -0.232), (0.119, -0.23), (0.122, -0.222), (0.118, -0.214), (0.11, -0.214)], n=22, mat=S_SASH, M=Matrix.Diagonal((1.0, 1.08, 1.0, 1.0)))
         rest_of(b, _M(R, J['sh' + s] + np.array([0, 0, 0.012])))
     M = _M(J['Rh'], J['head'])
     head(f, M, seed=33)
@@ -703,11 +754,30 @@ def guard(v=0):
     box(mb, (hx, hy + 0.06, 2.71), (0.008, 0.1, 0.03), mat=S_GOLD)
     lathe(mb, [(0.0, 0.0), (0.03, 0.02), (0.046, 0.07), (0.042, 0.12), (0.022, 0.16), (0.0, 0.17)], n=12, c=(hx, hy, 2.44), mat=S_SASH)
     f.mark()
+    if not v:
+        # 腰刀 at the left hip, his palm on its pommel: black scabbard with gilt fittings, hung from the belt by two straps
+        hand(f, J['wrL'], (-0.12, -0.75, -0.62), (-1.0, 0.1, 0.25), 'mitt', 1.0)
+        A, B, C_ = np.array([0.302, -0.175, 0.922]), np.array([0.322, 0.03, 0.862]), np.array([0.352, 0.7, 0.6])
+        oval = lambda w, h: [(w * math.cos(q), h * math.sin(q)) for q in np.linspace(0, 2 * math.pi, 11)[:-1]]
+        t = np.linspace(0, 1, 9)[:, None]
+        sweep(mb, oval(0.011, 0.016), A + (B - A) * t, mat=S_SASH, smooth=True, caps=True)
+        sweep(mb, oval(0.0125, 0.021), B + (C_ - B) * t + np.array([0, 0, 0.03]) * np.sin(math.pi * t), mat=S_WOOD, smooth=True, caps=True)
+        R = _frame(B - A, (0.0, 0.3, 1.0))
+        lathe(mb, [(0.0, -0.005), (0.034, -0.004), (0.036, 0.0), (0.034, 0.004), (0.0, 0.005)], n=16, mat=S_FIT, M=_M(R, B))
+        lathe(mb, [(0.0, -0.022), (0.016, -0.018), (0.021, 0.0), (0.017, 0.012), (0.0, 0.014)], n=14, mat=S_FIT, M=_M(R, A))
+        for q, w in ((0.03, 0.028), (0.27, 0.02), (0.55, 0.02), (0.975, 0.05)):
+            c0 = B + (C_ - B) * q + np.array([0, 0, 0.03]) * math.sin(math.pi * q)
+            R = _frame(C_ - B, (0.0, 0.3, 1.0))
+            lathe(mb, [(0.0145, -w / 2), (0.0165, -w / 2), (0.0165, w / 2), (0.0145, w / 2)], n=12, mat=S_FIT, M=_M(R, c0) @ Matrix.Diagonal((1.45, 0.9, 1.0, 1.0)))
+            if q in (0.27, 0.55):
+                top = np.array([0.255, 0.05 + 0.12 * (q > 0.5), 1.01])
+                sweep(mb, [(-0.002, -0.008), (0.002, -0.008), (0.002, 0.008), (-0.002, 0.008)], np.array([c0 + (0, 0, 0.018), (c0 + top) / 2 + (0.02, 0, -0.01), top]), mat=S_WOOD, smooth=False)
+        f.mark()
     if v:
         collar(f, J, 'fur')
         mb.add(d['Vc'], np.asarray(d['Fc']), mat=S_CLOAK, smooth=True)
         f.mark((0.0, 0.0, 0.5))
-    ob = f.obj(f'proto_guard_{v}', slots('robe', 'armor'))
+    ob = f.obj(f'proto_guard_{v}', slots('robe', 'armor') + [mats.mat('gold')])
     _PROTOS[key] = ob
     return ob
 

@@ -111,6 +111,8 @@ if piece == 'lantern':                        # palace lanterns at arm's length,
                 dressing.hang(f'Pk{r_}{i_}', [(-3.5 + i_, y_, 2.7)], C, k_, c_, 0.8, seed=3 + i_, power=float(kw.get('power', 6)), pale=k_ == 'gongdeng' and i_ % 2 == 0)
     for i_, x_ in enumerate((-1.15, 0.0, 1.15) if 'posts' not in kw and 'kinds' not in kw else ()):
         dressing.hang(f'Pl{i_}', [(x_, -627.2 - 0.2 * i_, 2.9)], C, 'gongdeng', 'red', 1.0, seed=3 + i_, power=float(kw.get('power', 9)))
+if piece == 'huabiao':
+    dressing.objects('Hb', 'huabiao', [(0.0, -628.0, 0.0)], 0.0, C)
 if piece == 'lion':                           # the guardian lions: mat=stone_lion|gilt_lion|bronze_lion; the pair 5 m apart, facing the camera
     from fc import sculpt
     t0 = time.time()
@@ -150,6 +152,9 @@ if piece == 'mast':
         dressing.tiandeng('T', [(0.0, -628.0, 0.0)], C, seed=76)
     else:
         dressing.masts('M', [(-2.2, -628.0, 0.0), (2.6, -621.0, 0.0)], C, h=7.0, n=2)
+if piece == 'paifang':                        # the seven-storey lantern archway before the 乾清宮
+    from fc import caifang
+    caifang.stand('Paifang', 0.0, -628.0, 0.0, C)
 if piece == 'stand':
     dressing.racks('Santai_stand', [(0.0, -628.0, 0.0)], [0.0], C, seed=74, w=2.6, h=3.6, n=1, scale=0.95)
     for x, y in ((-3, -633), (3, -633)):

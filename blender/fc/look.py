@@ -40,6 +40,10 @@ def _f(v):
     return v
 
 
+# judged on the film's views with the light of each kind of lamp laid in by itself (tests/t_grade.py g_hall=1.7 ...)
+LEVELS = {'fire': 2.2, 'hall': 1.7, 'door': 1.8, 'post': 1.8, 'mast': 1.4, 'glow': 1.6}
+
+
 def apply(**over):
     P = dict(LOOK)
     P.update({k: _f(v) for k, v in over.items()})
@@ -78,6 +82,9 @@ def apply(**over):
                    shadow_desat=P['shadow_desat'], desat_lo=P['desat_lo'], desat_hi=P['desat_hi'], desat_tint=P['desat_tint'], pale=P['pale'], amber=P['amber'],
                    lacquer=P['lacquer'], snow_cool=P['snow_cool'], snow_pale=P['snow_pale'], snow_two=P['snow_two'],
                    dawn_col=tuple(v * P['sky'] * P['sky_cam'] for v in env.DAWN_FOOT), dawn=P['dawn'])
+    # how strong each kind of lamp is beside the others (LEVELS, by the names of env.LAMP_GROUPS): a lamp takes its kind from
+    # what it hangs on
+    kind = {ob.data.name: env.lamp_kind(ob.name) for ob in sc.objects if ob.type == 'LIGHT'}
     # light groups: lantern point lights, door glow areas, 鳌山 wash
     # (snow under a candle is pale gold to the eye beside it, not the orange of the flame's own colour temperature:
     # every warm light is drawn part of the way toward that)
@@ -103,11 +110,11 @@ def apply(**over):
                 L.show_cone = False
             else:
                 L.type = 'POINT'
-            L.energy = base * P['lantern']
+            L.energy = base * P['lantern'] * LEVELS.get(kind.get(L.name), 1.0)
         elif L.type == 'POINT':
-            L.energy = base * P['lantern']
+            L.energy = base * P['lantern'] * LEVELS.get(kind.get(L.name), 1.0)
         elif L.type == 'AREA' and 'doorglow' in L.name:
-            L.energy = base * P['door']
+            L.energy = base * P['door'] * LEVELS['glow']
         elif L.type == 'AREA' and '_wash_' in L.name:
             L.energy = base * P['wash']
     return P

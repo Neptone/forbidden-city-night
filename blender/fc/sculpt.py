@@ -577,9 +577,21 @@ _CLAY = {}
 
 
 def lion(name, material, male, C, scale=1.0, base=1.45):
-    """The beast on its base with tonight's snow (facing +x, the ground at 0; for a smaller pair scale the whole)."""
+    """The beast on its base with tonight's snow (facing +x, the ground at 0; for a smaller pair scale the whole).
+    base 0: the beast alone."""
+    if (male, 'raw') not in _CLAY:
+        _CLAY[male, 'raw'] = lion_clay(male)
+    if not base:
+        K = _CLAY[male, 'raw']
+        mb = MB()
+        V, Q, cav = K.skin()
+        mb.add(V * scale, Q, mat=0, smooth=True)
+        if mats.SNOW['on']:
+            V, Q, _ = K.snow(0.055).skin()
+            mb.add(V * scale, Q, mat=1, smooth=True)
+        return mb.obj(name, [mats.mat(material), mats.mat('snow')], C)
     if male not in _CLAY:
-        K = lion_clay(male)
+        K = _CLAY[male, 'raw']
         # the top of the base under it, so that the snow lies round its feet
         T = Clay.__new__(Clay)
         T.lo, T.vox, T.n, T.ax, T.F = K.lo, K.vox, K.n, K.ax, K.F.copy()

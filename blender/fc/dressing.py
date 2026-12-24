@@ -1239,91 +1239,85 @@ def vats(name, P, coll_, power=2.4):
         lo.location = (x, y - 0.42, z + 2.12)
 
 
+def lotus(mb, r0, r1, z0, z1, n, turn=0.0, mat=0):
+    """仰覆蓮: a ring of n lotus petals in relief, their roots at radius r0, height z0, their curling tips at r1, z1; a second row
+    shows between their tips."""
+    nu, nv = 12, 11
+    for back in (1, 0):
+        u, v = np.meshgrid(np.linspace(-1, 1, nu), np.linspace(0, 1, nv))
+        w = np.sqrt(np.clip(1 - (2 * np.clip(v, 0.42, 1) - 0.84) ** 2 / 1.3456, 0, 1)) * (1.03 - 0.2 * back)       # its half width, of the pitch's
+        bulge = 0.26 * (1 - u ** 2) ** 0.6 * np.sin(math.pi * np.clip(0.1 + 0.9 * v, 0, 1)) ** 0.7
+        r = r0 + (r1 - r0) * (v ** 0.8 - 0.1 * back * v) + (bulge * (1 - 0.45 * back) + 0.18 * v ** 6 - 0.03 * back) * abs(z1 - z0)
+        z = z0 + (z1 - z0) * (v * 0.98 + 0.05 * back * v)
+        for k in range(n):
+            a = 2 * math.pi * (k + turn + 0.5 * back + 0.5 * u * w) / n
+            grid(mb, np.stack([r * np.cos(a), r * np.sin(a), z], -1), mat=mat, smooth=True, flip=z1 > z0)
+
+
 def proto_huabiao():
-    """华表 (Ming, 承天門 type, ~10 m): octagonal 須彌座 inside a square marble railing with
-    corner posts, a stout octagonal shaft (Ø 1 m) wound by a carved dragon (蟠龍) among cloud
-    knobs, a curved cloud plate (雲板) piercing the shaft below the top, the round double-lotus
-    dew disc (承露盤) and a crouching 犼 on top looking out (local -y)."""
+    """華表 of the 承天門, 9.6 m: an octagonal 須彌座 inside a square balustrade whose corner posts carry small lions (objects() sets
+    them), a round shaft 0.98 m thick with a dragon wound about it among clouds - cut in relief, tex.shaft_relief - the cloud
+    board through it below the top, a double-lotus dew dish, and the 犼 on it (objects() again) looking out (local -y)."""
     def make():
-        from .core import tess
+        from PIL import Image
+        from . import ornament, parts
         mb = MB()
         r = rng(77)
-        # railing enclosure (6 x 6 m): posts with lotus caps, rails, low panels
-        hw = 2.9
-        for cx in (-hw, 0.0, hw):
-            for cy in (-hw, 0.0, hw):
-                if cx == 0.0 and cy == 0.0:
-                    continue
-                boxz(mb, cx - 0.12, cy - 0.12, 0.25, cx + 0.12, cy + 0.12, 1.35, mat=0)
-                lathe(mb, [(0.0, 1.35), (0.12, 1.35), (0.14, 1.45), (0.1, 1.58), (0.0, 1.66)], n=8, c=(cx, cy, 0), mat=0)
-        boxz(mb, -hw - 0.3, -hw - 0.3, 0, hw + 0.3, hw + 0.3, 0.25, mat=0)
-        for (a, b) in (((-hw, -hw), (hw, -hw)), ((hw, -hw), (hw, hw)), ((hw, hw), (-hw, hw)), ((-hw, hw), (-hw, -hw))):
-            ax, ay = a
-            bx, by = b
-            for z0, z1, t in ((0.25, 0.42, 0.2), (0.42, 0.98, 0.1), (1.05, 1.16, 0.13)):
-                boxz(mb, min(ax, bx) - t / 2, min(ay, by) - t / 2, z0, max(ax, bx) + t / 2, max(ay, by) + t / 2, z1, mat=0)
-        # octagonal 須彌座 (lotus-moulded base)
-        lathe(mb, [(0.0, 0.25), (1.45, 0.25), (1.45, 0.48), (1.3, 0.58), (1.12, 0.7), (1.0, 0.75), (1.0, 1.25), (1.12, 1.32),
-                   (1.28, 1.45), (1.38, 1.6), (1.38, 1.72), (0.0, 1.72)], n=8, mat=0)
+        # the balustrade, two spans a side, its corner posts flat on top for the lions
+        hw = 1.95
+        boxz(mb, -hw - 0.32, -hw - 0.32, 0, hw + 0.32, hw + 0.32, 0.16, mat=0)
+        boxz(mb, -hw - 0.2, -hw - 0.2, 0.16, hw + 0.2, hw + 0.2, 0.3, mat=0)
+        post, panel = parts._carved_post(0.9), parts._carved_panel(0.9, nom=hw)
+        for k in range(4):
+            M = T(0, 0, 0.3, k * math.pi / 2)
+            mb.extend(post, M @ T(0.0, -hw, 0.0))
+            box(mb, (-hw, -hw, 0.5), (0.24, 0.24, 1.0), M=M)
+            box(mb, (-hw, -hw, 1.03), (0.3, 0.3, 0.07), M=M)
+            for f in (-0.09, 0.09):
+                box(mb, (-hw + f, -hw, 0.52), (0.03, 0.265, 0.74), M=M)
+                box(mb, (-hw, -hw + f, 0.52), (0.265, 0.03, 0.74), M=M)
+            for x in (-hw / 2, hw / 2):
+                mb.extend(panel, M @ T(x, -hw, 0.0) @ Matrix.Diagonal((hw - 0.22, 1.0, 1.0, 1.0)))
+        # octagonal 須彌座: plinth, waist cut back between two rows of lotus petals
+        z0 = 0.3
+        lathe(mb, [(0.0, z0), (1.3, z0), (1.3, z0 + 0.2), (1.24, z0 + 0.24), (1.1, z0 + 0.4), (0.99, z0 + 0.45), (0.99, z0 + 0.8), (1.09, z0 + 0.85), (1.22, z0 + 0.99), (1.27, z0 + 1.04),
+                   (1.27, z0 + 1.2), (0.0, z0 + 1.2)], n=8, mat=0, smooth=False)
+        lotus(mb, 1.0, 1.24, z0 + 0.42, z0 + 0.24, 24)
+        lotus(mb, 1.0, 1.23, z0 + 0.83, z0 + 1.02, 24)
         # shaft
-        z0s, z1s, R = 1.72, 9.35, 0.5
-        cyl(mb, (0, 0, z0s), R, z1s - z0s, n=8, mat=0, r2=0.46)
-        # coiling dragon: a tapering tube winding 2.2 turns up the shaft, head near the top
-        t = np.linspace(0, 1, 90)
-        ang = -math.pi / 2 + t * 2.2 * 2 * math.pi
-        zz = z0s + 0.5 + t * (z1s - z0s - 1.7)
-        rad = (R - 0.04 * t) + 0.02
-        path = np.c_[rad * np.cos(ang), rad * np.sin(ang), zz]
-        th = 0.15 - 0.07 * t
-        for k in range(len(t) - 1):
-            seg = path[k:k + 2]
-            w_ = th[k]
-            sweep(mb, [(-w_, -w_ * 0.8), (w_, -w_ * 0.8), (w_, w_ * 0.8), (-w_, w_ * 0.8)], seg, mat=0, caps=False)
-        hd = path[-1]
-        box(mb, (hd[0] * 1.05, hd[1] * 1.05, hd[2] + 0.12), (0.26, 0.26, 0.34), mat=0)
-        # cloud knobs scattered on the shaft between the coils
-        for k in range(34):
-            a = r.uniform(0, 2 * math.pi)
-            z = r.uniform(z0s + 0.4, z1s - 1.2)
-            c = (R * 0.98 * math.cos(a), R * 0.98 * math.sin(a), z)
-            _blob(mb, c, (0.11, 0.11, 0.08), r, mat=0, n=6)
-        # cloud plate: a scrolled cloud outline, 2.1 m wide, piercing the shaft, slightly raked
-        # (a billowing cloud swept up at both ends like wings - not a straight crossbar)
-        xs = np.linspace(-1.05, 1.05, 29)
-        top = [(x, 0.4 + 0.12 * math.cos(6.5 * x) + 0.34 * abs(x) ** 1.6) for x in xs]
-        bot = [(x, -0.26 + 0.09 * math.cos(5.5 * x + 1) + 0.36 * abs(x) ** 1.8) for x in xs[::-1]]
-        poly = top + bot
-        tris = tess(poly)
-        zc = z1s - 1.25
-        for yy, flip in ((-0.07, True), (0.07, False)):
-            V = [(x, yy, zc + z) for x, z in poly]
-            F = [(q[2], q[1], q[0]) if flip else tuple(q) for q in tris]
-            mb.add(V, F, mat=0)
-        n = len(poly)
-        V = [(x, -0.07, zc + z) for x, z in poly] + [(x, 0.07, zc + z) for x, z in poly]
-        mb.add(V, [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], mat=0)
-        for sx in (-1, 1):                                    # curled scroll ends
-            lathe(mb, [(0.0, -0.09), (0.2, -0.09), (0.24, 0.0), (0.2, 0.09), (0.0, 0.09)], n=10,
-                  M=Matrix.Translation((sx * 1.05, 0, zc + 0.62)) @ Matrix.Rotation(math.pi / 2, 4, 'X'), mat=0)
-        # 承露盤: double lotus disc
-        lathe(mb, [(0.44, z1s), (0.62, z1s + 0.06), (0.78, z1s + 0.16), (0.84, z1s + 0.26), (0.78, z1s + 0.34),
-                   (0.84, z1s + 0.42), (0.78, z1s + 0.52), (0.6, z1s + 0.58), (0.0, z1s + 0.58)], n=16, mat=0)
-        # 犼: a crouching beast on its haunches, looking out along -y
-        zb = z1s + 0.58
-        sil = [(0.36, 0.0), (-0.38, 0.0), (-0.42, 0.18), (-0.3, 0.42), (-0.32, 0.66), (-0.22, 0.86), (-0.02, 0.94), (0.12, 0.8),
-               (0.16, 0.56), (0.32, 0.38), (0.4, 0.16)]
-        tr = tess(sil)
-        for xx, flip in ((-0.2, True), (0.2, False)):
-            V = [(xx, a, zb + b) for a, b in sil]
-            mb.add(V, [(q[2], q[1], q[0]) if flip else tuple(q) for q in tr], mat=0)
-        m = len(sil)
-        V = [(-0.2, a, zb + b) for a, b in sil] + [(0.2, a, zb + b) for a, b in sil]
-        mb.add(V, [(i, (i + 1) % m, m + (i + 1) % m, m + i) for i in range(m)], mat=0)
-        _blob(mb, (0, -0.2, zb + 0.98), (0.17, 0.2, 0.16), r, mat=0, n=8)     # head
-        _blob(mb, (0, -0.36, zb + 0.94), (0.09, 0.1, 0.08), r, mat=0, n=6)    # snout
-        for sx in (-1, 1):
-            box(mb, (sx * 0.12, -0.3, zb + 0.18), (0.1, 0.14, 0.36), mat=0)    # forelegs
-        return mb.obj('proto_huabiao', [mats.mat('marble')], proto_coll())
+        zs, zt, R0 = z0 + 1.2, 8.02, 0.485
+        lathe(mb, [(0.0, zs), (0.62, zs), (0.64, zs + 0.05), (0.58, zs + 0.13), (0.5, zs + 0.17), (0.0, zs + 0.17)], n=40, mat=0)
+        nz, na = 470, 176
+        with Image.open(mats.T('shaft_rel.png')) as im:
+            Q = np.asarray(im.split()[0].resize((na, nz), Image.BOX), float)[::-1] / 255.0
+        Q = np.hstack([Q, Q[:, :1]])
+        t, a = (np.arange(nz) + 0.5) / nz, 2 * math.pi * (np.arange(na + 1) + 0.5) / na
+        A, Tt = np.meshgrid(a, t)
+        rr = R0 - 0.045 * Tt + 0.1 * (Q - 0.12) * np.clip(30 * Tt * (1 - Tt), 0, 1)
+        P = np.stack([rr * np.cos(A), rr * np.sin(A), zs + 0.12 + (zt - zs - 0.12) * Tt], -1)
+        grid(mb, P, mat=0, smooth=True, flip=True, UV=np.stack([50.0 + A / (2 * math.pi), Tt], -1))
+        # 雲板: one cloud board through the shaft, long to the one side and short to the other, rolled clouds along its top
+        c, l_ = ornament.curl, ornament.line
+        O = [(-0.5, -0.1), (-0.72, 0.0), (-0.86, 0.12), (-1.0, 0.14), (-1.09, 0.27), (-1.02, 0.41), (-0.86, 0.42), (-0.84, 0.42), (-0.86, 0.56), (-0.74, 0.67), (-0.6, 0.62), (-0.57, 0.6), (-0.46, 0.7), (-0.3, 0.68),
+             (0.3, 0.7), (0.47, 0.74), (0.6, 0.64), (0.61, 0.63), (0.72, 0.8), (0.92, 0.8), (1.0, 0.66), (1.0, 0.65), (1.13, 0.76), (1.3, 0.7), (1.34, 0.55), (1.34, 0.54), (1.48, 0.58), (1.6, 0.47), (1.57, 0.33),
+             (1.42, 0.27), (1.26, 0.3), (1.13, 0.2), (0.96, 0.16), (0.76, 0.02), (0.5, -0.1), (0.3, -0.16), (-0.3, -0.16)]
+        D = [c((-0.96, 0.29), 0.11, 0.05, 0.022, 1.6, 0.4), c((-0.73, 0.53), 0.12, 0.05, 0.022, 1.6, 2.2), c((-0.44, 0.55), 0.12, 0.05, 0.022, 1.6, 1.0, -1), c((0.46, 0.58), 0.13, 0.05, 0.022, 1.6, 2.0),
+             c((0.82, 0.64), 0.14, 0.05, 0.024, 1.7, 0.3, -1), c((1.18, 0.6), 0.13, 0.05, 0.022, 1.6, 2.4), c((1.47, 0.44), 0.11, 0.05, 0.02, 1.6, 0.9, -1),
+             l_([(-0.92, 0.17), (-0.7, 0.2), (-0.5, 0.3), (0.0, 0.32), (0.55, 0.3), (0.8, 0.36), (1.0, 0.46), (1.3, 0.42)], 0.026, 0.045),
+             l_([(-0.74, 0.07), (-0.5, 0.1), (0.0, 0.12), (0.6, 0.1), (0.9, 0.23), (1.2, 0.3)], 0.026, 0.045), l_([(-0.5, -0.04), (0.0, -0.06), (0.5, -0.04), (0.78, 0.1)], 0.024, 0.04)]
+        ornament.place(mb, ornament.relief(O, D, 0.03, 0.12, 0.13, 0.05), (0.0, 0.0, zt - 1.02), (1.0, 0.0), 1.0, 0)
+        # 承露盤: a dish of two rows of lotus petals
+        lathe(mb, [(0.0, zt), (0.46, zt), (0.48, zt + 0.05), (0.6, zt + 0.24), (0.62, zt + 0.27), (0.6, zt + 0.3), (0.52, zt + 0.5), (0.5, zt + 0.52), (0.0, zt + 0.52)], n=40, mat=0)
+        lotus(mb, 0.47, 0.7, zt + 0.03, zt + 0.26, 18)
+        lotus(mb, 0.49, 0.7, zt + 0.52, zt + 0.29, 18, turn=0.5)
+        # snow on the dish and the board, blown half away
+        for (x0, x1, z) in ((-1.0, -0.62, 0.42), (0.62, 1.3, 0.72)):
+            x = np.linspace(x0, x1, 12)
+            top = np.interp(x, [-1.0, -0.86, -0.74, -0.62, 0.62, 0.82, 1.0, 1.16, 1.3], [0.42, 0.5, 0.665, 0.63, 0.66, 0.8, 0.67, 0.75, 0.7])
+            y = np.linspace(-1, 1, 7)
+            h = 0.05 * np.sin(np.pi * np.linspace(0.08, 0.92, 12))[:, None] * np.sqrt(1 - 0.96 * y[None] ** 2) * r.uniform(0.7, 1.1, (12, 1))
+            grid(mb, np.stack([np.repeat(x[:, None], 7, 1), 0.075 * y[None] * np.ones((12, 1)), zt - 1.02 + top[:, None] + h - 0.02], -1), mat=1, smooth=True)
+        return mb.obj('proto_huabiao', [mats.mat('marble_shaft'), mats.mat('snow')], proto_coll())
     return _p('huabiao', make)
 
 
@@ -1552,6 +1546,18 @@ def objects(name, kind, P, yaw, coll_, scale=None):
     fn = {'huabiao': proto_huabiao, 'incense': proto_incense}[kind]
     P = np.asarray(P, float).reshape(-1, 3)
     yaw = np.broadcast_to(np.asarray(yaw, float), (len(P),))
+    if kind == 'huabiao':
+        # the beasts on it, of the same stone: the 犼 on the dish, a small lion on each corner post of the balustrade
+        from . import sculpt
+        lion = _p(('lion', 'plain'), lambda: sculpt.lion('proto_lion_plain', 'marble_shaft', True, proto_coll(), base=0.0))
+        Q, A, S = [], [], []
+        for p, a in zip(P, yaw):
+            c, s = math.cos(a), math.sin(a)
+            for (x, y, z, k) in ((0.0, 0.0, 8.5, 0.5), *((sx * 1.95, sy * 1.95, 1.36, 0.215) for sx in (-1, 1) for sy in (-1, 1))):
+                Q.append(p + np.array([x * c - y * s, x * s + y * c, z]))
+                A.append(a - math.pi / 2)
+                S.append(k)
+        instance(name + '_beasts', lion, np.array(Q), quat_z(np.array(A)), np.array(S), coll_)
     return instance(name, fn(), P, quat_z(yaw), scale, coll_)
 
 

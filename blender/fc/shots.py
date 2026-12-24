@@ -58,10 +58,10 @@ SHOTS = [
     ('S10_garden', 14.0, 30, [                 # walking behind the watch, between the old trees of the garden
         (0.00, (-3.4, 288.5, 1.9), (1.4, Y['qinan'], 6.3)),
         (1.00, (-2.2, 313.0, 2.3), (0.6, Y['qinan'], 7.8))], 1.0),
-    ('S11_wansui_finale', 20.0, 38, [          # and away, back over the hill, the whole palace below
-        (0.00, (-52, Y['wansui'] - 42, 60.0), (0, 170, -12)),
-        (0.50, (-72, Y['wansui'] + 12, 78.0), (0, 130, -20)),
-        (1.00, (-90, Y['wansui'] + 72, 108.0), (0, 60, -22))], 0.0),
+    ('S11_wansui_finale', 20.0, 60, [          # and away, back over the hill: roof behind roof up the axis, from the north gate to the 午門
+        (0.00, (-25, Y['wansui'] - 128, 49.0), (0.5, 392, 9.0)),
+        (0.50, (-36, Y['wansui'] - 46, 70.0), (-2, 240, 5.0)),
+        (1.00, (-46, Y['wansui'] + 40, 92.0), (-4, 122, 4.0))], 0.0),
 ]
 
 
@@ -75,13 +75,13 @@ SKY = {                                               # local mean time
     'S02_qianbulang': (94.6, 19.4, 0.9, 1.0, 0.0, 0.85),            # 19:20
     'S03_chengtian': (98.7, 24.0, 0.95, 1.0, 0.0, 0.8),             # 19:45
     'S04_duanmen_aoshan': (103.1, 28.6, 0.34, 1.0, 0.0, 0.75),      # 20:10; here the lantern mountain is the light
-    'S05_wumen_over': (108.7, 34.0, 0.8, 1.1, 0.0, 0.7),            # 20:40
-    'S06_huangji_plaza': (117.5, 40.9, 0.7, 1.2, 0.0, 0.75),        # 21:20
+    'S05_wumen_over': (108.7, 34.0, 1.1, 1.1, 0.0, 0.7),            # 20:40
+    'S06_huangji_plaza': (117.5, 40.9, 1.05, 1.2, 0.0, 0.75),        # 21:20
     'S07_yulu_porch': (147.5, 54.7, 0.44, 1.0, 0.0, 0.9),           # 23:00, the moment of full moon
-    'S08_over_three_halls': (239.7, 41.8, 0.95, 2.5, -0.1, 0.5, 0.0, 3.0),  # 03:00; the shadows between the halls kept open and blue
-    'S09_qianqing': (249.5, 34.0, 0.7, 1.1, 0.0, 0.7, 0.0, 1.6),    # 03:45
+    'S08_over_three_halls': (239.7, 41.8, 1.9, 2.5, -0.1, 0.5, 0.0, 3.0),   # 03:00; the shadows between the halls kept open and blue
+    'S09_qianqing': (249.5, 34.0, 0.95, 1.1, 0.0, 0.7, 0.0, 1.6),    # 03:45
     'S10_garden': (257.9, 25.9, 0.95, 1.0, 0.0, 0.8),               # 04:30
-    'S11_wansui_finale': (266.1, 16.5, 2.3, 2.4, 0.2, 0.56, 1.8, 1.6),   # 05:20, an hour and a half before sunrise
+    'S11_wansui_finale': (266.1, 16.5, 3.3, 2.9, 0.2, 0.56, 1.8, 1.6),   # 05:20, an hour and a half before sunrise
 }
 
 

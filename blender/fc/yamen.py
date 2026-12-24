@@ -1,0 +1,328 @@
+"""The offices of the state on either hand of the 千步廊, and the market before the 大明門 (S01 looks down on both).
+
+East of the avenue, all facing west (明英宗實錄, 1442, in 日下舊聞考 62): 宗人府, 吏部, 戶部, 禮部 from north to south, and in a
+second row behind them 兵部, 工部, 鴻臚寺, 欽天監, 太醫院.  Outside the 長安左門 the 翰林院, facing north, between the
+鑾駕庫 and the bridge over the 玉河 (日下舊聞考 64).  West of it, facing east: the five military commissions, 太常寺 south of the
+後府 and 通政使司 south of that (the same); the order of the rest there is general knowledge, and the sizes are ours.
+
+Plan of an office after the 禮部's own record: a front gate, a middle gate, galleries round the court, the great hall with
+an office beside it, a rear hall between guest rooms, kitchens and stores behind; the bureaus in small courts on both flanks."""
+import math
+import numpy as np
+from .core import MB, boxz, rng, T, proto_coll
+from . import mats
+from .city import S_WALL, S_RIDGE, S_WOOD, S_PAVE, house, gate_lanterns, _wall, _yard, _tint, worn_ways, _pool, _number, GATE
+
+X_WALL = 52.0                                             # the avenue's own walls
+STREET = (54.0, 74.0)                                     # 戶部街: between them and the first row
+ROW1 = (74.0, 212.0)
+BACK = (212.0, 226.0)                                     # 兵部街
+ROW2 = (226.0, 340.0)
+Y_N, Y_S = -1230.0, -1846.0                               # the 天街's south wall, the street before the 大明門
+ZONE = (-352.0, 352.0, -1852.0, -1222.0)
+HANLIN = (356.0, 436.0, -1318.0, -1232.0)
+
+# (name, share of the row, how grand, how many bureaus a side)
+EAST1 = [('宗人府', 0.9, 0.9, 3), ('吏部', 1.0, 1.0, 4), ('戶部', 1.25, 1.05, 6), ('禮部', 1.05, 1.0, 4)]
+EAST2 = [('兵部', 1.15, 1.0, 4), ('工部', 1.1, 1.0, 4), ('鴻臚寺', 0.75, 0.8, 2), ('欽天監', 0.7, 0.8, 2), ('太醫院', 0.7, 0.8, 2)]
+WEST1 = [('中府', 1.0, 1.0, 3), ('左府', 1.0, 0.95, 3), ('右府', 1.0, 0.95, 3), ('前府', 1.0, 0.95, 3)]
+WEST2 = [('後府', 1.0, 0.95, 3), ('太常寺', 1.0, 0.95, 3), ('通政使司', 0.8, 0.85, 2), ('錦衣衛', 1.2, 0.95, 5)]
+
+
+def office(mb, r, W, D, grand, bureaus, green, bare, lanes, night=0.0):
+    """One office on W (along the street) x D, its front (local -y) on the street."""
+    def add(cx, cy, w, d, h, rz=0.0, lit=0.0, z=0.0, rise=None, **kw):
+        k0 = len(mb.V)
+        house(mb, cx, cy, w, d, h, rz, rise=rise or d * r.uniform(0.26, 0.31), z=z, **kw)
+        _tint(mb, k0, (lit if lit else r.random() * 0.9 + 0.05, 0.0, 0, 1))
+
+    def plain(f, *a, **kw):
+        k0 = len(mb.V)
+        f(mb, *a, **kw)
+        _tint(mb, k0, (0.5, 0, 0, 1))
+    y0, y1 = -D / 2, D / 2
+    plain(_yard, W, D, 0.8, 3.6)
+    # the front gate, three bays deep in the wall, with the porters' rooms either side and a pair of big lanterns
+    add(0.0, y0 + 3.4, 14.5 * grand, 8.4, 5.0, ov=1.0, win=False)
+    k0 = len(mb.V)
+    gate_lanterns(mb, 0.0, y0 - 0.7, 0.0, z=3.5, sep=5.2)
+    _tint(mb, k0, (0.85, 0, 0, 1))
+    for sx in (-1, 1):
+        a = 7.8 * grand
+        L = (W / 2 - 1.0 - a) * r.uniform(0.62, 0.96)
+        add(sx * (a + L / 2), y0 + 3.2, L, 5.0, 3.4, math.pi, lit=0.35 if r.random() < 0.5 else 0.03)
+    # the middle of the plot, one court behind another
+    c = 23.0 * grand                                      # half its width
+    ym = y0 + r.uniform(24.0, 28.0)
+    yh = y1 - r.uniform(43.0, 47.0)
+    for sx in (-1, 1):
+        plain(_wall, sx * c - 0.3, y0 + 9.0, sx * c + 0.3, y1 - 0.8, 3.2)
+        plain(_wall, min(sx * 9.6, sx * c), ym - 0.3, max(sx * 9.6, sx * c), ym + 0.3, 3.2)
+    add(0.0, ym, 18.5 * grand, 7.4, 4.7, ov=1.0, win=False)
+    add(-c + 4.2, (y0 + 9 + ym) / 2 + 1.0, ym - y0 - 14.0, 5.2, 3.4, math.pi / 2, lit=0.03)
+    # galleries down both sides of the great court (周廡), and the great hall on its platform with a terrace before it
+    L = yh - ym - 15.0
+    for sx in (-1, 1):
+        add(sx * (c - 4.0), ym + 7.5 + L / 2, L, 5.8, 3.8, -sx * math.pi / 2, lit=night if r.random() < 0.6 else 0.02)
+    hw = 29.0 * grand
+    plain(boxz, -hw / 2 - 1.6, yh - 8.6, 0.0, hw / 2 + 1.6, yh + 8.0, 1.0, mat=S_PAVE)
+    plain(boxz, -8.0, yh - 15.0, 0.0, 8.0, yh - 8.6, 0.85, mat=S_PAVE)
+    add(0.0, yh, hw, 13.6, 5.9, ov=1.5, rise=4.6, z=1.0, lit=0.02, bays=5 if grand < 1.02 else 7)
+    add(hw / 2 + 4.6, yh + 1.0, 7.6, 8.4, 4.0, lit=max(night, 0.02), bays=2, ridge_ends=False)       # 司務廳
+    add(-hw / 2 - 4.2, yh + 1.0, 6.4, 7.6, 3.8, lit=0.02, bays=2, ridge_ends=False)
+    # the rear hall between its guest rooms; kitchens and stores along the back
+    yr = yh + 25.0
+    add(0.0, yr, 21.0 * grand, 9.6, 4.9, ov=1.2, rise=3.3, z=0.5, lit=night, bays=5)
+    for sx in (-1, 1):
+        add(sx * (c - 3.7), yh + 17.5, 13.0, 5.4, 3.5, -sx * math.pi / 2, lit=0.4 * night)
+    add(r.uniform(-2, 2), y1 - 4.2, 2 * c - r.uniform(5, 14), 5.6, 3.4, 0.0, lit=0.03)
+    # the bureaus: courts of three ranges in a row down each flank, no two quite alike
+    for sx in (-1, 1):
+        a, b = c + 0.6, W / 2 - 0.8
+        w = b - a
+        cuts = np.linspace(y0 + 9.5, y1 - 1.0, bureaus + 1)
+        cuts[1:-1] += r.uniform(-3.0, 3.0, bureaus - 1)
+        for j, (ya, yb) in enumerate(zip(cuts[:-1], cuts[1:])):
+            d, x = yb - ya, sx * (a + b) / 2
+            on = night if r.random() < 0.3 else 0.02
+            if j:
+                plain(_wall, x - w / 2, ya - 0.25, x + w / 2, ya + 0.25, 2.8)
+            if d < 15:
+                add(x, yb - 4.0, w - r.uniform(2, 6), 5.6, 3.6, lit=on)
+                continue
+            add(x + r.uniform(-1, 1), yb - 4.4, min(w - 1.5, r.choice([14.0, 17.5, 21.0, 25.0])), r.uniform(6.2, 7.4), r.uniform(3.8, 4.3), lit=on)
+            for q in (-1, 1):
+                l_ = (d - 11.0) * r.uniform(0.55, 0.95)
+                if l_ > 5.5 and w > 22 and r.random() < 0.82:
+                    add(x + q * (w / 2 - 3.1), ya + 1.6 + (d - 11.0) / 2, l_, r.uniform(4.6, 5.4), 3.3, -q * math.pi / 2, lit=on * float(r.random() < 0.5))
+            if r.random() < 0.55:
+                bare.append((x + r.uniform(-0.2, 0.2) * w, ya + r.uniform(0.25, 0.5) * d))
+            lanes.append((sx * c * 0.8, ya + d * 0.35, x, ya + d * 0.35 + r.uniform(-1, 1), 0.6))
+    # old cypresses in pairs before the hall, and the way people walk
+    n = int(r.integers(1, 4))
+    for k in range(n):
+        for sx in (-1, 1):
+            if r.random() < 0.85:
+                green.append((sx * (10.5 + r.normal(0, 0.5)), ym + 12.0 + k * (L - 6.0) / max(n, 1) + r.normal(0, 0.8)))
+    lanes += [(0.0, y0 - 6.0, r.uniform(-0.6, 0.6), yh - 15.0, 1.5), (hw / 2 + 4.6, yh - 4.0, 1.5, yh - 19.0, 0.7), (c - 7.4, ym + 6.0, c - 7.4, yh - 9.0, 0.6),
+              (-c + 7.4, ym + 9.0, -c + 7.4, yh - 9.0, 0.6)]
+
+
+def hanlin(mb, r, W, D, green, bare, lanes):
+    """翰林院: small, its gate to the north; three courts of modest halls and a garden with a well and a pavilion."""
+    def add(cx, cy, w, d, h, rz=0.0, lit=0.0, **kw):
+        k0 = len(mb.V)
+        house(mb, cx, cy, w, d, h, rz, rise=d * r.uniform(0.27, 0.31), **kw)
+        _tint(mb, k0, (lit or 0.02, 0.0, 0, 1))
+    k0 = len(mb.V)
+    _yard(mb, W, D, 0.7, 3.2)
+    _tint(mb, k0, (0.5, 0, 0, 1))
+    y0 = -D / 2
+    add(0, y0 + 2.8, 9.5, 6.4, 4.3, win=False)
+    k0 = len(mb.V)
+    gate_lanterns(mb, 0.0, y0 - 0.6, 0.0, z=3.1, sep=3.6)
+    _tint(mb, k0, (0.7, 0, 0, 1))
+    for (y, w, d, h, lit) in ((y0 + 19, 11.0, 6.0, 4.0, 0.0), (y0 + 42, 17.5, 9.6, 4.8, 0.6), (y0 + 64, 15.0, 8.2, 4.4, 0.0)):
+        add(0, y, w, d, h, lit=lit, win=h > 4.1, ov=1.0)
+        for sx in (-1, 1):
+            add(sx * 17.0, y - 9.0, 12.0, 5.4, 3.5, -sx * math.pi / 2, lit=0.5 if r.random() < 0.3 else 0.0)
+    for _ in range(9):
+        (green if r.random() < 0.4 else bare).append((r.choice([-1, 1]) * r.uniform(23, W / 2 - 3), r.uniform(-0.42, 0.45) * D))
+    lanes.append((0, y0 - 5, 0, y0 + 60, 1.1))
+
+
+def build(C, trees_c=None):
+    """All of them.  Returns dict(green, bare: where trees stand; smoke)."""
+    r = rng(1442)
+    mb = MB()
+    out = dict(green=[], bare=[], smoke=[])
+    lanes = []
+
+    def put(sub, cx, cy, rz, g, b, ln):
+        mb.extend(sub, T(cx, cy, 0.0, rz))
+        c, s = math.cos(rz), math.sin(rz)
+        at = lambda x, y: (cx + x * c - y * s, cy + x * s + y * c)
+        out['green'] += [(*at(*p), 0.0) for p in g]
+        out['bare'] += [(*at(*p), 0.0) for p in b]
+        lanes.extend((*at(q[0], q[1]), *at(q[2], q[3]), q[4]) for q in ln)
+    for rows, sx in (((EAST1, EAST2), 1), ((WEST1, WEST2), -1)):
+        for row, (xa, xb) in zip(rows, (ROW1, ROW2)):
+            share = np.array([q[1] for q in row])
+            gap = 7.0
+            edge = Y_N - np.r_[0.0, np.cumsum(share / share.sum() * (Y_N - Y_S - gap * (len(row) - 1)))]
+            for i, (nm, _, grand, bureaus) in enumerate(row):
+                yb, ya = edge[i] - gap * i, edge[i + 1] - gap * i
+                D = (xb - xa) - r.uniform(0.0, 7.0)
+                sub, g, b, ln = MB(), [], [], []
+                office(sub, r, yb - ya, D, grand, bureaus, g, b, ln, night=0.75 if r.random() < 0.6 else 0.1)
+                put(sub, sx * (xa + D / 2), (ya + yb) / 2, -sx * math.pi / 2, g, b, ln)
+                out['smoke'].append((sx * (xa + D - 5.0), (ya + yb) / 2 + r.uniform(-12, 12), 5.6))
+                if i:                                     # the lane between two offices, with a tree or two
+                    y = yb + gap / 2
+                    lanes.append((sx * xa, y, sx * xb, y, 1.3))
+        for x, w in ((sum(STREET) / 2, 5.0), (sum(BACK) / 2, 3.6), (346.0, 2.6)):
+            lanes.append((sx * x, Y_S - 4.0, sx * x, Y_N + 2.0, w))
+        for y in np.arange(Y_S + 20.0, Y_N - 20.0, 23.0):  # 槐 along the street under the avenue's wall
+            if r.random() < 0.72:
+                out['bare'].append((sx * (57.0 + r.normal(0, 0.5)), y + r.normal(0, 4.0), 0.0))
+    sub, g, b, ln = MB(), [], [], []
+    hanlin(sub, r, HANLIN[1] - HANLIN[0], HANLIN[3] - HANLIN[2], g, b, ln)
+    put(sub, (HANLIN[0] + HANLIN[1]) / 2, (HANLIN[2] + HANLIN[3]) / 2, math.pi, g, b, ln)
+    mb.obj('Ministries', [mats.mat(m) for m in ('house_wall', 'tile_town', 'ridge_gray', 'window_town', 'wood_dark', 'pave', 'lantern_town', 'pool_town')], C)
+    worn_ways(C, 'Ministry_ways', lanes, [], [], z=0.03)
+    print(f'[yamen] 18 offices, {len(mb.V)} parts, trees {len(out["green"])} + {len(out["bare"])}')
+    return out
+
+
+# ─────────────────────────────────────────────────────────── the market before the 大明門
+def m_awning(name):
+    """Reed mats and patched cloth over a stall (Col: its colour), the snow half swept off."""
+    m = mats.new_mat(name)
+    b = mats.NB(m.node_tree)
+    pos = b.geom('Position')
+    n = b.noise(pos, 2.2, 4, 0.65)
+    col = b.mixc(1.0, b.attr('Col'), b.mixc(n, (0.55, 0.55, 0.55), (1.25, 1.2, 1.15)), 'MULTIPLY')
+    keep = b.maprange(b.math('ADD', b.noise(pos, 0.55, 4, 0.62), b.math('MULTIPLY', b.math('SUBTRACT', n, 0.5), 0.35)), 0.38, 0.52, 0.0, 1.0)
+    col, rough, _ = mats._fresh(b, col, 0.85, up=(0.55, 0.8), scale=0.06, sheltered=False, extra=keep)
+    b.out(b.principled(base=col, rough=rough))
+    return m
+
+
+mats.m_awning = m_awning
+
+
+def _stall(k):
+    """One stall 4.4 m wide, open to local -y: four poles, a mat roof falling to the back, a counter with goods."""
+    r = rng(300 + k)
+    mb = MB()
+    w, d, hf, hb = r.uniform(3.8, 4.8), r.uniform(2.4, 3.1), r.uniform(2.45, 2.75), r.uniform(1.9, 2.15)
+    mats_ = ((0.2, 0.155, 0.1, 1), (0.16, 0.13, 0.09, 1), (0.03, 0.06, 0.13, 1), (0.13, 0.02, 0.015, 1), (0.24, 0.21, 0.17, 1))
+    col = mats_[k % len(mats_)]
+    for sx in (-1, 1):
+        for (y, h) in ((-d / 2, hf), (d / 2, hb)):
+            boxz(mb, sx * w / 2 - 0.045, y - 0.045, 0, sx * w / 2 + 0.045, y + 0.045, h, mat=1)
+    nu, nv = 9, 6
+    u, v = np.meshgrid(np.linspace(-0.5, 0.5, nu), np.linspace(0, 1, nv), indexing='ij')
+    z = hf + 0.12 + (hb - hf) * v - 0.1 * np.sin(np.pi * v) - 0.07 * np.sin(np.pi * (u + 0.5)) + r.normal(0, 0.015, u.shape)
+    from .core import grid
+    P = np.stack([u * (w + 0.9), -d / 2 - 0.65 + v * (d + 0.95), z], -1)
+    c = np.ones((nu, nv, 4))
+    c[..., :3] = col[:3]
+    grid(mb, P, mat=0, smooth=True, vcol=c)
+    boxz(mb, -w / 2, d / 2 - 0.03, 0.25, w / 2, d / 2 + 0.02, hb - 0.1, mat=0, col=(*np.array(col[:3]) * 0.8, 1))           # the back
+    if k % 3:
+        boxz(mb, -w / 2 - 0.02, -d * 0.1, 0.4, -w / 2 + 0.02, d / 2, hb, mat=0, col=(*np.array(col[:3]) * 0.7, 1))
+    boxz(mb, -w * 0.42, -d / 2 + 0.1, 0.62, w * 0.42, -d / 2 + 0.85, 0.7, mat=1)
+    boxz(mb, -w * 0.42, -d / 2 + 0.1, 0.05, w * 0.42, -d / 2 + 0.13, 0.62, mat=0, col=(0.1, 0.03, 0.02, 1) if k % 2 else (0.03, 0.045, 0.09, 1))
+    for _ in range(16):                                   # goods
+        x, y, s = r.uniform(-w * 0.38, w * 0.38), -d / 2 + r.uniform(0.2, 0.75), r.uniform(0.07, 0.2)
+        boxz(mb, x - s, y - s * 0.6, 0.7, x + s, y + s * 0.6, 0.7 + r.uniform(0.06, 0.3), mat=0, col=(*(r.uniform(0.08, 0.4) * np.array([(1, 0.8, 0.55), (1, 0.25, 0.15), (0.5, 0.7, 0.45), (1, 1, 0.9)][int(r.integers(0, 4))])), 1))
+    for _ in range(4):
+        x, y, s = r.uniform(-w * 0.45, w * 0.45), d / 2 - r.uniform(0.3, 0.7), r.uniform(0.18, 0.3)
+        boxz(mb, x - s, y - s, 0, x + s, y + s, r.uniform(0.3, 0.8), mat=1)
+    return mb.obj(f'proto_stall_{k}', [mats.mat('awning'), mats.mat('wood_dark')], proto_coll()), w, d, hf
+
+
+def market(C, L):
+    """棋盤街, the square between the 正陽門 and the 大明門: rows of stalls on either hand of the imperial way, under lanterns, on the
+    festival's nights full of people until late; and lanterns before the shops of the street that runs east and west of it."""
+    from . import dressing, people, figures
+    from .core import instance, quat_z
+    r = rng(1368)
+    protos = [_stall(k) for k in range(8)]
+    S, lamp, goods, items, steam = [], [], [], [], []
+    ys = [-1927.0, -1915.5, -1903.0, -1891.5, -1879.0, -1867.5]
+    for j, y0 in enumerate(ys):
+        up = j % 2                                        # two and two rows face one another across a lane; between the pairs their backs
+        for sx in (-1, 1):
+            x = 12.5 + r.uniform(0, 6)
+            end, ph, am = r.uniform(52, 71), r.uniform(0, 6.3), r.uniform(0.8, 1.9)       # no row is straight or as long as the next
+            while x < end:
+                y = y0 + am * math.sin(0.075 * x + ph) + 0.5 * math.sin(0.31 * x + 2 * ph)
+                if r.random() < 0.2:
+                    x += r.uniform(3.0, 8.0)
+                    continue
+                k = int(r.integers(0, len(protos)))
+                _, w, d, hf = protos[k]
+                cx, cy = sx * (x + w / 2), y + r.normal(0, 0.5)
+                yaw = (0.0 if up else math.pi) + r.normal(0, 0.13)
+                S.append((k, cx, cy, yaw))
+                f = np.array([math.sin(yaw), -math.cos(yaw)])
+                s = np.array([math.cos(yaw), math.sin(yaw)])
+                p = np.array([cx, cy]) + f * (d / 2 + 0.25) + s * r.uniform(-0.3, 0.3) * w
+                lamp.append((*p, hf + 0.02))
+                if k in (1, 6):                           # a seller of lanterns: his wares hang in two rows across the front
+                    for q in np.linspace(-0.42, 0.42, 6):
+                        for zz in (hf - 0.02, hf - 0.62):
+                            if r.random() < 0.85:
+                                g = np.array([cx, cy]) + f * (d / 2 - 0.05 + r.normal(0, 0.05)) + s * q * w
+                                goods.append((*g, zz))
+                elif k in (3, 4) and r.random() < 0.6:    # a cook-stall
+                    steam.append((cx + 0.6 * f[0], cy + 0.6 * f[1], 1.1))
+                # the seller, and whoever has stopped before his stall
+                q = np.array([cx, cy]) - f * 0.35 + s * r.uniform(-0.25, 0.25) * w
+                items.append((figures.townsman(int(r.integers(0, 3))), q[0], q[1], 0.0, yaw + r.normal(0, 0.3), int(r.random() < 0.5)))
+                for _ in range(int(r.choice([0, 1, 2, 3, 4], p=[0.12, 0.25, 0.3, 0.2, 0.13]))):
+                    q = np.array([cx, cy]) + f * (d / 2 + r.uniform(0.75, 1.9)) + s * r.uniform(-0.5, 0.5) * w
+                    items.append((figures.townsman(int(r.integers(0, 6))), q[0], q[1], 0.0, yaw + math.pi + r.normal(0, 0.5), int(r.random() < 0.5)))
+                x += w + r.uniform(0.3, 1.4)
+            people.FOOTFALL.append(('line', sx * 10.0, y0 + (-4.6 if up else 4.6), sx * 70.0, y0 + (-4.6 if up else 4.6), 3.4, 0.95))
+    # hawkers who have no stall: set down anywhere in the lanes and by the way, a lantern on a stick beside them, a few folk round each
+    for _ in range(34):
+        x, y = r.choice([-1, 1]) * r.uniform(7, 66), ys[int(r.choice([0, 2, 4]))] + 5.8 + r.normal(0, 2.0)
+        if r.random() < 0.3:
+            x, y = r.choice([-1, 1]) * r.uniform(5.5, 74), r.choice([-1856.0, -1941.0]) + r.normal(0, 2.5)
+        a = r.uniform(0, 2 * math.pi)
+        lamp.append((x + 0.8 * math.cos(a), y + 0.8 * math.sin(a), 1.95 + r.normal(0, 0.12)))
+        n = int(r.integers(2, 7))
+        items.append((figures.townsman(int(r.integers(0, 3))), x, y, 0.0, a, 0))
+        for q in np.linspace(-1.5, 1.5, n) + r.normal(0, 0.12, n):
+            c_, s_ = math.sin(a + q), -math.cos(a + q)
+            items.append((figures.townsman(int(r.integers(0, 6))), x + c_ * 1.45, y + s_ * 1.45, 0.0, a + q + math.pi + r.normal(0, 0.3), int(r.random() < 0.5)))
+    # people in twos, threes and longer strings between the rows and across the square: women in white silk in files of their own
+    for _ in range(64):
+        sx = r.choice([-1, 1])
+        lane = r.random() < 0.6
+        x, y = (sx * r.uniform(9, 68), ys[int(r.choice([0, 2, 4]))] + 5.8 + r.normal(0, 1.2)) if lane else (r.uniform(-9, 9) if r.random() < 0.6 else sx * r.uniform(9, 70), r.uniform(-1938, -1851))
+        a = r.choice([-1, 1]) * math.pi / 2 if lane else r.choice([0.0, math.pi]) + r.normal(0, 0.4)
+        n = int(r.choice([1, 2, 3, 4, 7], p=[0.16, 0.36, 0.26, 0.12, 0.1]))
+        women = n > 3 or r.random() < 0.2
+        h = np.array([math.sin(a), -math.cos(a)])
+        for i in range(n):
+            q = np.array([x, y]) - h * (i // 2) * 0.95 + np.array([h[1], -h[0]]) * ((i % 2) - 0.5) * 0.75 + r.normal(0, 0.1, 2)
+            items.append((figures.townsman(3 + int(r.integers(0, 3)), women), q[0], q[1], 0.0, a + r.normal(0, 0.15), int(r.random() < 0.5)))
+    for (x0, x1, w_) in ((-9.0, 9.0, 0.9),):
+        for x in np.linspace(x0 + 2, x1 - 2, 4):
+            people.FOOTFALL.append(('line', x, -1945.0, x + r.normal(0, 1.5), -1846.0, 1.9, w_))
+    people.FOOTFALL += [('line', -76.0, -1857.5, 76.0, -1857.0, 4.0, 0.9), ('line', -72.0, -1938.0, 72.0, -1938.5, 2.5, 0.8)]
+    for k, (ob, *_) in enumerate(protos):
+        q = np.array([s[1:] for s in S if s[0] == k])
+        if len(q):
+            instance(f'Market_stall_{k}', ob, np.c_[q[:, :2], np.zeros(len(q))], quat_z(q[:, 2]), None, C)
+    people._place(C, 'Townspeople', items, r)
+    lamp, goods = np.array(lamp), np.array(goods)
+    c = r.choice(['red', 'yellow', 'white'], len(lamp), p=[0.55, 0.3, 0.15])
+    for col in ('red', 'yellow', 'white'):
+        dressing.hang(f'Market_lamp_{col}', lamp[c == col], L, 'shadeng', col, 0.55, seed=len(col), power=70.0, gain=0.9)
+    c = r.choice(['red', 'yellow', 'white', 'green'], len(goods), p=[0.4, 0.25, 0.2, 0.15])
+    for col in ('red', 'yellow', 'white', 'green'):
+        dressing.hang(f'Market_goods_{col}', goods[c == col], L, 'shadeng' if col != 'white' else 'gongdeng', col, 0.36, seed=len(col) + 9, power=0.0, gain=0.3)
+    if steam:
+        dressing.plumes('Market_steam', np.array(steam), C, scale=(0.12, 0.2), seed=31)
+    # 東江米巷 and 西江米巷: shop lanterns in clusters, thinning out away from the square
+    P = []
+    for sx in (-1, 1):
+        x = 80.0
+        while x < 900.0:
+            for _ in range(int(r.choice([1, 2, 3], p=[0.45, 0.35, 0.2]))):
+                P.append((sx * x, (LANE[2] + 1.1 if r.random() < 0.6 else LANE[3] - 0.4) + r.normal(0, 0.2), 3.1 + r.normal(0, 0.2)))
+                x += r.uniform(3.2, 5.2)
+            x += r.exponential(9.0 + x * 0.035) + 3.0
+    P = np.array(P)
+    c = r.choice(['red', 'yellow'], len(P), p=[0.7, 0.3])
+    for col in ('red', 'yellow'):
+        dressing.hang(f'Market_street_{col}', P[c == col], L, 'shadeng', col, 0.75, seed=17 + len(col), power=60.0, gain=0.9)
+    print(f'[market] stalls {len(S)}, people {len(items)}, lanterns {len(lamp)} + {len(goods)} for sale + {len(P)} in the street')
+
+
+LANE = (-1200.0, 1200.0, -1874.0, -1852.0)                # 江米巷, east and west of the square

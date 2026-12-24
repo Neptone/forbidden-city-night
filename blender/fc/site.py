@@ -1404,7 +1404,7 @@ def side_gates(C):
 def city(C, seed=17):
     """Inner city: courtyard compounds in hutong blocks + the Imperial City wall (see city.py)."""
     from . import city as citym
-    from . import xiyuan
+    from . import xiyuan, yamen
     I = citym.IMPERIAL
     lakes = _world.get('lakes', [])
     zones = [(-WALL_X - 95, WALL_X + 95, -WALL_Y - 95, WALL_Y + 95),       # palace + moat
@@ -1417,7 +1417,8 @@ def city(C, seed=17):
              (I['x0'], I['x1'], I['y1'] - 14, I['y1'] + 14), (I['x0'], -244, I['y0'] - 14, I['y0'] + 14), (244, I['x1'], I['y0'] - 14, I['y0'] + 14)]
     citym.imperial_wall(C)
     citym.drum_tower(C)
-    P = citym.build(C, zones + xiyuan.ZONES, lakes, seed=seed)
+    more = yamen.build(C)
+    P = citym.build(C, zones + xiyuan.ZONES + [yamen.ZONE, yamen.HANLIN, yamen.LANE], lakes, seed=seed, more=more)
     _world['houses'] = P
     return P
 
@@ -1463,7 +1464,7 @@ def festival(C, H, gates):
                     key = (kind if rr.random() < 0.7 else ('shadeng' if kind == 'gongdeng' else 'gongdeng'), color, round(sc * rr.choice([0.85, 0.95]), 2), burn)
                 deep = inside and int(round(out)) % 2 == 1
                 yy = y_deep if deep else y_eave
-                key += (deep,)
+                key += (deep, side)
                 drop = rr.uniform(-0.12, 0.2) * sc + (0.85 * sc if out < 0.6 else 0.0)          # (the middle one well below the name board)
                 if every == 1 and not centre and rr.random() < 0.3:
                     # a pair hung either side of the bay's middle
@@ -1471,13 +1472,15 @@ def festival(C, H, gates):
                         groups.setdefault(key, []).append((a + (b - a) * f, yy, zb - drop))
                 else:
                     groups.setdefault(key, []).append(((a + b) / 2, yy, zb - drop))
-        for gi, ((kd, col, s_, burn, deep), pts) in enumerate(sorted(groups.items())):
+        for gi, ((kd, col, s_, burn, deep, side), pts) in enumerate(sorted(groups.items())):
             P = xf(np.array(pts), h.M)
             power, gain = {'a': (44.0, 0.45), 'b': (25.0, 0.0), 'c': (10.0, -0.4), 'd': (2.5, -0.82)}[burn]
             if kd == 'shadeng':                    # (a round gauze lantern's skin is farther from its candle)
                 gain = 1.7 + 1.6 * gain
             if inside:
                 power, gain = power * (0.24 if deep else 0.42), gain + (1.0 if kd == 'gongdeng' else 0.5)
+            if side > 0:                           # the lamps of the north porches lead the eye up the axis from the hill (S11)
+                power *= 2.4
             # the lanterns themselves are the brightest thing under the eaves; what they throw on the doors
             # behind is a pool each, with the dark between them
             dressing.hang(f'{h.name}_lan{"" if gi == 0 else "_" + str(gi)}', P, L, kd, col, s_, seed=(sum(map(ord, h.name)) + gi) % 1000, yaw=h.rz,
@@ -1496,7 +1499,7 @@ def festival(C, H, gates):
     # the 千步廊 and the 朝房 galleries: palace lanterns under the eaves every few bays
     for k in ('qianbu_1', 'qianbu_-1', 'chaofang_1', 'chaofang_-1'):
         if k in H:
-            eave_lanterns(H[k], kind='gongdeng', color='red', scale=0.85, every=4, seed=len(k) * 7 + (1 if '-' in k else 0))
+            eave_lanterns(H[k], kind='gongdeng', color='red', scale=0.85, every=3, seed=len(k) * 7 + (1 if '-' in k else 0), level=1.6)
     # the gates beyond the moat, where the palace's people come and go all night
     for k, g in _world.get('north_gates', {}).items():
         eave_lanterns(g, back=True, kind='shadeng', color='red', level=0.4 if k == 'beishang' else 0.3)
@@ -1556,6 +1559,13 @@ def festival(C, H, gates):
         dressing.lamp_posts(nm + '_door', [(x, yw - 2.35 - 0.12 * math.sin(3 * x), 0.0) for x, _ in posts], 0.0, L, seed=41, scale=0.8, power=18.0 * k, gain=0.8 + 1.2 * k, pale=True)
     # (no lanterns on the 午門 parapets: arms fixed to the wall read as modern sconces; the wall
     # is lit from the forecourt by the dragon-post lanterns and the 鳌山)
+    # (the 長安左門 and 長安右門, at the ends of the 天街: without lamps their snowy roofs hung in the dark by themselves)
+    for sx, nm in ((1, 'Changan_Zuo'), (-1, 'Changan_You')):
+        dressing.door_lanterns(f'{nm}_door_lan', [(sx * 232 - sx * 4.4, Y['tianjie'] + dy, 7.0 if dy == 0 else 6.1) for dy in (-9.0, 0.0, 9.0)], L, 0.95, 0.5, seed=50 + sx, power=40.0)
+        dressing.door_lanterns(f'{nm}_door_out', [(sx * 232 + sx * 4.4, Y['tianjie'] + dy, 7.0 if dy == 0 else 6.1) for dy in (-9.0, 0.0, 9.0)], L, 0.95, 0.5, seed=60 + sx, power=40.0)
+    # 棋盤街, the market between the city's front gate and the 大明門
+    from . import yamen
+    yamen.market(C, L)
     # 6. the 鰲山 in the 午門 forecourt, astride the way
     from . import aoshan
     aoshan.build('Aoshan', 0, -628, L)

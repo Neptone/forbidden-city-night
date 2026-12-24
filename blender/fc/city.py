@@ -556,10 +556,14 @@ def proto_street_lantern():
     return mb.obj('proto_street_lantern', city_mats(), proto_coll())
 
 
-def build(C, zones, lakes, seed=17):
+def build(C, zones, lakes, seed=17, more=None):
+    """more: dict(green, bare, smoke) of points where others want trees and smoke of these kinds."""
     from . import dressing
     I = IMPERIAL
     G = imperial_city(C, zones, lakes)
+    for k, q in (more or {}).items():
+        G[k] = list(G[k]) + list(q)
+    G['green'], G['bare'] = (np.array(G[k], float).reshape(-1, 3) for k in ('green', 'bare'))
     protos = compound_protos()
     P, K, A, D, lanes = layout(zones + [(I['x0'], I['x1'], I['y0'], I['y1'])], lakes, seed=seed)
     worn_ways(C, 'City_lanes', lanes, zones + [(I['x0'], I['x1'], I['y0'], I['y1'])], lakes)

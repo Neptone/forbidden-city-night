@@ -123,6 +123,16 @@ def m_robe(name):
     return m
 
 
+def m_robe_plain(name):
+    """What people wear in the street (instancer 'pcol'): white silk below 0.2, then indigo, hemp, browns and near black."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    col = b.ramp(b.attr('pcol', 'INSTANCER', 'Fac'), [(0.0, (0.5, 0.49, 0.47)), (0.19, (0.42, 0.41, 0.4)), (0.21, (0.02, 0.04, 0.1)), (0.45, (0.035, 0.055, 0.1)), (0.5, (0.12, 0.1, 0.075)),
+                                                      (0.68, (0.085, 0.062, 0.042)), (0.72, (0.022, 0.02, 0.02)), (1.0, (0.035, 0.03, 0.03))])
+    _gown(b, col, None)
+    return m
+
+
 def m_robe_dark(name):
     """貼裏 of the palace eunuchs: "all in dark blue" for the rank and file, red for those near the throne."""
     m = new_mat(name)
@@ -347,11 +357,11 @@ def m_armor(name):
     m = new_mat(name)
     b = NB(m.node_tree)
     x, y, z = b.sep(b.attr('rest', 'GEOMETRY', 'Vector'))
-    rowf = b.math('DIVIDE', z, 0.042)
+    rowf = b.math('DIVIDE', z, 0.031)
     row = b.math('FLOOR', rowf)
     v = b.math('FRACT', rowf)
-    # plates about 3 cm wide round the body, each row shifted by half a plate
-    ang = b.math('MULTIPLY', b.math('ARCTAN2', x, y), 8.0)
+    # plates about 2 cm wide round the body (88 to the row), each row shifted by half a plate
+    ang = b.math('MULTIPLY', b.math('ARCTAN2', x, y), 88 / (2 * math.pi))
     u = b.math('FRACT', b.math('ADD', b.math('ADD', ang, b.math('MULTIPLY', b.math('MODULO', row, 2.0), 0.5)), 40.0))
     du = b.math('ABSOLUTE', b.math('SUBTRACT', u, 0.5))
     # each plate hangs with a rounded lower edge over the head of the row below
@@ -361,6 +371,7 @@ def m_armor(name):
     n = b.noise(b.coord('Object'), 26.0, 3, 0.6)
     gilt = b.mixc(n, (0.42, 0.27, 0.09), (0.2, 0.12, 0.045))
     col = b.mixc(gap, gilt, (0.045, 0.016, 0.01))
+    # (from a few steps off the rows are a fine shimmer, no longer plate and gap)
     hgt = b.math('SUBTRACT', b.math('MULTIPLY', b.math('SUBTRACT', 1.0, v), 0.7), gap)
     b.out(b.principled(base=col, metal=b.mixf(gap, 0.9, 0.1), rough=b.mixf(gap, b.maprange(n, 0.3, 0.7, 0.38, 0.6), 0.75),
                        normal=b.bump(hgt, 0.7, 0.006)))
@@ -375,7 +386,7 @@ def m_linen(name):
     return m
 
 
-for _f in (m_puppet, m_robe, m_robe_dark, m_skin, m_hat_black, m_hat_gauze, m_armor, m_buzi, m_cloak, m_linen, m_sash, m_band, m_hemp, m_fur):
+for _f in (m_puppet, m_robe, m_robe_plain, m_robe_dark, m_skin, m_hat_black, m_hat_gauze, m_armor, m_buzi, m_cloak, m_linen, m_sash, m_band, m_hemp, m_fur):
     setattr(mats, _f.__name__, _f)
 
 
@@ -456,6 +467,10 @@ def _place(C, name, items, r):
             pc = np.full(n, 0.8 if proto.name.endswith('_1') else 0.2)
         elif 'guard' in proto.name:
             pc = np.full(n, 0.05)
+        elif 'townswoman' in proto.name:
+            pc = np.where(r.random(n) < 0.75, r.uniform(0.0, 0.19, n), r.uniform(0.21, 0.7, n))
+        elif 'townsman' in proto.name:
+            pc = r.uniform(0.21, 1.0, n)
         instance(f'{name}_{proto.name[6:]}', proto, A[:, :3], Q, S, C, attrs={'pcol': pc})
 
 

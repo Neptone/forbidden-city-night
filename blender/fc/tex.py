@@ -1032,19 +1032,19 @@ def yulu_texture(W=640, H=1024, seed=4):
     return np.asarray(img).astype(float)
 
 
-def post_relief(W=1536, H=720, seed=5):
-    """雲龍望柱頭, the head of a balustrade post unrolled (once round it across, foot to crown up): a dragon wound once
-    and a third about the drum among 如意 clouds.  It closes on itself from right to left.  Red: the relief, 0 its ground
-    .. 1; green: the fine carving alone, what is left of it beside the broad forms the mesh has itself (0.5: nothing)."""
+def _wound(W, H, seed, path, r0, head, clouds, copies=(2, 1, 0), up=(0, -1), legs=None):
+    """A dragon wound about something round, among 如意 clouds, unrolled (once round it across, foot to crown up): it closes on
+    itself from right to left.  path: its spine, in units of the height; clouds: [(u, v, size, which way it trails)].
+    Red: the relief, 0 its ground .. 1; green: the fine carving alone, what is left of it beside the broad forms the mesh
+    has itself (0.5: nothing)."""
     from . import dragon
     S, U = 2, W / H
-    rg = np.random.default_rng(seed)
     pt = _Paint(3 * W, H, S, (90, 90, 90))
     w = W * S
 
-    def thrice(fn):
-        """Draw at three places a turn apart, what lies further along the turn on top."""
-        for k in (2, 1, 0):
+    def again(fn):
+        """Draw at places a turn apart, what lies further along the turn on top."""
+        for k in copies:
             fn(k * U)
 
     def cut():
@@ -1060,12 +1060,11 @@ def post_relief(W=1536, H=720, seed=5):
         """A cut-out shape rounded off toward its edges: 0 there, 1 well inside."""
         return np.mean([np.sqrt(np.clip(2 * blur(m, q) - 1, 0, 1)) for q in (4, 9, 17)], 0)
     ground = cut()
-    q = np.linspace(0, 1, 34)
-    path = np.stack([0.05 + 1.33 * U * q, 0.86 - 0.6 * q + 0.085 * np.sin(2 * math.pi * 3.4 * q + 0.6)], 1)
-    for (u, v, R, sd) in [(rg.uniform(0, U), rg.uniform(0.06, 0.96), rg.uniform(0.042, 0.062), rg.choice((-1, 1))) for _ in range(46)]:
-        thrice(lambda o: dragon.cloud(pt, u + o, v, R, gold=dragon.GOLD, sd=sd))
+    for (u, v, R, sd) in clouds:
+        again(lambda o: dragon.cloud(pt, u + o, v, R, gold=dragon.GOLD, sd=sd))
     c0 = cut()
-    thrice(lambda o: dragon.draw(pt, path + [o, 0], 0.062, head=1.05, up=(0, -1)))
+    kw = {} if legs is None else {'legs': legs}
+    again(lambda o: dragon.draw(pt, path + [o, 0], r0, head=head, up=up, **kw))
     c1 = cut()
     lum = lambda c: (0.3 * c[..., 0] + 0.59 * c[..., 1] + 0.11 * c[..., 2]) / 255.0
     mc = blur((np.abs(c0 - ground).max(-1) > 14).astype(float), 1.0)
@@ -1075,6 +1074,29 @@ def post_relief(W=1536, H=720, seed=5):
     hd = 0.3 + 0.52 * swell(md) + 0.26 * (lum(c1) - 0.62)
     h = np.clip(blur(h * (1 - md) + hd * md, 1.3), 0, 1)
     return np.stack([h, 0.5 + 0.5 * (h - blur(h, 9.0)), np.zeros_like(h)], -1) * 255.0
+
+
+def post_relief(W=1536, H=720, seed=5):
+    """雲龍望柱頭, the head of a balustrade post: a dragon wound once and a third about the drum."""
+    U = W / H
+    rg = np.random.default_rng(seed)
+    q = np.linspace(0, 1, 34)
+    path = np.stack([0.05 + 1.33 * U * q, 0.86 - 0.6 * q + 0.085 * np.sin(2 * math.pi * 3.4 * q + 0.6)], 1)
+    return _wound(W, H, seed, path, 0.062, 1.05, [(rg.uniform(0, U), rg.uniform(0.06, 0.96), rg.uniform(0.042, 0.062), rg.choice((-1, 1))) for _ in range(46)])
+
+
+def shaft_relief(W=1040, H=2140, seed=9):
+    """蟠龍, the shaft of a 華表 (6.3 m of it, 3.1 m round): the dragon climbs it in not quite two turns, its head under the cloud board."""
+    U = W / H
+    rg = np.random.default_rng(seed)
+    q = np.linspace(0, 1, 40)
+    path = np.stack([0.04 + 1.85 * U * q, 0.93 - 0.76 * q + 0.022 * np.sin(2 * math.pi * 4.6 * q + 0.4)], 1)
+    cl = []
+    for _ in range(4000):                                 # clouds set close, none on another
+        u, v, R = rg.uniform(0, U), rg.uniform(0.015, 0.985), rg.uniform(0.0155, 0.022)
+        if all(math.hypot(min(abs(u - a), U - abs(u - a)), (v - b) * 1.25) > 1.55 * (R + c) for a, b, c, _ in cl):
+            cl.append((u, v, R, rg.choice((-1, 1))))
+    return _wound(W, H, seed, path, 0.0235, 1.12, cl, copies=(2, 1, 0, -1), legs=((0.27, -1, 0.1), (0.36, 1, 0.7), (0.66, 1, 0.15), (0.75, -1, 0.8)))
 
 
 def build_all(force=False):
@@ -1121,6 +1143,8 @@ def build_all(force=False):
         Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), 'RGBA').save(p('moon.png'))
     if need('post_rel.png'):
         save(post_relief(), 'post_rel.png')
+    if need('shaft_rel.png'):
+        save(shaft_relief(), 'shaft_rel.png')
     if need('yulu_hgt.png'):
         Image.fromarray(np.clip(yulu_texture(), 0, 255).astype(np.uint8), 'L').save(p('yulu_hgt.png'))
     for ch, nm in [('福', 'lan_fu'), ('壽', 'lan_shou'), ('喜', 'lan_xi')]:

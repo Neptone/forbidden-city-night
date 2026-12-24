@@ -59,6 +59,8 @@ if 'south' in what:
     S = site.south_axis(coll('South', root))
     gates.update({'duan': S['duan'], 'chengtian': S['chengtian']})
     H.update({k: v for k, v in S.items() if k.startswith(('qianbu_', 'chaofang_'))})
+if 'zhengyang' in what:
+    site.zhengyang(coll('Zhengyang', root))
 if 'fill' in what:
     site.palace_fill(coll('Fill', root))
 if 'garden' in what:
@@ -119,6 +121,8 @@ for name, c, *rest in views:
     sc.render.filepath = os.path.join(out, name + '.png')
     if 'frame' in kw:
         sc.frame_set(int(kw['frame']))
+    if kw.get('groups') == '1':                   # the light of each kind of lamp by itself, for tests/t_grade.py
+        env.raw_layers(sc, out, name, list(env.lamp_groups(sc)))
     t1 = time.time()
     bpy.ops.render.render(write_still=True)
     print('VIEW', name, round(time.time() - t1, 1), flush=True)

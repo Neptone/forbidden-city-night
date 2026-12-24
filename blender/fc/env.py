@@ -717,9 +717,14 @@ def look_at(ob, loc, tgt, roll=0.0):
 
 
 # which lamps belong together when their strengths are balanced (first match by name wins)
-LAMP_GROUPS = (('fire', ('_fire',)), ('glow', ('_doorglow',)), ('wash', ('_wash_',)), ('hill', ('Aoshan',)), ('mast', ('Tiandeng', 'Dengshu')),
+LAMP_GROUPS = (('fire', ('_fire',)), ('market', ('Market', 'Dengshi')), ('row', ('Qianbu', 'Chaofang')), ('glow', ('_doorglow',)), ('wash', ('_wash_',)), ('hill', ('Aoshan',)), ('mast', ('Tiandeng', 'Dengshu')),
                ('arch', ('Racks',)), ('door', ('_door',)), ('post', ('Santai', 'Garden_lamp', 'North_bridge')), ('yard', ('Yard', 'yard')),
                ('hall', ('_lan',)))
+
+
+def lamp_kind(name):
+    """The kind of lamp a light of this name is; those not told by their names are carried by people."""
+    return next((k for k, ws in LAMP_GROUPS if any(w in name for w in ws)), 'men')
 
 
 def lamp_groups(sc):
@@ -733,7 +738,7 @@ def lamp_groups(sc):
         if ob.data.type == 'SUN':
             g = 'moon'
         else:
-            g = next((k for k, ws in LAMP_GROUPS if any(w in ob.name for w in ws)), 'men')
+            g = lamp_kind(ob.name)
         used.setdefault(g, []).append(ob)
     for g, obs in used.items():
         if g not in vl.lightgroups:
