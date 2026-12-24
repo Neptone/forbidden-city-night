@@ -77,7 +77,7 @@ SKY = {                                               # local mean time
     'S02_qianbulang': (94.6, 19.4, 0.9, 1.0, 0.0, 0.85),            # 19:20
     'S03_chengtian': (98.7, 24.0, 0.95, 1.0, 0.0, 0.8),             # 19:45
     'S04_duanmen_aoshan': (103.1, 28.6, 0.34, 1.0, 0.0, 0.75),      # 20:10; here the lantern mountain is the light
-    'S05_wumen_over': (108.7, 34.0, 1.1, 1.1, 0.0, 0.7),            # 20:40
+    'S05_wumen_over': (108.7, 34.0, 1.1, 1.1, 0.0, 0.7, 0, 1.8),    # 20:40
     'S06_huangji_plaza': (117.5, 40.9, 1.05, 1.2, 0.0, 0.75),        # 21:20
     'S07_yulu_porch': (147.5, 54.7, 0.44, 1.0, 0.0, 0.9),           # 23:00, the moment of full moon
     'S08_over_three_halls': (239.7, 41.8, 1.9, 2.5, -0.1, 0.5, 0.0, 4.2),   # 03:00; the shadows between the halls kept open and blue

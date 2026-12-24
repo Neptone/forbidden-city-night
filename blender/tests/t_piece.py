@@ -221,7 +221,7 @@ if piece == 'roof':                           # a roof on its own, its eave at z
         for q_ in range(int(kw['seed']), int(kw['seed']) + 60):     # the first from there on whose south slope has been scoured, unless any=1
             r_.spot = (float(q_), 0.0)
             pl_ = r_._lie(0)
-            bare_ = float(np.median(pl_['run'] - pl_['end']))
+            bare_ = float(np.median(pl_['run'] - pl_['edge']))
             if 'any' in kw or 1.2 < bare_ < 0.4 * pl_['run']:
                 break
         print('ROOF seed', q_, 'bare for', round(bare_, 2), 'm of', round(pl_['run'], 2))

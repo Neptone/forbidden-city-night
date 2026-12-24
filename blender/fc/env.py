@@ -399,6 +399,7 @@ MOONLIGHT, LAMPLIGHT = (0.6, 0.76, 1.0), (1.0, 0.64, 0.33)         # the lights 
 SNOW_MOON, SNOW_FAINT, SNOW_LAMP = (0.52, 0.81, 1.45), (0.9, 0.97, 1.18), (1.0, 0.655, 0.29)      # and snow under them: moon, weak lamp, strong lamp
 SNOW_WARM = (0.05, 0.3)                                               # how much lamplight counts as weak, and as strong
 SNOW_RATIO = (0.5, 0.82)                                              # and where it outshines the moon by this share, it is seen as lamplight however weak
+SNOW_DIM = (0.02, 0.15, 0.25)                                            # (but less so the weaker it is: a glimmer of orange in deep shade is brown, and snow turns to earth)
 SNOW_KNEE = (0.22, 0.5)                                                # above the first figure lamplight is held back, by the second and no more
 SNOW_TOE = (0.2, 0.0, 0.16)                                           # of the weakest only this share is seen, all of it from the last figure on
 
@@ -537,7 +538,8 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, halo=0
         # (an eye used to the lanterns does not see how far the last of their light carries: without this every lamp stood in a
         # wide white disc that had nothing to do with its flame)
         warm = mth('MULTIPLY', warm, ramp(warm, SNOW_TOE[1], SNOW_TOE[2], SNOW_TOE[0], 1.0))
-        k = mth('MAXIMUM', ramp(warm, *SNOW_WARM), ramp(mth('DIVIDE', warm, mth('MAXIMUM', mth('ADD', warm, cold), 1e-3)), *SNOW_RATIO))
+        k = mth('MAXIMUM', ramp(warm, *SNOW_WARM), mth('MULTIPLY', ramp(warm, SNOW_DIM[0], SNOW_DIM[1], SNOW_DIM[2], 1.0),
+                                                       ramp(mth('DIVIDE', warm, mth('MAXIMUM', mth('ADD', warm, cold), 1e-3)), *SNOW_RATIO)))
         # and close by a flame the snow is held under a shoulder before the view transform can bleach it: amber, not cream
         over = mth('MAXIMUM', mth('SUBTRACT', warm, SNOW_KNEE[0]), 0.0)
         warm = mth('ADD', mth('MINIMUM', warm, SNOW_KNEE[0]), mth('DIVIDE', over, mth('MULTIPLY_ADD', over, 1.0 / SNOW_KNEE[1], 1.0)))

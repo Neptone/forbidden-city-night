@@ -612,7 +612,7 @@ def _roof_snow(name, glaze):
     show = b.maprange(b.noise(pos, 0.12, 2, 0.5), 0.35, 0.65, 0.08, 0.7)
     ridge_s = b.math('MULTIPLY', ridge, show)
     bare = b.math('MULTIPLY', b.math('POWER', ridge, 3.0), b.maprange(b.math('ADD', along, b.math('MULTIPLY', b.math('SUBTRACT', n1, 0.5), 0.3)),
-                                                                     0.68, 0.76, 0.0, 0.6))
+                                                                     0.68, 0.76, 0.0, 0.22))
     bare = b.math('MULTIPLY', bare, b.maprange(show, 0.3, 0.7, 0.0, 1.0))
     # the rows read from any distance as fine lines: the layer lies thinnest along each roll's
     # crest, greying it, while the channels between stay full and white
@@ -666,14 +666,15 @@ def m_coping_snow(name, tile=(0.27, 0.145, 0.032)):
     k = b.maprange(n, 0.25, 0.75, 0.86, 1.0)
     uv = b.sep(b.coord('UV'))                                            # (metres along the wall, place on the slopes: see site._coping_snow)
     roll = b.math('MULTIPLY_ADD', b.math('COSINE', b.math('MULTIPLY', uv[0], 2 * math.pi / 0.26)), 0.5, 0.5)
-    # each roll of tile lets go at a height of its own; whole stretches of wall hold less than others
+    # it broke along a soft, wandering line, each roll of tile holding a hand's breadth more or less than its neighbour, and only here
+    # and there right from the ridge (tall teeth side by side looked like claws); whole stretches of wall hold less than others
     big = b.noise(pos, 0.035, 3, 0.6)
     p1 = b.comb(uv[0], b.math('MULTIPLY', b.math('SIGN', uv[1]), 40.0), 0.0)            # (the same all the way down the slope)
-    slide = b.math('ADD', b.noise(p1, 0.42, 3, 0.62), b.math('MULTIPLY', b.math('SUBTRACT', big, 0.5), 0.5))
+    slide = b.math('ADD', b.noise(p1, 0.36, 2, 0.45), b.math('MULTIPLY', b.math('SUBTRACT', big, 0.5), 0.5))
     each = b.white(b.comb(b.math('FLOOR', b.math('DIVIDE', uv[0], 0.26)), b.math('SIGN', uv[1]), 0.0))
-    top = b.math('ADD', b.maprange(slide, 0.52, 0.66, 1.2, -0.25), b.math('MULTIPLY', b.math('SUBTRACT', each, 0.5), 0.3))
+    top = b.math('ADD', b.maprange(slide, 0.5, 0.74, 1.12, 0.1), b.math('MULTIPLY', b.math('SUBTRACT', each, 0.5), 0.13))
     gone = b.maprange(b.math('SUBTRACT', b.math('ADD', b.math('ABSOLUTE', uv[1]), b.math('MULTIPLY', b.math('SUBTRACT', n, 0.5), 0.05)),
-                             b.math('ADD', top, b.math('MULTIPLY', b.math('SUBTRACT', 1.0, roll), 0.1))), 0.0, 0.035, 0.0, 1.0)
+                             b.math('ADD', top, b.math('MULTIPLY', b.math('SUBTRACT', 1.0, roll), 0.05))), 0.0, 0.035, 0.0, 1.0)
     dull = b.maprange(roll, 0.1, 0.8, 0.28, 1.35)
     t = b.mixc(1.0, tile, b.comb(dull, dull, dull), 'MULTIPLY')
     c = b.mixc(gone, b.mixc(1.0, SNOW['col'], b.comb(k, k, k), 'MULTIPLY'), t)

@@ -391,12 +391,12 @@ class Roof:
         self._icicles(mb, M)
 
     def _lie(self, face):
-        """How the snow lies on one face: for every half pitch of the tiles (a roll, a channel, a roll ...) the stretch of the
-        slope it still covers.  It lay a hand deep all over.  Then the north-west wind scoured the slopes that face it, from
-        the ridge down, and an upper eave keeps the roof below it half bare.  There it thins out over several metres, along a
-        line that hardly wavers: first the backs of the rolls come through, then only the channels between them are white, one
-        reaching a little farther up than the next, then the glaze is bare.  (No slabs are missing: after a cold evening none has
-        slid yet, and a hole in the blanket reads as damage from any distance.)"""
+        """How the snow lies on one face: for every half pitch of the tiles (a roll, a channel, a roll ...) up to where the slope
+        is still covered.  It lay a hand deep all over.  Then the north-west wind scoured the slopes that face it, from the ridge
+        down; an upper eave had kept the strip below it bare from the start; and over a room with a fire in it the layer has sunk.
+        Everywhere it is the round backs of the rolls that come through first.  So the blanket ends in a soft edge, broken into
+        lengths of three to a dozen rows that step a hand or two up and down, and above it the rolls stand out amber with the
+        channels between them still white, less and less toward the ridge."""
         k, B, p = self.kind, self.B, self.pitch
         t1 = self.tb if (k == 'xieshan' and face in (2, 3)) else {'skirt': self.t_end, 'luding': self.t_end, 'zanjian': 0.985}.get(k, 1.0)
         uh = float(self.u_half(face, 0.0))
@@ -409,6 +409,7 @@ class Roof:
         U[0], U[-1] = -uh * 0.996, uh * 0.996
         sx, sy = self.spot or (0.0, 0.0)
         rg = np.random.default_rng(int(abs(self.A * 1009.0 + self.z0 * 7919.0 + face * 104729.0 + uh * 62.0 + sx * 13.7 + sy * 3.1)) % (2 ** 31))
+        own = np.random.default_rng(int(abs(sx * 137.0 + sy * 31.0) + 7) % (2 ** 31))                # (what is the same on all sides of a house)
         a = {0: -math.pi / 2, 1: math.pi / 2, 2: math.pi, 3: 0.0}[face] + self.turn
         lee, south = 0.6 * math.cos(a) - 0.8 * math.sin(a), -math.sin(a)          # (+1: turned away from the north-west wind)
         run, small = t1 * B, min(1.0, max(self.sc, 0.3) * 1.3)
@@ -418,34 +419,28 @@ class Roof:
             w = rg.uniform(2 * math.pi / hi_, 2 * math.pi / lo_, 4)
             return am * sum(np.sin(U * q + rg.uniform(0, 6.28)) for q in w) / 2.2
 
-        def stray(am, reach):                                       # chance, but much the same for neighbours within `reach` metres
-            m = max(1, int(3 * reach / half))
-            g = np.exp(-0.5 * (np.arange(-m, m + 1) * half / reach) ** 2)
-            return am * np.convolve(rg.normal(0, 1, len(U) + 2 * m), g / math.sqrt((g * g).sum()), 'valid')
-        chan = kk % 2 != 0
+        def steps(am, lo_, hi_):                                    # a broken one: lengths of lo_..hi_ metres, each at a height of its own
+            at = np.cumsum(rg.uniform(lo_, hi_, int(2 * uh / lo_) + 3)) - uh - hi_
+            return am * np.clip(rg.normal(0, 1, len(at) + 1), -1.8, 1.8)[np.searchsorted(at, U)]
         cosy = float(np.clip((run - 1.6) / 3.4, 0.3, 1.0))           # (a low roof between walls: the wind hardly got at it, and what it bared is narrow)
-        soft = rg.uniform(0.75, 1.35) * small * cosy                # over how long a stretch it thins out
-        # (the channels hold it farther up than the rolls beside them, a few of them much farther,
-        # and of the rolls some come through much sooner than others)
-        far = rg.gamma(1.5, 0.34, len(U)) * (0.75 + 0.5 * np.clip(stray(1.0, 2.5), -1, 1))
-        soon = rg.gamma(0.9, 0.75, len(U)) * (0.7 + 0.6 * np.clip(stray(1.0, 1.6), -1, 1))
-        thin = np.where(chan, 0.12 + far, 0.25 - np.minimum(soon, 2.6)) * soft
-        jit = stray(0.12 * small, 0.5) + stray(0.3 * small, 2.4)
-        q = rg.random()
+        soft = rg.uniform(0.4, 0.75) * small * cosy                 # over how long a stretch the layer thins out
+        q, whole, strip = rg.random(), False, 99.0                  # strip: how far beyond the edge the channels are still white (m)
         if self.shelter > 0.4:
-            top = run - self.shelter * (rg.uniform(0.3, 0.75) if lee > 0 else rg.uniform(0.12, 0.45)) + wave(0.05 * self.shelter, 12.0, 60.0)
-        elif q < (0.6 if lee > 0.3 else 0.2) + 0.45 * (1 - cosy) or run < 1.2:
-            top = np.full(len(U), run + 9.0)                        # whole to the ridge
-        elif q < 0.8:
-            top = run * (1 - rg.uniform(0.05, 0.13)) + wave(min(0.02 * run, 0.22), 14.0, 70.0)
+            edge = run - self.shelter * (rg.uniform(0.3, 0.7) if lee > 0 else rg.uniform(0.12, 0.42)) + wave(0.04 * self.shelter, 12.0, 60.0) + steps(0.07 * small, 0.6, 3.0)
+            strip = rg.uniform(0.15, 0.4) * small
+        elif own.random() < 0.07 and 1.5 < run < 9.0:               # a fire under it: little is left but in the channels
+            edge = run * (own.uniform(0.1, 0.45) + rg.uniform(-0.06, 0.06)) + wave(0.05 * run, 6.0, 30.0) + steps(0.2 * small, 0.7, 3.0)
+        elif q < (0.55 if lee > 0.3 else 0.27) + 0.4 * (1 - cosy) or run < 1.2:
+            edge, whole = np.full(len(U), run + 9.0), True          # whole to the ridge
+        elif q < (0.92 if lee > 0.3 else 0.7):
+            edge = run * (1 - rg.uniform(0.05, 0.12)) + wave(min(0.02 * run, 0.2), 14.0, 70.0) + steps(0.1 * small, 0.7, 3.2) + steps(0.02 * run, 2.0, 9.0)
         else:                                                       # scoured from a broad band under the ridge
-            top = run * (1 - rg.uniform(0.13, 0.27) * (0.45 + 0.55 * cosy)) + wave(min(0.03 * run, 0.34), 18.0, 90.0)
-        hi = top + jit + thin
+            edge = run * (1 - rg.uniform(0.15, 0.34) * (0.4 + 0.6 * cosy)) + wave(min(0.035 * run, 0.38), 14.0, 80.0) + steps(0.15 * small, 0.6, 3.0) + steps(0.045 * run, 2.0, 10.0)
         lo = np.zeros(len(U))
         # short lengths of the overhanging lip that broke away
         for _ in range(rg.poisson(uh / 13.0)):
             wd, uc = rg.uniform(0.2, 0.9) * small, rg.uniform(-uh, uh)
-            lo = np.where(np.abs(U - uc) < wd, np.maximum(lo, rg.uniform(0.1, 0.3) * small + 0.5 * jit), lo)
+            lo = np.where(np.abs(U - uc) < wd, np.maximum(lo, rg.uniform(0.1, 0.3) * small + steps(0.05 * small, 0.3, 0.8)), lo)
         # the hips: the snow runs in under the ridge tiles there
         if face in (0, 1):
             th = np.full(len(U), run)
@@ -453,44 +448,73 @@ class Roof:
                 th = np.minimum(th, np.where((np.abs(U) <= self.xg) if k == 'xieshan' else False, run, (self.A - np.abs(U)) / (self.A - self.R) * B))
         else:
             th = np.minimum(run, B - np.abs(U))
-        end = hi                                                   # where it would come to nothing, were the roof to go on
-        hi = np.minimum(hi, th)
-        ph = rg.uniform(0, 6.28, 3)
-        return dict(U=U, lo=np.minimum(lo, hi), hi=hi, end=end, soft=soft, depth=depth, chan=chan, ph=ph, uh=uh, run=run)
+        th = np.maximum(th, 0.0)
+        left = []                                                   # what the wind left of the layer above that edge: loaves across a few rolls (u, d, half their size each way)
+        if not whole and self.shelter <= 0.4:
+            open_ = float(np.median(np.clip(th - edge, 0, None)))
+            for _ in range(rg.poisson(0.16 * uh * open_)):
+                i = int(rg.integers(0, len(U)))
+                if th[i] - edge[i] > 0.7:
+                    left.append((U[i], edge[i] + rg.uniform(0.25, 1.0) * (th[i] - edge[i]), rg.uniform(0.25, 1.3) * small, rg.uniform(0.2, 0.75) * small))
+        return dict(U=U, lo=np.minimum(lo, th), th=th, edge=edge, whole=whole, strip=strip, soft=soft, depth=depth, chan=kk % 2 != 0, ph=rg.uniform(0, 6.28, 3), left=left,
+                    way=rg.uniform(0, 6.28, (len(U), 2)), uh=uh, run=run)
 
     def _slab(self, mb, M, face, pl):
-        """The layer itself, a slab with thickness, thinning out over a few metres toward the edge that the wind has worn, so
-        that the rolls beneath it come through little by little; elsewhere they show as a faint ribbing."""
-        from .core import grid
-        r, B = self.rr, self.B
-        U, lo, hi = pl['U'], pl['lo'], pl['hi']
-        L = hi - lo
-        gone = L < 0.22 * min(1.0, self.sc * 1.5)
-        L = np.where(gone, 0.0, L)
-        hi = lo + L
-        k = np.clip(L / 1.1, 0.0, 1.0)[:, None]
-        b_off, t_off = np.array([0.0, 0.006, 0.035, 0.13, 0.38]), np.array([2.6, 1.7, 1.05, 0.5, 0.16, 0.0]) * pl['soft']
-        crown = lo > 0
-        hb = np.where(crown[:, None], np.array([0.0, 0.84, 0.97, 1.0, 1.0]), 1.0)
-        ni = max(2, int(pl['run'] / 0.75))
+        """The layer itself, a slab with thickness.  All its rows run along the slope at the same place on neighbouring rolls and
+        channels (rows that ended each where its own snow did made needles of the triangles between them); how much lies there is
+        in their height alone."""
+        r, B, small = self.rr, self.B, min(1.0, self.sc * 1.5)
+        U, lo, th, edge, w, run, chan = pl['U'], pl['lo'], pl['th'], pl['edge'], pl['soft'], pl['run'], pl['chan']
+        up = np.minimum(edge, th)
+        gone = up - lo < 0.22 * small
+        k = np.clip((up - lo) / 1.1, 0.0, 1.0)[:, None]
+        b_off, fall = np.array([0.0, 0.006, 0.035, 0.13, 0.38]), np.array([1.6, 1.0, 0.6, 0.25, 0.0])
+        hb = np.where((lo > 0)[:, None], np.array([0.0, 0.84, 0.97, 1.0, 1.0]), 1.0)
+        ni = max(2, int(run / 0.75))
         if self.lod:                                                # (the edges' profile in three points, the field in long steps)
-            b_off, t_off, hb, ni = b_off[[0, 1, 4]], t_off[[0, 2, 5]], hb[:, [0, 1, 4]], max(1, int(pl['run'] / 1.8))
-        w = np.linspace(0, 1, ni + 2)[1:-1]
-        kt = np.clip(L / (2.2 * t_off[0]), 0.0, 1.0)[:, None]
-        a, b_ = lo[:, None] + 0.38 * k, hi[:, None] - t_off[0] * kt
-        D = np.concatenate([lo[:, None] + b_off * k, a + (b_ - a) * w, hi[:, None] - t_off * kt], 1)            # metres up the slope
-        h = np.interp((pl['end'][:, None] - D) / pl['soft'], [0.0, 0.16, 0.5, 1.05, 1.7, 2.6], [0.0, 0.3, 0.46, 0.63, 0.83, 1.0])
-        h[:, :hb.shape[1]] *= hb
-        h[gone] = 0.0
+            b_off, fall, hb, ni = b_off[[0, 1, 4]], fall[[0, 2, 4]], hb[:, [0, 1, 4]], max(1, int(run / 1.8))
+        a, b_ = lo[:, None] + b_off[-1] * k, np.maximum(np.minimum(edge - fall[0] * w, th)[:, None], lo[:, None] + b_off[-1] * k)
+        rows = [lo[:, None] + b_off * k, a + (b_ - a) * np.linspace(0, 1, ni + 2)[1:-1]]
+        if pl['whole']:
+            rows.append(th[:, None])
+        else:
+            far = np.minimum(th, edge + pl['strip'])[:, None]
+            first = np.minimum((edge + 0.12 * small)[:, None], far)
+            nb = max(1, int(float((far - first).max()) / (2.0 if self.lod else 0.4)))
+            rows += [edge[:, None] - fall * w, first + (far - first) * np.linspace(0, 1, nb + 1)]
+        D = np.clip(np.concatenate(rows, 1), lo[:, None], np.maximum(th, lo)[:, None])                   # metres up the slope
         Um = np.repeat(U[:, None], D.shape[1], 1)
-        P0, Pu, Pt, N = self.frame(face, Um, D / B)
         wob = self._wob(pl, Um, D)
         dp = pl['depth']
-        thick = 1.55 * r + dp * (1 + wob) + np.where(pl['chan'], -0.09, 0.09)[:, None] * r * math.exp(-dp / 0.09)
+        thick = 1.55 * r + dp * (1 + wob) + np.where(chan, -0.09, 0.09)[:, None] * r * math.exp(-dp / 0.09)
+        h = np.interp((edge[:, None] - D) / w, [0.0, 0.25, 0.6, 1.0, 1.6], [0.0, 0.42, 0.72, 0.91, 1.0])
+        if not pl['whole']:
+            # what the channels hold beyond the edge: never quite as high as the rolls beside them, here and there almost nothing
+            ph = pl['way']
+            hold = 0.72 + 0.3 * np.sin(1.3 * D + ph[:, :1]) * np.sin(0.47 * D + ph[:, 1:]) - 0.3 * np.clip((D - edge[:, None]) / max(run, 1.0), 0, 1)
+            end = np.clip((edge + pl['strip'] - D.T).T / 0.15, 0.0, 1.0) if pl['strip'] < 90 else 1.0
+            hold = np.where(chan[:, None], np.clip((hold + 0.3) * r / thick, 0.0, 1.0) * end, 0.0)
+            h = np.maximum(h, hold)
+            for uc, dc, wu, wd in pl['left']:
+                q = np.sqrt(((Um - uc) / wu) ** 2 + ((D - dc) / wd) ** 2) + 0.16 * np.sin(5.0 * Um / wu + 3.0 * D + uc)
+                h = np.maximum(h, np.where(D > edge[:, None], 0.86 * np.clip((1.12 - q) / 0.3, 0.0, 1.0) ** 0.6, 0.0))
+        h[:, :hb.shape[1]] *= hb
+        h[gone & (pl['strip'] < 90)] = 0.0
+        P0, Pu, Pt, N = self.frame(face, Um, D / B)
         Pp = P0 + N * (-0.3 * r + h * thick)[..., None]
         # u in rib pitches (a roll's crest at every whole number) for the blanket's ribbing
         uv = np.stack([Um / self.pitch, D], -1)
-        grid(mb, Pp if M is None else xform(Pp.reshape(-1, 3), M).reshape(Pp.shape), mat=S_BLANKET, UV=uv, smooth=True, flip=face in (1, 2))
+        nu, nv = D.shape
+        i = np.arange(nu - 1)[:, None] * nv + np.arange(nv - 1)[None, :]
+        some = np.maximum(np.maximum(h[:-1, :-1], h[1:, :-1]), np.maximum(h[:-1, 1:], h[1:, 1:])) > 0.02
+        i = i[some & (np.maximum(D[:-1, 1:] - D[:-1, :-1], D[1:, 1:] - D[1:, :-1]) > 1e-4)]
+        if not len(i):
+            return
+        F = np.stack([i, i + nv, i + nv + 1, i + 1], 1) if face not in (1, 2) else np.stack([i, i + 1, i + nv + 1, i + nv], 1)
+        used, F = np.unique(F, return_inverse=True)
+        F = F.reshape(-1, 4)
+        V = Pp.reshape(-1, 3)[used]
+        mb.add(V if M is None else xform(V, M), F, UV=uv.reshape(-1, 2)[used][F.ravel()], mat=S_BLANKET, smooth=True)
 
     def _wob(self, pl, U, D):
         """The blanket is a little deeper here and thinner there (a share of its depth)."""

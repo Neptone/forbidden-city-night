@@ -30,6 +30,7 @@ X0, Y0, NX, NY = -1400.0, -3200.0, 700, 1400
 ALWAYS = ('MoonDisc', 'Distant_hills')
 WALLS = True                                    # False: walls hide nothing (to check the sight lines against)
 THIN = True                                     # False: everything keeps its full detail, however far off
+FINE = 1920                          # detail is kept as for a picture this wide and no wider (at 4K, 16 GB would not hold more; with more memory, raise it)
 
 
 def moon(az, el):
@@ -515,9 +516,10 @@ def _fit(cams, az, el):
     tree, asp = occluders(), r.resolution_x / r.resolution_y
     T, keep, near_seen, sight = seen(cams, moon(az, el), asp, tree=tree)
     lit = Lit(tree, cams, asp) if WALLS else None
-    far = lighten(cams, r.resolution_x * r.resolution_percentage / 100)
+    width = min(r.resolution_x * r.resolution_percentage / 100, FINE)
+    far = lighten(cams, width)
     strip(T, keep, near_seen, lit)
-    n1, t0, t1 = coarsen(cams, r.resolution_x * r.resolution_percentage / 100) if THIN else (0, 0, 0)
+    n1, t0, t1 = coarsen(cams, width) if THIN else (0, 0, 0)
     lamps = sum(len(o.parent.data.vertices) if o.parent and o.parent.instance_type == 'VERTS' else 1 for o in bpy.data.objects if o.type == 'LIGHT')
     print(f'[cull] {n0} objects -> {len(bpy.data.objects)}, {v0 / 1e6:.1f} M vertices -> {sum(len(m.vertices) for m in bpy.data.meshes) / 1e6:.1f} M '
           f'({int(sight.sum())} in sight, {int(keep.sum() - sight.sum())} for their shadow or light, {far} roofs by their light mesh, {n1} meshes thinned from {t0:.1f} to {t1:.1f} M triangles; {lamps} lamps) in {time.time() - t:.0f}s', flush=True)
