@@ -86,7 +86,8 @@ def bank(mb, hw, y0, y1, z, mat, seed=0, skip=(), lumps=None, height=1.0, close=
             at = lambda y_: np.clip(np.searchsorted(ys, y_) - 1, 0, len(ys) - 1)      # noqa: E731
             # both ends run out to nothing over a couple of metres
             end = smoothstep(0.0, 2.6, ys - a) * smoothstep(0.0, 2.6, b - ys)
-            crest = (0.1 + 0.11 * noise1(r, ys, 5.0) + 0.07 * noise1(r, ys, 1.3)) * height
+            # (it rises and falls over several paces: with a crest every metre a low light from behind made ribs of it)
+            crest = (0.115 + 0.11 * noise1(r, ys, 6.0) + 0.035 * noise1(r, ys, 1.7)) * height
             # who worked here: 0 the broom - a low, smooth roll of powder with a few crumbs on it; 1 the shovel - a high broken ridge of
             # slabs and clods.  It changes every few paces (lump beside lump of one size, all the way along, read as a rope)
             dug = smoothstep(0.32, 0.68, noise1(r, ys, 6.5))
@@ -100,8 +101,8 @@ def bank(mb, hw, y0, y1, z, mat, seed=0, skip=(), lumps=None, height=1.0, close=
             edges = a - 0.4 + np.cumsum(np.clip(r.gamma(1.7, 0.4, int((b - a) / 0.3) + 6), 0.17, 2.2))
             k = np.searchsorted(edges, ys)
             mid = np.r_[a - 0.2, 0.5 * (edges[1:] + edges[:-1]), b + 0.2][np.clip(k, 0, len(edges))]
-            facet = r.normal(0, 0.03, len(edges) + 1)[np.clip(k, 0, len(edges))] + \
-                (r.uniform(-0.09, 0.09, len(edges) + 1) * (r.random(len(edges) + 1) < 0.3))[np.clip(k, 0, len(edges))] * (ys - mid) * dug
+            facet = r.normal(0, 0.02, len(edges) + 1)[np.clip(k, 0, len(edges))] + \
+                (r.uniform(-0.05, 0.05, len(edges) + 1) * (r.random(len(edges) + 1) < 0.3))[np.clip(k, 0, len(edges))] * (ys - mid) * dug
             cut = -0.02 + 0.2 * noise1(r, ys, 9.0) ** 2 + 0.13 * noise1(r, ys, 2.4) + facet
             # cut nearly upright by most strokes, slumped where the next one broke it down
             # (how far each part is broken down changes over a few paces and never from one stroke to the next: with a new face every
@@ -117,7 +118,7 @@ def bank(mb, hw, y0, y1, z, mat, seed=0, skip=(), lumps=None, height=1.0, close=
             # piped icing)
             big = noise1(r, ys, 2.7)[:, None]
             plates = slabs(r, ys, D, 0.74) * (0.25 + 1.1 * big) + 0.62 * slabs(r, ys, D, 0.36) * (1.3 - 0.8 * big)
-            rough = (0.13 * plates + 0.05 * (noise2(r, ys, D, 0.37, 0.3) - 0.5) + 0.05 * (noise2(r, ys, D, 0.19, 0.17) - 0.5)) * \
+            rough = (0.075 * plates + 0.05 * (noise2(r, ys, D, 0.37, 0.3) - 0.5) + 0.05 * (noise2(r, ys, D, 0.19, 0.17) - 0.5)) * \
                 (np.minimum(1.0, crest / 0.14) * (0.18 + 1.1 * dug))[:, None]
             h = np.maximum(h + rough * up * dn, 0.0)
             # heaps left for the carts, here and there: one side, then the other
@@ -145,12 +146,12 @@ def bank(mb, hw, y0, y1, z, mat, seed=0, skip=(), lumps=None, height=1.0, close=
             if lumps is None:
                 continue
             # the clods the ridge is made of, thick on the crest and rolling off behind; crumbs on the stone
-            n = int((b - a) * 19.0)
+            n = int((b - a) * 58.0)
             yy = r.uniform(a + 1.0, b - 1.0, n)
             i = at(yy)
             kind = r.random(n)
             dd = np.where(kind < 0.3, cut[i] + r.normal(-0.05, 0.12, n), cut[i] + face[i] * r.uniform(0.3, 1.0, n) + r.random(n) ** 1.7 * (top[i] + out[i] * 1.25))
-            rr = np.where(kind < 0.3, r.uniform(0.01, 0.036, n), np.clip(0.036 * np.exp(r.normal(0, 0.72, n)), 0.012, 0.17) * (0.5 + 2.6 * crest[i]))
+            rr = np.where(kind < 0.3, r.uniform(0.01, 0.036, n), np.clip(0.046 * np.exp(r.normal(0, 0.66, n)), 0.014, 0.2) * (0.55 + 2.2 * crest[i]))
             use = r.random(n) < 0.14 + 0.86 * dug[i]                          # (few where the broom went)
             yy, dd, rr = yy[use], dd[use], rr[use]
             for (yh, dc, R, ry) in piles:                                    # and heaped on the heaps
@@ -166,7 +167,7 @@ def bank(mb, hw, y0, y1, z, mat, seed=0, skip=(), lumps=None, height=1.0, close=
             near = np.zeros(len(yy), bool)
             for (c0, c1) in close:
                 near |= (yy > c0) & (yy < c1)
-            keep = near | (r.random(len(yy)) < 0.2)
+            keep = near | (r.random(len(yy)) < 0.09)
             # (the big ones lie half buried in what fell with them)
             lumps += [(sx * (hw + q), y_, z + float(g) + (0.12 - min(0.45, 5.0 * float(rad))) * float(rad), float(rad)) for q, y_, g, rad in zip(dd[keep], yy[keep], hz[keep], rr[keep])]
 

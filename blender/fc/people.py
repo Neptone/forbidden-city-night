@@ -995,7 +995,7 @@ def populate(root, Y):
     items2 = []
     for (x, y, kind) in ((-18.5, -556.0, 1), (-13.0, -538.5, 3), (16.0, -546.0, 0), (21.5, -533.0, 6), (-14.4, -575.5, 13), (9.5, -585.0, 2), (-24.0, -575.0, 6), (12.5, -527.0, 1)):
         items2 += party(x, y, (0.0, -628.0), kind, r, turn=r.normal(0, 0.15))
-        FOOTFALL.append(('spot', x, y, 2.0, 0.6))
+        FOOTFALL.append(('spot', x, y, 2.4, 0.88))
         FOOTFALL.append(('line', 13.0 if x > 0 else -13.0, -508.0, x, y, 0.6, 0.6))
     _place(C, 'Officials_forecourt', items2, r, snow=True)
     P2 = items2
