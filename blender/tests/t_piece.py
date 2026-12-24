@@ -107,6 +107,16 @@ if piece == 'vat':
 if piece == 'brazier':
     dressing.braziers('Bz', [(-1.5, -630), (2.5, -627.5)], C, power=float(kw.get('power', 24)))
     dressing.racks('R', [(-6.5, -621, 0)], [0.0], C, w=7.0, h=6.0, n=4)
+if piece == 'plume':                          # chimney smoke over a few dark houses in the snow, as the film sees it from the air
+    mb2 = core.MB()
+    r_ = np.random.default_rng(4)
+    for x_ in range(-120, 121, 24):
+        for y_ in range(-700, -480, 22):
+            core.boxz(mb2, x_ + r_.uniform(-3, 3), y_ + r_.uniform(-2, 2), 0, x_ + r_.uniform(11, 16), y_ + 7, 4.2)
+    mb2.obj('houses', [mats.mat('brick_gray')], C)
+    one = kw.get('one') == '1'                # (one=1: a single plume to look at closely)
+    dressing.plumes('Pl', np.array([(-20.0, -630.0, 5.0)]) if one else np.c_[r_.uniform(-110, 90, 14), r_.uniform(-690, -500, 14), np.full(14, 5.0)], C,
+                    scale=(1.0, 1.001) if one else (0.5, 1.15))
 if piece == 'trees':
     dressing.trees('T_cyp', [(-7, -622, 0), (9, -617, 0)], 'cypress', C, seed=3, scale=(0.8, 0.8), variants=2)
     dressing.trees('T_pine', [(1, -608, 0), (-15, -604, 0)], 'pine', C, seed=4, scale=(0.8, 0.8), variants=2)

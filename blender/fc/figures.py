@@ -4,9 +4,10 @@ Dress follows 《酌中志》 卷十九 (內臣佩服紀略) and 卷二十 (the 
 Chongzhen court.  From the eleventh month officials wear 暖耳: a hoop of black silk round the hat with marten
 over the ears.  (The whole fur hat cover, 帽套 or 雲字披肩, is left out: from behind it is taken for hair.)
 Ordinary eunuchs wear a dark blue 貼裏 without badge and the 平巾, a black gauze cap with no back crown and a
-strip of gauze "over a foot long" hanging behind; they may not wear fur, only a small tight neck wrap of felt (圍脖); and "in rain or snow they tie the robe up with a flat
-woven band, eight or nine inches clear of the ground".  Those who attend the emperor wear red with a badge -
-on the fifteenth of the first month a badge of lanterns (燈景補子) - and the tall 官帽.
+strip of gauze "over a foot long" hanging behind; they may not wear fur, only a small tight neck wrap of felt
+(圍脖); and "in rain or snow they tie the robe up with a flat woven band, eight or nine inches clear of the
+ground".  Those who attend the emperor wear red with a badge - on the fifteenth of the first month a badge of
+lanterns (燈景補子) - and the tall 官帽.
 
 Local frame of a figure: front -y, up +z, standing at the origin; its left hand is at +x."""
 import math

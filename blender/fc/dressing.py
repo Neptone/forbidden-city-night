@@ -1461,32 +1461,38 @@ def braziers(name, XY, coll_, power=24.0):
 
 
 def proto_plume(v=0):
-    """Kitchen and chimney smoke on a still, freezing night: it climbs, cools, bends over at one level and
-    trails away downwind (a little south of east), widening until it is lost.  Unit: about 62 m long, 13 m high."""
+    """Kitchen and chimney smoke on a still, freezing night: it climbs, cools, bends over at one level and trails away downwind
+    (a little south of east), widening until it is lost.  Unit: about 62 m long, 17 m high.  UV: length along it in units of its
+    own radius, and from 0 at the flue to 1 at the end; `fc_axis`: the way it runs."""
     def make():
         r = rng(640 + v)
-        n, k = 34, 14
+        n, k = 40, 12
         t = np.linspace(0, 1, n)
-        rise = 8.5 * (1 - np.exp(-4.0 * t)) + 4.5 * t
-        run = 62.0 * t ** 1.55
-        w = np.cumsum(r.normal(0, 0.22, n)) * t
+        rise = 12.0 * (1 - np.exp(-4.5 * t)) + 5.0 * t
+        run = 62.0 * t ** 1.8
+        w = np.cumsum(r.normal(0, 0.24, n)) * t
         a = math.radians(-14 + r.uniform(-8, 8))                      # downwind
-        P = np.c_[run * math.cos(a) - w * math.sin(a), run * math.sin(a) + w * math.cos(a), rise + 0.35 * np.sin(9 * t + v) * t]
-        R = 0.35 + 2.3 * t ** 0.75 + 4.6 * t ** 1.5
+        P = np.c_[run * math.cos(a) - w * math.sin(a), run * math.sin(a) + w * math.cos(a), rise + 0.4 * np.sin(9 * t + v) * t]
+        R = 0.32 + 1.9 * t ** 0.6 + 5.0 * t ** 1.4
         d = np.gradient(P, axis=0)
         d /= np.linalg.norm(d, axis=1)[:, None]
         A = np.cross(d, (0.3, 0.9, 0.2))
         A /= np.linalg.norm(A, axis=1)[:, None]
         B = np.cross(d, A)
         th = np.linspace(0, 2 * math.pi, k, endpoint=False)
-        squash = np.interp(t, (0, 0.3, 1), (1.0, 0.8, 0.42))          # under the cold air's lid it spreads flat
+        squash = np.interp(t, (0, 0.3, 1), (1.0, 0.85, 0.5))          # under the cold air's lid it spreads flat
         V = P[:, None] + (np.cos(th)[None, :, None] * A[:, None] + np.sin(th)[None, :, None] * B[:, None]) * R[:, None, None]
         V[..., 2] = P[:, None, 2] + (V[..., 2] - P[:, None, 2]) * squash[:, None]
         F = [(i * k + j, i * k + (j + 1) % k, (i + 1) * k + (j + 1) % k, (i + 1) * k + j) for i in range(n - 1) for j in range(k)]
-        UV = [(0.0, t[q // k]) for f in F for q in f]
+        step = np.linalg.norm(np.diff(P, axis=0), axis=1)
+        u = np.r_[0.0, np.cumsum(step / (0.5 * (R[1:] + R[:-1])))]
+        UV = [(u[q // k], t[q // k]) for f in F for q in f]
         mb = MB()
         mb.add(V.reshape(-1, 3), F, UV=UV, mat=0, smooth=True)
-        return mb.obj(f'proto_plume_{v}', [mats.mat('plume')], proto_coll())
+        ob = mb.obj(f'proto_plume_{v}', [mats.mat('plume')], proto_coll())
+        ax = ob.data.attributes.new('fc_axis', 'FLOAT_VECTOR', 'POINT')
+        ax.data.foreach_set('vector', np.repeat(d, k, 0).astype(np.float32).ravel())
+        return ob
     return _p(('plume', v), make)
 
 
@@ -1677,23 +1683,43 @@ def m_brazier_smoke(name):
 
 
 def m_plume(name):
-    """Wood smoke in moonlight, thickest over the flue; soft at its edges, torn into rolls and gaps."""
+    """Wood smoke in moonlight: billows across the width of the plume, close-packed over the flue, drawn out and torn further on.
+
+    The mesh is a tube, but it is the place of the line of sight in it that is drawn: s, from -1 at one edge of the plume to 1 at
+    the other, whichever side it is seen from, and only once, on the near wall."""
     m = mats.new_mat(name)
     b = mats.NB(m.node_tree)
-    t = b.sep(b.coord('UV'))[1]
-    pos = b.coord('Object')
-    n = b.noise(b.vmath('MULTIPLY', pos, (0.16, 0.34, 0.5)), 1.0, 5, 0.62, dist=0.9)
-    lw = b.n('ShaderNodeLayerWeight', Blend=0.5)
-    core = b.math('POWER', b.math('SUBTRACT', 1.0, lw.outputs['Facing']), 1.2)
-    torn = b.maprange(n, b.maprange(t, 0.0, 0.6, 0.18, 0.44), b.maprange(t, 0.0, 0.6, 0.5, 0.7), 0.0, 1.0, 'SMOOTHSTEP')
-    fade = b.math('MULTIPLY', b.math('POWER', b.math('SUBTRACT', 1.0, t), 1.4), b.maprange(t, 0.0, 0.16, 0.45, 1.0))
-    dens = b.math('MULTIPLY', b.math('MULTIPLY', core, torn), b.math('MULTIPLY', fade, 0.62))
-    bs = b.n('ShaderNodeBsdfDiffuse', Color=(0.55, 0.56, 0.58, 1))
-    # smoke lights through: as bright on the side away from the moon
-    tl = b.n('ShaderNodeBsdfTranslucent', Color=(0.55, 0.56, 0.58, 1))
-    mx = b.n('ShaderNodeMixShader', Fac=0.5)
-    b.link(bs.outputs[0], mx.inputs[1])
-    b.link(tl.outputs[0], mx.inputs[2])
+    uv = b.sep(b.coord('UV'))
+    u, t = uv[0], uv[1]
+    seed = b.math('MULTIPLY', b.n('ShaderNodeObjectInfo').outputs['Random'], 61.0)
+    way = b.n('ShaderNodeVectorTransform', props={'vector_type': 'VECTOR', 'convert_from': 'OBJECT', 'convert_to': 'WORLD'})
+    b.link(b.attr('fc_axis', out='Vector'), way.inputs[0])
+    side = b.vmath('NORMALIZE', b.vmath('CROSS_PRODUCT', way.outputs[0], b.geom('Incoming')))
+    s = b.vmath('DOT_PRODUCT', b.geom('Normal'), side, out=1)
+    # it swings from side to side as it goes, and each edge swells and thins in rolls of its own
+    swing = b.math('MULTIPLY', b.math('SUBTRACT', b.noise(b.comb(b.math('MULTIPLY', u, 0.34), 0.0, seed), 1.0, 2, 0.5), 0.5), b.maprange(t, 0.0, 0.3, 0.3, 1.1))
+    q = b.math('ADD', s, swing)
+    lump = b.noise(b.comb(b.math('MULTIPLY', u, 1.15), b.math('MULTIPLY', b.math('SIGN', q), 7.3), seed), 1.0, 3, 0.6)
+    width = b.maprange(lump, 0.3, 0.7, 0.42, 0.98)
+    body = b.maprange(b.math('DIVIDE', b.math('ABSOLUTE', q), width), 0.25, 1.05, 1.0, 0.0, 'SMOOTHSTEP')
+    # billows: about as long as wide near the flue, drawn out along the drift
+    long = b.math('MULTIPLY', u, b.maprange(t, 0.1, 0.8, 1.0, 0.42))
+    roll = b.noise(b.comb(long, b.math('MULTIPLY', q, 1.15), seed), 1.45, 5, 0.6, dist=0.55)
+    torn = b.maprange(roll, b.maprange(t, 0.0, 0.8, 0.12, 0.4), b.maprange(t, 0.0, 0.8, 0.48, 0.72), 0.0, 1.0, 'SMOOTHSTEP')
+    rim = b.math('SUBTRACT', 1.0, b.math('POWER', b.math('ABSOLUTE', s), 5.0))
+    fade = b.math('MULTIPLY', b.math('POWER', b.math('SUBTRACT', 1.0, t), 1.15), b.maprange(t, 0.0, 0.05, 0.0, 1.0, 'SMOOTHSTEP'))
+    dens = b.math('MULTIPLY', b.math('MULTIPLY', b.math('MULTIPLY', body, torn), rim), b.math('MULTIPLY', fade, 1.5))
+    dens = b.math('MULTIPLY', dens, b.math('SUBTRACT', 1.0, b.geom('Backfacing')))
+    # smoke scatters light whichever way it comes and has no dark side: a sheet turned full to the moon, wherever that stands, lit
+    # both by what falls on it and by what comes through (Cycles gives a sheet turned away from its own wall only one of the two)
+    tone = b.maprange(roll, 0.3, 0.72, 0.0, 1.0)
+    col = b.mixc(tone, (0.24, 0.245, 0.255), (0.56, 0.565, 0.58))
+    moon = b.n('ShaderNodeGroup', props={'node_tree': env.moon_group()}).outputs[0]
+    mx = b.n('ShaderNodeAddShader')
+    for k, (typ, g) in enumerate((('ShaderNodeBsdfDiffuse', 1.0), ('ShaderNodeBsdfTranslucent', -1.0))):
+        sheet = b.n(typ, Color=col)
+        b.set(sheet.inputs['Normal'], b.vmath('MULTIPLY', moon, (g, g, g)))
+        b.link(sheet.outputs[0], mx.inputs[k])
     out = b.n('ShaderNodeMixShader')
     b.link(env.veil(b, dens), out.inputs[0])
     b.link(b.n('ShaderNodeBsdfTransparent', Color=(1, 1, 1, 1)).outputs[0], out.inputs[1])

@@ -129,6 +129,7 @@ def bake_sky():
         md = env.moon_dir(az, el)
         moon.rotation_euler = md.to_track_quat('Z', 'Y').to_euler()
         moon.keyframe_insert('rotation_euler', frame=f)
+        env.set_moon(md, f)
         moon.data.energy = base * gain
         moon.data.keyframe_insert('energy', frame=f)
         if disc:
@@ -164,7 +165,7 @@ def bake_sky():
         nd.inputs[6].default_value = (0.0, 0.0, 0.0, 1.0)
     sc.view_settings.exposure = e0
     seen = set()
-    for idb in (moon, moon.data, disc, sc.world.node_tree, hz, sc, comp):
+    for idb in (moon, moon.data, disc, sc.world.node_tree, hz, env.moon_group(), sc, comp):
         act = idb and idb.animation_data and idb.animation_data.action
         if act and act.name not in seen:
             seen.add(act.name)
@@ -178,7 +179,7 @@ def free_sky():
     moon, disc = bpy.data.objects.get('Moon'), bpy.data.objects.get('MoonDisc')
     base = moon.data.get('base_moon')
     sc = bpy.context.scene
-    for idb in (moon, moon.data, disc, sc.world.node_tree, bpy.data.node_groups.get('FC_Haze'), bpy.data.node_groups.get('FC_Comp'), sc):
+    for idb in (moon, moon.data, disc, sc.world.node_tree, *(bpy.data.node_groups.get(k) for k in ('FC_Haze', 'FC_Moon', 'FC_Comp')), sc):
         if idb and idb.animation_data:
             idb.animation_data_clear()
     if base:

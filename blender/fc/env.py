@@ -149,6 +149,7 @@ def moon(parent=None, energy=0.5, az=MOON_AZ, el=MOON_EL, disc_deg=1.25, dist=90
     if ob.name not in C.objects:
         C.objects.link(ob)
     ob.rotation_euler = md.to_track_quat('Z', 'Y').to_euler()
+    set_moon(md)
     # visible disc
     me = bpy.data.meshes.new('MoonDisc')
     r = dist * math.tan(math.radians(disc_deg) / 2)
@@ -220,6 +221,27 @@ def render_settings(engine='CYCLES', res=(1920, 1080), samples=64, pct=100, fps=
     vl.use_pass_z = True
     vl.use_pass_environment = True
     return sc
+
+
+def moon_group():
+    """Shader group: the way to the moon, for what scatters its light instead of having sides (keyed per shot by shots.bake_sky)."""
+    g = bpy.data.node_groups.get('FC_Moon')
+    if not g:
+        g = bpy.data.node_groups.new('FC_Moon', 'ShaderNodeTree')
+        g.use_fake_user = True
+        g.interface.new_socket('Moon', in_out='OUTPUT', socket_type='NodeSocketVector')
+        way = g.nodes.new('ShaderNodeCombineXYZ')
+        way.name = 'way'
+        g.links.new(way.outputs[0], g.nodes.new('NodeGroupOutput').inputs[0])
+        set_moon(moon_dir())
+    return g
+
+
+def set_moon(md, frame=None):
+    for s, v in zip(moon_group().nodes['way'].inputs, md):
+        s.default_value = v
+        if frame is not None:
+            s.keyframe_insert('default_value', frame=frame)
 
 
 def haze_group():
