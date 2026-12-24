@@ -156,9 +156,11 @@ if piece == 'hall':
         bpy.data.objects[hh.name + '_body']['porch'] = float(kw['porch']) * 0.075
         I_ = hh.info
         xm = [(a_ + b_) / 2 for a_, b_ in zip(I_['xs'][:-1], I_['xs'][1:])]
-        P_ = [(x, -628 + I_['ys'][0] - 1.1, I_['zbb'] - 1.0 - 0.1 * (i % 3)) for i, x in enumerate(xm)]
-        pw = np.array([44.0, 26.0, 92.0, 66.0, 18.0])[:len(xm)] * 1.5
-        dressing.hang('T_lan', P_, C, 'gongdeng', 'red', 1.1, 3, yaw=0.0, power=pw, gain=np.array([0.45, 0.0, 0.45, 0.3, -0.38])[:len(xm)])
+        in_ = kw.get('inside', '0') == '1'       # inside=1: every other one hung in the depth of the porch, as on the 皇極殿
+        deep = np.array([in_ and i % 2 == 1 for i in range(len(xm))])
+        P_ = [(x, -628 + (I_['ys'][:2].mean() if deep[i] else I_['ys'][0] - 1.1), I_['zbb'] - 1.0 - 0.1 * (i % 3)) for i, x in enumerate(xm)]
+        pw = np.array([44.0, 26.0, 92.0, 66.0, 18.0])[:len(xm)] * 1.5 * (np.where(deep, 0.24, 0.42) if in_ else 1.0) * float(kw.get('power', 1))
+        dressing.hang('T_lan', P_, C, 'gongdeng', 'red', 1.1, 3, yaw=0.0, power=pw, gain=np.array([0.45, 0.0, 0.45, 0.3, -0.38])[:len(xm)] + in_)
     for x, y in ((-6, -640), (6, -640)) if 'porch' not in kw else ():
         lt = bpy.data.lights.new('l', 'POINT'); lt.energy = 400; lt.color = (1, 0.45, 0.2); lt.shadow_soft_size = 0.1
         o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (x, y, 3.0)

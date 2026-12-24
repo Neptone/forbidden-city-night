@@ -342,6 +342,42 @@ class Hall:
                 mb.extend(one, T(xe, 0, 0, sd * math.pi / 2))
         # ------------------------------------------------ porch ceilings
         zc = ch + (pb if s['dg'] else 0) - 0.02
+        # over the doors the wall goes on to the ceiling: 走馬板 (red boards between uprights) and a second painted beam above
+        # them, as over the outer columns; and from every outer column two beams run back to the one behind it (穿插枋, 隨梁枋)
+        def up_wall(a, b):
+            z0, z1 = zbb + e2 * 0.8, ch - e1
+            parts.beam(mb, a, b, z0, z1, dep * 0.3, B_RED)
+            a_, b_ = np.array(a, float), np.array(b, float)
+            nu = max(2, int(round(np.linalg.norm(b_ - a_) / 1.25)))
+            turned = abs(b_[1] - a_[1]) > abs(b_[0] - a_[0])
+            for f in np.arange(1, nu) / nu:
+                q = a_ + (b_ - a_) * f
+                sx, sy = (dep * 0.46, 0.1 * sc) if turned else (0.1 * sc, dep * 0.46)
+                box(mb, (q[0], q[1], (z0 + z1) / 2), (sx, sy, z1 - z0), mat=B_VERM)
+            parts.beam(mb, a, b, z1, ch, dep * 0.8, B_HEXA)
+            parts.beam(mb, a, b, ch, zc + 0.015, dep * 0.5, B_RED)
+
+        def tie(a, b):
+            parts.beam(mb, a, b, zbb + e2 * 0.12, zbb + e2 * 0.92, dep * 0.5, B_HEXB)
+            parts.beam(mb, a, b, ch - e1 * 0.92, ch, dep * 0.6, B_HEXA)
+        if gal in ('around', 'front'):
+            row = [((wx[i], wy[0]), (wx[i + 1], wy[0])) for i in range(len(wx) - 1)]
+            ties = [((x_, ys[0]), (x_, ys[1])) for x_ in xs[1:-1]]
+            if gal == 'around':
+                row += [((wx[i], wy[-1]), (wx[i + 1], wy[-1])) for i in range(len(wx) - 1)]
+                row += [((x_, wy[j]), (x_, wy[j + 1])) for x_ in (wx[0], wx[-1]) for j in range(len(wy) - 1)]
+                ties += [((x_, ys[-1]), (x_, ys[-2])) for x_ in xs[1:-1]]
+                ties += [((xo, y_), (xi, y_)) for xo, xi in ((xs[0], xs[1]), (xs[-1], xs[-2])) for y_ in ys[1:-1]]
+                ties += [((xo, yo), (xi, yi)) for xo, xi in ((xs[0], xs[1]), (xs[-1], xs[-2])) for yo, yi in ((ys[0], ys[1]), (ys[-1], ys[-2]))]
+        else:
+            row, ties = [], []
+            if gal == 'frontback':
+                row = [((xs[i], door_y), (xs[i + 1], door_y)) for i in range(len(xs) - 1)]
+                ties = [((x_, y_), (x_, door_y)) for x_ in xs[1:-1] for y_ in (ys[0], ys[-1])]
+        for a, b in row:
+            up_wall(a, b)
+        for a, b in ties:
+            tie(a, b)
         if gal in ('front', 'frontback', 'around'):
             strips = []
             if gal in ('front', 'around'):

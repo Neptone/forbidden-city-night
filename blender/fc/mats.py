@@ -1710,12 +1710,18 @@ def m_palace_silk(name):
     amber = b.mixc(b.maprange(core, 0.24, 0.42, 0.0, 1.0), amber, (1.0, 0.64, 0.15))
     dyed = b.mixc(b.maprange(core, 0.05, 0.22, 0.0, 1.0), (0.66, 0.022, 0.003), (1.0, 0.17, 0.01))
     dyed = b.mixc(b.maprange(core, 0.22, 0.42, 0.0, 1.0), dyed, (1.0, 0.47, 0.06))
-    col = b.mixc(1.0, b.mixc(red, amber, dyed), c, 'MULTIPLY')
-    es = b.math('MULTIPLY', b.math('ADD', 0.24, b.math('MULTIPLY', b.math('POWER', core, 1.7), 2.8)), k)
+    es = b.math('MULTIPLY', b.math('ADD', 0.24, b.math('MULTIPLY', b.math('POWER', core, 1.7), 2.8)), b.math('MULTIPLY', k, 2.4))
     es = b.math('MULTIPLY', b.math('MULTIPLY', es, b.mixf(red, 1.0, 0.7)), flicker(b, 0.14, 0.3))
+    # a hot lamp goes to gold and stays there: held under what the film can take (0.8, then a knee toward 1.6), or red silk turns salmon pink
+    hot = b.maprange(es, 0.7, 2.6, 0.0, 1.0, 'SMOOTHSTEP')
+    amber = b.mixc(hot, amber, (1.0, 0.7, 0.19))
+    dyed = b.mixc(b.math('MULTIPLY', hot, 0.85), dyed, (1.0, 0.6, 0.09))
+    knee = b.math('ADD', 0.8, b.math('MULTIPLY', 0.8, b.math('SUBTRACT', 1.0, b.math('EXPONENT', b.math('MULTIPLY', b.math('SUBTRACT', es, 0.8), -1.25)))))
+    es = b.mixf(b.math('GREATER_THAN', es, 0.8), es, knee)
+    col = b.mixc(1.0, b.mixc(red, amber, dyed), c, 'MULTIPLY')
     e = b.n('ShaderNodeEmission')
     b.link(col, e.inputs['Color'])
-    b.link(b.math('MULTIPLY', es, 2.4), e.inputs['Strength'])
+    b.link(es, e.inputs['Strength'])
     b.out(shadow_pass(b, e.outputs[0]))
     return m
 

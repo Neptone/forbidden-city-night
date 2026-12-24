@@ -1469,12 +1469,12 @@ def proto_plume(v=0):
         r = rng(640 + v)
         n, k = 40, 12
         t = np.linspace(0, 1, n)
-        rise = 12.0 * (1 - np.exp(-4.5 * t)) + 5.0 * t
-        run = 62.0 * t ** 1.8
+        rise = 9.5 * (1 - np.exp(-3.4 * t)) + 6.5 * t                 # (leaning from the start: straight up and then level, it was a white hook from afar)
+        run = 62.0 * t ** 1.45
         w = np.cumsum(r.normal(0, 0.24, n)) * t
         a = math.radians(-14 + r.uniform(-8, 8))                      # downwind
         P = np.c_[run * math.cos(a) - w * math.sin(a), run * math.sin(a) + w * math.cos(a), rise + 0.4 * np.sin(9 * t + v) * t]
-        R = 0.32 + 1.9 * t ** 0.6 + 5.0 * t ** 1.4
+        R = 0.3 + 2.6 * t ** 0.7 + 6.0 * t ** 1.3
         d = np.gradient(P, axis=0)
         d /= np.linalg.norm(d, axis=1)[:, None]
         A = np.cross(d, (0.3, 0.9, 0.2))
@@ -1708,13 +1708,13 @@ def m_plume(name):
     roll = b.noise(b.comb(long, b.math('MULTIPLY', q, 1.15), seed), 1.45, 5, 0.6, dist=0.55)
     torn = b.maprange(roll, b.maprange(t, 0.0, 0.8, 0.12, 0.4), b.maprange(t, 0.0, 0.8, 0.48, 0.72), 0.0, 1.0, 'SMOOTHSTEP')
     rim = b.math('SUBTRACT', 1.0, b.math('POWER', b.math('ABSOLUTE', s), 5.0))
-    fade = b.math('MULTIPLY', b.math('POWER', b.math('SUBTRACT', 1.0, t), 1.15), b.maprange(t, 0.0, 0.05, 0.0, 1.0, 'SMOOTHSTEP'))
-    dens = b.math('MULTIPLY', b.math('MULTIPLY', b.math('MULTIPLY', body, torn), rim), b.math('MULTIPLY', fade, 1.5))
+    fade = b.math('MULTIPLY', b.math('POWER', b.math('SUBTRACT', 1.0, t), 1.15), b.maprange(t, 0.0, 0.16, 0.0, 1.0, 'SMOOTHSTEP'))
+    dens = b.math('MULTIPLY', b.math('MULTIPLY', b.math('MULTIPLY', body, torn), rim), b.math('MULTIPLY', fade, 0.8))
     dens = b.math('MULTIPLY', dens, b.math('SUBTRACT', 1.0, b.geom('Backfacing')))
     # smoke scatters light whichever way it comes and has no dark side: a sheet turned full to the moon, wherever that stands, lit
     # both by what falls on it and by what comes through (Cycles gives a sheet turned away from its own wall only one of the two)
     tone = b.maprange(roll, 0.3, 0.72, 0.0, 1.0)
-    col = b.mixc(tone, (0.24, 0.245, 0.255), (0.56, 0.565, 0.58))
+    col = b.mixc(tone, (0.22, 0.225, 0.235), (0.48, 0.485, 0.5))
     moon = b.n('ShaderNodeGroup', props={'node_tree': env.moon_group()}).outputs[0]
     mx = b.n('ShaderNodeAddShader')
     for k, (typ, g) in enumerate((('ShaderNodeBsdfDiffuse', 1.0), ('ShaderNodeBsdfTranslucent', -1.0))):

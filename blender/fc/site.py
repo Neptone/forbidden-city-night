@@ -1429,7 +1429,9 @@ def festival(C, H, gates):
     # 1. palace lanterns under the front eaves of halls (one per bay) — and back eaves of main halls
     # level: how brightly a building is lit - the great halls of the axis lead, the gates follow, the
     # side buildings keep a watchman's light
-    def eave_lanterns(h, back=False, kind='gongdeng', color='red', scale=None, every=1, seed=0, level=1.0):
+    # inside: every other one hangs in the depth of the porch (廊下) and not under the eave (簷下).  Seven metres from the doors a
+    # row of lanterns lights them evenly from end to end; at three each throws a pool of its own, with the columns dark before it
+    def eave_lanterns(h, back=False, kind='gongdeng', color='red', scale=None, every=1, seed=0, level=1.0, inside=False):
         I = h.info
         if level > 0.4 and h.name + '_body' in bpy.data.objects:
             bpy.data.objects[h.name + '_body']['porch'] = 0.05 * level          # what little of it reaches the coffers (mats.m_ceiling)
@@ -1440,7 +1442,7 @@ def festival(C, H, gates):
         rr = rng(seed + len(h.name))
         nb = len(xs) - 1
         for side in ((-1, 1) if back else (-1,)):
-            yy = ys[0] - 1.1 if side < 0 else ys[-1] + 1.1
+            y_eave, y_deep = (ys[0] - 1.1, (ys[0] + ys[1]) / 2) if side < 0 else (ys[-1] + 1.1, (ys[-1] + ys[-2]) / 2)
             k = int(rr.integers(0, every))
             for i, (a, b) in enumerate(zip(xs[:-1], xs[1:])):
                 if every > 1:
@@ -1459,6 +1461,9 @@ def festival(C, H, gates):
                     key = ('gongdeng', color, round(sc * 1.18, 2), burn)
                 else:
                     key = (kind if rr.random() < 0.7 else ('shadeng' if kind == 'gongdeng' else 'gongdeng'), color, round(sc * rr.choice([0.85, 0.95]), 2), burn)
+                deep = inside and int(round(out)) % 2 == 1
+                yy = y_deep if deep else y_eave
+                key += (deep,)
                 drop = rr.uniform(-0.12, 0.2) * sc + (0.85 * sc if out < 0.6 else 0.0)          # (the middle one well below the name board)
                 if every == 1 and not centre and rr.random() < 0.3:
                     # a pair hung either side of the bay's middle
@@ -1466,11 +1471,13 @@ def festival(C, H, gates):
                         groups.setdefault(key, []).append((a + (b - a) * f, yy, zb - drop))
                 else:
                     groups.setdefault(key, []).append(((a + b) / 2, yy, zb - drop))
-        for gi, ((kd, col, s_, burn), pts) in enumerate(sorted(groups.items())):
+        for gi, ((kd, col, s_, burn, deep), pts) in enumerate(sorted(groups.items())):
             P = xf(np.array(pts), h.M)
             power, gain = {'a': (44.0, 0.45), 'b': (25.0, 0.0), 'c': (10.0, -0.4), 'd': (2.5, -0.82)}[burn]
             if kd == 'shadeng':                    # (a round gauze lantern's skin is farther from its candle)
                 gain = 1.7 + 1.6 * gain
+            if inside:
+                power, gain = power * (0.24 if deep else 0.42), gain + (1.0 if kd == 'gongdeng' else 0.5)
             # the lanterns themselves are the brightest thing under the eaves; what they throw on the doors
             # behind is a pool each, with the dark between them
             dressing.hang(f'{h.name}_lan{"" if gi == 0 else "_" + str(gi)}', P, L, kd, col, s_, seed=(sum(map(ord, h.name)) + gi) % 1000, yaw=h.rz,
@@ -1482,7 +1489,7 @@ def festival(C, H, gates):
             lv = {'huangji': 1.5, 'qianqing': 0.9, 'huangji_men': 0.8, 'qianqing_men': 0.7, 'jianji': 0.6, 'kunning': 0.5, 'zhongji': 0.5, 'jiaotai': 0.5}.get(k, 0.32)
             # (the halls of the axis are hung on both faces: from the hill in the north they are seen one over another)
             eave_lanterns(H[k], back=k in ('huangji', 'zhongji', 'jianji', 'huangji_men', 'qianqing', 'jiaotai', 'kunning', 'kunning_men', 'qinan'),
-                          level=lv, every=1 if lv > 0.4 else 2)
+                          level=lv, every=1 if lv > 0.4 else 2, inside=k == 'huangji')
     for k, g in gates.items():
         lv = {'wumen': 0.45, 'chengtian': 0.5, 'duan': 0.4}.get(k, 0.22)      # 玄武 / 東華 / 西華: a few lamps for the guard
         eave_lanterns(g, back=lv > 0.3, kind='shadeng', color='red', level=lv, every=1 if lv > 0.3 else 3)
