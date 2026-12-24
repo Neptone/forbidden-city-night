@@ -1255,11 +1255,11 @@ def distant_hills(C):
         xs_ = np.linspace(az[0], az[-1], n_ctrl)
         return np.interp(az, xs_, rr.random(n_ctrl))
     ridge = 0.0
-    for (nc, amp_, sd) in ((9, 0.5, 1), (23, 0.26, 2), (61, 0.14, 3), (157, 0.07, 4)):
+    for (nc, amp_, sd) in ((9, 0.4, 1), (23, 0.3, 2), (61, 0.2, 3), (157, 0.09, 4)):
         v = vnoise(nc, 1644 + sd)
         ridge = ridge + amp_ * (1 - np.abs(2 * v - 1)) ** 1.5
-    hgt = (160 + 560 * west + 260 * north) * (0.35 + ridge)
-    fade = np.clip((a - 200) / 25.0, 0, 1) * np.clip((420 - np.degrees(az)) / 25.0, 0, 1)
+    hgt = (120 + 620 * west + 1150 * north) * (0.22 + 1.05 * ridge)       # (西山 five to six hundred metres, 軍都山 to the north of it a thousand and more)
+    fade = np.clip((np.degrees(az) - 200) / 25.0, 0, 1) * np.clip((420 - np.degrees(az)) / 40.0, 0, 1)      # (it runs out in the plain to the north-east)
     hgt = hgt * fade + 5.0
     ks = np.linspace(0, 1, 6)
     P = np.zeros((len(az), len(ks), 3))

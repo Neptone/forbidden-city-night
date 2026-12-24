@@ -2309,10 +2309,17 @@ def m_black(name):
 
 
 def m_far_hills(name):
-    """The Western Hills on the horizon (their haze is fixed: env.HAZE_FIXED)."""
+    """The Western Hills on the horizon.  Their haze is their own (env.haze_outputs()): the foot of the range is lost in the air over
+    the plain, its crest stands out, less so the farther off it is."""
     m = new_mat(name)
     b = NB(m.node_tree)
-    b.out(b.principled(base=(0.05, 0.055, 0.065), rough=1.0))
+    b.out(b.principled(base=(0.018, 0.03, 0.055), rough=1.0, spec=0.0))
+    p = b.geom('Position')
+    x, y, z = b.sep(p)
+    d = b.math('SQRT', b.math('ADD', b.math('MULTIPLY', x, x), b.math('MULTIPLY', y, y)))
+    k = b.math('MULTIPLY', b.maprange(z, 0.0, 420.0, 0.0, 1.0, 'SMOOTHSTEP'), b.maprange(d, 20000.0, 45000.0, 0.34, 0.24))
+    q = b.math('SUBTRACT', 1.0, k)
+    q.node.name = 'haze_own'
     return m
 
 

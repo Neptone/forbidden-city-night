@@ -358,7 +358,7 @@ def haze_group(fresh=False):
     return g
 
 
-HAZE_FIXED = {'moon': 0.0, 'far_hills': 0.68}
+HAZE_FIXED = {'moon': 0.0}
 
 
 def haze_outputs():
@@ -379,6 +379,9 @@ def haze_outputs():
         fixed = next((v for k, v in HAZE_FIXED.items() if m.name.split('__')[0] == k), None)
         if fixed is not None:
             o.inputs['Value'].default_value = fixed
+            continue
+        if nt.nodes.get('haze_own'):
+            nt.links.new(nt.nodes['haze_own'].outputs[0], o.inputs['Value'])
             continue
         gn = nt.nodes.new('ShaderNodeGroup')
         gn.node_tree = g
@@ -811,7 +814,7 @@ def fit(ng, width):
             n.inputs['Size'].default_value = (n['at_1280'] * width / 1280.0,) * 2
 
 
-def camera(name='Cam', lens=35.0, sensor=36.0, clip_end=30000.0):
+def camera(name='Cam', lens=35.0, sensor=36.0, clip_end=90000.0):
     cam = bpy.data.cameras.get(name) or bpy.data.cameras.new(name)
     cam.lens = lens
     cam.sensor_width = sensor
