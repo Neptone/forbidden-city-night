@@ -43,8 +43,11 @@ def load():
     bpy.ops.wm.open_mainfile(filepath=blend)
     addon_utils.enable('cycles', default_set=True)
     sc = bpy.context.scene
-    if 'remat' in kw:
-        look.rebuild_materials(kw['remat'].split(','))
+    if 'remat' in kw:                              # (remat=haze: the air's shader group; other names: materials)
+        names = kw['remat'].split(',')
+        if 'haze' in names:
+            env.haze_group(fresh=True)
+        look.rebuild_materials([n for n in names if n != 'haze'])
     shots.free_sky()
     P0 = look.apply(**lk)
     env.light_sampling(sc.world)

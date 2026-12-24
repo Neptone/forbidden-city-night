@@ -284,28 +284,33 @@ def set_moon(md, frame=None):
             s.keyframe_insert('default_value', frame=frame)
 
 
-def haze_group():
+def haze_group(fresh=False):
     """Shader group: the share of what the camera sees at a point that is lost to the night air.  A thin,
     even frost haze, plus a low layer of moonlit chimney smoke over the city - thick at the ground,
     gone a little above the roofs, lying in banks - so far courts sink into it while the great halls
     stand clear, from the air as from the ground.  Values (named nodes): air, low = loss per
     kilometre; top = height in metres over which the smoke thins to a third.
     mist: for the views from above, the loss per kilometre in the frost mist that lies a few metres deep in the streets and on
-    the ice outside the palace, in long level banks; moonlit, it is brighter than the air (output Mist: its share)."""
+    the ice outside the palace, in long level banks; moonlit, it is brighter than the air (output Mist: its share, as far as the
+    air before it lets it be seen).  fresh: draw the group anew in a scene that was saved with an older one."""
     g = bpy.data.node_groups.get('FC_Haze')
-    if g:
+    if g and not fresh:
         return g
-    g = bpy.data.node_groups.new('FC_Haze', 'ShaderNodeTree')
-    g.use_fake_user = True
-    g.interface.new_socket('Haze', in_out='OUTPUT', socket_type='NodeSocketFloat')
-    g.interface.new_socket('Dawn', in_out='OUTPUT', socket_type='NodeSocketFloat')
-    g.interface.new_socket('Mist', in_out='OUTPUT', socket_type='NodeSocketFloat')
+    was = {}
+    if g:
+        was = {nd.name: nd.outputs[0].default_value for nd in g.nodes if nd.type == 'VALUE'}
+        g.nodes.clear()
+    else:
+        g = bpy.data.node_groups.new('FC_Haze', 'ShaderNodeTree')
+        g.use_fake_user = True
+        for nm in ('Haze', 'Dawn', 'Mist'):
+            g.interface.new_socket(nm, in_out='OUTPUT', socket_type='NodeSocketFloat')
     b = NB(g)
 
     def val(name, v):
         nd = b.N.new('ShaderNodeValue')
         nd.name = nd.label = name
-        nd.outputs[0].default_value = v
+        nd.outputs[0].default_value = was.get(name, v)
         return nd.outputs[0]
     air, low, top, mist = val('air', 0.2), val('low', 0.7), val('top', 16.0), val('mist', 0.0)
     D = b.N.new('ShaderNodeCameraData').outputs['View Distance']
@@ -337,11 +342,15 @@ def haze_group():
     lie = b.maprange(b.noise(p2, 0.62, 5, 0.6, dims='2D'), 0.36, 0.66, 0.12, 1.9, 'SMOOTHSTEP')
     lie = b.math('MULTIPLY', b.math('MULTIPLY', lie, out), b.math('MULTIPLY', b.maprange(zc, 14.0, 45.0, 0.0, 1.0, 'SMOOTHSTEP'), b.maprange(D, 1500.0, 4500.0, 1.0, 0.25)))
     tm = b.math('MULTIPLY', b.math('MULTIPLY', D, 0.001), b.math('MULTIPLY', b.math('MULTIPLY', mist, layer(6.5)), lie))
+    # its own light has to come through the clear part of the way, all that lies above the layer: near the horizon nothing of it is
+    # left, and the far ground ends in the colour of the sky behind it (shared out by the losses alone, it drew a line there)
+    before = b.math('MULTIPLY', tau, b.math('SUBTRACT', 1.0, b.math('DIVIDE', 10.0, b.math('MAXIMUM', b.math('SUBTRACT', zc, zp), 10.0))))
+    seen = b.math('MULTIPLY', b.math('EXPONENT', b.math('MULTIPLY', before, -1.0)), b.math('SUBTRACT', 1.0, b.math('EXPONENT', b.math('MULTIPLY', tm, -1.0))))
     tau = b.math('ADD', tau, tm)
     hz = b.math('SUBTRACT', 1.0, b.math('EXPONENT', b.math('MULTIPLY', tau, -1.0)))
     o = b.N.new('NodeGroupOutput')
     b.link(hz, o.inputs[0])
-    b.link(b.math('MULTIPLY', hz, b.math('DIVIDE', tm, b.math('MAXIMUM', tau, 1e-5))), o.inputs[2])
+    b.link(b.math('MULTIPLY', seen, 1.25), o.inputs[2])
     # and how much of that air lies toward the sunrise, for first light in it (as in world()): only of the far air, high enough
     # to be reached by it; what hangs between the near roofs is still night's
     far = b.math('MULTIPLY', hz, b.maprange(hz, 0.34, 0.95, 0.0, 1.0, 'SMOOTHSTEP'))

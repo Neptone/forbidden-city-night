@@ -22,9 +22,10 @@ Options
   --stale M        an empty frame older than M minutes (default 60) was left by a run that was stopped, and is rendered again;
                    0 when no other machine is at work on the same folder
 
-Each shot is rendered by a process of its own, from a copy of the scene stripped of everything it cannot see (fc/cull.py;
---whole keeps all): a third to a half of the memory and time.  Frames already on disk are skipped (placeholders are written first),
-so several machines can share one output folder and an interrupted run can simply be restarted.
+For each shot the scene is first stripped of everything the shot cannot see (fc/cull.py) and saved by itself (OUT/scenes/S01.blend
+and so on, removed when the shot is done; --keep-scenes leaves them); a second process renders from that file, with a third to a half
+of the memory and time the whole scene would take (--whole).  Frames already on disk are skipped (placeholders are written first), so
+several machines can share one output folder and an interrupted run can simply be restarted.
 A shots.json describing the edit is written next to the frames for render/assemble.py.
 """
 import sys
@@ -60,6 +61,8 @@ def args_():
     ap.add_argument('--stale', type=float, default=60.0)
     ap.add_argument('--whole', action='store_true')
     ap.add_argument('--rebake', action='store_true')
+    ap.add_argument('--keep-scenes', action='store_true')
+    ap.add_argument('--stage', default='', help=argparse.SUPPRESS)      # (how the script calls itself: 'scene', then 'frames')
     return ap.parse_args(argv)
 
 
@@ -231,7 +234,7 @@ def load(blend, a):
     bpy.ops.wm.open_mainfile(filepath=blend)
     addon_utils.enable('cycles', default_set=True)
     sc = bpy.context.scene
-    if a.rebake:
+    if a.rebake and (a.whole or a.stage == 'scene'):         # (the shot's own scene has it already)
         shots.rebake()
     if a.keys:                                          # the way of the camera as it is in the scene, for inbetween.py
         with open(os.path.join(a.out, 'camera.json'), 'w') as fh:
@@ -258,17 +261,72 @@ def load(blend, a):
     return sc
 
 
-def one_by_one(a, blend, names):
-    """Every shot in a process of its own: what Blender still holds of one when it opens the next would not fit into 16 GB."""
+def scene_file(a, e):
+    return os.path.join(os.path.abspath(a.out), 'scenes', e['name'].split('_')[0] + '.blend')
+
+
+def is_cut(a, blend, e):
+    """Is the shot's own scene there, cut from this .blend, fine enough for this size of picture and, with --rebake, from the present code?"""
+    from fc import cull
+    try:
+        with open(scene_file(a, e) + '.json') as fh:
+            was = json.load(fh)
+    except (OSError, ValueError):
+        return False
+    code = max(os.path.getmtime(os.path.join(ROOT, 'fc', f'{m}.py')) for m in ('shots', 'look', 'env', 'cull')) if a.rebake else 0
+    return (os.path.exists(scene_file(a, e)) and was['blend'] == os.path.getmtime(blend) and was['rebake'] == a.rebake and was['made'] > code
+            and was['width'] >= min(int(a.res.lower().split('x')[0]), cull.FINE))
+
+
+def cut_scene(a, blend, e):
+    """The scene with only what this shot can see, in a file of its own.  A process that has once held the whole of it never gives
+    that memory back; one that opens this file has it for the picture."""
+    from fc import cull
+    made, p = time.time(), scene_file(a, e)
+    sc = load(blend, a)
+    cull.for_shot(e['name'])
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    tmp = f'{p[:-6]}_{os.getpid()}.blend'
+    bpy.ops.wm.save_as_mainfile(filepath=tmp, copy=True, compress=False)
+    os.replace(tmp, p)
+    with open(p + '.json', 'w') as fh:
+        json.dump(dict(blend=os.path.getmtime(blend), width=min(sc.render.resolution_x, cull.FINE), rebake=a.rebake, made=made), fh)
+    print(f"[render] {e['name']}: scene of {os.path.getsize(p) / 1e9:.2f} GB in {time.time() - made:.0f}s", flush=True)
+
+
+def to_do(a, e, lo, hi, ext):
+    """The frames of a shot that are still to be rendered, as far as is known by now."""
+    f0, f1, last = max(lo, e['first']), min(hi, e['first'] + e['n'] - 1), e['first'] + e['n'] - 1
+    if a.keys:
+        todo = [f for f in sorted({*range(e['first'], last, a.keys), last}) if f0 <= f <= f1]
+    else:
+        todo = list(range(f0 + (1 - f0) % a.step, f1 + 1, a.step))      # on the step grid, so --step 2 picks the same frames in every run
+    todo = [f for f in todo if not taken(a, f, ext)]
+    if a.keys and not todo:
+        todo = [f for f in between_keys(a, range(e['first'], last + 1)) if f0 <= f <= f1]
+    return todo
+
+
+def one_by_one(a, blend, shots_, lo, hi, ext):
+    """Every shot in processes of its own: what Blender still holds of one when it opens the next would not fit into 16 GB."""
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
     me = os.path.abspath(__file__)
     start = [bpy.app.binary_path, '-b', '-P', me, '--'] if bpy.app.binary_path else [sys.executable, me]
     if bpy.data.filepath:
         bpy.ops.wm.read_factory_settings(use_empty=True)
     failed = []
-    for n in names:
-        if subprocess.run(start + argv + ['--blend', blend, '--shots', n]).returncode:
-            failed.append(n)
+    for e in shots_:
+        if not to_do(a, e, lo, hi, ext):
+            continue
+        for stage in ('frames',) if a.whole or is_cut(a, blend, e) else ('scene', 'frames'):
+            if subprocess.run(start + argv + ['--blend', blend, '--shots', e['name'], '--stage', stage]).returncode:
+                failed.append(e['name'])
+                break
+        else:
+            if not a.whole and not a.keep_scenes and not to_do(a, e, 1, 10 ** 9, ext):
+                for p in (scene_file(a, e), scene_file(a, e) + '.json'):
+                    if os.path.exists(p):
+                        os.remove(p)
     if failed:
         sys.exit(f'[render] not finished: {", ".join(failed)} (the same command goes on from here)')
 
@@ -277,38 +335,33 @@ def main():
     a = args_()
     addon_utils.enable('cycles', default_set=True)
     blend = os.path.abspath(a.blend or bpy.data.filepath)
-    from fc import shots, cull
+    from fc import shots
     ext = 'exr' if a.format.upper() == 'EXR' else 'png'
     os.makedirs(a.out, exist_ok=True)
     edit = [dict(name=n, first=f, n=c, nominal=shots.frames_for(s), dissolve=s[4] > 0, caption=shots.CAPTIONS.get(n))
             for (n, f, c), s in zip(shots.shot_frames(), shots.SHOTS)]
-    with open(os.path.join(a.out, 'shots.json'), 'w') as fh:
-        json.dump(dict(fps=shots.FPS, handle=shots.HANDLE, step=a.step, keys=a.keys, shots=edit), fh, indent=1)
+    if not a.stage:
+        with open(os.path.join(a.out, 'shots.json'), 'w') as fh:
+            json.dump(dict(fps=shots.FPS, handle=shots.HANDLE, step=a.step, keys=a.keys, shots=edit), fh, indent=1)
     want = [s.strip() for s in a.shots.split(',') if s.strip()]
     lo, hi = (int(v) for v in a.frames.split('-')) if a.frames else (1, 10 ** 9)
     t0 = time.time()
     mine = [e for i, e in enumerate(edit) if (not want or e['name'] in want or e['name'].split('_')[0] in want or str(i + 1) in want)
             and e['first'] <= hi and e['first'] + e['n'] > lo]
-    if len(mine) > 1:
-        one_by_one(a, blend, [e['name'] for e in mine])
+    if not a.stage:
+        one_by_one(a, blend, mine, lo, hi, ext)
         print(f'[render] all done in {time.time() - t0:.0f}s')
         return
     for e in mine:
+        if a.stage == 'scene':
+            cut_scene(a, blend, e)
+            continue
         f0, f1 = max(lo, e['first']), min(hi, e['first'] + e['n'] - 1)
-        if a.keys:
-            last = e['first'] + e['n'] - 1
-            todo = [f for f in sorted({*range(e['first'], last, a.keys), last}) if f0 <= f <= f1]
-        else:
-            f0 += (1 - f0) % a.step                     # on the step grid, so --step 2 picks the same frames in every run
-            todo = list(range(f0, f1 + 1, a.step))
-        todo = [f for f in todo if not taken(a, f, ext)]
-        if a.keys and not todo:
-            todo = [f for f in between_keys(a, range(e['first'], e['first'] + e['n'])) if f0 <= f <= f1]
+        f0 += 0 if a.keys else (1 - f0) % a.step
+        todo = to_do(a, e, lo, hi, ext)
         if not todo:
             continue
-        sc = load(blend, a)
-        if not a.whole:
-            cull.for_shot(e['name'])
+        sc = load(blend if a.whole else scene_file(a, e), a)
         sc.frame_start, sc.frame_end = f0, f1
         sc.render.filepath = os.path.join(os.path.abspath(a.out), 'f_####')
         print(f"[render] {e['name']}: frames {f0}-{f1} step {a.keys or a.step}, {len(todo)} to do -> {a.out}/f_####.{ext}", flush=True)
