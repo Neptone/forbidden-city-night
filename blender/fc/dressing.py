@@ -986,12 +986,24 @@ def _snow_sprays(mb, c, s, r, load=1.0, mat=2):
     its own, the needles dark between them."""
     n = int(np.clip((5 + 16 * s[0] * s[1]) * (0.4 + 0.6 * load), 5, 44))
     q0 = r.uniform(0.0, 0.62, n) * load ** 0.5
-    q = q0[:, None] + (r.uniform(0.16, 0.46, n) * (0.55 + 0.45 * load))[:, None] * np.linspace(0, 1, 6)
-    az = (np.arange(n) * 2.4 + r.normal(0, 0.35, n))[:, None] + np.cumsum(r.normal(0, 0.09, (n, 6)), 1)
+    az0 = np.arange(n) * 2.4 + r.normal(0, 0.35, n)
+    ln = r.uniform(0.16, 0.46, n) * (0.55 + 0.45 * load)
+    # (none in one piece: what one spray holds lies in two to four lumps with the needles up between them, or has half slipped off;
+    # whole, a long dab hangs over the clump's shoulder like a limb of wax)
+    parts_ = r.integers(2, 5, n)
+    who = np.repeat(np.arange(n), parts_)
+    k_ = np.concatenate([np.arange(p_) for p_ in parts_])
+    keep = r.random(len(who)) < 0.86
+    who, k_ = who[keep], k_[keep]
+    f0 = (k_ + r.uniform(0.0, 0.18, len(who))) / parts_[who]
+    f1 = (k_ + r.uniform(0.72, 1.02, len(who))) / parts_[who]
+    q0, n = q0[who] + ln[who] * f0, len(who)
+    q = q0[:, None] + (ln[who] * (f1 - f0))[:, None] * np.linspace(0, 1, 6)
+    az = (az0[who] + r.normal(0, 0.05, n))[:, None] + np.cumsum(r.normal(0, 0.06, (n, 6)), 1)
     th = np.minimum(q * 1.35, 1.45)
     P = np.stack([c[0] + np.cos(az) * np.sin(th) * s[0], c[1] + np.sin(az) * np.sin(th) * s[1], c[2] + np.cos(th) * s[2] + r.uniform(-0.02, 0.07, (n, 1))], -1)
-    W = r.uniform(0.09, 0.27, n) * min(1.0, 0.5 + 0.4 * max(s[0], s[1])) * (1.1 - 0.45 * q0)
-    _loaves(mb, P, W, W * r.uniform(0.3, 0.5, n), r, mat=mat)
+    W = r.uniform(0.1, 0.27, n) * min(1.0, 0.5 + 0.4 * max(s[0], s[1])) * (1.1 - 0.4 * np.minimum(q0, 1.2))
+    _loaves(mb, P, W, W * r.uniform(0.45, 0.8, n), r, mat=mat, rag=0.24)
 
 
 def _snow_load(mb, c, sx, sy, sz, r, mat=2, reach=(0.6, 1.0), lift=0.07, flat=False):

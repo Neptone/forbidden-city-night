@@ -175,7 +175,8 @@ class Hall:
         # and on its steps: brushed off the middle of a hall in use, a line of feet up the others
         rs = np.random.default_rng(int(abs(self.x * 13.7 + self.y * 3.1)) % 100003)
         for (turn, ed, th, at, w) in self.info.get('steps', ()):
-            lane = None if (self.s['glow'] <= 0 or at) and rs.random() < 0.7 else w * rs.uniform(0.2, 0.3)
+            used = not at and self.name in ('Huangji_Dian', 'Zhongji_Dian', 'Jianji_Dian', 'Qianqing_Gong', 'Qianqing_Men', 'Huangji_Men')      # (hundreds went up these today)
+            lane = w * rs.uniform(0.26, 0.32) if used else None if (self.s['glow'] <= 0 or at) and rs.random() < 0.7 else w * rs.uniform(0.2, 0.3)
             one = MB()
             parts.tread_snow(one, at, -ed, -th, 0.0, w, run=0.34, rise=0.15, direction=-1, lane=lane, t=rs.uniform(0.045, 0.08), mat=roofm.S_SNOW, seed=int(rs.integers(0, 9999)))
             sb.extend(one, T(0, 0, 0, turn))
@@ -469,11 +470,10 @@ class Hall:
             ph = pw * 2.25
             pz1 = plaque_top
             pz0 = pz1 - ph
-            tilt = math.radians(12)
-            yb = plaque_y - 0.35
-            # frame box tilted: top pushed back
-            V = np.array([(-pw / 2, yb, pz0), (pw / 2, yb, pz0), (pw / 2, yb + ph * math.sin(tilt) * 0.3, pz1), (-pw / 2, yb + ph * math.sin(tilt) * 0.3, pz1)])
-            V[:2, 1] -= ph * math.sin(tilt) * 0.7
+            # it hangs leaning out over whoever reads it from below: its foot on the lintel, its head held off by hooks
+            yb = plaque_y - 0.3
+            yt = yb - ph * math.sin(math.radians(9))
+            V = np.array([(-pw / 2, yb, pz0), (pw / 2, yb, pz0), (pw / 2, yt, pz1), (-pw / 2, yt, pz1)])
             back = V.copy()
             back[:, 1] += 0.22
             F = [(0, 1, 2, 3)]

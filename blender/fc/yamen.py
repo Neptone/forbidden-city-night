@@ -223,9 +223,13 @@ def _stall(k):
     return mb.obj(f'proto_stall_{k}', [mats.mat('awning'), mats.mat('wood_dark')], proto_coll()), w, d, hf
 
 
+FOOT = []          # where the market has trodden the snow (joined to fc.people.FOOTFALL once the people are placed)
+
+
 def market(C, L):
     """棋盤街, the square between the 正陽門 and the 大明門: rows of stalls on either hand of the imperial way, under lanterns, on the
     festival's nights full of people until late; and lanterns before the shops of the street that runs east and west of it."""
+    FOOT.clear()
     from . import dressing, people, figures
     from .core import instance, quat_z
     r = rng(1368)
@@ -266,7 +270,7 @@ def market(C, L):
                     q = np.array([cx, cy]) + f * (d / 2 + r.uniform(0.75, 1.9)) + s * r.uniform(-0.5, 0.5) * w
                     items.append((figures.townsman(int(r.integers(0, 6))), q[0], q[1], 0.0, yaw + math.pi + r.normal(0, 0.5), int(r.random() < 0.5)))
                 x += w + r.uniform(0.3, 1.4)
-            people.FOOTFALL.append(('line', sx * 10.0, y0 + (-4.6 if up else 4.6), sx * 70.0, y0 + (-4.6 if up else 4.6), 3.4, 0.95))
+            FOOT.append(('line', sx * 10.0, y0 + (-4.6 if up else 4.6), sx * 70.0, y0 + (-4.6 if up else 4.6), 3.4, 0.95))
     # hawkers who have no stall: set down anywhere in the lanes and by the way, a lantern on a stick beside them, a few folk round each
     for _ in range(34):
         x, y = r.choice([-1, 1]) * r.uniform(7, 66), ys[int(r.choice([0, 2, 4]))] + 5.8 + r.normal(0, 2.0)
@@ -293,8 +297,8 @@ def market(C, L):
             items.append((figures.townsman(3 + int(r.integers(0, 3)), women), q[0], q[1], 0.0, a + r.normal(0, 0.15), int(r.random() < 0.5)))
     for (x0, x1, w_) in ((-9.0, 9.0, 0.9),):
         for x in np.linspace(x0 + 2, x1 - 2, 4):
-            people.FOOTFALL.append(('line', x, -1945.0, x + r.normal(0, 1.5), -1846.0, 1.9, w_))
-    people.FOOTFALL += [('line', -76.0, -1857.5, 76.0, -1857.0, 4.0, 0.9), ('line', -72.0, -1938.0, 72.0, -1938.5, 2.5, 0.8)]
+            FOOT.append(('line', x, -1945.0, x + r.normal(0, 1.5), -1846.0, 1.9, w_))
+    FOOT.extend([('line', -76.0, -1857.5, 76.0, -1857.0, 4.0, 0.9), ('line', -72.0, -1938.0, 72.0, -1938.5, 2.5, 0.8)])
     for k, (ob, *_) in enumerate(protos):
         q = np.array([s[1:] for s in S if s[0] == k])
         if len(q):

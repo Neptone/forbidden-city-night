@@ -113,6 +113,11 @@ if piece == 'lantern':                        # palace lanterns at arm's length,
         dressing.hang(f'Pl{i_}', [(x_, -627.2 - 0.2 * i_, 2.9)], C, 'gongdeng', 'red', 1.0, seed=3 + i_, power=float(kw.get('power', 9)))
 if piece == 'huabiao':
     dressing.objects('Hb', 'huabiao', [(0.0, -628.0, 0.0)], 0.0, C)
+if piece == 'stones':                         # the garden's lake stones on their bases
+    from fc import sculpt
+    sculpt.lake_stones('St', [(-2.6, -628.0, 0), (0.0, -628.0, 0), (2.6, -628.0, 0)], 0.0, C)
+    lt = bpy.data.lights.new('l', 'POINT'); lt.energy = float(kw.get('lamp', 60)); lt.color = (1, 0.5, 0.24); lt.shadow_soft_size = 0.12
+    o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (-4.5, -631.5, 2.4)
 if piece == 'lion':                           # the guardian lions: mat=stone_lion|gilt_lion|bronze_lion; the pair 5 m apart, facing the camera
     from fc import sculpt
     t0 = time.time()

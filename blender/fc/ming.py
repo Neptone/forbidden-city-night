@@ -222,6 +222,7 @@ def footpaths():
         """loose: how far (m) the points between the two ends may lie from where they are written - in an open court nobody
         keeps to a line, and no path is the mirror image of another."""
         hw, w = 0.86 * hw, min(0.9, 1.4 * w)                                  # (some hundreds pass along these between dusk and the last bell)
+        wander, loose = 0.42 * wander, 0.35 * loose                           # (and they are going somewhere: from door to door by the straight way, near enough)
         P = np.asarray(P, float)
         if loose:
             P[1:-1] += np.clip(r.normal(0, loose, (len(P) - 2, 2)), -1.8 * loose, 1.8 * loose)
@@ -236,7 +237,7 @@ def footpaths():
         # ... and a line of feet strays slowly from side to side, over a dozen metres or more; it does not zigzag
         s = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))]
         t = np.linspace(0, s[-1], max(2, int(s[-1] / step) + 1))
-        m = max(2, int(round(s[-1] / 13.0)) + 1)
+        m = max(2, int(round(s[-1] / 24.0)) + 1)
         off = r.normal(0, 1.1 * wander, m)
         off[0] = off[-1] = 0.0
         u = t / s[-1] * (m - 1)

@@ -8,6 +8,8 @@ import zlib
 import math
 import numpy as np
 import bpy
+from mathutils import Matrix, Vector
+from mathutils.geometry import tessellate_polygon
 from .core import MB, box, boxz, cyl, lathe, sweep, prism, xform, coll, T, rng, instance, quat_z
 from . import parts, hall, roof as roofm, mats, dressing, banks as bankm, sculpt
 from .hall import Hall
@@ -527,8 +529,8 @@ def gate_tower(C, name, x, y, rz, plat, tower, arches, plaque=None, plat_mat='wa
     mb = MB()
     M = T(x, y, 0, rz)
     parts.gate_platform(mb, hx, hy, h, arches, 0, 1, 2, batter=0.03 * h, M=M, parapet=parapet, mat_cap=3, door_at=door_at, mat_door=4,
-                        mat_base=5, mat_snow=6)
-    mb.obj(name + '_platform', M_mat([plat_mat, 'brick_gray', 'pave', 'ridge_y', 'gate_door', 'marble', 'snow']), C)
+                        mat_base=5, mat_snow=6, mat_vault=7)
+    mb.obj(name + '_platform', M_mat([plat_mat, 'brick_gray', 'pave', 'ridge_y', 'gate_door', 'marble', 'snow', 'brick_vault']), C)
     t = dict(tower)
     t.setdefault('plaque', plaque)
     hh = Hall(name + '_tower', x, y, h + 0.5, rz=rz, **t).build(C)
@@ -551,13 +553,13 @@ def wumen(C):
     # central block x ±63, y -506.5..-471.5 with three arches
     # 外方内圓: square-headed on the south face, arched behind the doors
     parts.gate_platform(mb, 63, 17.5, h, [(0, 6.0, 7.0), (-13, 5.0, 6.0), (13, 5.0, 6.0)], 0, 1, 2, batter=0.35, M=T(0, yc, 0), parapet=True, mat_cap=3,
-                        square_front=True, door_at=0.22, mat_door=4, mat_base=5, mat_snow=6)
+                        square_front=True, door_at=0.22, mat_door=4, mat_base=5, mat_snow=6, mat_vault=7)
     # arms: in the inner face of each, close to the corner, the 左掖門 and the 右掖門, by which the court went in and out (their
     # passages turn north inside the platform; "three openings are seen, there are five")
     for sx in (-1, 1):
         parts.gate_platform(mb, 35, 12.5, h, [(-sx * 28.6, 4.6, 5.2)], 0, 1, 2, batter=0.35, M=T(sx * 50.5, -541.5, 0, -sx * math.pi / 2), parapet=True, mat_cap=3,
-                            square_front=True, door_at=0.11, mat_door=4, mat_base=5, mat_snow=6, blind=True)
-    mb.obj('Wumen_platform', M_mat(['wall_red', 'brick_gray', 'pave', 'ridge_y', 'gate_door', 'marble', 'snow']), C)
+                            square_front=True, door_at=0.11, mat_door=4, mat_base=5, mat_snow=6, blind=True, mat_vault=7)
+    mb.obj('Wumen_platform', M_mat(['wall_red', 'brick_gray', 'pave', 'ridge_y', 'gate_door', 'marble', 'snow', 'brick_vault']), C)
     hh = Hall('Wumen_tower', 0, yc, h + 0.5, bw=[5.2, 5.8, 6.4, 6.8, 7.6, 6.8, 6.4, 5.8, 5.2], bd=[4.4, 5.2, 5.6, 5.2, 4.4], ch=7.2, roof='wudian',
               double=True, gallery='around', dg=(2, 0.11), dg2=(3, 0.12), ove=2.2, ove2=2.7, plaque='wu_men', beasts=9, push=1.4, glow=0.06,
               doors=5, slopes=(0.5, 0.65, 0.8, 0.95, 1.1)).build(C)
@@ -730,23 +732,23 @@ def south_axis(C):
     # 大明門: single-storey three-arch gate, 单檐歇山 (brick, red)
     mb = MB()
     parts.gate_platform(mb, 20, 9, 9.0, [(0, 5.0, 4.6), (-11, 4.2, 4.0), (11, 4.2, 4.0)], 0, 1, 2, batter=0.2, M=T(0, Y['daming'], 0),
-                        parapet=False, door_at=0.3, mat_door=3, mat_base=4)
-    mb.obj('Daming_body', M_mat(['wall_red', 'brick_gray', 'pave', 'gate_door', 'marble']), C)
+                        parapet=False, door_at=0.3, mat_door=3, mat_base=4, mat_vault=5)
+    mb.obj('Daming_body', M_mat(['wall_red', 'brick_gray', 'pave', 'gate_door', 'marble', 'brick_vault']), C)
     rb = MB()
     roofm.Roof('xieshan', 23.0, 12.0, 9.4, 2.0, scale=0.9, beasts=7).build(rb, M=T(0, Y['daming'], 0))
     rb.obj('Daming_roof', roofm.roof_mats('y'), C)
     mbp = MB()
     # plaque board on 大明門
     from .hall import body_mats
-    V = np.array([(-1.6, Y['daming'] - 9.3, 5.9), (1.6, Y['daming'] - 9.3, 5.9), (1.6, Y['daming'] - 9.2, 8.6), (-1.6, Y['daming'] - 9.2, 8.6)])
+    V = np.array([(-1.6, Y['daming'] - 9.24, 5.9), (1.6, Y['daming'] - 9.24, 5.9), (1.6, Y['daming'] - 9.5, 8.6), (-1.6, Y['daming'] - 9.5, 8.6)])
     mbp.add(V, [(0, 1, 2, 3)], UV=[(0, 0), (1, 0), (1, 1), (0, 1)], mat=0)
     mbp.obj('Daming_plaque', [mats.plaque_mat('daming_men')], C)
     # 長安左門 / 長安右門 at the ends of the T crossbar
     for sx, nm in ((1, 'Changan_Zuo'), (-1, 'Changan_You')):
         mb = MB()
         parts.gate_platform(mb, 16, 7, 8.0, [(0, 4.6, 4.2), (-9, 3.8, 3.6), (9, 3.8, 3.6)], 0, 1, 2, batter=0.2, M=T(sx * 232, Y['tianjie'], math.pi / 2),
-                            parapet=False, door_at=0.5, mat_door=3, mat_base=4)
-        mb.obj(nm + '_body', M_mat(['wall_red', 'brick_gray', 'pave', 'gate_door', 'marble']), C)
+                            parapet=False, door_at=0.5, mat_door=3, mat_base=4, mat_vault=5)
+        mb.obj(nm + '_body', M_mat(['wall_red', 'brick_gray', 'pave', 'gate_door', 'marble', 'brick_vault']), C)
         rb = MB()
         roofm.Roof('xieshan', 18.5, 9.5, 8.4, 1.8, scale=0.8, beasts=5).build(rb, M=T(sx * 232, Y['tianjie'], 0, math.pi / 2))
         rb.obj(nm + '_roof', roofm.roof_mats('y'), C)
@@ -959,6 +961,109 @@ def palace_fill(C):
 
 
 # ───────────────────────────────────────────────────────────── garden (宮後苑)
+TIANYI = 327.0            # the gate of the hall in the garden (y)
+QA_COURT = (22.0, 371.0)  # its wall: half its width, and the y of its north side
+
+
+def tianyi(C):
+    """天一之門 and the low wall round 欽安殿, both of 1535 (嘉靖十四年): a gate of rubbed grey brick with one arch, a yellow roof
+    on glazed brackets, on either side a screen of glazed tile running into the wall; small doors in the side walls lead out to
+    the garden.  Sizes are fitted to the ground between the walks."""
+    y, hx, hy, h = TIANYI, 3.6, 1.55, 4.55
+    wx, y1 = QA_COURT
+    BRICK, STONE, GREEN, YELLOW, RED, DOOR, WOOD, SNOW = range(8)
+    mb = MB()
+    M = T(0, y, 0)
+    arch = (0.0, 2.6, 2.3)
+    r = arch[1] / 2
+    for sy in (-1, 1):
+        parts.face_with_arches(mb, -hx, hx, sy * hy, 0, h, [arch], BRICK, outward=sy, M=M)
+    for sx in (-1, 1):
+        V = xform(np.array([(sx * hx, -hy, 0), (sx * hx, hy, 0), (sx * hx, hy, h), (sx * hx, -hy, h)], float), M)
+        mb.add(V, [(0, 1, 2, 3) if sx > 0 else (3, 2, 1, 0)], UV=[(-hy, 0), (hy, 0), (hy, h), (-hy, h)] if sx > 0 else [(-hy, h), (hy, h), (hy, 0), (-hy, 0)], mat=BRICK)
+    parts.gate_tunnel(mb, 0.0, arch[1], arch[2], hy, 0.0, h, BRICK, M=M)
+    # its stone foot, broken at the opening, and a stone sill
+    for z0, z1, p in ((0.0, 0.16, 0.13), (0.16, 0.26, 0.08), (0.26, 0.6, 0.04), (0.6, 0.7, 0.08), (0.7, 0.82, 0.12)):
+        for sx in (-1, 1):
+            a, b = sorted((sx * r, sx * (hx + p)))
+            boxz(mb, a, -hy - p, z0, b, hy + p, z1, mat=STONE, M=M)
+    boxz(mb, -r, -0.35, 0.0, r, 0.35, 0.07, mat=STONE, M=M)
+    # a raised brick band round the arch, front and back
+    t = np.linspace(0, math.pi, 21)
+    band = [(-r - 0.16, 0.82)] + [(-(r + 0.16) * math.cos(q), arch[2] + (r + 0.16) * math.sin(q)) for q in t] + [(r + 0.16, 0.82)]
+    for sy in (-1, 1):
+        sweep(mb, [(-0.1, -0.03), (0.1, -0.03), (0.1, 0.03), (-0.1, 0.03)], np.array([(x, sy * (hy + 0.02), z) for x, z in band]), up=(0, 1, 0), mat=BRICK, caps=True, M=M)
+    # the two leaves stand open against the walls of the passage
+    crown = arch[2] + r
+    rim = [(0.0, 0.0), (1.0, 0.0), (1.0, arch[2])] + [(math.cos(q), arch[2] + r * math.sin(q)) for q in np.linspace(0, math.pi / 2, 9)[1:]]     # (u from the meeting edge to the hinge, z)
+    tri = tessellate_polygon([[Vector((u, z, 0)) for u, z in rim]])
+    for sx in (-1, 1):
+        for side in (0, 1):
+            x_ = sx * (r - 0.1 - 0.09 * side)
+            V = np.array([(x_, 0.1 + (1 - u) * r, 0.09 + z * 0.97) for u, z in rim])
+            F = []
+            for a_, b_, c_ in tri:
+                nx_ = np.cross(V[b_] - V[a_], V[c_] - V[a_])[0]
+                F.append((a_, b_, c_) if nx_ * (sx if side == 0 else -sx) > 0 else (a_, c_, b_))
+            mb.add(xform(V, M), F, UV=[(1.0 - rim[k][0], rim[k][1] / crown) for f in F for k in f], mat=DOOR)
+    # the cornice of glazed tile, the brackets on it, the roof
+    dgs, dk = 2, 0.05
+    hd, pd = parts.dougong_height(dgs, dk), parts.dougong_proj(dgs, dk)
+    for z0, z1, p, m_ in ((h - 0.02, h + 0.14, 0.07, GREEN), (h + 0.14, h + 0.24, 0.13, YELLOW)):
+        boxz(mb, -hx - p, -hy - p, z0, hx + p, hy + p, z1, mat=m_, M=M)
+    zd = h + 0.24
+    boxz(mb, -hx + 0.02, -hy + 0.02, zd, hx - 0.02, hy - 0.02, zd + hd + 0.25, mat=GREEN, M=M)
+    parts.dougong_ring('Tianyi_dg', [-hx, -hx / 3, hx / 3, hx], [-hy, hy], zd, dgs, dk, M, C)
+    rb = MB()
+    roofm.Roof('xieshan', hx + pd, hy + pd, zd + hd, 0.72, scale=0.55, beasts=3).build(rb, M=M)
+    rb.obj('Tianyi_roof', roofm.roof_mats('y'), C)
+    pb = MB()
+    boxz(pb, -0.95, -hy - 0.17, h - 0.62, 0.95, -hy - 0.06, h - 0.06, mat=1, M=M)
+    V = np.array([(-0.86, -hy - 0.175, h - 0.55), (0.86, -hy - 0.175, h - 0.55), (0.86, -hy - 0.175, h - 0.13), (-0.86, -hy - 0.175, h - 0.13)])
+    pb.add(xform(V, M), [(0, 1, 2, 3)], UV=[(0, 0), (1, 0), (1, 1), (0, 1)], mat=0)
+    pb.obj('Tianyi_plaque', [mats.plaque_mat('tianyi_men'), mats.mat('gold')], C)
+    # the screens: red ground in a glazed frame, a flower of glazed tile in the middle and a spandrel in each corner
+    sw, sh, st = 4.6, 3.75, 0.5
+    for sx in (-1, 1):
+        xc = sx * (hx + sw / 2)
+        for z0, z1, p in ((0.0, 0.16, 0.12), (0.16, 0.26, 0.07), (0.26, 0.56, 0.03), (0.56, 0.72, 0.09)):
+            boxz(mb, xc - sw / 2, -st - p, z0, xc + sw / 2, st + p, z1, mat=STONE, M=M)
+        boxz(mb, xc - sw / 2, -st, 0.72, xc + sw / 2, st, sh, mat=RED, M=M)
+        for sy in (-1, 1):
+            for (x0, z0, x1, z1) in ((xc - sw / 2, 0.72, xc - sw / 2 + 0.34, sh), (xc + sw / 2 - 0.34, 0.72, xc + sw / 2, sh), (xc - sw / 2, sh - 0.34, xc + sw / 2, sh)):
+                ya, yb = sorted((sy * (st - 0.02), sy * (st + 0.05)))
+                boxz(mb, x0, ya, z0, x1, yb, z1, mat=GREEN, M=M)
+            for (x0, z0, x1, z1) in ((xc - sw / 2 + 0.34, 0.72, xc - sw / 2 + 0.43, sh - 0.43), (xc + sw / 2 - 0.43, 0.72, xc + sw / 2 - 0.34, sh - 0.43), (xc - sw / 2 + 0.34, sh - 0.43, xc + sw / 2 - 0.34, sh - 0.34)):
+                ya, yb = sorted((sy * (st - 0.02), sy * (st + 0.09)))
+                boxz(mb, x0, ya, z0, x1, yb, z1, mat=YELLOW, M=M)
+            zc = (0.72 + sh - 0.43) / 2
+            for rad, n, k, m_ in ((0.0, 1, 0.13, YELLOW), (0.2, 7, 0.12, YELLOW), (0.42, 11, 0.14, GREEN), (0.66, 15, 0.15, YELLOW), (0.88, 20, 0.14, GREEN)):
+                for i in range(n):
+                    q = 2 * math.pi * (i + 0.5 * (n % 2)) / n
+                    parts._ball(mb, (0, 0, 0), (1.0, 1.0, 1.0), mat=m_, n=8, m=5, M=M @ T(xc + 1.25 * rad * math.cos(q), sy * (st + 0.02), zc + rad * math.sin(q)) @ Matrix.Rotation(-q, 4, 'Y')
+                                @ Matrix.Diagonal((k * 1.25, 0.07, k * 0.8, 1.0)))
+            for ex in (-1, 1):
+                for ez in (-1, 1):
+                    for i in range(7):
+                        q = math.pi / 2 * (i + 0.5) / 7
+                        parts._ball(mb, (0, 0, 0), (1.0, 1.0, 1.0), mat=GREEN if i % 2 else YELLOW, n=8, m=5,
+                                    M=M @ T(xc + ex * (sw / 2 - 0.5 - 0.42 * math.cos(q)), sy * (st + 0.01), zc + ez * ((sh - 0.43 - 0.72) / 2 - 0.08 - 0.42 * math.sin(q))) @ Matrix.Diagonal((0.12, 0.05, 0.1, 1.0)))
+    # the wall, two doors in its sides
+    wb = MB()
+    for sx in (-1, 1):
+        red_wall(wb, (sx * (hx + 0.3), y), (sx * (hx + sw), y), h=sh, t=0.94, base=0.02)
+        red_wall(wb, (sx * (hx + sw), y), (sx * wx, y), h=3.1, t=0.8, base=0.75)
+        for a, b in ((y, 349.0), (351.4, y1)):
+            red_wall(wb, (sx * wx, a), (sx * wx, b), h=3.1, t=0.8, base=0.75)
+        boxz(wb, sx * wx - 0.4, 349.0, 2.35, sx * wx + 0.4, 351.4, 3.12, mat=0)
+        for u in (349.0, 351.2):
+            boxz(mb, sx * wx - 0.46, u, 0, sx * wx + 0.46, u + 0.2, 2.35, mat=WOOD)
+        boxz(mb, sx * wx - 0.05, 349.2, 0.06, sx * wx + 0.05, 351.2, 2.35, mat=WOOD)
+    red_wall(wb, (-wx, y1), (wx, y1), h=3.1, t=0.8, base=0.75)
+    wb.obj('Tianyi_walls', wall_mats(), C)
+    mb.obj('Tianyi_gate', M_mat(['brick_rubbed', 'marble', 'ridge_green', 'ridge_y', 'wall_red', 'gate_door', 'verm', 'snow']), C)
+
+
 def garden(C):
     """宮後苑, the garden behind the last palace: beds of old cypresses and junipers in a paved court, four
     pavilions, the 堆秀山 rockery of 1583, and the walks swept through tonight's snow."""
@@ -987,30 +1092,43 @@ def garden(C):
         Hall(f'Garden_ting2_{sx}', sx * 42, 380, 0.6, bw=[5.0], bd=[5.0], ch=3.4, roof='zanjian', gallery='none', dg=(1, 0.06), ove=1.1,
              finial=True, beasts=3, glow=0.2, doors=1).build(C)
     # the beds between the walks: (x0, y0, x1, y1), mirrored; trees stand in them and nowhere else
-    beds = [(5, 296, 27, 321), (31, 296, 56, 320), (5, 326, 18, 338), (27, 342, 56, 371), (27, 389, 56, 405), (6, 392, 21, 409), (6, 415, 21, 434)]
+    beds = [(5, 296, 27, 321), (31, 296, 56, 320), (5, 330, 19, 338.5), (27, 342, 56, 371), (27, 389, 56, 405), (6, 392, 21, 409), (6, 415, 21, 434)]
+    tianyi(C)
+    # where the film's camera walks, and what it looks at, no tree may stand; a pair of lake stones by the way up to the gate, others in the beds
+    from .shots import shot_eval, SHOTS
+    walk = np.array([shot_eval(next(s_ for s_ in SHOTS if s_[0].startswith('S10')), u)[0] for u in np.linspace(0, 1, 15)])
+    stones = [(-6.9, 319.0, 0.25), (6.9, 318.8, -0.2)]
     mb = MB()
     for sx in (-1, 1):
         for (x0, y0, x1, y1) in beds:
             if sx > 0 and x0 == 27 and y0 == 389:
                 y1 = 403
             a, b = sorted((sx * x0, sx * x1))
-            for (p, q) in (((a, y0), (b, y0 + 0.24)), ((a, y1 - 0.24), (b, y1)), ((a, y0), (a + 0.24, y1)), ((b - 0.24, y0), (b, y1))):   # their stone kerbs
+            for (p, q) in (((a, y0), (b, y0 + 0.24)), ((a, y1 - 0.24), (b, y1)), ((a, y0 + 0.24), (a + 0.24, y1 - 0.24)), ((b - 0.24, y0 + 0.24), (b, y1 - 0.24))):   # their stone kerbs
                 boxz(mb, p[0], p[1], 0, q[0], q[1], 0.3, mat=0)
-                boxz(mb, p[0] - 0.02, p[1] - 0.02, 0.3, q[0] + 0.02, q[1] + 0.02, 0.38, mat=1)
+                along = q[0] - p[0] > q[1] - p[1]
+                boxz(mb, p[0] - 0.02, p[1] - (0.02 if along else -0.02), 0.3, q[0] + 0.02, q[1] + (0.02 if along else -0.02), 0.38, mat=1)
             P = []
             n = max(2, int((b - a) * (y1 - y0) / 62.0))
             for _ in range(n * 14):
                 if len(P) >= n:
                     break
                 x, y = r.uniform(a + 1.6, b - 1.6), r.uniform(y0 + 1.6, y1 - 1.6)
-                if all(math.dist((x, y), p) > 4.6 for p in P) and math.dist((x, y), (sx * 40, 330)) > 8.5 and math.dist((x, y), (sx * 42, 380)) > 7:
+                free = np.hypot(walk[:, 0] - x, walk[:, 1] - y).min() > 4.2 and not (abs(x) < 13.2 and 315 < y < 340) and all(math.dist((x, y), p[:2]) > 3.0 for p in stones)
+                if free and all(math.dist((x, y), p) > 4.6 for p in P) and math.dist((x, y), (sx * 40, 330)) > 8.5 and math.dist((x, y), (sx * 42, 380)) > 7:
                     P.append((x, y))
                     kind = str(r.choice(['cypress', 'juniper', 'pine', 'bare'], p=[0.4, 0.27, 0.12, 0.21]))
                     k = float({'cypress': r.uniform(0.6, 1.12), 'juniper': r.uniform(0.5, 1.05), 'pine': r.uniform(0.5, 0.85), 'bare': r.uniform(0.38, 0.7)}[kind])
                     K.T[kind].append((x, y, k))
-            if r.random() < 0.5:                                               # a standing stone in a bed
-                K.rocks(r.uniform(a + 4, b - 4), r.uniform(y0 + 3, y1 - 3), 1.6, 5, 1.9)
+            for _ in range(12 if r.random() < 0.6 else 0):                     # a standing stone in a bed, clear of its trees
+                x, y = r.uniform(a + 3, b - 3), r.uniform(y0 + 2.5, y1 - 2.5)
+                if all(math.dist((x, y), p) > 2.6 for p in P) and all(math.dist((x, y), p[:2]) > 6 for p in stones) and np.hypot(walk[:, 0] - x, walk[:, 1] - y).min() > 3.0:
+                    stones.append((x, y, r.normal(0, 0.5)))
+                    break
     mb.obj('Garden_kerbs', [mats.mat('stone_gray'), mats.mat('snow_cap')], C)
+    from . import sculpt
+    stones = np.array(stones)
+    sculpt.lake_stones('Lake_stones', np.c_[stones[:, :2], np.zeros(len(stones))], stones[:, 2], C)
     # the walks, swept for the evening
     for sx in (-1, 1):
         K.way([(sx * 3.4, 323.4), (sx * 57, 323.4)], 1.1)
@@ -1545,6 +1663,9 @@ def festival(C, H, gates):
         dressing.door_lanterns(f'{nm}_door_lan', [(sx * (WALL_X - 4.3 + 8.3), -335.0, 8.5)], L, 0.95, 0.8, seed=47 + sx, power=46.0)
     # in the garden: a pair of posts where the walk opens before the hall
     dressing.lamp_posts('Garden_lamp', [(-4.9, Y['qinan'] - 14.2, 0), (4.9, Y['qinan'] - 14.2, 0)], [math.pi / 2, -math.pi / 2], L, seed=48, scale=0.8)
+    # and the gate before it: a lantern in the arch, one on either side of it
+    dressing.door_lanterns('Tianyi_door_lan', [(0.0, TIANYI - 0.5, 3.6)], L, 0.6, 0.3, seed=49, power=16.0)
+    dressing.hang('Tianyi_door_side', [(sx * 2.35, TIANYI - 2.05, 2.35) for sx in (-1, 1)], L, 'gongdeng', 'red', 0.62, 50, yaw=0.0, power=16.0)
     # the watch's lamp posts before the side and north gates
     dressing.lamp_posts('Xuanwu_door', [(-5.0, WALL_Y + 6.4, 0), (5.2, WALL_Y + 6.2, 0)], 0.0, L, seed=44, scale=0.8)
     dressing.lamp_posts('North_bridge', [(-11.0, 555.5, 0), (11.2, 555.8, 0), (-6.6, 583.0, 0), (6.8, 583.4, 0)], [math.pi, math.pi, 0.0, 0.0], L, seed=46, scale=0.8)
@@ -1619,8 +1740,8 @@ def build_all(parent=None, lod='full'):
     festival(root, H, gates)
     from . import people
     people.populate(root, Y)
-    from . import yards
-    people.FOOTFALL.extend(ming.footpaths() + yards.FOOT + _world.get('garden_foot', []))
+    from . import yards, yamen
+    people.FOOTFALL.extend(ming.footpaths() + yards.FOOT + yamen.FOOT + _world.get('garden_foot', []))
     # charcoal braziers in the 午門 forecourt, south of the 鳌山 crowd (after populate: their trodden
     # rings go into the footfall list it resets)
     dressing.braziers('Braziers', BRAZIERS, coll('Festival_fire', root))

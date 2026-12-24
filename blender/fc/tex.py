@@ -1158,7 +1158,7 @@ def build_all(force=False):
 PLAQUES = {
     'huangji_dian': '皇極殿', 'zhongji_dian': '中極殿', 'jianji_dian': '建極殿', 'huangji_men': '皇極門',
     'qianqing_men': '乾清門', 'qianqing_gong': '乾清宮', 'jiaotai_dian': '交泰殿', 'kunning_gong': '坤寧宮',
-    'kunning_men': '坤寧門', 'qinan_dian': '欽安殿', 'xuanwu_men': '玄武門', 'wu_men': '午門',
+    'kunning_men': '坤寧門', 'tianyi_men': '天一之門', 'qinan_dian': '欽安殿', 'xuanwu_men': '玄武門', 'wu_men': '午門',
     'duan_men': '端門', 'chengtian_men': '承天門', 'daming_men': '大明門', 'donghua_men': '東華門',
     'xihua_men': '西華門', 'wenhua_dian': '文華殿', 'wuying_dian': '武英殿', 'taimiao': '太廟',
     'zhengyang_men': '正陽門', 'huiji_men': '會極門', 'guiji_men': '歸極門', 'wenzhao_ge': '文昭閣',

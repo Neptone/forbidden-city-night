@@ -31,11 +31,12 @@ SHOTS = [
         (0.00, (-10.5, -764, 2.0), (0, -628, 9.5)),
         (0.52, (-13.3, -716, 2.7), (-1, -622, 10.5)),
         (1.00, (-25, -672, 12.0), (2, -602, 15.5))], 1.0),
-    ('S05_wumen_over', 16.0, 28, [             # a man's view of the gate, then up its face and over the gatehouse (ridge 38 m)
+    ('S05_wumen_over', 16.0, 28, [             # a man's view of the gate, then up across its face, past the east corner of the gatehouse and out over the inner court
         (0.00, (-8.5, -598, 2.0), (1, Y['wu'], 18.5)),
-        (0.22, (-8.0, -580, 3.4), (0.5, Y['wu'], 22)),
-        (0.70, (-5, -524, 41.0), (0, -430, 16)),
-        (1.00, (-2, -487, 51.0), (0, Y['huangji_men'] - 14, 5))], 1.0),
+        (0.20, (-7.0, -580, 3.4), (1.5, Y['wu'], 21)),
+        (0.62, (31.0, -528, 27.0), (17, -455, 21)),
+        (0.80, (38.5, -503, 32.5), (10, -400, 14)),
+        (1.00, (37.0, -476, 34.0), (-3, Y['huangji_men'] - 20, 7))], 1.0),
     ('S06_huangji_plaza', 18.0, 26, [          # crane up the face of 皇極門, over its ridge (27 m) and down into the great court
         (0.00, (-16, Y['huangji_men'] - 46, 3.0), (0, Y['huangji_men'], 15)),
         (0.27, (-9, Y['huangji_men'] - 19, 32.5), (0, -170, 12)),
@@ -45,7 +46,7 @@ SHOTS = [
         (0.00, (-10.0, -186, 1.9), (0, Y['huangji'], 18)),
         (0.45, (-5.4, -155, 3.4), (0, Y['huangji'], 17)),
         (0.74, (-5.8, -137, 9.2), (0.5, Y['huangji'] - 8, 16)),
-        (1.00, (-16.5, -130, 10.7), (2, Y['huangji'] - 15, 14.6))], 1.0),
+        (1.00, (-16.5, -130, 10.7), (2, Y['huangji'] - 15, 13.9))], 1.0),
     ('S08_over_three_halls', 16.0, 30, [       # past the three halls on the moon's side
         (0.00, (64, Y['huangji'] - 52, 42.0), (0, Y['zhongji'] - 6, 13)),
         (0.50, (50, Y['zhongji'] - 22, 27.0), (2, Y['zhongji'] + 32, 13)),
@@ -55,9 +56,10 @@ SHOTS = [
         (0.40, (-7, Y['qianqing_men'] - 12, 21.0), (0, Y['qianqing'], 12)),
         (0.70, (-9, Y['qianqing_men'] + 4, 18.5), (0.5, Y['qianqing'] - 3, 11.5)),
         (1.00, (-13, Y['qianqing_men'] + 13, 10.0), (1.5, Y['qianqing'] - 13, 9.2))], 1.0),
-    ('S10_garden', 14.0, 30, [                 # walking behind the watch, between the old trees of the garden
-        (0.00, (-3.4, 288.5, 1.9), (1.4, Y['qinan'], 6.3)),
-        (1.00, (-2.2, 313.0, 2.3), (0.6, Y['qinan'], 7.8))], 1.0),
+    ('S10_garden', 14.0, 30, [                 # behind the watch, between the old trees of the garden, then up over the wall of 1535 to the hall it shuts in
+        (0.00, (-3.4, 288.5, 1.9), (0.8, 327, 4.3)),
+        (0.42, (-3.3, 300.0, 2.2), (0.6, 329, 4.6)),
+        (1.00, (-7.6, 312.6, 10.2), (1.0, Y['qinan'], 6.0))], 1.0),
     ('S11_wansui_finale', 20.0, 60, [          # and away, back over the hill: roof behind roof up the axis, from the north gate to the 午門
         (0.00, (-25, Y['wansui'] - 128, 49.0), (0.5, 392, 9.0)),
         (0.50, (-36, Y['wansui'] - 46, 70.0), (-2, 240, 5.0)),
@@ -71,7 +73,7 @@ SHOTS = [
 # three halls, and low in the west before dawn for the last view from 萬歲山.  How strong it is, is chosen for the picture: near the ground the lanterns
 # are the key and the moon fills; from the air a view is exposed for the snow.
 SKY = {                                               # local mean time
-    'S01_zhengyang_aerial': (91.3, 15.7, 1.9, 2.1, 0.2, 0.6, 0.0, 1.5),  # 19:00
+    'S01_zhengyang_aerial': (91.3, 15.7, 2.5, 2.1, 0.2, 0.6, 0.0, 1.5),  # 19:00
     'S02_qianbulang': (94.6, 19.4, 0.9, 1.0, 0.0, 0.85),            # 19:20
     'S03_chengtian': (98.7, 24.0, 0.95, 1.0, 0.0, 0.8),             # 19:45
     'S04_duanmen_aoshan': (103.1, 28.6, 0.34, 1.0, 0.0, 0.75),      # 20:10; here the lantern mountain is the light

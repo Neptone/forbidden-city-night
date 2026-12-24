@@ -97,9 +97,9 @@ if 'like' in kw:
 else:
     look.apply(**{'moon_az': float(kw.get('az', 125)), 'moon_el': float(kw.get('el', 25)), **lk})
 if 'bake' in what:
-    from fc import people, snowmap, yards
+    from fc import people, snowmap, yamen, yards
     # the ways worn round the courts, as site.build() lays them
-    people.FOOTFALL.extend(ming.footpaths() + (yards.FOOT if 'fill' in what else []) + (site._world.get('garden_foot', []) if 'garden' in what else []))
+    people.FOOTFALL.extend(ming.footpaths() + yamen.FOOT + (yards.FOOT if 'fill' in what else []) + (site._world.get('garden_foot', []) if 'garden' in what else []))
     snowmap.bake()
     env.haze_outputs()
 sc = bpy.context.scene

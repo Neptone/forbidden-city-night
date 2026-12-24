@@ -26,6 +26,7 @@ RES = 0.5                     # metres per pixel
 NAME = os.environ.get('FC_MAP', 'shade_map') + '.png'      # (a test run beside another gives itself a map of its own)
 OCCLUDE_ONLY = ('_roof', '_roofsnow', '_pavroof', '_cross', '_dg1', '_dg2')
 TREES = ('pine', 'cypress', 'bare', 'trees')
+LOW = ('Lake_stones', 'Garden_kerbs')            # (things that shade the snow round them, but against which none is heaped)
 SKIP = ('MoonDisc', 'Distant_hills', 'Aoshan_haze')
 
 
@@ -192,7 +193,7 @@ def bake(spp=4, sun_el=30.0):
         elif ob.type == 'LIGHT' or ob.name in SKIP or any(t in ob.name.lower() for t in ('smoke', 'plume', 'steam')):    # (snow lies on none of these)
             vis[ob.name] = ('hide_render', ob.hide_render)
             ob.hide_render = True
-        elif ob.name.endswith(OCCLUDE_ONLY) or any(t in ob.name.lower() for t in TREES):
+        elif ob.name.endswith(OCCLUDE_ONLY) or ob.name.startswith(LOW) or any(t in ob.name.lower() for t in TREES):
             vis[ob.name] = ('visible_camera', ob.visible_camera)
             ob.visible_camera = False
     C = bpy.data.collections.new('ShadeBake')
@@ -414,7 +415,10 @@ def drift_field(H, G, B, rise=1.4, reach=8, depth=0.75, seed=5):
     inside = np.where(ay < -1240, ax < 58, np.where(ay < -578, ax < 320, np.where(ay < 800, ax < 420, ax < 240)))
     ok = level & (dist < 99) & inside
     # every other limit fades the drift out rather than cutting it off (a cut leaves a little cliff)
-    soft = (np.clip((G - 0.5) / 0.15, 0, 1) * np.clip(1.0 - B / 0.35, 0, 1) * np.clip((ax - 4.0) / 1.2, 0, 1)).astype(np.float32)
+    # (towards an eave it runs out over a metre and a half: ended within a step it shows a cut face, black in the moon's shade)
+    under = np.clip((G - 0.4) / 0.3, 0, 1).astype(np.float32)
+    under = np.minimum(under, blur(under, 1.5)) ** 1.3
+    soft = (under * np.clip(1.0 - B / 0.35, 0, 1) * np.clip((ax - 4.0) / 1.2, 0, 1)).astype(np.float32)
     # nor on steps: the snow there lies tread by tread (parts.tread_snow), not in a sheet across them
     steps = _flights(Hn)
     ok &= ~steps

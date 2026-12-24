@@ -1146,14 +1146,26 @@ def live(K):
                     u, v = sg * h['w'] * 0.3, -(h['d'] / 2 + h['ext'] + 1.4)
                     lathe(K.X, [(0.0, 0.0), (0.42, 0.0), (0.5, 0.12), (0.7, 0.55), (0.72, 0.82), (0.66, 0.86), (0.6, 0.8), (0.0, 0.84)], n=14,
                           c=(h['x'] + u * c - v * k, h['y'] + u * k + v * c, 0), mat=1)
-        if not any(x0 < t[0] < x1 and y0 < t[1] < y1 for P in K.T.values() for t in P) and Y.W > 20 and r.random() < 0.4:
-            for _ in range(20):
-                q = np.array([(r.uniform(x0 + 3, x1 - 3), r.uniform(y0 + 3, y1 - 3))])
-                c = np.array([(h['x'], h['y']) for h in H])
-                if len(H) == 0 or (np.abs(c - q) > np.array([(h['w'] / 2 + 2.6, h['d'] / 2 + 3.4) if abs(math.cos(h['rz'])) > 0.5 else (h['d'] / 2 + 3.4, h['w'] / 2 + 2.6)
-                                                            for h in H])).any(1).all():
-                    K.T['bare'].append((*q[0], float(r.uniform(0.5, 1.0))))
+        def clear(q, m=0.0):
+            c = np.array([(h['x'], h['y']) for h in H])
+            return len(H) == 0 or (np.abs(c - q) > np.array([(h['w'] / 2 + 2.6 - m, h['d'] / 2 + 3.4 - m) if abs(math.cos(h['rz'])) > 0.5 else (h['d'] / 2 + 3.4 - m, h['w'] / 2 + 2.6 - m)
+                                                              for h in H])).any(1).all()
+        # an old tree or two in most of the wider yards, no two yards alike
+        if not any(x0 < t[0] < x1 and y0 < t[1] < y1 for P in K.T.values() for t in P) and Y.W > 17 and r.random() < 0.72:
+            got = []
+            for _ in range(40):
+                if len(got) >= int(r.integers(1, 4)):
                     break
+                q = np.array([(r.uniform(x0 + 3, x1 - 3), r.uniform(y0 + 3, y1 - 3))])
+                if clear(q) and all(math.dist(q[0], g_) > 5.0 for g_ in got):
+                    got.append(q[0])
+                    kind = str(r.choice(['bare', 'cypress', 'juniper'], p=[0.62, 0.22, 0.16]))
+                    K.T[kind].append((*q[0], float(r.uniform(0.5, 1.0) if kind == 'bare' else r.uniform(0.4, 0.75))))
+        # and what stands about in a yard that is lived in: a rick of firewood or charcoal baskets along a side wall, a shed's worth of gear under mats
+        for _ in range(int(r.integers(1, 4)) if tot > 0.8 and Y.W > 12 else 0):
+            u, v = float(r.choice([-1, 1])) * (Y.W / 2 - r.uniform(1.5, 2.1)), r.uniform(4.0, max(4.5, Y.D - 4.0))
+            if clear(np.array([Y.pt(u, v)]), 2.0):
+                Y.stack(u, v, r.uniform(1.6, 5.5), r.uniform(0.7, 1.3), r.uniform(0.7, 1.7), math.pi / 2)
     # the gates: each to the nearest lane or to a neighbour's gate already joined to one
     L = np.array([((f[1] + f[3]) / 2, (f[2] + f[4]) / 2) for f in ming.footpaths() + K.foot0 if f[0] == 'line'])
     Q = np.array([e[:2] for e in ends])

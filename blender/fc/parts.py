@@ -918,10 +918,11 @@ def arch_tunnel(mb, cx, w, hs, y0, y1, z0, mat, M=None):
     mb.add(V if M is None else xform(V, M), F, mat=mat)
 
 
-def gate_tunnel(mb, cx, w, hs, hy, b, h, mat, M=None, square_front=False, door_at=None, mat_door=None, mat_face=None, blind=False):
+def gate_tunnel(mb, cx, w, hs, hy, b, h, mat, M=None, square_front=False, door_at=None, mat_door=None, mat_face=None, blind=False, mat_dado=None):
     """Tunnel through a battered 墩台 (faces at y = ±(hy + b(1 - z/h))).  square_front: the front
     (-y) part is square-headed back to the door plane, the rest arched (外方内圆).  door_at: the
-    door plane as a fraction of the depth from the front; closed vermilion leaves with gilt studs."""
+    door plane as a fraction of the depth from the front; closed vermilion leaves with gilt studs.
+    mat_dado: courses of dressed stone along the foot of its walls."""
     r = w / 2
     yd = -hy + 2 * hy * (door_at if door_at is not None else 0.5)
 
@@ -963,6 +964,12 @@ def gate_tunnel(mb, cx, w, hs, hy, b, h, mat, M=None, square_front=False, door_a
                    mat=mat_face if mat_face is not None else mat)
     else:
         tube(arch, None, None)
+    if mat_dado is not None:
+        ye = yd + 1.0 if blind else hy + b - 0.12
+        for sx in (-1, 1):
+            for z0, z1, p in ((0.0, 0.34, 0.13), (0.34, 0.98, 0.075), (0.98, 1.12, 0.12)):
+                xa, xb = sorted((cx + sx * (r - p), cx + sx * (r + 0.03)))
+                boxz(mb, xa, -hy - b + 0.12, z0, xb, ye, z1, mat=mat_dado, M=M)
     if door_at is None or mat_door is None:
         return
     # two leaves in the arch, front face toward -y and a back face toward +y
@@ -1013,10 +1020,11 @@ def _base_course(mb, hx, hy, b, arches, mat, M, sides=(-1, 1)):
 
 
 def gate_platform(mb, hx, hy, h, arches, mat_wall, mat_tunnel, mat_top, batter=0.5, M=None, cap_mat=None, parapet=True, mat_cap=None,
-                  square_front=False, door_at=None, mat_door=None, mat_base=None, mat_snow=None, blind=False):
+                  square_front=False, door_at=None, mat_door=None, mat_base=None, mat_snow=None, blind=False, mat_vault=None):
     """Rectangular 墩台 centred at origin (|x|<=hx, |y|<=hy, 0..h) with arched tunnels through y.
     mat_base: stone base course round the foot; mat_snow: tonight's snow cushioned on the coping.
-    blind: the passages turn a corner inside (the 掖門 of the 午門): there are openings, with shut doors, in the front only."""
+    blind: the passages turn a corner inside (the 掖門 of the 午門): there are openings, with shut doors, in the front only.
+    mat_vault: the lining of the passages, if not as the cornice (mat_tunnel)."""
     b = batter
     k0 = len(mb.V)
     if mat_base is not None:
@@ -1032,8 +1040,8 @@ def gate_platform(mb, hx, hy, h, arches, mat_wall, mat_tunnel, mat_top, batter=0
     V = np.array([(-hx, -hy, h), (hx, -hy, h), (hx, hy, h), (-hx, hy, h)], float)
     mb.add(V if M is None else xform(V, M), [(0, 1, 2, 3)], mat=mat_top)
     for (cx, w, hs) in arches:
-        gate_tunnel(mb, cx, w, hs, hy, b, h, mat_tunnel, M=M, square_front=square_front, door_at=door_at,
-                    mat_door=mat_door, mat_face=mat_wall, blind=blind)
+        gate_tunnel(mb, cx, w, hs, hy, b, h, mat_tunnel if mat_vault is None else mat_vault, M=M, square_front=square_front, door_at=door_at,
+                    mat_door=mat_door, mat_face=mat_wall, blind=blind, mat_dado=mat_base)
     if parapet:
         # corbelled grey-brick cornice (冰盘檐) capping the red wall under the parapet: two courses
         # stepping out, so a hard shadow line runs along the top of every face

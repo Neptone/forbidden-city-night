@@ -157,8 +157,10 @@ def proto_bough(v=0):
     snowy = v >= 3
     dressing._tufts(mb, C, R, N, np.full(n, 0.9 if snowy else 0.0), r.uniform(0, 1, n), r, mat=0, k=11, inner=(0.1, 0.2), droop=0.35)
     if snowy:
-        for (q, k) in ((0.42, 1.0), (0.74, 0.75)):
-            dressing._snow_load(mb, (0.88 * q, side * math.sin(3 * q), 0.03 - 0.1 * q ** 2), 0.21 * k, 0.15 * k, 0.05, r, mat=2, reach=(0.6, 1.0), lift=0.045 * k, flat=True)
+        # thin broken pads on the tufts, the needles standing through between them
+        for i in range(n):
+            if r.random() < 0.8:
+                dressing._snow_load(mb, C[i] + (0.0, 0.0, 0.028), R[i] * r.uniform(0.75, 1.1), R[i] * r.uniform(0.4, 0.7), 0.018, r, mat=2, reach=(0.3, 1.15), lift=r.uniform(0.012, 0.026), flat=True)
     ob = mb.obj(f'proto_bough_{v}', [mats.mat('bough'), mats.mat('bark'), mats.mat('snow')], proto_coll())
     _protos[key] = ob
     return ob
@@ -193,6 +195,8 @@ class Boughs:
     def build(self, name, C):
         P, X, Z, S, V = (np.concatenate(q) for q in (self.P, self.X, self.Z, self.S, self.V))
         Z = Z - X * np.einsum('ij,ij->i', X, Z)[:, None]
+        # a spray that hangs steeply has shed its snow
+        V = np.where((V >= 3) & (Z[:, 2] < 0.7 * np.linalg.norm(Z, axis=1)), V - 3, V)
         Q = quat_from_axes(X, Z)
         for v in range(5):
             k = V == v

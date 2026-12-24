@@ -132,8 +132,9 @@ def frame(bays, r):
         for a, b in zip(edges[:-1], edges[1:]):
             for sy, (u, v) in ((-0.07, (a, b)), (0.07, (b, a))):
                 pole(mb, (u, sy, zl + 0.15), (v, sy, h - 0.12), 0.02, 0.018, r)
-        # pine laid thick over the upper beam, thinner along the lower one, the snow on top of it all
-        for z, st, sg, sn, off in ((h + 0.24, 0.17, 0.42, 0.85, 0.05), (h + 0.02, 0.2, 0.7, 0.55, 0.16), (zl + 0.13, 0.34, 0.55, 0.45, 0.14)):
+        # pine laid thick over the upper beam: level sprays on top, which hold the snow, and hanging ones under them, dark; thinner along
+        # the lower beam
+        for z, st, sg, sn, off in ((h + 0.25, 0.15, 0.08, 0.92, 0.06), (h + 0.14, 0.2, 0.36, 0.5, 0.1), (h + 0.0, 0.17, 0.85, 0.0, 0.16), (zl + 0.15, 0.34, 0.22, 0.6, 0.12)):
             for sy in (-1, 1):
                 xs_ = np.arange(x0 - 0.35, x1 + 0.36, st) + r.normal(0, 0.05, len(np.arange(x0 - 0.35, x1 + 0.36, st)))
                 P = np.stack([xs_, np.full(len(xs_), sy * off), z + r.normal(0, 0.05, len(xs_))], 1)

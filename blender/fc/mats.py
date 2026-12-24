@@ -1159,13 +1159,13 @@ def m_yulu(name):
     h = b.img(T('yulu_hgt.png'), b.coord('UV'), colorspace='Non-Color', ext='EXTEND')
     n = b.noise(pos, 0.8, 6, 0.6)
     n2 = b.noise(pos, 7.0, 4, 0.6)
-    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.78, 0.78, 0.76), (0.68, 0.68, 0.66))
+    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.6, 0.58, 0.535), (0.49, 0.47, 0.43))
     # grime settles in the carved ground; raised relief stays polished by hands and feet
-    c = b.mixc(b.maprange(h, 0.25, 0.6, 0.6, 0.0), c, (0.42, 0.42, 0.4))
+    c = b.mixc(b.maprange(h, 0.25, 0.6, 0.8, 0.0), c, (0.24, 0.226, 0.195))
     c = b.mixc(b.maprange(n2, 0.55, 0.8, 0, 0.25), c, (0.5, 0.5, 0.48))
     # and tonight powder snow lies in it, blown off what stands proud
     lie = b.math('MULTIPLY', b.maprange(h, 0.22, 0.46, 1.0, 0.0), b.maprange(b.math('ADD', n, b.math('MULTIPLY', n2, 0.35)), 0.55, 0.72, 0.15, 0.95))
-    c = b.mixc(lie, c, (0.8, 0.83, 0.88))
+    c = b.mixc(b.math('MULTIPLY', lie, 0.8), c, (0.8, 0.83, 0.88))
     nm = b.bump(h, 1.0, 0.05, normal=b.bump(n2, 0.1, 0.01))
     b.out(b.principled(base=c, rough=b.maprange(h, 0.3, 0.9, 0.62, 0.42), normal=nm))
     return m
@@ -1387,6 +1387,70 @@ def m_brick_gray(name):
     n = b.noise(pos, 0.3, 5, 0.65)
     c = b.mixc(b.maprange(n, 0.3, 0.7, 0.7, 1.15), br.outputs['Color'], (1, 1, 1), 'MULTIPLY')
     b.out(b.principled(base=c, rough=0.85, normal=b.bump(b.math('SUBTRACT', 1, br.outputs['Factor']), 0.4, 0.01)))
+    return m
+
+
+def m_brick_rubbed(name):
+    """Rubbed brickwork (磨磚對縫): bricks ground to fit so that the joints are hairlines, each a shade of its own; a century's
+    weather in streaks down from the eaves (box UVs in metres)."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    uv = b.coord('UV')
+    br = b.N.new('ShaderNodeTexBrick')
+    br.offset = 0.5
+    b.set(br.inputs['Vector'], uv)
+    br.inputs['Color1'].default_value = (0.2, 0.198, 0.19, 1)
+    br.inputs['Color2'].default_value = (0.135, 0.134, 0.13, 1)
+    br.inputs['Mortar'].default_value = (0.05, 0.05, 0.048, 1)
+    br.inputs['Scale'].default_value = 1.0
+    br.inputs['Mortar Size'].default_value = 0.0028
+    br.inputs['Mortar Smooth'].default_value = 0.4
+    br.inputs['Brick Width'].default_value = 0.44
+    br.inputs['Row Height'].default_value = 0.11
+    pos = b.geom('Position')
+    n = b.noise(pos, 1.1, 5, 0.65)
+    st = b.noise(b.vmath('MULTIPLY', pos, (2.2, 2.2, 0.16)), 1.0, 4, 0.62)
+    k = b.maprange(b.math('ADD', b.math('MULTIPLY', n, 0.5), b.math('MULTIPLY', st, 0.5)), 0.32, 0.66, 0.6, 1.2)
+    c = b.mixc(1.0, br.outputs['Color'], b.comb(k, k, k), 'MULTIPLY')
+    b.out(b.principled(base=c, rough=b.maprange(n, 0.3, 0.7, 0.62, 0.85), normal=b.bump(b.math('SUBTRACT', b.math('MULTIPLY', n, 0.15), br.outputs['Factor']), 0.35, 0.006)))
+    return m
+
+
+def m_brick_vault(name):
+    """The passages of the gates: great grey bricks in lime, two centuries of torch and lamp smoke up the vault, the old
+    limewash left in scabs, damp and salt climbing from the foot, the arrises worn by carts and sleeves."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    uv = b.coord('UV')
+    u, v, _ = b.sep(uv)
+    br = b.N.new('ShaderNodeTexBrick')
+    br.offset = 0.5
+    b.set(br.inputs['Vector'], uv)
+    br.inputs['Color1'].default_value = (0.115, 0.108, 0.098, 1)
+    br.inputs['Color2'].default_value = (0.07, 0.066, 0.062, 1)
+    br.inputs['Mortar'].default_value = (0.2, 0.185, 0.16, 1)
+    br.inputs['Scale'].default_value = 1.0
+    br.inputs['Mortar Size'].default_value = 0.011
+    br.inputs['Mortar Smooth'].default_value = 0.3
+    br.inputs['Bias'].default_value = -0.1
+    br.inputs['Brick Width'].default_value = 0.5
+    br.inputs['Row Height'].default_value = 0.14
+    pos = b.geom('Position')
+    z = b.sep(pos)[2]
+    n = b.noise(pos, 0.45, 5, 0.65)
+    n2 = b.noise(pos, 5.0, 4, 0.62)
+    c = br.outputs['Color']
+    # whole courses made good with other brick, so that the wall is not one even grey
+    k = b.maprange(b.noise(b.comb(b.math('MULTIPLY', u, 0.5), b.math('MULTIPLY', v, 1.6), 0.0), 1.0, 4, 0.66), 0.3, 0.7, 0.55, 1.5)
+    c = b.mixc(1.0, c, b.comb(k, k, k), 'MULTIPLY')
+    scab = b.maprange(b.math('ADD', n, b.math('MULTIPLY', n2, 0.35)), 0.66, 0.76, 0.0, 0.62)
+    c = b.mixc(scab, c, (0.27, 0.245, 0.205))
+    damp = b.maprange(b.math('ADD', z, b.math('MULTIPLY', n, -1.6)), -0.2, 1.7, 0.75, 0.0)
+    c = b.mixc(damp, c, (0.05, 0.047, 0.043))
+    soot = b.maprange(b.math('ADD', z, b.math('MULTIPLY', n, 2.4)), 3.6, 8.4, 0.0, 0.85)
+    c = b.mixc(soot, c, (0.022, 0.02, 0.018))
+    h = b.math('SUBTRACT', b.math('MULTIPLY', n2, 0.5), br.outputs['Factor'])
+    b.out(b.principled(base=c, rough=b.maprange(n2, 0.0, 1.0, 0.78, 0.95), normal=b.bump(h, 0.8, 0.014)))
     return m
 
 
@@ -1939,8 +2003,9 @@ def m_foliage(name, c1=(0.014, 0.05, 0.032), c2=(0.034, 0.08, 0.046)):
     v = b.maprange(a[2], 0.0, 0.85, 0.42, 1.0)
     col = b.mixc(1.0, col, b.comb(v, v, v), 'MULTIPLY')
     nrm = b.bump(b.noise(b.vmath('MULTIPLY', pos, (9, 9, 3)), 14, 3, 0.7), 0.7, 0.03)
-    # snow lodged on the upper face of exposed tufts, thinning toward the needle tips
-    ex = b.math('MULTIPLY', a[0], b.maprange(a[2], 0.55, 1.0, 1.0, 0.55))
+    # snow lodged in the heart of exposed tufts; the needles themselves come through it dark (white to its tips a tuft is a
+    # white leaf as long as a hand)
+    ex = b.math('MULTIPLY', a[0], b.maprange(b.math('ADD', a[2], b.math('MULTIPLY', b.math('SUBTRACT', a[1], 0.5), 0.2)), 0.26, 0.6, 1.0, 0.0))
     col, rough, sm = _fresh(b, col, 0.75, up=(0.4, 0.75), holes=0.22, scale=3.0, sheltered=False, extra=ex)
     surf = b.principled(base=col, rough=rough, sheen=0.3, normal=nrm)
     # a little light through the needles from lanterns behind (none through the snow)
@@ -1999,6 +2064,22 @@ def m_rock(name):
     c = b.mixc(1.0, c, b.comb(pit, pit, pit), 'MULTIPLY')
     c, rough, _ = _fresh(b, c, 0.8, up=(0.5, 0.78), holes=0.12, scale=0.8, sheltered=False)
     b.out(b.principled(base=c, rough=rough, normal=b.bump(b.math('MULTIPLY', n, pit), 0.9, 0.08)))
+    return m
+
+
+def m_lake_stone(name):
+    """A pierced stone from the lake: pale grey limestone, water-stained, near black in its hollows ('Col' R = how deep one is in them)."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.coord('Object')
+    hollow = b.sep(b.attr('Col'))[0]
+    n = b.noise(pos, 6.0, 6, 0.7, 0.6)
+    v = b.noise(b.vmath('MULTIPLY', pos, (5.0, 5.0, 0.8)), 1.0, 5, 0.65)
+    c = b.mixc(b.math('ADD', b.math('MULTIPLY', n, 0.5), b.math('MULTIPLY', v, 0.5)), (0.1, 0.1, 0.096), (0.34, 0.335, 0.315))
+    c = b.mixc(b.maprange(hollow, 0.5, 0.9, 0.0, 0.85), c, (0.028, 0.027, 0.025))
+    c = b.mixc(b.maprange(hollow, 0.46, 0.2, 0.0, 0.5), c, (0.4, 0.395, 0.37))
+    c, rough, _ = _fresh(b, c, 0.72, up=(0.72, 0.93), holes=0.2, scale=2.5, sheltered=False)
+    b.out(b.principled(base=c, rough=rough, normal=b.bump(b.math('ADD', b.math('MULTIPLY', n, 0.7), b.math('MULTIPLY', v, 0.3)), 0.7, 0.02)))
     return m
 
 

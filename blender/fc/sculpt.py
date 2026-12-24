@@ -126,6 +126,23 @@ class Clay:
         cav = np.clip(-(g[tuple(i.T)] - F[tuple(i.T)]) / (0.55 * self.vox), -1, 1) * 0.5 + 0.5
         return V, Q, cav
 
+    def whole(self):
+        """Take away what the cutting has left hanging in the air: everything not joined to the lowest layer of the solid."""
+        S = self.F < 0
+        k = int(np.argmax(S.any((0, 1))))
+        G = np.zeros_like(S)
+        G[:, :, k:k + 3] = S[:, :, k:k + 3]
+        while True:
+            H = G.copy()
+            for ax in range(3):
+                H |= np.roll(G, 1, ax) | np.roll(G, -1, ax)
+            H &= S
+            if (H == G).all():
+                break
+            G = H
+        self.F = np.where(S & ~G, self.vox, self.F).astype(np.float32)
+        return self
+
     def snow(self, t, eps=0.35):
         """What a fall of `t` metres leaves on it: the solid moved up by t, wherever nothing is overhead, less the solid itself."""
         k = max(1, int(round(t / self.vox)))
@@ -616,3 +633,74 @@ def lions(name, material, x, y, C, z=0.0, scale=1.0):
         k = f"{material}_{'m' if male else 'f'}"
         ob = _p(('lion', k), lambda: lion('proto_' + k, material, male, proto_coll()))
         instance(f"{name}_{'m' if male else 'f'}", ob, np.array([[x if male else -x, y, z]]), quat_z(np.array([-math.pi / 2])), np.array([scale]), C)
+
+
+# ── lake stones
+def lake_stone_clay(seed=0, vox=0.03):
+    """A lake stone (太湖石) stood on end: slender, furrowed, eaten through and through by the water; heavier above than below."""
+    from .core import rng
+    r = rng(640 + seed)
+    h = (2.45, 2.0, 2.9)[seed % 3]
+    K = Clay((-1.2, -0.75, -0.3), (1.2, 0.75, h + 0.42), vox)
+    n = 12
+    cx = np.cumsum(r.normal(0, 0.12, n))
+    cx = cx - np.linspace(cx[0], cx[-1], n) * 0.7 - cx[0] * 0.3
+    zc = 0.1 + (h - 0.32) * np.linspace(0, 1, n)
+    at = lambda z: float(np.interp(z, zc, cx))  # noqa: E731
+    for i in range(n):
+        t = i / (n - 1)
+        w = (0.27 + 0.27 * math.sin(math.pi * (0.12 + 0.72 * t)) + 0.1 * (t > 0.55)) * r.uniform(0.8, 1.25)
+        K.add(ell((cx[i], r.normal(0, 0.05), zc[i]), (w, w * r.uniform(0.5, 0.68), 0.2 * r.uniform(0.9, 1.5)), yaw=r.normal(0, 0.35), pitch=r.normal(0, 0.4)), 0.1)
+    # horns and ears that curl off it
+    for j in range(8):
+        z = r.uniform(0.25, 1.0) * (h - 0.3)
+        s = 1 if j % 2 else -1
+        a = np.array([at(z) + s * 0.3, r.normal(0, 0.1), z])
+        K.add(tube(curve([a, a + (s * r.uniform(0.1, 0.24), r.normal(0, 0.06), r.uniform(0.02, 0.2)), a + (s * r.uniform(0.12, 0.34), r.normal(0, 0.1), r.uniform(0.2, 0.42))], 4),
+                   np.linspace(r.uniform(0.13, 0.19), r.uniform(0.04, 0.07), 9)), 0.09)
+    # holes right through it, large and small, and hollows that did not get so far
+    for j in range(13):
+        z = r.uniform(0.14, 0.95) * (h - 0.15)
+        q = r.uniform(0.05, 0.09) if j > 4 else r.uniform(0.09, 0.16)
+        K.cut(ell((at(z) + r.uniform(-0.36, 0.36), 0.0, z), (q, 1.0, q * r.uniform(1.0, 2.0)), yaw=r.normal(0, 0.4)), 0.07)
+    for j in range(44):
+        z, s = r.uniform(0.05, 1.0) * h, 1 if j % 2 else -1
+        q = r.uniform(0.06, 0.15)
+        K.cut(ell((at(z) + r.uniform(-0.5, 0.5), s * r.uniform(0.2, 0.36), z), (q, q * 0.9, q * r.uniform(1.0, 2.2)), yaw=r.normal(0, 0.4)), 0.05)
+    ph = r.uniform(0, 6.28, 4)
+    K.carve(lambda x, y, z: 0.013 * np.sin(17 * x + 2.2 * np.sin(2.9 * z + ph[0]) + ph[1]) * np.sin(13 * y + 1.7 * np.sin(4.1 * z + ph[2]) + ph[3])
+            + 0.01 * np.sin(31 * x + 9 * y + 2.0 * np.sin(9 * z)) * np.sin(23 * z + 7 * x), (-1.2, -0.75, -0.1), (1.2, 0.75, h + 0.4))
+    return K.whole()
+
+
+def lake_stones(name, P, yaw, C, seed=0, scale=1.0):
+    """Lake stones on carved white marble bases at P (n, 3), the broad side to yaw; tonight's snow on their shoulders and round
+    their feet."""
+    from .core import instance, quat_z, proto_coll
+    from .dressing import _p
+    P = np.asarray(P, float).reshape(-1, 3)
+    yaw = np.broadcast_to(np.asarray(yaw, float), (len(P),))
+
+    def make(v):
+        def f():
+            K = lake_stone_clay(v)
+            hx, hy, h = 0.98, 0.66, 0.66
+            T = Clay.__new__(Clay)
+            T.lo, T.vox, T.n, T.ax, T.F = K.lo, K.vox, K.n, K.ax, K.F.copy()
+            T.add(brick((0.0, 0.0, -0.14), (hx - 0.05, hy - 0.05, 0.14), 0.012), 0.01)
+            mb = MB()
+            k = h / 1.45
+            _tiers(mb, [(i, z * k) for i, z in ((0.0, 0.0), (0.0, 0.19), (0.04, 0.22), (0.04, 0.38), (0.07, 0.42), (0.13, 0.5), (0.145, 0.52), (0.145, 0.82), (0.13, 0.84), (0.07, 0.93),
+                                                (0.04, 0.96), (0.04, 1.14), (0.0, 1.17), (0.0, 1.42), (0.012, 1.45))], hx, hy, 1)
+            V, Q, cav = K.skin()
+            z = np.array([0.0, 0.0, h])
+            mb.add(V + z, Q, mat=0, smooth=True, col=np.stack([cav, cav, cav, np.ones_like(cav)], -1).astype(np.float32)[Q.ravel()])
+            if mats.SNOW['on']:
+                V, Q, _ = T.snow(0.13).skin()
+                mb.add(V + z, Q, mat=2, smooth=True, col=(1.0, 1.0, 1.0, 1.0))
+            return mb.obj(f'proto_lake_stone_{v}', [mats.mat('lake_stone'), mats.mat('marble'), mats.mat('snow')], proto_coll())
+        return f
+    for v in range(3):
+        sel = (np.arange(len(P)) + seed) % 3 == v
+        if sel.any():
+            instance(f'{name}_{v}', _p(('lake_stone', v), make(v)), P[sel], quat_z(yaw[sel]), np.full(int(sel.sum()), float(scale)), C)

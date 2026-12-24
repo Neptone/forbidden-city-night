@@ -758,8 +758,11 @@ def raw_layers(sc, folder, name, groups=()):
     ng = sc.compositing_node_group
     if groups:
         sc.view_layers[0].cycles.denoising_store_passes = True
+    for n in [n for n in ng.nodes if n.get('raw_layers')]:       # those of the view before would write this one over its files
+        ng.nodes.remove(n)
     rl = next(n for n in ng.nodes if n.bl_idname == 'CompositorNodeRLayers')
     fo = ng.nodes.new('CompositorNodeOutputFile')
+    fo['raw_layers'] = 1
     fo.directory, fo.file_name = os.path.abspath(folder), name + '_'
     f = fo.format
     f.media_type, f.file_format, f.color_mode, f.color_depth, f.exr_codec = 'IMAGE', 'OPEN_EXR', 'RGBA', '32', 'NONE'
@@ -770,6 +773,7 @@ def raw_layers(sc, folder, name, groups=()):
         ng.links.new(rl.outputs[sk], fo.inputs[nm])
     for g in groups:
         dn = ng.nodes.new('CompositorNodeDenoise')
+        dn['raw_layers'] = 1
         ng.links.new(rl.outputs['Combined_' + g], dn.inputs['Image'])
         for sk in ('Albedo', 'Normal'):
             ng.links.new(rl.outputs['Denoising ' + sk], dn.inputs[sk])
