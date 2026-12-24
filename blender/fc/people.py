@@ -109,7 +109,7 @@ def _gown(b, base, badge, skirt=False):
         p.inputs['Sheen Tint'].default_value = (0.8, 0.52, 0.5, 1.0)
     else:
         top = b.math('MAXIMUM', b.math('MAXIMUM', b.sep(base)[0], b.sep(base)[1]), b.math('MAXIMUM', b.sep(base)[2], 0.01))
-        b.link(b.mixc(0.8, (1.0, 1.0, 1.0), b.vmath('DIVIDE', base, b.comb(top, top, top))), p.inputs['Sheen Tint'])
+        b.link(b.mixc(0.5, (1.0, 0.62, 0.38), b.vmath('DIVIDE', base, b.comb(top, top, top))), p.inputs['Sheen Tint'])
     b.out(p)
 
 
@@ -118,7 +118,7 @@ def m_robe(name):
     m = new_mat(name)
     b = NB(m.node_tree)
     rnd = b.attr('pcol', 'INSTANCER', 'Fac')
-    col = b.ramp(rnd, [(0.0, (0.21, 0.0125, 0.0135)), (0.3, (0.15, 0.01, 0.0125)), (0.45, (0.017, 0.042, 0.128)), (0.7, (0.012, 0.029, 0.088)),
+    col = b.ramp(rnd, [(0.0, (0.21, 0.0125, 0.0135)), (0.3, (0.15, 0.01, 0.0125)), (0.45, (0.0085, 0.029, 0.118)), (0.7, (0.0065, 0.02, 0.082)),        # (with more red in it a fire close by bleaches it white)
                        (0.78, (0.023, 0.07, 0.036)), (0.9, (0.016, 0.049, 0.029)), (0.93, (0.02, 0.02, 0.026))])
     _gown(b, col, 0)
     return m

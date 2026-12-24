@@ -1693,9 +1693,9 @@ def festival(C, H, gates):
     # wall, and no two burn alike.  The lantern itself is the brightest thing there, and of pale silk: a red one is lost on the red wall.
     # (Those of the 午門 are what lights its wall: strong about the middle door, gone half-way up and along the wings)
     for nm, yw, w, posts in (('Wumen', -506.5, 105.0, ((-18.3, 0.9), (-6.1, 0.75), (5.9, 1.0), (17.7, 0.6))),
-                          ('Chengtian', Y['chengtian'] - 20.4, 18.0, ((-33.0, 0.3), (-20.4, 0.75), (-7.2, 1.0), (7.0, 0.55), (20.7, 0.9), (32.6, 0.25)))):
+                          ('Chengtian', Y['chengtian'] - 20.4, 60.0, ((-33.0, 0.4), (-20.4, 0.75), (-7.2, 1.0), (7.0, 0.7), (20.7, 0.9), (32.6, 0.3)))):
         k = np.array([q[1] for q in posts])
-        off = 3.7 if nm == 'Wumen' else 2.35
+        off = 3.7 if nm == 'Wumen' else 3.4                 # (nearer, each burnt a disc into the plaster and left the wall dark between)
         dressing.lamp_posts(nm + '_door', [(x, yw - off - 0.12 * math.sin(3 * x), 0.0) for x, _ in posts], 0.0, L, seed=41, scale=0.8, power=w * k, gain=0.8 + 1.2 * k, pale=True)
     # (no lanterns on the 午門 parapets: arms fixed to the wall read as modern sconces; the wall
     # is lit from the forecourt by the dragon-post lanterns and the 鳌山)

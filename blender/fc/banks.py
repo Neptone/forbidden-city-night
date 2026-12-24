@@ -82,11 +82,13 @@ def bank(mb, hw, y0, y1, z, mat, seed=0, skip=(), lumps=None, height=1.0, close=
             k = np.searchsorted(edges, ys)
             mid = np.r_[a - 0.2, 0.5 * (edges[1:] + edges[:-1]), b + 0.2][np.clip(k, 0, len(edges))]
             facet = r.normal(0, 0.03, len(edges) + 1)[np.clip(k, 0, len(edges))] + \
-                (r.uniform(-0.15, 0.15, len(edges) + 1) * (r.random(len(edges) + 1) < 0.4))[np.clip(k, 0, len(edges))] * (ys - mid) * dug
-            cut = -0.02 + 0.2 * noise1(r, ys, 9.0) ** 2 + 0.12 * noise1(r, ys, 1.9) + facet
+                (r.uniform(-0.09, 0.09, len(edges) + 1) * (r.random(len(edges) + 1) < 0.3))[np.clip(k, 0, len(edges))] * (ys - mid) * dug
+            cut = -0.02 + 0.2 * noise1(r, ys, 9.0) ** 2 + 0.13 * noise1(r, ys, 2.4) + facet
             # cut nearly upright by most strokes, slumped where the next one broke it down
-            face = 0.09 + 0.55 * smoothstep(0.3, 0.8, noise1(r, ys, 1.9)) + 0.08 * noise1(r, ys, 0.35)
-            top = 0.08 + 0.4 * noise1(r, ys, 2.6)
+            # (how far each part is broken down changes over a few paces and never from one stroke to the next: with a new face every
+            # half metre a low light from behind drew slanting ribs across the bank)
+            face = 0.12 + 0.55 * smoothstep(0.3, 0.8, noise1(r, ys, 3.1)) + 0.05 * noise1(r, ys, 0.9)
+            top = 0.12 + 0.4 * noise1(r, ys, 3.7)
             out = 0.4 + 2.4 * crest
             d = D[None, :] - cut[:, None]
             up = smoothstep(0.0, 1.0, d / face[:, None])
