@@ -546,8 +546,6 @@ def _dressed(name, fine, phase=None):
         p = cloth.gait(p, k / cloth.PHASES)
         if phase is not None:
             V = d['walk'][phase]
-    if fig['kind'] == 'robe' and fig['cut'].get('z0', 0.075) < 0.1:
-        V = _hem(V, 0.075, 0.155)                              # (held up out of the snow: a robe that stands on it has no feet and turns a man into a chessman)
     return fig, d, p, V, F, pat
 
 
@@ -571,13 +569,16 @@ LOOKS = {
 
 
 def official(name, look=0):
-    """An official in 常服 in one of the poses of LOOKS.  look 1: another face, another hat trim."""
+    """An official in 常服 in one of the poses of LOOKS.  look 1: another face, another hat trim; 2: an old man, white-haired;
+    3: a hood over the hat."""
     key = ('off', name, look)
     if key in _PROTOS:
         return _PROTOS[key]
     fur, bd, white, hands = LOOKS[name]
-    if look:
+    if look in (1, 3):
         fur, bd = 1 - fur, {0: 1, 1: 3, 2: 1, 3: 2}[bd]
+    elif look == 2:
+        bd, white = 2, True
     fig, d, p, V, F, pat = _dressed(name, 1)
     sd = sum(map(ord, name)) + 17 * look
     f = Fig()
@@ -587,7 +588,7 @@ def official(name, look=0):
     head(f, M, seed=sd, gaunt=1.0 if white else 0.2 * (sd % 4), jowl=1.0 if name == 'stout' else 0.0)
     if bd:
         beard(f, M, bd, seed=sd, white=white)
-    if (name, look) in (('cloaked', 1), ('cloaked2', 0)):      # hooded against the snow
+    if look == 3 or (name, look) in (('cloaked', 1), ('cloaked2', 0)):      # hooded against the snow
         fengmao(f, M, seed=look)
     else:
         wusha(f, M, fur)

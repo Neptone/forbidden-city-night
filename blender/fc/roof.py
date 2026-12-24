@@ -428,14 +428,18 @@ class Roof:
         if self.shelter > 0.4:
             edge = run - self.shelter * (rg.uniform(0.3, 0.7) if lee > 0 else rg.uniform(0.12, 0.42)) + wave(0.04 * self.shelter, 12.0, 60.0) + steps(0.07 * small, 0.6, 3.0)
             strip = rg.uniform(0.15, 0.4) * small
-        elif own.random() < 0.07 and 1.5 < run < 9.0:               # a fire under it: little is left but in the channels
-            edge = run * (own.uniform(0.1, 0.45) + rg.uniform(-0.06, 0.06)) + wave(0.05 * run, 6.0, 30.0) + steps(0.2 * small, 0.7, 3.0)
-        elif q < (0.55 if lee > 0.3 else 0.27) + 0.4 * (1 - cosy) or run < 1.2:
+        elif q < (0.3 if lee > 0.3 else 0.14) + 0.5 * (1 - cosy) or run < 1.2:
             edge, whole = np.full(len(U), run + 9.0), True          # whole to the ridge
-        elif q < (0.92 if lee > 0.3 else 0.7):
-            edge = run * (1 - rg.uniform(0.05, 0.12)) + wave(min(0.02 * run, 0.2), 14.0, 70.0) + steps(0.1 * small, 0.7, 3.2) + steps(0.02 * run, 2.0, 9.0)
+        elif q < 0.93:
+            edge = run * (1 - rg.uniform(0.04, 0.11)) + wave(min(0.02 * run, 0.2), 14.0, 70.0) + steps(0.1 * small, 0.7, 3.2) + steps(0.02 * run, 2.0, 9.0)
         else:                                                       # scoured from a broad band under the ridge
-            edge = run * (1 - rg.uniform(0.15, 0.34) * (0.4 + 0.6 * cosy)) + wave(min(0.035 * run, 0.38), 14.0, 80.0) + steps(0.15 * small, 0.6, 3.0) + steps(0.045 * run, 2.0, 10.0)
+            edge = run * (1 - rg.uniform(0.12, 0.24) * (0.4 + 0.6 * cosy)) + wave(min(0.03 * run, 0.3), 14.0, 80.0) + steps(0.12 * small, 0.6, 3.0) + steps(0.035 * run, 2.0, 10.0)
+        if own.random() < 0.09 and 1.5 < run < 9.0 and self.shelter <= 0.4:
+            # a room with a fire in it: over that room, and no farther along the roof, little is left but in the channels
+            uc, wd = own.uniform(-0.75, 0.75) * uh, own.uniform(2.0, 5.0)
+            dip = np.clip((np.abs(U - uc) + wave(0.35, 1.5, 6.0) - wd) / 1.6, 0.0, 1.0)
+            low = run * own.uniform(0.25, 0.6) + steps(0.16 * small, 0.6, 2.4)
+            edge, whole = np.where(dip < 1.0, np.minimum(np.minimum(edge, run), low + (run - low) * dip * dip * (3 - 2 * dip) + 9.0 * (dip >= 1.0)), edge), False
         lo = np.zeros(len(U))
         # short lengths of the overhanging lip that broke away
         for _ in range(rg.poisson(uh / 13.0)):
@@ -452,12 +456,23 @@ class Roof:
         left = []                                                   # what the wind left of the layer above that edge: loaves across a few rolls (u, d, half their size each way)
         if not whole and self.shelter <= 0.4:
             open_ = float(np.median(np.clip(th - edge, 0, None)))
-            for _ in range(rg.poisson(0.16 * uh * open_)):
+            for _ in range(rg.poisson(0.035 * uh * open_)):
                 i = int(rg.integers(0, len(U)))
                 if th[i] - edge[i] > 0.7:
                     left.append((U[i], edge[i] + rg.uniform(0.25, 1.0) * (th[i] - edge[i]), rg.uniform(0.25, 1.3) * small, rg.uniform(0.2, 0.75) * small))
+        # The layer creeps on the glaze.  Where it hangs from a line of nails higher up it has torn: long shallow crescents, a hand
+        # or two wide in the middle, the tiles bare in them, most of them in the lower half of the slope.
+        torn = []
+        if not self.lod and run > 2.6 and self.shelter <= 0.4:
+            for _ in range(min(6, rg.poisson(0.03 * uh * min(run, 9.0) ** 0.5 + 0.35))):
+                wd = rg.uniform(0.9, 3.4) * min(1.0, run / 5.0 + 0.3)
+                uc, dc = rg.uniform(-0.86, 0.86) * uh, run * float(rg.choice([rg.uniform(0.1, 0.4), rg.uniform(0.1, 0.4), rg.uniform(0.5, 0.82)]))
+                t = np.clip(1 - ((U - uc) / wd) ** 2, 0.0, 1.0)
+                line = dc + rg.uniform(0.08, 0.2) * wd * (1 - t) + steps(0.035, 0.35, 1.3) * (t > 0)          # (it sags in the middle)
+                gap = rg.uniform(0.1, 0.26) * small * np.sqrt(t) * (1 + 0.3 * np.sin(U * 5.1 + uc) + 0.2 * np.sin(U * 11.7 + dc))
+                torn.append((line, np.where(line + gap < th - 0.15, np.maximum(gap, 0.0), 0.0)))
         return dict(U=U, lo=np.minimum(lo, th), th=th, edge=edge, whole=whole, strip=strip, soft=soft, depth=depth, chan=kk % 2 != 0, ph=rg.uniform(0, 6.28, 3), left=left,
-                    way=rg.uniform(0, 6.28, (len(U), 2)), uh=uh, run=run)
+                    way=rg.uniform(0, 6.28, (len(U), 2)), uh=uh, run=run, torn=torn)
 
     def _slab(self, mb, M, face, pl):
         """The layer itself, a slab with thickness.  All its rows run along the slope at the same place on neighbouring rolls and
@@ -482,11 +497,17 @@ class Roof:
             first = np.minimum((edge + 0.12 * small)[:, None], far)
             nb = max(1, int(float((far - first).max()) / (2.0 if self.lod else 0.4)))
             rows += [edge[:, None] - fall * w, first + (far - first) * np.linspace(0, 1, nb + 1)]
+        for line, gap in pl['torn']:                                # (rows along both lips of each tear)
+            rows.append(line[:, None] + gap[:, None] * np.array([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]) + np.array([-0.09, -0.03, 0.0, 0.0, 0.02, 0.07]) * (gap > 0)[:, None])
         D = np.clip(np.concatenate(rows, 1), lo[:, None], np.maximum(th, lo)[:, None])                   # metres up the slope
+        if pl['torn']:
+            D = np.sort(D, 1)
         Um = np.repeat(U[:, None], D.shape[1], 1)
         wob = self._wob(pl, Um, D)
         dp = pl['depth']
-        thick = 1.55 * r + dp * (1 + wob) + np.where(chan, -0.09, 0.09)[:, None] * r * math.exp(-dp / 0.09)
+        # (toward the ridge there is less of it and the rolls stand out; on the lower half the slope it has settled into a swell or two)
+        thin = np.clip(D / max(run, 1.0), 0.0, 1.0)
+        thick = 1.55 * r + dp * (1 + wob) * (1.12 - 0.5 * thin ** 2) + np.where(chan, -0.16, 0.16)[:, None] * r * np.exp(-dp / 0.09) * (0.75 + 0.9 * thin ** 2)
         h = np.interp((edge[:, None] - D) / w, [0.0, 0.25, 0.6, 1.0, 1.6], [0.0, 0.42, 0.72, 0.91, 1.0])
         if not pl['whole']:
             # what the channels hold beyond the edge: never quite as high as the rolls beside them, here and there almost nothing
@@ -498,7 +519,16 @@ class Roof:
             for uc, dc, wu, wd in pl['left']:
                 q = np.sqrt(((Um - uc) / wu) ** 2 + ((D - dc) / wd) ** 2) + 0.16 * np.sin(5.0 * Um / wu + 3.0 * D + uc)
                 h = np.maximum(h, np.where(D > edge[:, None], 0.86 * np.clip((1.12 - q) / 0.3, 0.0, 1.0) ** 0.6, 0.0))
-        h[:, :hb.shape[1]] *= hb
+        if pl['torn']:
+            h = h * np.where((lo > 0)[:, None], np.interp((D - lo[:, None]) / np.maximum(k, 1e-6), b_off, [0.0, 0.84, 0.97, 1.0, 1.0]), 1.0)
+            for line, gap in pl['torn']:
+                x = D - line[:, None]
+                # (the lower lip has crept off and is rounded; the upper one stands as it tore)
+                f = np.maximum(np.interp(-x, [0.0, 0.03, 0.09], [0.0, 0.7, 1.0]), np.interp(x - gap[:, None], [0.0, 0.02, 0.07], [0.0, 0.88, 1.0]))
+                hold = np.where(chan, np.clip(0.6 * r / thick.mean(1), 0.0, 1.0), 0.0)[:, None]                  # (and in the channels a little is left)
+                h = np.where((gap > 0.02)[:, None], np.minimum(h, np.maximum(f, hold)), h)
+        else:
+            h[:, :hb.shape[1]] *= hb
         h[gone & (pl['strip'] < 90)] = 0.0
         P0, Pu, Pt, N = self.frame(face, Um, D / B)
         Pp = P0 + N * (-0.3 * r + h * thick)[..., None]
@@ -547,7 +577,10 @@ class Roof:
             # (as high as the blanket is there, so that the two run into each other without a seam)
             k = self.rr * 1.25 + pl['depth'] * (1 + self._wob(pl, U, 0.0)) + 0.006 * sc * (1 + np.sin(U * 4.3 + ph[1]) + 0.6 * np.sin(U * 11.0 + ph[2]))
             ko = 1 + (0.45 * np.sin(U * 2.3 + ph[1]) + 0.25 * np.sin(U * 0.7 + ph[2]))[:, None] * (prof[None, :, 0] > 0)
-            ring = P0[:, None, :] + out[:, None, :] * (po[None, :] * ko)[..., None] + N[:, None, :] * (pn[None, :] * k[:, None])[..., None]
+            # (for a metre or three at a time it has slid out over the edge, and hangs)
+            slid = min(1.0, sc) * 0.2 * np.clip(np.sin(U * 0.83 + ph[0] * 3) + 0.6 * np.sin(U * 2.1 + ph[1] * 2) - 0.45, 0.0, 1.0)[:, None] * np.clip(prof[None, :, 0] / 0.115, 0.0, 1.0)
+            ring = P0[:, None, :] + out[:, None, :] * (po[None, :] * ko + slid)[..., None] + N[:, None, :] * (pn[None, :] * k[:, None])[..., None]
+            ring[..., 2] -= 0.55 * slid
             V = ring.reshape(-1, 3)
             i = (np.arange(n - 1)[:, None] * npf + np.arange(npf - 1)[None, :]).ravel()
             F = [tuple(f) for f in (np.stack([i, i + npf, i + npf + 1, i + 1], 1) if face in (0, 3) else np.stack([i, i + 1, i + npf + 1, i + npf], 1)).tolist()]
@@ -593,10 +626,10 @@ class Roof:
                 continue
             # clustered: runs of icicles where a valley of the tiles drains, gaps between
             dens = 0.5 + 0.5 * np.sin(U * 0.9 + r.uniform(0, 6.3)) * np.sin(U * 0.37 + r.uniform(0, 6.3))
-            keep = r.random(len(U)) < 0.42 * dens
-            for c0, o in zip(P0[keep], out[keep]):
+            keep = r.random(len(U)) < 0.6 * dens
+            for c0, o, q in zip(P0[keep], out[keep], dens[keep]):
                 u_ = r.random()
-                L = (0.05 + 0.42 * u_ ** 2.6) * min(sc, 1.2)
+                L = (0.06 + (0.3 + 0.7 * q * q) * u_ ** 2.2) * min(sc, 1.2)
                 rt = 0.012 + 0.07 * L
                 c = np.asarray(c0, float) + o * 0.06 * sc + np.array([0.0, 0.0, -0.04 * sc])
                 b0 = sum(len(v) for v in V)

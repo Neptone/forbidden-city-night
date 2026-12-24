@@ -4,6 +4,7 @@
 parameters changed from look.LOOK; g_men=0.4 changes the strength of one kind of lamp (t_review.py groups=1 writes the
 light of each kind by itself: env.LAMP_GROUPS), g_lamps=0.4 that of all lamps at once.  The arithmetic is that of env.compositor
 (bloom only roughly) and of the view transform.  A view that is not one of the review's is graded as the shot given by like=S11."""
+import math
 import os
 import struct
 import sys
@@ -75,7 +76,7 @@ def unit(c):
     return c / (c @ (0.2126, 0.7152, 0.0722))
 
 
-def two_lights(raw, img, col, white, E, own=0.0):
+def two_lights(raw, img, col, white, E, own=0.0, open_=(0.02, 0.13)):
     """env.compositor's snow under two lights (E: the colours it keeps in fc/env.py)."""
     M, Q = unit(E['MOONLIGHT']), unit(E['LAMPLIGHT'])
     raw = np.maximum(raw - own, 0)
@@ -84,11 +85,14 @@ def two_lights(raw, img, col, white, E, own=0.0):
     cold = lum(col) * np.maximum((er * Q[2] - eb * Q[0]) / det, 0)
     warm = lum(col) * np.maximum((eb * M[0] - er * M[2]) / det, 0)
     warm = warm * ramp(warm, E['SNOW_TOE'][1], E['SNOW_TOE'][2], E['SNOW_TOE'][0], 1.0)
+    warm = warm * ramp(warm / np.maximum(cold, 1e-3), E['SNOW_DROWN'][0], E['SNOW_DROWN'][1], E['SNOW_DROWN'][2], 1.0)
     d = E['SNOW_DIM']
     k = np.maximum(ramp(warm, *E['SNOW_WARM']), ramp(warm, d[0], d[1], d[2], 1.0) * ramp(warm / np.maximum(warm + cold, 1e-3), *E['SNOW_RATIO']))[..., None]
+    cold = cold * (1 - ramp(warm, E['SNOW_OWN'][0], E['SNOW_OWN'][1], 0.0, E['SNOW_OWN'][2]))
+    lit = ramp(cold, *open_)[..., None]
     over = np.maximum(warm - E['SNOW_KNEE'][0], 0)
     warm = np.minimum(warm, E['SNOW_KNEE'][0]) + over / (1 + over / E['SNOW_KNEE'][1])
-    new = own + cold[..., None] * unit(E['SNOW_MOON']) + warm[..., None] * (unit(E['SNOW_FAINT']) * (1 - k) + unit(E['SNOW_LAMP']) * k)
+    new = own + cold[..., None] * (unit(E['SNOW_SHADE']) * (1 - lit) + unit(E['SNOW_MOON']) * lit) + warm[..., None] * (unit(E['SNOW_FAINT']) * (1 - k) + unit(E['SNOW_LAMP']) * k)
     return img * (1 - white[..., None]) + new * white[..., None]
 
 
@@ -115,15 +119,23 @@ def grade(img, col, P, lamp=0.0, own=0.0):
     t = np.clip((L - P['desat_lo']) / (P['desat_hi'] - P['desat_lo']), 0, 1)
     fac = P['shadow_desat'] * (1 - t)
     fac = fac * (1 - yellow * P['amber']) * (1 - 0.9 * lamp)
+    t = P['E']['LAMPLIT']
+    byl = ramp(img[..., 0] * np.maximum(ab, 0.004) / np.maximum(img[..., 2] * np.maximum(ar, 0.004), 1e-6), t[0], t[1])
+    fac = fac * (1 - (1 - t[2]) * byl)
     fac = np.maximum(fac, white * ramp(L, P.get('cool_lo', 0.04), P.get('cool_hi', 0.25), P['snow_cool'], 0.0))
     r, g, b = f(img)
     rod = b * 0.35 + g * 0.6 + r * 0.05
-    grey = rod[..., None] * np.array(P['desat_tint'])
+    grey = rod[..., None] * (np.array(P['desat_tint']) * (1 - byl[..., None]) + np.array(P['E']['LAMP_GREY']) * byl[..., None])
     img = img * (1 - fac[..., None]) + grey * fac[..., None]
     L = lum(img)
     fac = ramp(L, 0.12, 0.8, 0.0, P['pale']) * (1 - red - 0.8 * lamp)
     fac = np.maximum(fac, white * ramp(L, 0.05, 0.3, 0.0, max(P['pale'], P['snow_pale'])))
-    img = img * (1 - fac[..., None]) + L[..., None] * fac[..., None]
+    fac = np.maximum(fac, byl * ramp(L, 0.08, 0.5, 0.0, 0.75) * np.maximum(1 - red - lamp, 0))
+    img = img * (1 - fac[..., None]) + L[..., None] * fac[..., None] * (1 + byl[..., None] * (np.array(P['E']['LAMP_PALE']) - 1))
+    kn = P['E']['LAMP_KNEE']
+    over = np.maximum(L - kn[0], 0)
+    held = (np.minimum(L, kn[0]) + over / (1 + over / kn[1])) / np.maximum(L, 1e-4)
+    img = img * (1 + byl * (1 - lamp) * (held - 1))[..., None]
     r, g, b = f(img)
     over = np.maximum(r - 0.2, 0)
     held = np.minimum(r, 0.2) + over / (1 + over / 0.27)
@@ -131,7 +143,7 @@ def grade(img, col, P, lamp=0.0, own=0.0):
     lac = np.stack([held, g * k * (0.22 * k + 0.78), b * k * (0.5 * k + 0.5)], -1)
     w = (red * P['lacquer'])[..., None]
     img = img * (1 - w) + lac * w
-    return two_lights(raw, img, col, white * P['snow_two'], P['E'], own) if P.get('snow_two') else img
+    return two_lights(raw, img, col, white * P['snow_two'], P['E'], own, P['open']) if P.get('snow_two') else img
 
 
 def blur(a, s):
@@ -167,7 +179,7 @@ if __name__ == '__main__':
     ns = {'env': env}
     exec(src[src.index('LOOK = dict('):src.index('def _f(')], ns)
     esrc = open(os.path.join(HERE, 'fc', 'env.py'), encoding='utf8').read()
-    E = {}
+    E = {'math': math}
     exec(esrc[esrc.index('MOONLIGHT, LAMPLIGHT'):esrc.index('def _unit(')], E)
     exec(esrc[esrc.index('DAWN_FOOT = '):].split('\n')[0], E)
     ssrc = open(os.path.join(HERE, 'fc', 'shots.py'), encoding='utf8').read()
@@ -197,13 +209,14 @@ if __name__ == '__main__':
                 else:
                     P[k] = float(x)
             P['exposure'] += st
+            P['open'] = E['open_snow'](P['moon'] * sh[2] * P.get('g_moon', 1.0), sh[1], P['sky'] * dome, (sh[7] if len(sh) > 7 else 1.0) * P.get('g_dome', 1.0))
             mix = img
             for f in sorted(os.listdir(d)):
                 if f.startswith(v + '_g_') and f.endswith('.exr'):
                     g = f[len(v) + 3:-4]
                     k = P.get('g_' + g, 1.0) * (P.get('g_lamps', 1.0) if g not in ('moon', 'dome') else 1.0)
                     if k != 1.0:
-                        mix = mix + (k - 1.0) * read(os.path.join(d, f)) * (1, 1, 1, 0)
+                        mix = mix + (k - 1.0) * read(os.path.join(d, f)) * (1, 1, 1, 0) * np.clip(a, 0, 1)[..., None]     # (the dome's layer has the sky itself in it)
             mix = np.maximum(mix, 0).astype(np.float32)
             g = P['sky'] * P['sky_cam'] * P['fog_gain'] * dome
             fog = [(h * P['hor_band'] + w) * g for h, w in zip(P['hor'], P['glow'])]

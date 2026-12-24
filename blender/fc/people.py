@@ -395,6 +395,7 @@ for _f in (m_puppet, m_robe, m_robe_plain, m_robe_dark, m_skin, m_hat_black, m_h
 # ('line', x0, y0, x1, y1, half_width, weight) where they walked.
 FOOTFALL = []
 WALKED = []           # those of them whose prints are laid man by man (see PRINTS), not scattered by fc.tracks
+GROWING = []          # ways beaten during the film: x0, y0, x1, y1, half-width, frames on which the first man passes either end, frames until the last has passed
 PRINTS = []           # (n, 4) arrays: x, y, yaw, frame on which the print is made; or with a fifth column, its depth
 
 
@@ -449,19 +450,21 @@ def _face(P, target):
     return np.arctan2(d[:, 1], d[:, 0]) + math.pi / 2
 
 
+SUNK = 0.045          # how deep a man's boots stand in the snow (the courts are planes whose surface is the top of the snow)
 RANKS = ((0.1, 0.24), (0.55, 0.46), (0.85, 0.3))          # pcol of red, blue and green robes, and how many wear each
 
 
 def _place(C, name, items, r, snow=False):
-    """Instance people given as (figure, x, y, z, yaw, mirrored): each of his own height and girth, robes by rank.
-    snow: they stand in snow that nobody has cleared, their feet in it."""
+    """Instance people given as (figure, x, y, z, yaw, mirrored[, colour]): each of his own height and girth, robes by rank.
+    snow: they stand in snow that nobody has cleared, their boots sunk in it."""
     by = {}
-    for it in items:
-        by.setdefault(it[0], []).append(it[1:])
     if snow:
         treads(name + '_tread', [(it[1], it[2], it[3]) for it in items if abs(it[1]) > 5.2], C)
+        items = [(*it[:3], it[3] - (SUNK if abs(it[1]) > 5.2 else 0.0), *it[4:]) for it in items]
+    for it in items:
+        by.setdefault(it[0], []).append(it[1:])
     for proto, L in by.items():
-        A = np.array([(x, y, z, a, m) for (x, y, z, a, m) in L], float)
+        A = np.array([q[:5] for q in L], float)
         n = len(A)
         g, hgt = r.normal(1.0, 0.045, n).clip(0.9, 1.12), r.normal(1.0, 0.032, n).clip(0.92, 1.08)
         S = np.c_[g * np.where(A[:, 4] > 0, -1.0, 1.0), g, hgt]
@@ -475,6 +478,7 @@ def _place(C, name, items, r, snow=False):
             pc = np.where(r.random(n) < 0.75, r.uniform(0.0, 0.19, n), r.uniform(0.21, 0.7, n))
         elif 'townsman' in proto.name:
             pc = r.uniform(0.21, 1.0, n)
+        pc = np.array([q[5] if len(q) > 5 else c for q, c in zip(L, pc)])
         instance(f'{name}_{proto.name[6:]}', proto, A[:, :3], Q, S, C, attrs={'pcol': pc})
 
 
@@ -540,13 +544,20 @@ PARTIES = [
 ]
 
 
+# three men at the fire nearest the way: a red robe with both hands to the flames, an old man in his cloak and hood, a young one in
+# green who holds out one hand
+WARMING = (('warm', 2.2, 1.3, 0.0, 0, 0), ('cloaked2', 1.15, 1.72, -0.25, 2, 1), ('warm2', 0.3, 1.36, 0.15, 1, 2))
+
+
 def round_fire(x, y, r, who, gap=None):
-    """Men about a brazier at (x, y): who = [(figure, bearing seen from the fire, how far off, turned)], all facing it."""
+    """Men about a brazier at (x, y): who = [(figure, bearing seen from the fire, how far off, turned[, look, robe])], all facing
+    it; look as in figures.official, robe 0 red, 1 blue, 2 green."""
     out = []
-    for nm, a, d, da in who:
+    for nm, a, d, da, *own in who:
         a, d = a + r.normal(0, 0.06), d + r.normal(0, 0.04)
         px, py = x + d * math.cos(a), y + d * math.sin(a)
-        out.append((figures.official(nm, int(r.random() < 0.5)), px, py, 0.0, a - math.pi / 2 + da, int(r.random() < 0.5)))
+        look, mir = int(r.random() < 0.5), int(r.random() < 0.5)
+        out.append((figures.official(nm, own[0] if own else look), px, py, 0.0, a - math.pi / 2 + da, mir) + ((RANKS[own[1]][0],) if own else ()))
         FOOTFALL.append(('spot', px, py, 0.7, 0.9))
     return out
 
@@ -659,7 +670,7 @@ def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, fi
             ob.scale = (-hs if mir else hs, hs, hs * r.uniform(0.98, 1.02))        # each file carries its poles out to its own side
             # not drilled soldiers: the gaps close and open, a man walks a little out of his file
             p0 = np.array(start, float) + d * (-i * spacing + r.normal(0, 0.2 * spacing) + (0.5 * spacing if fx > 0 else 0.0)) + side * (fx + r.normal(0, 0.2))
-            p0[2] = z
+            p0[2] = z - (0.6 * SUNK if z == 0 and abs(start[0]) > 5.2 else 0.0)          # (walking, they tread it down a little less)
             sp = speed
             period = cloth.CYCLE * r.uniform(0.95, 1.06)          # his own cadence at the common pace: shorter men take more steps
             fl = f0 + period * ((0.382 * len(last) + turn / 6.283 + r.uniform(-0.05, 0.05)) % 1.0)      # a frame on which his left heel comes down (never in step with his neighbours)
@@ -707,6 +718,10 @@ def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, fi
                     WALKED.append(FOOTFALL[-1])
                     if t < last_ and n * len(files) > 2:        # and behind the last of them the snow is broken up
                         FOOTFALL.append(('line', float(a_[0]), float(a_[1]), float(b_[0]), float(b_[1]), max(0.55, hw - 0.55), min(0.8, 0.44 + 0.03 * n * len(files))))
+                if n * len(files) >= 10:                         # a long train of them breaks it up as they go, from under the last man to where the first one gets to
+                    a_, b_ = c0 + d * last_, c0 + d * speed * (f1 - f0) / 24.0
+                    ta, tb = f0 + 24.0 * last_ / speed, float(f1)
+                    GROWING.append((float(a_[0]), float(a_[1]), float(b_[0]), float(b_[1]), max(0.55, hw - 0.2), ta, tb, -24.0 * last_ / speed))
             for f in sorted({1, f0, f1}):       # stand still until f0, then walk
                 ob.location = tuple(p0 + d * sp * max(f - f0, 0) / 24.0)
                 ob.keyframe_insert('location', frame=f)
@@ -817,7 +832,7 @@ def populate(root, Y):
     # 1. officials watching the 鳌山 (0,-628): flanking blocks and a block to the south, axis kept clear
     # in knots (bunched toward the 鳌山), one zone pair before the 朝房 fronts at x ±49, one pair
     # south of the 鳌山 outside the lamp posts at x ±9
-    for q in (FOOTFALL, WALKED, PRINTS):
+    for q in (FOOTFALL, WALKED, PRINTS, GROWING):
         q.clear()
     # everyone has walked round the lantern mountain to see it: a trodden ring about its foot
     ring = [(20.0 * math.cos(t), -628 + 10.5 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 41)]
@@ -903,9 +918,9 @@ def populate(root, Y):
                     stand(*q, int(r.choice(len(PARTIES), p=[0.07, 0.15, 0.05, 0.1, 0.17, 0.09, 0.1, 0.06, 0.06, 0.05, 0.03, 0.02, 0.02, 0.03])))
                     break
     # and a few who have had enough of the cold stand about the braziers
-    for (x, y, who) in ((-7.2, -702.4, (('warm', 2.15, 1.27, 0.0), ('cold', 1.2, 1.62, -0.2), ('warm2', 0.35, 1.3, 0.1))),
-                        (8.5, -703.5, (('warm', 1.9, 1.27, 0.0), ('warm2', 2.9, 1.3, 0.1), ('cloaked', 0.9, 1.7, 0.1), ('cold', -0.2, 1.6, 0.0))),
-                        (-30.0, -687.0, (('warm2', 1.2, 1.3, 0.0), ('stout', 2.5, 1.65, 0.1), ('warm', -0.3, 1.27, 0.0))),
+    for (x, y, who) in ((-7.2, -702.4, WARMING),
+                        (8.5, -703.5, (('warm', 1.9, 1.27, 0.0, 1, 1), ('warm2', 2.9, 1.3, 0.1, 0, 0), ('cloaked', 0.9, 1.7, 0.1), ('cold', -0.2, 1.6, 0.0, 2, 2))),
+                        (-30.0, -687.0, (('warm2', 1.2, 1.3, 0.0, 3, 1), ('stout', 2.5, 1.65, 0.1, 0, 0), ('warm', -0.3, 1.27, 0.0, 2, 1))),
                         (30.5, -684.5, (('warm', 2.4, 1.27, 0.0), ('gong', 1.2, 1.6, 0.0)))):
         items.extend(round_fire(x, y, r, who))
         spots.append((x, y))

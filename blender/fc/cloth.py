@@ -18,7 +18,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(os.path.dirname(HERE), 'cache', 'cloth')
 
-VERSION = 4
+VERSION = 6
 FPS = 24
 CYCLE = 24                                  # frames in a walking cycle (two steps)
 PHASES = 8                                  # poses kept of it
@@ -215,7 +215,7 @@ def gait(p, ph, amp=1.0):
 
 
 # ─────────────────────────────────────────────────────────── the patterns
-def robe(hem=0.46, z0=0.075, chest=0.275, cuff=0.98, bag=0.48, wrist=0.25, nz=48, na=16, nx=30, ks=32, neck=0.08, skirt=None, tuck=None):
+def robe(hem=0.43, z0=0.14, chest=0.275, cuff=0.98, bag=0.48, wrist=0.25, nz=48, na=16, nx=30, ks=32, neck=0.08, skirt=None, tuck=None):
     """The flat pattern of a round-collared robe with 琵琶袖 sleeves, laid round the outstretched body.
     hem: half the width of the skirt at its edge; bag: greatest depth of the sleeve; wrist: depth of its
     mouth; cuff: how far out the sleeve reaches (well past the hand: 袖長過手).
@@ -362,16 +362,22 @@ def cuffs(p, V, held):
     return out
 
 
-def cloak(z0=0.36, flare=0.72, nz=34, nu=62):
-    """A winter cloak (斗篷): three quarters of a circle of heavy cloth gathered to the neck, open in front."""
+def cloak(z0=0.42, flare=0.8, nz=36, nu=132, folds=12, deep=0.1):
+    """A winter cloak (斗篷): three quarters of a circle of heavy cloth gathered to the neck, open in front.  It is laid out in
+    the folds it will hang in - a dozen, no two alike, that begin under the shoulders and deepen to the hem: a smooth cone of
+    cloth stays a cone, and he who wears it a chessman."""
     V, pat = [], []
     a = np.linspace(-math.pi / 2 + 0.16, 1.5 * math.pi - 0.16, nu + 1)
+    u = np.linspace(0, 1, nu + 1)
+    bend = folds * u + 0.55 * np.sin(2 * math.pi * 2 * u + 0.7) + 0.3 * np.sin(2 * math.pi * 5 * u + 2.1)
+    wave = np.sin(2 * math.pi * bend) * (0.75 + 0.35 * np.sin(2 * math.pi * 3 * u + 1.3))
     for i in range(nz + 1):
         t = i / nz                                              # collar to hem along a cone well clear of the body
-        r = 0.095 + (flare - 0.095) * t ** 0.8
+        r = 0.095 + (flare - 0.095) * t ** 0.72
         z = 1.5 - (1.5 - z0 + 0.12) * t ** 1.12
-        for q in a:
-            V.append((r * math.cos(q), 0.92 * r * math.sin(q), z))
+        w = deep * _s((t - 0.16) / 0.6)
+        for q, k in zip(a, wave):
+            V.append(((r + w * k) * math.cos(q), 0.92 * (r + w * k) * math.sin(q), z))
             pat.append((q, 1 - t, 2))
     w = nu + 1
     F = [(i * w + j, (i + 1) * w + j, (i + 1) * w + j + 1, i * w + j + 1) for i in range(nz) for j in range(nu)]
@@ -456,7 +462,7 @@ FIGURES = {
     # wrapped in cloaks
     'cloaked': dict(kind='robe', cut={}, belt=None, cloak={}, pose=_p(handL=(0.03, -0.24, 1.06), handR=(-0.03, -0.24, 1.06), elbL=(0.7, 0.5, -0.5), elbR=(-0.7, 0.5, -0.5), lean=0.05,
                                                                     head=(-0.1, -0.12, 0.0))),
-    'cloaked2': dict(kind='robe', cut={}, belt=None, cloak=dict(z0=0.28), pose=_p(handL=(0.12, -0.24, 1.1), handR=(-0.05, -0.24, 1.0), elbL=(0.7, 0.5, -0.5), elbR=(-0.7, 0.5, -0.5), lean=0.1,
+    'cloaked2': dict(kind='robe', cut={}, belt=None, cloak=dict(z0=0.38, folds=10), pose=_p(handL=(0.12, -0.24, 1.1), handR=(-0.05, -0.24, 1.0), elbL=(0.7, 0.5, -0.5), elbR=(-0.7, 0.5, -0.5), lean=0.1,
                                                                                 side=0.05, head=(0.3, 0.05, 0.05), hip=(0.03, 0.0, 0.0), footR=(-0.14, -0.08, 0, 0))),
     # officials coming down from the gate, sleeves joined
     'walk': dict(OFF, walk=True, pose=_p(handL=(0.05, -0.26, 1.06), handR=(-0.05, -0.26, 1.06), elbL=(1.0, 0.3, -0.5), elbR=(-1.0, 0.3, -0.5), lean=0.07)),
@@ -486,7 +492,7 @@ FIGURES['guard'] = dict(kind='robe', cut=dict(hem=0.4, z0=0.34, chest=0.255, cuf
                         pose=_p(cuffL=-0.12, cuffR=-0.12, handR=(-0.35, -0.24, 1.2), handL=(0.29, -0.1, 0.99), elbR=(-1.0, 0.5, -0.3), elbL=(1.0, 0.7, 0.1), lean=-0.03, side=0.05,
                                 hip=(0.038, 0.0, -0.012), head=(-0.18, 0.03, 0.03), footL=(0.11, 0.02, 0, 0), footR=(-0.17, -0.12, 0, 0), turnL=0.25, turnR=-0.5))
 # the same man deep in a winter night's watch: a heavy cloak over the armour, the pole held before him, his weight on one leg
-FIGURES['guard_cloak'] = dict(kind='robe', cut=dict(hem=0.4, z0=0.34, chest=0.255, cuff=0.76, bag=0.3, wrist=0.13, nz=40), belt=(0.03, 0.025, 1.0, 0.0), cloak=dict(z0=0.3, flare=0.66),
+FIGURES['guard_cloak'] = dict(kind='robe', cut=dict(hem=0.4, z0=0.34, chest=0.255, cuff=0.76, bag=0.3, wrist=0.13, nz=40), belt=(0.03, 0.025, 1.0, 0.0), cloak=dict(z0=0.36, flare=0.76, folds=10),
                               pose=_p(cuffL=-0.12, cuffR=-0.12, handR=(-0.13, -0.41, 1.24), handL=(0.06, -0.25, 1.06), elbR=(-0.7, 0.2, -0.8), elbL=(0.8, 0.4, -0.5), lean=0.06, side=0.05, shrug=0.02,
                                       hip=(0.04, 0.0, -0.012), head=(0.22, 0.08, 0.05), footL=(0.09, 0.0, 0, 0), footR=(-0.19, -0.12, 0, 0), turnR=-0.55))
 for _f in FIGURES.values():
@@ -713,7 +719,8 @@ def run(name):
         J = joints(p)
         nk, Rn = J['spine'](0.5)
         cv = _mesh(bpy, 'cloak', Vc + (nk - np.array([0, 0, 1.44])) * np.array([1, 1, 0]), Fc)
-        _cloth(bpy, cv, 60, mass=0.4, bend=2.5, self_col=False, pins=range(63))
+        _cloth(bpy, cv, 60, mass=0.45, bend=0.9, self_col=False, pins=range(len([q for q in pc if q[1] == 1.0])))
+        cv.modifiers['cloth'].settings.compression_stiffness = 14          # (soft enough to fall in: held out by its own stiffness it was a bell)
         for f in range(1, 61):
             sc.frame_set(f)
         data.update(Vc=_read(bpy, cv), Fc=np.array(Fc, np.int32), patc=pc.astype(np.float32))

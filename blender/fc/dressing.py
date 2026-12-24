@@ -94,11 +94,15 @@ def proto_shadeng(color='red'):
     def make():
         mb = MB()
         prof = [(0.12, -0.16), (0.28, -0.22), (0.38, -0.33), (0.42, -0.5), (0.38, -0.67), (0.28, -0.78), (0.12, -0.84)]
-        lathe(mb, prof, n=20, mat=0)
-        # fix UVs: lathe gives (arc-length, profile length); normalise v so the shader's vertical falloff works
-        cyl(mb, (0, 0, -0.2), 0.14, 0.06, n=12, mat=1)
-        cyl(mb, (0, 0, -0.86), 0.14, 0.06, n=12, mat=1)
-        cyl(mb, (0, 0, -0.16), 0.012, CORD[0], n=5, mat=2)
+        lathe(mb, prof, n=24, mat=0)
+        for i in range(12):                                                 # its ribs of split bamboo stand out a little under the gauze
+            q = 2 * math.pi * (i + 0.5) / 12
+            sweep(mb, [(-0.004, -0.003), (0.004, -0.003), (0.004, 0.003), (-0.004, 0.003)], [((r_ + 0.002) * math.cos(q), (r_ + 0.002) * math.sin(q), z_) for r_, z_ in prof], mat=1)
+        for z in (-0.2, -0.86):                                             # turned rings of dark lacquer, a gilt bead on each
+            lathe(mb, [(0.0, z), (0.15, z), (0.165, z + 0.012), (0.165, z + 0.03), (0.13, z + 0.06), (0.0, z + 0.062)], n=16, mat=1)
+        for sx in (-1, 1):                                                  # the bail it hangs by
+            sweep(mb, [(-0.006, -0.006), (0.006, -0.006), (0.006, 0.006), (-0.006, 0.006)], [(sx * 0.14, 0.0, -0.15), (sx * 0.12, 0.0, -0.07), (sx * 0.05, 0.0, -0.015), (0.0, 0.0, 0.0)], mat=1)
+        cyl(mb, (0, 0, 0.0), 0.012, CORD[0] - 0.16, n=5, mat=2)
         cyl(mb, (0, 0, -1.3), 0.045, 0.44, n=8, mat=2, r2=0.015)
         mname = {'red': 'lantern_silk', 'yellow': 'lantern_yellow', 'white': 'lantern_white', 'green': 'lantern_green'}[color]
         return mb.obj('proto_shadeng_' + color + _cs(), [mats.mat(mname), mats.mat('lantern_cap'), mats.mat('lantern_tassel')], proto_coll())
@@ -1520,13 +1524,30 @@ def braziers(name, XY, coll_, power=52.0):
         L = Ls[w] = bpy.data.lights.new(name + '_fire', 'POINT')
         L.energy = w * LIGHT_SCALE
         L.color = (1.0, 0.4, 0.12)
-        L.shadow_soft_size = 0.16
+        L.shadow_soft_size = 0.26
+        near_softened(L, 1.5)
     for i, (x, y) in enumerate(XY):
         lo = bpy.data.objects.new(f'{name}_fire_{i}', Ls[power[i]])
         C.objects.link(lo)
-        lo.location = (x + 0.03, y - 0.04, 1.12)                                  # (in the flames: faces are lit from below, and the rim keeps the feet in shadow)
+        lo.location = (x + 0.03, y - 0.04, 1.4)                                   # (in the tips of the flames: chins and hands are lit from below, and over the rim it reaches the snow a step away)
         people.FOOTFALL.append(('spot', float(x), float(y), 2.3, 0.95))
     return C
+
+
+def near_softened(L, s=1.5):
+    """The fire is as wide as the men about it are far from it, and they are not lit as by a point: strength that falls with
+    the square of the distance only from about a metre on (d² / (s + d²)), or hands and faces close by are bleached while the
+    snow three steps off gets nothing."""
+    try:
+        L.use_nodes = True
+    except Exception:
+        pass
+    nt = L.node_tree
+    nt.nodes.clear()
+    out, em, fo = (nt.nodes.new(t) for t in ('ShaderNodeOutputLight', 'ShaderNodeEmission', 'ShaderNodeLightFalloff'))
+    fo.inputs['Strength'].default_value, fo.inputs['Smooth'].default_value = 1.0, s
+    nt.links.new(fo.outputs['Quadratic'], em.inputs['Strength'])
+    nt.links.new(em.outputs[0], out.inputs[0])
 
 
 def proto_plume(v=0):

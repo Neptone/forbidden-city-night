@@ -82,9 +82,9 @@ if piece == 'figures':                        # a line-up at close range: offici
 if piece == 'prints':                         # a walking party and the boot prints it leaves; frame=N to see them grow
     from fc import people, tracks, snowmap as sm
     import numpy as np
-    for q in (people.FOOTFALL, people.WALKED, people.PRINTS):
+    for q in (people.FOOTFALL, people.WALKED, people.PRINTS, people.GROWING):
         q.clear()
-    people.procession(C, C, 'Walk', (50.0, -432, 0), 0.0, 4, (1, 400), files=(-1.2, 1.2), seed=3, spacing=3.0, power=14.0)
+    people.procession(C, C, 'Walk', (50.0, -432, 0), 0.0, int(kw.get('n', 4)), (1, 400), files=(-1.2, 1.2), seed=3, spacing=3.0, power=14.0)
     people.FOOTFALL += [('line', 40.0, -470.0, 60.0, -410.0, 0.5, 0.4), ('spot', 54.5, -440.0, 1.6, 0.9),
                         ('line', 57.0, -470.0, 63.0, -410.0, 0.6, 0.52), ('line', 45.0, -470.0, 38.0, -410.0, 1.3, 0.68)]      # and two beaten tracks
     sh = (int((sm.Y1 - sm.Y0) / sm.RES), int((sm.X1 - sm.X0) / sm.RES))
@@ -151,8 +151,8 @@ if piece == 'brazier':
     if 'men' in kw:                           # men=1: some who warm themselves at it, as at the first of those before the lantern mountain
         from fc import people
         r_ = np.random.default_rng(int(kw['men']))
-        people._place(C, 'Men', people.round_fire(-1.5, -630, r_, (('warm', 2.15, 1.27, 0.0), ('cold', 1.2, 1.62, -0.2), ('warm2', 0.35, 1.3, 0.1))), r_)
-        people.treads('Tr', [(q[1], q[2], 0.0) for q in people.round_fire(-1.5, -630, np.random.default_rng(int(kw['men'])), (('warm', 2.15, 1.27, 0.0), ('cold', 1.2, 1.62, -0.2), ('warm2', 0.35, 1.3, 0.1)))], C)
+        people._place(C, 'Men', people.round_fire(-1.5, -630, r_, people.WARMING), r_)
+        people.treads('Tr', [(q[1], q[2], 0.0) for q in people.round_fire(-1.5, -630, np.random.default_rng(int(kw['men'])), people.WARMING)], C)
     if 'racks' in kw:
         dressing.racks('R', [(-6.5, -621, 0)], [0.0], C, w=7.0, h=6.0, n=4)
 if piece == 'plume':                          # chimney smoke over a few dark houses in the snow, as the film sees it from the air

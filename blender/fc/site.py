@@ -1611,9 +1611,9 @@ def festival(C, H, gates):
             P = xf(np.array(pts), h.M)
             power, gain = {'a': (44.0, 0.45), 'b': (31.0, 0.1), 'c': (19.0, -0.25), 'd': (9.0, -0.55)}[burn]
             if kd == 'shadeng':                    # (a round gauze lantern's skin is farther from its candle)
-                gain = 1.7 + 1.6 * gain
+                gain = 0.35 + 0.8 * gain           # (but burnt out it is a white ball: its ribs and its colour are to be seen)
             if inside:
-                power, gain = power * (0.24 if deep else 0.42), gain + (1.0 if kd == 'gongdeng' else 0.5)
+                power, gain = power * (0.24 if deep else 0.42), gain + (1.0 if kd == 'gongdeng' else 0.15)
             if side > 0:                           # the lamps of the north porches lead the eye up the axis from the hill (S11)
                 power *= 1.5
             # the lanterns themselves are the brightest thing under the eaves; what they throw on the doors

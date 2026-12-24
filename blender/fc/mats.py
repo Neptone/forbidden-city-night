@@ -484,12 +484,14 @@ def _fresh(b, col, rough, up=(0.7, 0.9), holes=0.0, scale=0.3, joint=None, joint
                                                                   b.maprange(n1, 0.45, 0.6, 0.9, 0.0))))
         wet = b.maprange(b.math('ADD', trc, b.math('MULTIPLY', b.math('SUBTRACT', n1, 0.5), 0.3)), 1.0, 1.15, 0.0, 1.0)
         sc = b.mixc(wet, sc, (0.3, 0.29, 0.28))                                              # slush
-    out_rough = b.mixf(m, rough, 0.62)
+    # (snow is matt: smoother than this, a lantern standing over it drew a bright streak down the snow toward the eye, as on a wet
+    # street, and a trodden track glittered like cobbles in the rain)
+    out_rough = b.mixf(m, rough, 0.92)
     if trample:
-        # packed snow is smoothed by the boots and takes a dull sheen from the lanterns
-        out_rough = b.mixf(m, rough, b.mixf(b.maprange(trc, 0.3, 0.9, 0.0, 1.0), 0.62, 0.42))
+        # packed snow is smoothed by the boots a little
+        out_rough = b.mixf(m, rough, b.mixf(b.maprange(trc, 0.3, 0.9, 0.0, 1.0), 0.92, 0.78))
     if wet is not None:
-        out_rough = b.mixf(b.math('MULTIPLY', wet, m), out_rough, 0.22)
+        out_rough = b.mixf(b.math('MULTIPLY', wet, m), out_rough, 0.45)
     return b.mixc(m, col, sc), out_rough, m
 
 
@@ -563,7 +565,7 @@ def m_snow_bank(name, melt=True):
     nrm = b.bump(h, 0.55, 0.05)
     if melt:
         nrm = b.vmath('NORMALIZE', b.mixc(b.math('MAXIMUM', b.maprange(s[2], 0.02, 0.13, 0.0, 1.0, 'SMOOTHSTEP'), face), (0.0, 0.0, 1.0), nrm))
-    b.out(b.principled(base=c, rough=0.66, normal=nrm, coat=cw, coat_rough=0.03, **{'Coat Normal': cn}))
+    b.out(b.principled(base=c, rough=0.9, normal=nrm, coat=cw, coat_rough=0.03, **{'Coat Normal': cn}))
     return m
 
 
@@ -628,7 +630,7 @@ def _roof_snow(name, glaze):
     along = b.noise(b.comb(b.math('MULTIPLY', rib_id, 0.731), b.math('MULTIPLY', uv[1], 0.42), 0.0), 1.0, 2, 0.5)
     # how much the rolls show through: in broad patches the layer lies deep and smooth, in others
     # it settles into the channels and the ribbing shows - never an even corrugation
-    show = b.maprange(b.noise(pos, 0.12, 2, 0.5), 0.35, 0.65, 0.08, 0.7)
+    show = b.maprange(b.noise(pos, 0.12, 2, 0.5), 0.35, 0.65, 0.2, 0.8)
     ridge_s = b.math('MULTIPLY', ridge, show)
     bare = b.math('MULTIPLY', b.math('POWER', ridge, 3.0), b.maprange(b.math('ADD', along, b.math('MULTIPLY', b.math('SUBTRACT', n1, 0.5), 0.3)),
                                                                      0.68, 0.76, 0.0, 0.22))
@@ -637,9 +639,11 @@ def _roof_snow(name, glaze):
     # crest, greying it, while the channels between stay full and white
     # (from close by, single lines a hand apart would make it corrugated sheeting: there they only show in places)
     far = b.maprange(b.n('ShaderNodeCameraData').outputs['View Distance'], 22.0, 85.0, 0.0, 1.0)
-    crest = b.math('MULTIPLY', b.math('POWER', ridge, 5.0), b.mixf(far, b.maprange(show, 0.3, 0.7, 0.0, 0.7), b.maprange(show, 0.08, 0.7, 0.45, 1.0)))
+    crest = b.math('MULTIPLY', b.math('POWER', ridge, 3.5), b.mixf(far, b.maprange(show, 0.3, 0.8, 0.1, 0.7), b.maprange(show, 0.2, 0.8, 0.5, 1.0)))
     n3 = b.noise(pos, 17.0, 4, 0.62)                              # (the crust the wind left: without it the blanket is a sheet of plastic)
-    k = b.math('MULTIPLY', b.math('MULTIPLY', b.maprange(n1, 0.3, 0.7, 0.88, 1.0), b.maprange(n3, 0.3, 0.7, 0.93, 1.0)), b.maprange(crest, 0.0, 1.0, 1.0, 0.76))
+    # (and a great white slope is no sheet of paper: the wind has polished it in long smears, duller than the loose snow between)
+    smear = b.maprange(b.noise(b.comb(b.math('MULTIPLY', b.math('ADD', uv[0], b.math('MULTIPLY', uv[1], 1.4)), 0.09), b.math('MULTIPLY', uv[1], 0.55), 0.0), 1.0, 4, 0.6), 0.42, 0.66, 1.0, 0.84)
+    k = b.math('MULTIPLY', b.math('MULTIPLY', b.math('MULTIPLY', b.maprange(n1, 0.3, 0.7, 0.86, 1.0), b.maprange(n3, 0.3, 0.7, 0.93, 1.0)), smear), b.maprange(crest, 0.0, 1.0, 1.0, 0.7))
     sc = b.mixc(1.0, SNOW['col'], b.comb(k, k, k), 'MULTIPLY')
     c = b.mixc(bare, sc, glaze)
     h = b.math('ADD', b.math('MULTIPLY', ridge_s, 0.85), b.math('ADD', b.math('MULTIPLY', n1, 1.2), b.math('ADD', b.math('MULTIPLY', n2, 0.16), b.math('MULTIPLY', n3, 0.09))))
@@ -1277,30 +1281,30 @@ def m_pave(name):
     b = NB(m.node_tree)
     pos = b.geom('Position')
     s = b.sep(pos)
-    v = b.comb(s[0], s[1], 0.0)
-    br = b.N.new('ShaderNodeTexBrick')
-    br.offset = 0.5
-    b.set(br.inputs['Vector'], v)
-    br.inputs['Color1'].default_value = (0.175, 0.17, 0.162, 1)
-    br.inputs['Color2'].default_value = (0.085, 0.084, 0.082, 1)
-    br.inputs['Mortar'].default_value = (0.24, 0.235, 0.22, 1)
-    br.inputs['Scale'].default_value = 1.0
-    br.inputs['Mortar Size'].default_value = 0.014
-    br.inputs['Mortar Smooth'].default_value = 0.3
-    br.inputs['Bias'].default_value = 0.0
-    br.inputs['Brick Width'].default_value = 0.96
-    br.inputs['Row Height'].default_value = 0.48
+    # Courses 0.48 m deep of slabs 0.96 long, laid to a line once and shifted since: no joint quite straight, no two slabs of one
+    # grey or lying level with each other, some of them renewed.
+    M_ = b.math
+    wob = M_('MULTIPLY', M_('SUBTRACT', b.noise(pos, 0.8, 2, 0.5), 0.5), 0.05)
+    vy = M_('DIVIDE', M_('ADD', s[1], wob), 0.48)
+    row, fy = M_('FLOOR', vy), M_('FRACT', vy)
+    vx = M_('ADD', M_('DIVIDE', M_('SUBTRACT', s[0], wob), 0.96), M_('ADD', M_('MULTIPLY', row, 0.5), M_('MULTIPLY', b.white(b.comb(row, 0.0, 5.0)), 0.14)))
+    cell, fx = M_('FLOOR', vx), M_('FRACT', vx)
+    r1, r2, r3 = (b.white(b.comb(row, cell, q)) for q in (1.0, 2.0, 3.0))
+    ex, ey = (M_('MULTIPLY', M_('MINIMUM', f, M_('SUBTRACT', 1.0, f)), w) for f, w in ((fx, 0.96), (fy, 0.48)))
+    ed = M_('MINIMUM', ex, ey)                                            # metres to the nearest joint
+    jt = b.maprange(M_('SUBTRACT', ed, b.maprange(b.noise(pos, 1.7, 2, 0.5), 0.3, 0.7, 0.003, 0.014)), 0.0, 0.006, 1.0, 0.0)
     n = b.noise(pos, 0.05, 5, 0.7)
     wear = b.noise(pos, 0.6, 4, 0.6)
-    k = b.maprange(n, 0.3, 0.7, 0.75, 1.2)
-    c = b.mixc(1.0, br.outputs['Color'], b.comb(k, k, k), 'MULTIPLY')
+    lum = b.maprange(r1, 0.0, 1.0, 0.085, 0.175)
+    k = M_('MULTIPLY', M_('MULTIPLY', lum, b.maprange(n, 0.3, 0.7, 0.75, 1.2)), b.maprange(b.noise(pos, 7.0, 4, 0.65), 0.3, 0.7, 0.84, 1.14))
+    c = b.comb(k, M_('MULTIPLY', k, b.mixf(r2, 0.965, 1.0)), M_('MULTIPLY', k, b.mixf(r2, 0.91, 1.0)))
+    c = b.mixc(jt, c, (0.042, 0.041, 0.04))
     # worn hollows: smoother, slightly darker
     c = b.mixc(b.maprange(wear, 0.55, 0.75, 0.0, 0.35), c, (0.06, 0.06, 0.06))
     rough = b.maprange(wear, 0.35, 0.7, 0.5, 0.88)
-    # uneven slabs: each brick sits at its own height
-    lum = b.sep(br.outputs['Color'])[0]
-    h = b.math('ADD', b.math('MULTIPLY', b.math('SUBTRACT', 1.0, br.outputs['Factor']), 1.0), b.math('MULTIPLY', lum, 2.0))
-    jt = br.outputs['Factor']
+    # uneven slabs: arrises worn round, each at its own height and tipped a little its own way
+    h = M_('ADD', M_('ADD', b.maprange(ed, 0.0, 0.045, 0.0, 1.0, 'SMOOTHSTEP'), M_('MULTIPLY', lum, 2.0)),
+           M_('ADD', M_('MULTIPLY', M_('SUBTRACT', r2, 0.5), M_('MULTIPLY', fx, 2.2)), M_('ADD', M_('MULTIPLY', M_('SUBTRACT', r3, 0.5), M_('MULTIPLY', fy, 1.4)), M_('MULTIPLY', wear, 0.8))))
     on_ground = b.maprange(s[2], 0.6, 0.3, 0.0, 1.0)        # ground courts only (terrace tops keep less)
     # a few centimetres of fresh snow hide the joints completely; they show again where the crowd has trodden the layer
     # through (trample), and where the night wind out of the north-west has worn it thin, in long ragged streaks across the open
@@ -1310,7 +1314,7 @@ def m_pave(name):
     c, rough, sm = _fresh(b, c, rough, up=(0.7, 0.9), scale=0.06, trample=True, swept=_swept(b), dust=0.92, extra=b.maprange(worn, 0.55, 0.72, 1.0, 0.5, 'SMOOTHSTEP'))
     if sm is not None:
         sw = _swept(b)
-        jn = b.math('MULTIPLY', b.maprange(jt, 0.25, 0.7, 0.0, 1.0), b.maprange(b.noise(pos, 1.4, 4, 0.62), 0.36, 0.56, 0.0, 0.9))
+        jn = b.math('MULTIPLY', jt, b.maprange(b.noise(pos, 0.75, 4, 0.66), 0.47, 0.6, 0.0, 0.85))              # (snow left packed in a stretch of joint here and there, not a white net over it all)
         film = b.math('MULTIPLY', b.maprange(b.math('ADD', b.noise(pos, 0.55, 5, 0.68), b.math('MULTIPLY', b.math('SUBTRACT', lum, 0.13), -1.6)), 0.5, 0.64, 0.0, 0.5),
                       b.maprange(b.noise(b.vmath('MULTIPLY', pos, (3.0, 26.0, 1.0)), 1.0, 3, 0.6), 0.38, 0.6, 0.25, 1.0))
         dust_ = b.math('MULTIPLY', sw, b.math('MAXIMUM', jn, film))
@@ -1556,21 +1560,30 @@ def m_dougong(name):
     # smoke-dulled blue and green, dark under the eaves at night: the sets read by their gilt and
     # white outlines, not as coloured lumps
     hs = b.n('ShaderNodeHueSaturation')
-    hs.inputs['Saturation'].default_value = 0.85
+    hs.inputs['Saturation'].default_value = 1.12                               # (azurite under a lamp's yellow light goes grey soon enough)
     hs.inputs['Value'].default_value = 0.95
     b.link(col, hs.inputs['Color'])
     # (the rounded undersides of the arms are painted dark and smoked darker: lamplight from below, falling on them as brightly
     # as on the faces, turned every set into a heap of fish scales)
     under = b.maprange(b.sep(b.geom('True Normal'))[2], -0.75, -0.15, 0.3, 1.0)
     col = b.mixc(1.0, hs.outputs['Color'], b.comb(under, under, under), 'MULTIPLY')
-    # 沥粉贴金 edge lines, a white one inside the gilt: where a bevelled normal departs from the true face normal
-    bev = b.n('ShaderNodeBevel', props={'samples': 4}, Radius=0.026)
-    d = b.vmath('DOT_PRODUCT', bev.outputs[0], b.geom('True Normal'), out=1)
-    edge = b.math('MULTIPLY', b.maprange(d, 0.86, 0.95, 1.0, 0.0), b.maprange(under, 0.4, 0.9, 0.25, 1.0))
-    line = b.math('MULTIPLY', b.maprange(d, 0.95, 0.992, 0.55, 0.0), b.maprange(under, 0.4, 0.9, 0.0, 1.0))
-    col = b.mixc(line, col, (0.5, 0.52, 0.46))
-    col = b.mixc(edge, col, (0.66, 0.47, 0.15))
-    b.out(b.principled(base=col, rough=b.mixf(edge, 0.6, 0.32), metal=b.mixf(edge, 0.0, 0.55)))
+    # The painter's lines, laid by parts._painted (UV: how far in from the edge of the face; how it is painted): 沥粉贴金, a raised
+    # gilt edge, a white line inside it, then the colour laid on in two shades, pale before deep (退暈).  The little blocks have
+    # the gilt edge alone, the tie beams (3) a gilt and a white line above and below.
+    u, kind, _ = b.sep(b.coord('UV'))
+    faced = b.math('GREATER_THAN', kind, 0.5)
+    arm = b.math('MULTIPLY', faced, b.math('LESS_THAN', b.math('ABSOLUTE', b.math('SUBTRACT', kind, 2.0)), 1.5))
+    block = b.math('LESS_THAN', b.math('ABSOLUTE', b.math('SUBTRACT', kind, 2.0)), 0.5)
+    broad = b.math('SUBTRACT', arm, block)
+    edge = b.math('MULTIPLY', arm, b.math('LESS_THAN', u, b.mixf(block, 0.018, 0.012)))
+    line = b.math('MULTIPLY', broad, b.math('LESS_THAN', u, 0.036))
+    band = b.math('MULTIPLY', broad, b.math('LESS_THAN', u, 0.054))
+    worn = _gilt_wear(b)
+    pale = b.vmath('ADD', b.vmath('MULTIPLY', col, (1.7, 1.7, 1.7)), (0.035, 0.045, 0.05))
+    col = b.mixc(b.math('MULTIPLY', band, 0.8), col, pale)
+    col = b.mixc(line, col, (0.6, 0.61, 0.55))
+    col = b.mixc(b.math('MULTIPLY', edge, b.maprange(worn, 0.0, 1.0, 1.0, 0.6)), col, (0.78, 0.54, 0.17))
+    b.out(b.principled(base=col, rough=b.mixf(edge, 0.6, 0.34), metal=b.mixf(edge, 0.0, 0.45)))
     return m
 
 

@@ -59,9 +59,9 @@ def weigh_moon(L, k=MOON_WEIGHT):
 DAWN_AZ = 97.0                            # where the sun stands under the horizon of Beijing about 6 in the morning, 23 February
 # first light, by the sine of the height above the horizon: strongest on the horizon itself, a deep orange into which the far city
 # fades, gold a finger above, straw, a pale green, then a greenish blue that thins out over the dome
-# (added to the moonlit haze, whose blue it takes away: orange and blue in equal parts are grey)
-DAWN_FOOT = (0.95, 0.33, -0.15)
-DAWN = ((0.0, DAWN_FOOT), (0.015, (0.84, 0.35, -0.115)), (0.034, (0.52, 0.3, -0.03)), (0.058, (0.23, 0.21, 0.05)), (0.09, (0.08, 0.122, 0.074)), (0.15, (0.016, 0.045, 0.052)),
+# (added to the moonlit haze.  It is an hour to sunrise: apricot, not orange.  Nothing below nought - a colour socket cuts that off)
+DAWN_FOOT = (0.66, 0.31, 0.02)
+DAWN = ((0.0, DAWN_FOOT), (0.015, (0.61, 0.325, 0.022)), (0.034, (0.42, 0.28, 0.03)), (0.058, (0.2, 0.195, 0.058)), (0.09, (0.075, 0.118, 0.074)), (0.15, (0.016, 0.045, 0.052)),
         (0.4, (0.0, 0.0, 0.0)))
 
 
@@ -432,12 +432,26 @@ def mist_light(moon, el):
 
 
 MOONLIGHT, LAMPLIGHT = (0.6, 0.76, 1.0), (1.0, 0.64, 0.33)         # the lights of the scene, as look.apply colours them
-SNOW_MOON, SNOW_FAINT, SNOW_LAMP = (0.52, 0.81, 1.45), (0.9, 0.97, 1.18), (1.0, 0.62, 0.24)      # and snow under them: moon, weak lamp, strong lamp
-SNOW_WARM = (0.05, 0.3)                                               # how much lamplight counts as weak, and as strong
+LAMPLIT = (0.9, 1.9, 0.4)                                              # red to blue in the light on a thing (moon 0.6, lamp 3): from where on it counts as lamplit, where it does wholly, and how much of the greying is left then
+LAMP_GREY = (1.3, 1.02, 0.72)                                         # and that grey
+LAMP_PALE = (1.35, 0.95, 0.5)                                          # what its colour goes over to where the lamplight is strong
+LAMP_KNEE = (0.22, 0.26)                                               # and from the first brightness on it is held back, by the second and no more
+SNOW_MOON, SNOW_FAINT, SNOW_LAMP = (0.76, 0.9, 1.18), (1.08, 0.97, 0.8), (1.0, 0.6, 0.21)       # and snow under them: moon, weak lamp, strong lamp
+SNOW_SHADE = (0.4, 0.8, 1.72)                                         # snow the moon does not reach, under the open sky: blue beside its silver
+SNOW_OWN = (0.03, 0.24, 0.7)                                          # an eye that looks at a lamp's pool sees less of the moonlight in it: by the last figure where the pool is strong
+SNOW_WARM = (0.04, 0.28)                                              # how much lamplight counts as weak, and as strong
 SNOW_RATIO = (0.5, 0.82)                                              # and where it outshines the moon by this share, it is seen as lamplight however weak
 SNOW_DIM = (0.02, 0.15, 0.25)                                            # (but less so the weaker it is: a glimmer of orange in deep shade is brown, and snow turns to earth)
-SNOW_KNEE = (0.22, 0.5)                                                # above the first figure lamplight is held back, by the second and no more
-SNOW_TOE = (0.2, 0.0, 0.16)                                           # of the weakest only this share is seen, all of it from the last figure on
+SNOW_KNEE = (0.14, 0.17)                                               # above the first figure lamplight is held back, by the second and no more: a pool is never as bright as its flame
+SNOW_TOE = (0.3, 0.0, 0.12)                                           # of the weakest only this share is seen, all of it from the last figure on
+SNOW_DROWN = (0.0, 0.9, 0.3)                                          # and next to nothing of what is weak beside the moonlight on the same snow (this much of it, or as strong as it: shares of the moonlight; seen at the first)
+
+
+def open_snow(moon, el, sky, fill):
+    """How bright snow is that only the sky lights, and snow that the moon lights as well: between the two the grade goes over
+    from the blue of the one to the silver of the other."""
+    shade = 0.056 * sky * fill
+    return shade, shade + 0.11 * moon * max(math.sin(math.radians(el)), 0.3)
 
 
 def _unit(c):
@@ -446,7 +460,7 @@ def _unit(c):
 
 
 def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, halo=0.0, vignette=0.35, grade=True, shadow_desat=0.0,
-               desat_lo=0.02, desat_hi=0.2, desat_tint=(0.93, 0.98, 1.08), pale=0.0, amber=0.0, lacquer=0.0, snow_cool=0.0, snow_pale=0.0, snow_two=0.0, dawn_col=(0.0, 0.0, 0.0), dawn=0.0, mist_col=(0.0, 0.0, 0.0), moon=0.0):
+               desat_lo=0.02, desat_hi=0.2, desat_tint=(0.93, 0.98, 1.08), pale=0.0, amber=0.0, lacquer=0.0, snow_cool=0.0, snow_pale=0.0, snow_two=0.0, dawn_col=(0.0, 0.0, 0.0), dawn=0.0, mist_col=(0.0, 0.0, 0.0), moon=0.0, sky=0.273, el=30.0, fill=1.0):
     sc = bpy.context.scene
     ng = bpy.data.node_groups.get('FC_Comp')
     if ng:
@@ -522,6 +536,12 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, halo=0
             fac = mth('MULTIPLY', fac, mth('SUBTRACT', 1.0, mth('MULTIPLY', yellow, amber)))
         # (nor does silk with a flame behind it go grey where the light in it is weak)
         fac = mth('MULTIPLY', fac, mth('SUBTRACT', 1.0, mth('MULTIPLY', lamp, 0.9)))
+        # What a lamp lights, however dimly, goes less grey, and to a warm grey, not a blue one.  (What the light itself was,
+        # before the surface coloured it, shows in how much more red than blue comes back than the surface alone accounts for.)
+        r_, _, b_ = split(img)[:3]
+        glow_ = mth('DIVIDE', mth('MULTIPLY', r_, mth('MAXIMUM', ab, 0.004)), mth('MAXIMUM', mth('MULTIPLY', b_, mth('MAXIMUM', ar, 0.004)), 1e-6))
+        byl = ramp(glow_, LAMPLIT[0], LAMPLIT[1])
+        fac = mth('MULTIPLY', fac, mth('MULTIPLY_ADD', byl, LAMPLIT[2] - 1.0, 1.0))
         if snow_cool > 0:
             # snow and marble take their colour from how brightly they are lit: pale gold close under a lamp, neutral a little
             # farther off, blue again beyond.  Left alone, the thin edge of a lamp's pool goes through brown, and reads as earth.
@@ -535,7 +555,10 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, halo=0
         grey.blend_type = 'MULTIPLY'
         grey.inputs[0].default_value = 1.0
         L.new(rod, grey.inputs[6])
-        grey.inputs[7].default_value = (*desat_tint, 1.0)
+        cool_, warm_ = N.new('CompositorNodeCombineColor'), N.new('CompositorNodeCombineColor')
+        for i, (c0, c1) in enumerate(zip(desat_tint, LAMP_GREY)):
+            cool_.inputs[i].default_value, warm_.inputs[i].default_value = c0, c1
+        L.new(blend(byl, cool_.outputs[0], warm_.outputs[0]), grey.inputs[7])
         img = blend(fac, img, grey.outputs[2])
     # and as a thing grows bright its colour pales, as film and the eye have it: lamplit snow goes to pale gold; red things do
     # not (vermilion bleached is pink, and no lacquer ever looked it), and what shines by itself but little - the view transform
@@ -545,7 +568,34 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, halo=0
         L.new(img, bw.inputs['Image'])
         fac = mth('MULTIPLY', ramp(bw.outputs['Val'], 0.12, 0.8, 0.0, pale), mth('SUBTRACT', mth('SUBTRACT', 1.0, red), mth('MULTIPLY', lamp, 0.8)))
         fac = mth('MAXIMUM', fac, mth('MULTIPLY', white, ramp(bw.outputs['Val'], 0.05, 0.3, 0.0, max(pale, snow_pale))))      # (snow sooner, and more: tan is sand)
-        img = blend(fac, img, bw.outputs['Val'])
+        if shadow_desat > 0:
+            # (close to a flame things go to gold, not to white, and stop short of the brightness at which the view transform would
+            # bleach them: a face lit by a fire is orange, and never as bright as the fire)
+            gold_ = N.new('ShaderNodeMix')
+            gold_.data_type, gold_.blend_type = 'RGBA', 'MULTIPLY'
+            gold_.inputs[0].default_value = 1.0
+            L.new(bw.outputs['Val'], gold_.inputs[6])
+            tint_ = N.new('CompositorNodeCombineColor')
+            for i, c1 in enumerate(LAMP_PALE):
+                L.new(mth('MULTIPLY_ADD', byl, c1 - 1.0, 1.0), tint_.inputs[i])
+            L.new(tint_.outputs[0], gold_.inputs[7])
+            fac = mth('MAXIMUM', fac, mth('MULTIPLY', mth('MULTIPLY', byl, ramp(bw.outputs['Val'], 0.08, 0.5, 0.0, 0.75)), mth('MAXIMUM', mth('SUBTRACT', mth('SUBTRACT', 1.0, red), lamp), 0.0)))
+            img = blend(fac, img, gold_.outputs[2])
+            over = mth('MAXIMUM', mth('SUBTRACT', bw.outputs['Val'], LAMP_KNEE[0]), 0.0)
+            held = mth('DIVIDE', mth('ADD', mth('MINIMUM', bw.outputs['Val'], LAMP_KNEE[0]), mth('DIVIDE', over, mth('MULTIPLY_ADD', over, 1.0 / LAMP_KNEE[1], 1.0))), mth('MAXIMUM', bw.outputs['Val'], 1e-4))
+            held = mth('MULTIPLY_ADD', mth('MULTIPLY', byl, mth('SUBTRACT', 1.0, lamp)), mth('SUBTRACT', held, 1.0), 1.0)
+            dim_ = N.new('ShaderNodeMix')
+            dim_.data_type, dim_.blend_type = 'RGBA', 'MULTIPLY'
+            dim_.inputs[0].default_value = 1.0
+            L.new(img, dim_.inputs[6])
+            L.new(held, dim_.inputs[7])
+            sa_ = N.new('CompositorNodeCombineColor')
+            for i in range(3):
+                L.new(split(dim_.outputs[2])[i], sa_.inputs[i])
+            L.new(split(img)[3], sa_.inputs[3])
+            img = sa_.outputs[0]
+        else:
+            img = blend(fac, img, bw.outputs['Val'])
     if lacquer > 0:
         # vermilion close to a lamp goes toward orange: its red is held under a shoulder before the view transform can bleach
         # it, and with it, by more, the blue and green that its sheen has put there
@@ -577,14 +627,18 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, halo=0
         # (an eye used to the lanterns does not see how far the last of their light carries: without this every lamp stood in a
         # wide white disc that had nothing to do with its flame)
         warm = mth('MULTIPLY', warm, ramp(warm, SNOW_TOE[1], SNOW_TOE[2], SNOW_TOE[0], 1.0))
+        warm = mth('MULTIPLY', warm, ramp(mth('DIVIDE', warm, mth('MAXIMUM', cold, 1e-3)), SNOW_DROWN[0], SNOW_DROWN[1], SNOW_DROWN[2], 1.0))
         k = mth('MAXIMUM', ramp(warm, *SNOW_WARM), mth('MULTIPLY', ramp(warm, SNOW_DIM[0], SNOW_DIM[1], SNOW_DIM[2], 1.0),
                                                        ramp(mth('DIVIDE', warm, mth('MAXIMUM', mth('ADD', warm, cold), 1e-3)), *SNOW_RATIO)))
+        cold = mth('MULTIPLY', cold, mth('SUBTRACT', 1.0, ramp(warm, SNOW_OWN[0], SNOW_OWN[1], 0.0, SNOW_OWN[2])))
+        lit = ramp(cold, *open_snow(moon, el, sky, fill))
+        lit.node['snow_open'] = (moon, sky)                           # (keyed per shot by shots.bake_sky)
         # and close by a flame the snow is held under a shoulder before the view transform can bleach it: amber, not cream
         over = mth('MAXIMUM', mth('SUBTRACT', warm, SNOW_KNEE[0]), 0.0)
         warm = mth('ADD', mth('MINIMUM', warm, SNOW_KNEE[0]), mth('DIVIDE', over, mth('MULTIPLY_ADD', over, 1.0 / SNOW_KNEE[1], 1.0)))
         cc = N.new('CompositorNodeCombineColor')
-        for i, (c0, c1, c2) in enumerate(zip(_unit(SNOW_MOON), _unit(SNOW_FAINT), _unit(SNOW_LAMP))):
-            L.new(mth('ADD', own[i], mth('MULTIPLY_ADD', cold, c0, mth('MULTIPLY', warm, mth('MULTIPLY_ADD', k, c2 - c1, c1)))), cc.inputs[i])
+        for i, (c0, c1, c2, c3) in enumerate(zip(_unit(SNOW_MOON), _unit(SNOW_FAINT), _unit(SNOW_LAMP), _unit(SNOW_SHADE))):
+            L.new(mth('ADD', own[i], mth('MULTIPLY_ADD', cold, mth('MULTIPLY_ADD', lit, c0 - c3, c3), mth('MULTIPLY', warm, mth('MULTIPLY_ADD', k, c2 - c1, c1)))), cc.inputs[i])
         L.new(split(img)[3], cc.inputs[3])
         img = blend(mth('MULTIPLY', white, snow_two), img, cc.outputs[0])
     # fog: mix toward fog colour by mist, on geometry only.  The film is premultiplied, so the

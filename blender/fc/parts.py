@@ -19,6 +19,48 @@ _protos = {}
 
 
 # ───────────────────────────────────────────────────────── brackets (斗拱)
+def _inset(P, w):
+    """A flat polygon drawn in by w all round, or by as much less as it can take, and by how much."""
+    P = np.asarray(P, float)
+    E = np.roll(P, -1, 0) - P
+    N = np.cross(P, np.roll(P, -1, 0)).sum(0)
+    N /= np.linalg.norm(N)
+    I = np.cross(N, E / np.linalg.norm(E, axis=1)[:, None])                  # into the polygon, from each edge
+    J = np.roll(I, 1, 0)
+    B = (I + J) / (1.0 + (I * J).sum(1))[:, None]
+    for _ in range(12):
+        Q = P + B * w
+        if (((np.roll(Q, -1, 0) - Q) * E).sum(1) > 0).all():
+            break
+        w *= 0.8
+    return Q, w
+
+
+def _painted(mb, P, col, w, kind=1.0):
+    """A flat face with the painter's lines round it: UV = how far in from its edge, and which way it is painted (m_dougong)."""
+    n = len(P)
+    Q, w = _inset(P, w)
+    F = [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)] + [tuple(range(n, 2 * n))]
+    UV = [(0.0, kind), (0.0, kind), (w, kind), (w, kind)] * n + [(w, kind)] * n
+    mb.add(np.concatenate([np.asarray(P, float), Q]), F, UV=UV, col=col)
+
+
+def _plain(mb, V, F, col):
+    mb.add(np.array(V, float), F, UV=[(9.0, 0.0)] * sum(len(f) for f in F), col=col)
+
+
+def _tie(mb, y, z, wd, dp, h, d, col=None):
+    """枋, a tie beam through the sets: a line along its upper and its lower edge, none where one set's length meets the next."""
+    e = 0.3 * d
+    for sy in (-1, 1):
+        V = [(sx * wd / 2 * -sy, y + sy * dp / 2, z + v) for v in (-h / 2, -h / 2 + e, h / 2 - e, h / 2) for sx in (-1, 1)]
+        F = [(k, k + 1, k + 3, k + 2) for k in (0, 2, 4)]
+        mb.add(np.array(V, float), F, UV=[(q, 3.0) for a, b in ((0.0, e), (e, e), (e, 0.0)) for q in (a, a, b, b)], col=col or TIE)
+    for z_ in (-h / 2, h / 2):
+        V = [(-wd / 2, y - dp / 2, z + z_), (wd / 2, y - dp / 2, z + z_), (wd / 2, y + dp / 2, z + z_), (-wd / 2, y + dp / 2, z + z_)]
+        _plain(mb, V if z_ > 0 else V[::-1], [(0, 1, 2, 3)], col or TIE)
+
+
 def _gong(mb, cx, cy, cz, ln, th, h, col, axis='x'):
     """A bracket arm (拱 / 翘) of length ln, thickness th, height h, bottom at cz: flat top, the
     ends cut back in the curved 卷杀 profile so each arm reads as a carved piece, not a block."""
@@ -34,11 +76,14 @@ def _gong(mb, cx, cy, cz, ln, th, h, col, axis='x'):
     for side in (-th / 2, th / 2):
         for (u, z) in prof:
             V.append((cx + u, cy + side, cz + z) if axis == 'x' else (cx + side, cy + u, cz + z))
-    F = [tuple(range(n))[::-1], tuple(range(n, 2 * n))]
+    F = []
     for i in range(n):
         j = (i + 1) % n
         F.append((i, j, n + j, n + i))
-    mb.add(np.array(V, float), F, col=col)
+    o = 1 if axis == 'x' else -1
+    _plain(mb, V, [f[::o] for f in F], col)
+    _painted(mb, V[:n][::-o], col, 0.45 * th)
+    _painted(mb, V[n:][::o], col, 0.45 * th)
 
 
 def _dou(mb, c, w, dp, h, col, k=0.7):
@@ -47,8 +92,10 @@ def _dou(mb, c, w, dp, h, col, k=0.7):
     V = [(cx + sx * w / 2 * q, cy + sy * dp / 2 * q, cz + z) for (z, q) in ((0.0, k), (0.18 * h, k + (1 - k) * 0.25), (0.42 * h, 1.0), (h, 1.0))
          for (sx, sy) in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
     F = [(3, 2, 1, 0), (12, 13, 14, 15)]
-    F += [(r + i, r + (i + 1) % 4, r + 4 + (i + 1) % 4, r + 4 + i) for r in (0, 4, 8) for i in range(4)]
-    mb.add(np.array(V, float), F, col=col)
+    F += [(r + i, r + (i + 1) % 4, r + 4 + (i + 1) % 4, r + 4 + i) for r in (0, 4) for i in range(4)]
+    _plain(mb, V, F, col)
+    for i in range(4):
+        _painted(mb, [V[8 + i], V[8 + (i + 1) % 4], V[12 + (i + 1) % 4], V[12 + i]], col, 0.16 * w, 2.0)
 
 
 def _ang(mb, y0, z0, d, lv, col, reach=3.0, drop=1.5):
@@ -64,10 +111,14 @@ def _ang(mb, y0, z0, d, lv, col, reach=3.0, drop=1.5):
         V += [(-w, y, zb), (w, y, zb), (w, y, zt), (-w, y, zt)]
     F = []
     for r in range(0, 4 * (len(S) - 1), 4):
-        F += [(r + i, r + 4 + i, r + 4 + (i + 1) % 4, r + (i + 1) % 4) for i in range(4)]
+        F += [(r + (i + 1) % 4, r + 4 + (i + 1) % 4, r + 4 + i, r + i) for i in (0, 2)]
     n = 4 * (len(S) - 1)
-    F += [(n, n + 3, n + 2, n + 1), (0, 1, 2, 3)]
-    mb.add(np.array(V, float), F, col=col)
+    F += [(0, 1, 2, 3)]
+    _plain(mb, V, F, col)
+    R = range(0, n + 1, 4)
+    _painted(mb, [V[r + 1] for r in R][::-1] + [V[r + 2] for r in R], col, 0.42 * d)            # its two flanks, and the lip
+    _painted(mb, [V[r] for r in R] + [V[r + 3] for r in R][::-1], col, 0.42 * d)
+    _painted(mb, [V[n], V[n + 3], V[n + 2], V[n + 1]][::-1], col, 0.3 * d)
 
 
 TIE = (0.022, 0.07, 0.085, 1)                         # 枋: the tie beams, one colour through every set
@@ -96,13 +147,15 @@ def dougong_proto(steps=3, dk=0.12, corner=False):
         else:                                                                  # 耍頭: a cut nose, no block over it
             yo = -(k * 3.0 + 1.9) * d
             V = [(sx * 0.5 * d, y, zz) for sx in (-1, 1) for (y, zz) in ((inn, z), (inn, z + lv), (yo + 0.7 * d, z + lv), (yo, z + 0.62 * lv), (yo + 0.25 * d, z))]
-            mb.add(np.array(V, float), [(0, 1, 2, 3, 4), (9, 8, 7, 6, 5)] + [(i, 5 + i, 5 + (i + 1) % 5, (i + 1) % 5) for i in range(5)], col=ARM)
+            _plain(mb, V, [(i, 5 + i, 5 + (i + 1) % 5, (i + 1) % 5) for i in range(5)], ARM)
+            _painted(mb, V[:5], ARM, 0.42 * d)
+            _painted(mb, V[5:][::-1], ARM, 0.42 * d)
         if 1 <= k < steps:
             _ang(mb, -out + 0.2 * d, z, d, lv, ARM)
         for s in range(k + 1):
             y = -s * 3.0 * d
             if k - s >= 2:
-                box(mb, (0, y, z + lv * 0.5), (11.0 * d, 0.9 * d, lv * 0.92), col=TIE)
+                _tie(mb, y, z + lv * 0.5, 11.0 * d, 0.9 * d, lv * 0.92, d)
                 continue
             ln = (6.2 if k - s == 0 else 9.2) * d
             _gong(mb, 0, y, z, ln, 1.0 * d, lv * 0.9, ARM)
@@ -112,8 +165,8 @@ def dougong_proto(steps=3, dk=0.12, corner=False):
             _dou(mb, (0, -out + 0.55 * d, z + lv * 0.9), 1.5 * d, 1.5 * d, 0.74 * d, BLK, 0.74)
         z += lv + 0.6 * d
     # 挑檐枋 / 正心枋
-    box(mb, (0, -steps * 3.0 * d, z + 0.6 * d), (11.0 * d, 1.2 * d, 1.2 * d), col=TIE)
-    box(mb, (0, 0, z + 0.6 * d), (11.0 * d, 1.4 * d, 1.2 * d), col=TIE)
+    _tie(mb, -steps * 3.0 * d, z + 0.6 * d, 11.0 * d, 1.2 * d, 1.2 * d, d)
+    _tie(mb, 0, z + 0.6 * d, 11.0 * d, 1.4 * d, 1.2 * d, d)
     if corner:
         # add diagonal arm
         Vd = MB()
@@ -671,17 +724,30 @@ def tread_snow(mb, cx, y_top, z0, z1, width, run=0.32, rise=0.15, direction=-1, 
         edge = np.zeros((n, 2))                                              # how much farther in the margin lies on each step, at either side
         for i in range(n):
             edge[i] = (0.82 * edge[i - 1] if i else r.normal(0, 0.12, 2)) + r.normal(0, 0.075, 2)
-        edge = edge + r.normal(0, 0.05, (n, 2)) + (r.random((n, 2)) < 0.13) * r.uniform(0.1, 0.5, (n, 2)) - (r.random((n, 2)) < 0.1) * r.uniform(0.1, 0.3, (n, 2))
+        edge = edge + r.normal(0, 0.03, (n, 2))
+        # What was left lies in patches that run over several steps, hard-trodden to nothing between them.  (Every step for itself
+        # had its own strip of even thickness: from the court a flight looked like a comb.)
+        gx, gy = np.arange(int((xb - xa) / 0.85) + 4), np.arange(int(n / 3.2) + 4)
+        rnd = r.random((len(gy), len(gx)))
+        px = (x - xa) / 0.85 + r.uniform(0, 1)
+        ix = px.astype(int)
+        fx = smoothstep(0.0, 1.0, px - ix)
         for i in range(n):
             zt, y0 = z1 - i * rh, y_top + direction * i * run
             k = t * (0.7 + 0.45 * _noise1(r, x, 0.9) + 0.25 * _noise1(r, x, 0.23))
-            if lane is None:                                             # the feet that went up it
+            iy = int(i / 3.2)
+            fy = smoothstep(0.0, 1.0, i / 3.2 - iy)
+            lay = (rnd[iy, ix] * (1 - fx) + rnd[iy, ix + 1] * fx) * (1 - fy) + (rnd[iy + 1, ix] * (1 - fx) + rnd[iy + 1, ix + 1] * fx) * fy
+            lay = lay + 0.3 * (_noise1(r, x, 0.3) - 0.5)
+            if lane is None:                                             # the feet that went up it, some in a line, others where they liked
                 c = mid + 0.17 * (xb - xa) * math.sin(wob[0]) + 0.12 * math.sin(0.9 * i + wob[1]) + (0.11 if i % 2 else -0.11)
                 k = k * (0.2 + 0.8 * smoothstep(0.1, 0.2, np.abs(x - c) + 0.05 * (_noise1(r, x, 0.2) - 0.5)))
+                k = k * (0.35 + 0.65 * smoothstep(0.2, 0.5, lay))
             else:                                                        # swept to a ragged margin
                 room = (xb - xa) / 2 - lane
                 m = np.abs(x - mid) - lane + np.where(x < mid, edge[i, 0], edge[i, 1]) * min(1.0, room / 0.45) + 0.42 * (_noise1(r, x, 0.45) - 0.5)
                 bits = np.clip(2.4 * _noise1(r, x, 0.13) - 0.7, 0, 1)
+                k = k * np.maximum(smoothstep(0.34, 0.62, lay + 0.35 * smoothstep(0.55, 0.1, np.minimum(x - xa, xb - x))), 0.02)
                 k = k * smoothstep(0.0, 0.5, m) ** 0.8 * (1 - 0.75 * (1 - bits) * smoothstep(0.34, 0.05, m)) + 0.011 * bits * smoothstep(-0.38, 0.02, m)
             e = np.minimum(x - xa, xb - x)
             k = k * (1.0 + 0.5 * np.exp(-(e / 0.18) ** 2))                          # drifted into the corners

@@ -36,10 +36,10 @@ def m_snow_print(name):
     # (a hole some 10 cm deep in truth: less sky reaches its floor, and what does has gone through snow and is bluer.  Any
     # darker than this and a track across a white court is a smear of soot)
     # (and from the air, where no single print is made out, a trail is only a duller white: as dark as its deepest dents it would be a crack)
-    far = b.maprange(b.N.new('ShaderNodeCameraData').outputs['View Distance'], 30.0, 110.0, 0.0, 1.0)
-    k = b.mixf(deep, 1.0, b.mixf(far, 0.82, 0.93))
+    dist = b.N.new('ShaderNodeCameraData').outputs['View Distance']
+    k = b.mixf(deep, 1.0, b.mixf(b.maprange(dist, 30.0, 110.0, 0.0, 1.0), b.mixf(b.maprange(dist, 8.0, 30.0, 0.0, 1.0), 0.7, 0.8), 0.93))
     c = b.mixc(1.0, c, b.comb(b.math('MULTIPLY', k, b.mixf(deep, 1.0, 0.94)), k, b.math('MULTIPLY', k, b.mixf(deep, 1.0, 1.07))), 'MULTIPLY')
-    rough = b.mixf(deep, rough, 0.5)
+    rough = b.mixf(deep, rough, 0.8)
     cw, cn = mats._sparkle(b, sm)
     kw = {} if cn is None else {'Coat Normal': cn}
     b.out(b.principled(base=c, rough=rough, normal=mats._snow_normal(b, sm, None, trample=False, base=lie), coat=cw, coat_rough=0.03, **kw))
@@ -230,7 +230,7 @@ def churned(r):
             _, x, y, rad, w = f
             if w < 0.5:
                 continue
-            n = max(1, int(round(math.pi * rad * rad * w * 0.8)))
+            n = max(1, int(round(math.pi * rad * rad * w * 1.15)))
             a, q = r.uniform(0, 2 * math.pi, n), rad * 0.85 * np.sqrt(r.random(n))
             out.append(np.c_[x + q * np.cos(a), y + q * np.sin(a)])
         else:
@@ -271,6 +271,41 @@ def _timed_group(proto):
     L.new(t_on.outputs['Attribute'], cmp_.inputs[0])
     L.new(now.outputs['Frame'], cmp_.inputs[1])
     L.new(cmp_.outputs[0], iop.inputs['Selection'])
+    return ng
+
+
+def _growing_group(proto):
+    """As core.instancer_group, for a beaten track that comes into being under the feet of those who walk it during the film: between
+    the frame 't_on', when the first of them comes by, and 't_off', when the last has gone, it rises out of the untouched snow."""
+    from .core import instancer_group
+    gname = 'FC_Grow_' + proto.name
+    ng = bpy.data.node_groups.get(gname)
+    if ng:
+        return ng
+    ng = instancer_group(proto).copy()
+    ng.name = gname
+    N, L = ng.nodes, ng.links
+    iop = next(n for n in N if n.bl_idname == 'GeometryNodeInstanceOnPoints')
+    scl = iop.inputs['Scale'].links[0].from_socket
+    now = N.new('GeometryNodeInputSceneTime')
+    ends = []
+    for q in ('t_on', 't_off'):
+        a = N.new('GeometryNodeInputNamedAttribute')
+        a.data_type = 'FLOAT'
+        a.inputs['Name'].default_value = q
+        ends.append(a.outputs['Attribute'])
+    grown = N.new('ShaderNodeMapRange')
+    L.new(now.outputs['Frame'], grown.inputs[0])
+    L.new(ends[0], grown.inputs[1])
+    L.new(ends[1], grown.inputs[2])
+    v = N.new('ShaderNodeCombineXYZ')
+    v.inputs[0].default_value = v.inputs[1].default_value = 1.0
+    L.new(grown.outputs[0], v.inputs[2])
+    mul = N.new('ShaderNodeVectorMath')
+    mul.operation = 'MULTIPLY'
+    L.new(scl, mul.inputs[0])
+    L.new(v.outputs[0], mul.inputs[1])
+    L.new(mul.outputs[0], iop.inputs['Scale'])
     return ng
 
 
@@ -430,5 +465,27 @@ def place(H, G):
             m = int(q.sum())
             S = np.c_[r.choice([-1.0, 1.0], m) * r.uniform(0.92, 1.1, m), r.uniform(1.0, 1.08, m), r.uniform(0.85, 1.15, m)]
             instance(f'Beaten_{k}', _strip(k), np.c_[W[q, :2], zw[q]], quat_z(W[q, 2] + math.pi * r.integers(0, 2, m)), S, C)
-    print(f'[tracks] {n} boot prints, {int(timed.sum())} made during the film; {len(B)} pieces of churned snow, {len(W)} lengths of beaten track')
+    # ways beaten during the film, by a long train of people walking through a shot
+    grow = []
+    for (xa, ya, xb, yb, hw, ta, tb, lag) in people.GROWING:
+        L_ = math.hypot(xb - xa, yb - ya)
+        m, wide_ = max(1, int(math.ceil(L_ / SPAN))), max(1, int(round((hw - 0.1) / 0.55)))
+        ux, uy = (xb - xa) / L_, (yb - ya) / L_
+        for o in (np.linspace(-1, 1, wide_) * (hw - 0.5) if wide_ > 1 else (0.0,)):
+            q = (np.arange(m) + r.uniform(0.3, 0.7)) / m
+            off = o + r.normal(0, 0.06, m)
+            on = ta + (tb - ta) * q
+            grow.append(np.c_[xa + ux * L_ * q - uy * off, ya + uy * L_ * q + ux * off, np.full(m, math.atan2(-ux, uy)) + r.normal(0, 0.06, m), np.ones(m), on, on + lag])
+    grow = np.concatenate(grow) if grow else np.zeros((0, 6))
+    grow, zg = lie(grow, 5.2)
+    var = r.integers(half, NSTRIP, len(grow))
+    for k in range(half, NSTRIP):
+        q = var == k
+        if q.any():
+            m = int(q.sum())
+            S = np.c_[r.choice([-1.0, 1.0], m) * r.uniform(0.92, 1.1, m), r.uniform(1.0, 1.08, m), r.uniform(0.9, 1.2, m)]
+            ob = instance(f'Growing_{k}', _strip(k), np.c_[grow[q, :2], zg[q]], quat_z(grow[q, 2] + math.pi * r.integers(0, 2, m)), S, C,
+                          attrs={'t_on': grow[q, 4], 't_off': grow[q, 5]})
+            ob.modifiers['inst'].node_group = _growing_group(_strip(k))
+    print(f'[tracks] {n} boot prints, {int(timed.sum())} made during the film; {len(B)} pieces of churned snow, {len(W)} lengths of beaten track, {len(grow)} beaten while we look')
     return n
