@@ -30,11 +30,12 @@ END = [('三個月後，李自成兵敗西撤，焚燬宮闕。', 0.036, 0.12, 0
        ('A reconstruction of the Ming palace as it stood from 1627 to 1644 · every shape and texture made in code', 0.0165, 0.03, 0.030, 0.75)]
 
 
-def lettering(lines, H, centred):
-    """Lines of text as a picture of their own: letter-spaced, cream, on a soft shadow, so that they can be read on snow."""
+def lettering(lines, H, centred, bed=0.0):
+    """Lines of text as a picture of their own: letter-spaced, cream, on a soft shadow, so that they can be read on snow
+    (bed: how much the picture is darkened round them as well, fading out without an edge)."""
     from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
     face = lambda h, bold: ImageFont.truetype(FONT % ('Bold' if bold else 'Regular'), max(int(round(H * h)), 8), index=TC)
-    pad, set_, y, width = int(0.05 * H), [], 0.0, 0.0
+    pad, set_, y, width = int((0.17 if bed else 0.05) * H), [], 0.0, 0.0
     for k, (text, h, track, above, a) in enumerate(lines):
         bold = os.path.exists(FONT % 'Bold') and (k == 0 or not os.path.exists(FONT % 'Regular'))
         ft = face(h, bold)
@@ -58,6 +59,10 @@ def lettering(lines, H, centred):
         ink = ImageChops.lighter(ink, one)
     near, wide = ink.filter(ImageFilter.GaussianBlur(0.0022 * H)), ink.filter(ImageFilter.GaussianBlur(0.013 * H))
     shade = Image.eval(ImageChops.add(near.point(lambda v: min(255, int(1.1 * v))), wide.point(lambda v: min(255, int(1.5 * v)))), lambda v: int(0.72 * v))
+    if bed:
+        field, out_ = Image.new('L', size, 0), int(0.02 * H)
+        ImageDraw.Draw(field).rectangle((pad - out_, pad - out_ // 2, size[0] - pad + out_, size[1] - pad + out_ // 2), fill=int(255 * bed))
+        shade = ImageChops.screen(shade, field.filter(ImageFilter.GaussianBlur(0.045 * H)))
     out = Image.new('RGBA', size, (4, 6, 12, 0))
     out.putalpha(shade)
     out.alpha_composite(Image.merge('RGBA', [Image.new('L', size, v) for v in (243, 232, 208)] + [ink]))
@@ -152,7 +157,7 @@ def main():
         for j, (cap, sec) in enumerate(zip(captions, offsets)):
             if cap:
                 b = t0 + (8.4 if j == 0 and not a.no_titles else 1.5)             # (the first waits for the title to go)
-                im, pad = lettering([(cap[0], 0.031, 0.14, 0.0, 1.0), (cap[1], 0.0195, 0.03, 0.007, 0.92)], H, False)
+                im, pad = lettering([(cap[0], 0.032, 0.14, 0.0, 1.0), (cap[1], 0.0212, 0.03, 0.007, 1.0)], H, False, 0.5)
                 text.append((im, int(0.075 * H) - pad, int(0.862 * H) - pad, b, min(b + 5.5, t0 + sec - 0.4 - (8.6 if j == n - 1 and not a.no_titles else 0.0)), 0.8))
             t0 += sec
     for k, (im, x, y, t0, t1, fade) in enumerate(text):

@@ -90,7 +90,11 @@ def reds(col):
     return ramp((col[..., 0] - np.maximum(col[..., 1], col[..., 2])) / top, 0.55, 0.74) * ramp(top, 0.02, 0.06)
 
 
-def grade(img, col, P):
+def lamps(col, alpha):
+    return alpha * (1 - ramp(np.maximum(col[..., :3].max(-1), 1e-3), 0.0015, 0.02))
+
+
+def grade(img, col, P, alpha=1.0):
     """env.compositor's part that treats surfaces by what they are."""
     f = lambda c: (c[..., 0], c[..., 1], c[..., 2])
     raw = img
@@ -110,7 +114,7 @@ def grade(img, col, P):
     grey = rod[..., None] * np.array(P['desat_tint'])
     img = img * (1 - fac[..., None]) + grey * fac[..., None]
     L = lum(img)
-    fac = ramp(L, 0.12, 0.8, 0.0, P['pale']) * (1 - red)
+    fac = ramp(L, 0.12, 0.8, 0.0, P['pale']) * (1 - red - 0.8 * lamps(col, alpha))
     fac = np.maximum(fac, white * ramp(L, 0.05, 0.3, 0.0, max(P['pale'], P['snow_pale'])))
     img = img * (1 - fac[..., None]) + L[..., None] * fac[..., None]
     r, g, b = f(img)
@@ -132,7 +136,7 @@ def blur(a, s):
     return np.fft.irfft2(np.fft.rfft2(a, axes=(0, 1)) * g, a.shape[:2], axes=(0, 1))[p:-p, p:-p]
 
 
-def finish(img, haze, sky, P, fog, alpha, red):
+def finish(img, haze, sky, P, fog, alpha, red, lamp):
     m = np.clip(haze / np.maximum(alpha, 1e-3), 0, 1)[..., None] * P['fog_max']
     img = img * (1 - m) + np.array(fog) * alpha[..., None] * m
     c = img + sky[..., :3]
@@ -142,7 +146,7 @@ def finish(img, haze, sky, P, fog, alpha, red):
     c = c + P['glare'] * (0.5 * bl + 0.35 * b2)
     c = c * (1.02, 1.0, 0.98)
     v = c.max(-1, keepdims=True)
-    c = v + (c - v) * (0.86 + 0.14 * red * P.get('redsat', 0.6 * P['lacquer']))[..., None]
+    c = v + (c - v) * (0.86 + 0.14 * np.maximum(red * P.get('redsat', 0.6 * P['lacquer']), 0.9 * lamp))[..., None]
     return srgb(neutral(c * 2.0 ** P['exposure']))
 
 
@@ -171,6 +175,6 @@ if __name__ == '__main__':
             P['exposure'] += st
             g = P['sky'] * P['sky_cam'] * P['fog_gain'] * dome
             fog = [(h * P['hor_band'] + w) * g for h, w in zip(P['hor'], P['glow'])]
-            row.append((finish(grade(img[..., :3], col, P), haze[..., 0], sky, P, fog, a, reds(col)) * 255).astype(np.uint8))
+            row.append((finish(grade(img[..., :3], col, P, a), haze[..., 0], sky, P, fog, a, reds(col), lamps(col, a)) * 255).astype(np.uint8))
         rows.append(np.concatenate(row, 1))
     Image.fromarray(np.concatenate(rows, 0)).save(out)

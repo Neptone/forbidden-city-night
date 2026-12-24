@@ -368,7 +368,8 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
     white = mth('MULTIPLY', ramp(low, 0.12, 0.38), ramp(mth('DIVIDE', low, top), 0.66, 0.82))
     yellow = mth('MULTIPLY', ramp(mth('DIVIDE', mth('SUBTRACT', ag, ab), top), 0.24, 0.42), ramp(top, 0.01, 0.04))
     red = mth('MULTIPLY', ramp(mth('DIVIDE', mth('SUBTRACT', ar, mth('MAXIMUM', ag, ab)), top), 0.55, 0.74), ramp(top, 0.02, 0.06))
-    for s_, nm in ((white, 'white'), (yellow, 'yellow'), (red, 'red')):
+    lamp = mth('MULTIPLY', rl.outputs['Alpha'], ramp(top, 0.0015, 0.02, 1.0, 0.0))        # no colour of its own at all: it shines
+    for s_, nm in ((white, 'white'), (yellow, 'yellow'), (red, 'red'), (lamp, 'lamp')):
         s_.node.label = nm
     # night vision: surfaces lit only by the moon lose most of their colour (and lean cool);
     # flame-lit surfaces keep their warmth. Geometry only, before the fog, so sky and haze stay navy.
@@ -400,12 +401,13 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
         L.new(rod, grey.inputs[6])
         grey.inputs[7].default_value = (*desat_tint, 1.0)
         img = blend(fac, img, grey.outputs[2])
-    # and as a thing grows bright its colour pales, as film and the eye have it: lamplit snow goes to pale gold, the heart
-    # of a lantern almost to white; red things do not (vermilion bleached is pink, and no lacquer ever looked it)
+    # and as a thing grows bright its colour pales, as film and the eye have it: lamplit snow goes to pale gold; red things do
+    # not (vermilion bleached is pink, and no lacquer ever looked it), and what shines by itself but little - the view transform
+    # bleaches a flame behind silk enough
     if pale > 0:
         bw = N.new('CompositorNodeRGBToBW')
         L.new(img, bw.inputs['Image'])
-        fac = mth('MULTIPLY', ramp(bw.outputs['Val'], 0.12, 0.8, 0.0, pale), mth('SUBTRACT', 1.0, red))
+        fac = mth('MULTIPLY', ramp(bw.outputs['Val'], 0.12, 0.8, 0.0, pale), mth('SUBTRACT', mth('SUBTRACT', 1.0, red), mth('MULTIPLY', lamp, 0.8)))
         fac = mth('MAXIMUM', fac, mth('MULTIPLY', white, ramp(bw.outputs['Val'], 0.05, 0.3, 0.0, max(pale, snow_pale))))      # (snow sooner, and more: tan is sand)
         img = blend(fac, img, bw.outputs['Val'])
     if lacquer > 0:
@@ -552,10 +554,9 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, vignet
         L.new(cur, cb.inputs['Image'])
         cur = cb.outputs['Image']
         # one restrained look for the whole film: colour held back everywhere, so what saturation there is belongs to the
-        # lantern light - and to lacquer, which a little grey turns to salmon
+        # lantern light - and to lacquer and silk with a flame behind it, which a little grey turns to salmon
         hs = N.new('CompositorNodeHueSat')
-        if lacquer > 0:
-            L.new(mth('SUBTRACT', 1.0, mth('MULTIPLY', red, 0.6 * lacquer)), next(q for q in hs.inputs if q.name in ('Fac', 'Factor')))
+        L.new(mth('SUBTRACT', 1.0, mth('MAXIMUM', mth('MULTIPLY', red, 0.6 * lacquer), mth('MULTIPLY', lamp, 0.9))), next(q for q in hs.inputs if q.name in ('Fac', 'Factor')))
         try:
             hs.inputs['Saturation'].default_value = 0.86
         except Exception:

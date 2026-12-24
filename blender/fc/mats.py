@@ -1698,14 +1698,17 @@ def m_palace_silk(name):
     core = b.math('MULTIPLY', near, b.maprange(face, 0.0, 1.0, 0.35, 1.0))
     red = b.math('LESS_THAN', b.math('FRACT', b.math('ADD', b.math('MULTIPLY', rnd2, 7.31), b.math('MULTIPLY', rnd, 3.17))), 0.55)
     # the light of the flame as each silk passes it on: deeper toward the frame, yellow-white over the candle
-    amber = b.mixc(b.maprange(core, 0.05, 0.62, 0.0, 1.0), (0.86, 0.27, 0.04), (1.0, 0.56, 0.17))
-    dyed = b.mixc(b.maprange(core, 0.05, 0.62, 0.0, 1.0), (0.62, 0.03, 0.006), (1.0, 0.3, 0.045))
+    # (toward yellow as it brightens, as an overexposed flame does: an orange made bright turns to pink)
+    amber = b.mixc(b.maprange(core, 0.06, 0.24, 0.0, 1.0), (0.95, 0.26, 0.03), (1.0, 0.43, 0.065))
+    amber = b.mixc(b.maprange(core, 0.24, 0.42, 0.0, 1.0), amber, (1.0, 0.64, 0.15))
+    dyed = b.mixc(b.maprange(core, 0.05, 0.22, 0.0, 1.0), (0.66, 0.022, 0.003), (1.0, 0.17, 0.01))
+    dyed = b.mixc(b.maprange(core, 0.22, 0.42, 0.0, 1.0), dyed, (1.0, 0.47, 0.06))
     col = b.mixc(1.0, b.mixc(red, amber, dyed), c, 'MULTIPLY')
-    es = b.math('MULTIPLY', b.math('ADD', 0.3, b.math('MULTIPLY', b.math('POWER', core, 1.7), 4.2)), k)
-    es = b.math('MULTIPLY', b.math('MULTIPLY', es, b.mixf(red, 1.0, 0.62)), flicker(b, 0.14, 0.3))
+    es = b.math('MULTIPLY', b.math('ADD', 0.24, b.math('MULTIPLY', b.math('POWER', core, 1.7), 2.8)), k)
+    es = b.math('MULTIPLY', b.math('MULTIPLY', es, b.mixf(red, 1.0, 0.7)), flicker(b, 0.14, 0.3))
     e = b.n('ShaderNodeEmission')
     b.link(col, e.inputs['Color'])
-    b.link(b.math('MULTIPLY', es, 2.9), e.inputs['Strength'])
+    b.link(b.math('MULTIPLY', es, 2.4), e.inputs['Strength'])
     b.out(shadow_pass(b, e.outputs[0]))
     return m
 
