@@ -687,8 +687,12 @@ def east(K):
     Y.tree('pine', -5, 25, 0.6)
     Y = Yard(K, 128, -279, 154, -238, 'S', 'gray', h=4.2, gate='gate1', gu=6, lit=0.3)
     rooms(Y, r, ('room', 5), (3, 0), 3)
-    Y = Yard(K, 160, -279, 186, -238, 'S', 'gray', h=4.2, gate='gate1', gu=-6)
-    rooms(Y, r, ('room', 5), (0, 3), 0, tree='bare')
+    # the men on duty, beside it: two long rows of rooms on either side of a strip of yard, a well and an old locust tree in it
+    Y = Yard(K, 160, -279, 186, -238, 'S', 'gray', h=3.4, t=0.8, gate='gate1', gu=1.5, lit=0.4, lamp=True)
+    Y.put('row', 9, Y.W / 2 - Y.t - 0.4 - depth('row') / 2, 21.6, -math.pi / 2, 0.42)
+    Y.put('row', 7, -(Y.W / 2 - Y.t - 0.4 - depth('row') / 2), 24.4, math.pi / 2)
+    Y.well(-1.6, 9.5)
+    Y.tree('bare', -0.6, 33.0, 1.25)
     # east of it: the shrine to the god of its well, and the 聖濟殿 with the old physicians
     Y = Yard(K, 258, -326, 292, -293, 'W', 'gray', h=4.0, gate='gate1')
     Y.put('hall', 3, 0, 25, tile='y')
@@ -834,8 +838,12 @@ def ciqing(K, r):
         x += w + 3.6
     # west: 元輝殿
     Y = Yard(K, 140, -198, 172, -140, 'E', 'green', h=4.6, gate='gate1', wall='y')
-    Y.put('hall', 5, 0, 23, glow=0.0)
+    Y.put('hall', 5, 0, 23, glow=0.3)
     Y.pair('room', 4, 11)
+    Y.way([(0, 2), (0, 17)], 1.0)
+    Y.tree('pine', -8.5, 15.5, 1.0)
+    Y.tree('pine', 9.5, 14.0, 0.8)
+    Y.lamp(2.3, -1.1, 3.0)
     Y = Yard(K, 140, -133, 172, -92, 'S', 'gray', h=4.4, gate='gate1', gu=8, lit=0.35, wall='y')
     rooms(Y, r, ('row', 7), (3, 3), 0)
     # east: the garden
@@ -1150,10 +1158,10 @@ def live(K):
             N.append((h['x'] + v * math.sin(h['rz']), h['y'] - v * math.cos(h['rz'])))
             t = USE.get(h['kind'], 0.5) * r.uniform(0.5, 1.5) * (1.5 if h['glow'] > 0 else 0.0 if r.random() < 0.3 else 0.75)
             use.append(t)
-            if h['glow'] <= 0 and h['kind'] in ('room', 'row', 'hall', 'rear', 'side') and r.random() < 0.26:
+            if h['glow'] <= 0 and h['kind'] in ('room', 'row', 'hall', 'rear', 'side') and r.random() < 0.4:
                 for o in h['hall'].C.objects:
                     if o.name.endswith('_body'):
-                        o['glow'] = float(r.uniform(0.22, 0.45))
+                        o['glow'] = float(r.uniform(0.3, 0.62))
                 use[-1] += 0.5
         nd = len(N)
         for h in solid:

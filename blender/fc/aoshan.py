@@ -129,7 +129,28 @@ def m_lamp_smoke(name):
     return m
 
 
-for _f in (m_bough, m_matting, m_fir_pole, m_rope, m_scroll_silk, m_red_cloth, m_lamp_smoke):
+def m_lamp_air(name):
+    """The night air about the mountain, lit by all its lamps together: a breath of rose-gold in the haze behind it, strongest over
+    its shoulders, gone some way above the roofs, and nothing near the ground, where its lamps' light lies on the snow itself.
+    UV.x: how far out (0..1)."""
+    m = mats.new_mat(name)
+    b = mats.NB(m.node_tree)
+    q = b.sep(b.coord('UV'))[0]
+    k = b.math('MULTIPLY', b.math('EXPONENT', b.math('MULTIPLY', b.math('POWER', b.math('DIVIDE', q, 0.4), 1.5), -1.0)), b.maprange(q, 0.6, 1.0, 1.0, 0.0, 'SMOOTHSTEP'))
+    k = b.math('MULTIPLY', b.math('MULTIPLY', k, b.maprange(b.sep(b.geom('Position'))[2], 2.0, 20.0, 0.0, 1.0, 'SMOOTHSTEP')), b.math('SUBTRACT', 1.0, b.geom('Backfacing')))
+    # (with its share of blue: orange alone, laid thin over a night sky, is brown smog; and the farther one stands off, the more of it there is to look through)
+    k = b.math('MULTIPLY', k, b.maprange(b.n('ShaderNodeCameraData').outputs['View Distance'], 100.0, 1000.0, 0.3, 1.5))
+    e = b.n('ShaderNodeEmission', Color=(1.0, 0.8, 0.8, 1.0), Strength=0.42)
+    mx = b.n('ShaderNodeMixShader')
+    b.link(env.veil(b, b.math('MULTIPLY', k, 0.12)), mx.inputs[0])
+    b.link(b.n('ShaderNodeBsdfTransparent', Color=(1, 1, 1, 1)).outputs[0], mx.inputs[1])
+    b.link(e.outputs[0], mx.inputs[2])
+    b.out(mx.outputs[0])
+    m.cycles.emission_sampling = 'NONE'
+    return m
+
+
+for _f in (m_bough, m_matting, m_fir_pole, m_rope, m_scroll_silk, m_red_cloth, m_lamp_smoke, m_lamp_air):
     setattr(mats, _f.__name__, _f)
 
 
@@ -575,6 +596,7 @@ def build(name, x, y, coll_, seed=11, wash=1.0):
     # ── lanterns
     n_l = _lanterns(name, x, y, C, r)
     smoke(name, x, y, C)
+    air(name, x, y, C)
     # ── immortals on the terraces: the Eight on the fourth stage, six haloed deities on the third, on the second
     #    boys, attendants and officials of heaven; some of the close attendants still up there lighting lamps
     _company(name, x, y, C, r)
@@ -731,6 +753,19 @@ def smoke(name, x, y, C, seed=5):
         o = mb.obj(f'{name}_smoke_{i}', [mats.mat('lamp_smoke')], C)
         o.location = (x, y, 0.0)
         dressing.camera_only(o)
+
+
+def air(name, x, y, C, R=150.0, z=17.0):
+    """That lit air: a wide disc standing behind the mountain, seen from the south only (from the gates on the way up its light
+    stands over their roofs long before the mountain itself is seen)."""
+    rho, th = np.linspace(0, 1, 9) ** 1.2, np.linspace(0, 2 * math.pi, 49)
+    G = np.stack([rho[:, None] * R * np.cos(th), np.zeros((9, 49)), rho[:, None] * R * 0.7 * np.sin(th)], -1)
+    mb = MB()
+    grid(mb, G, mat=0, UV=np.stack([np.repeat(rho[:, None], 49, 1), np.repeat(th[None], 9, 0)], -1), smooth=True, flip=False)
+    o = mb.obj(f'{name}_air', [mats.mat('lamp_air')], C)
+    o.location = (x, y + 13.0, z)
+    dressing.camera_only(o)
+    return o
 
 
 def _company(name, x, y, C, r):

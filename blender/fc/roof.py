@@ -465,19 +465,9 @@ class Roof:
                 i = int(rg.integers(0, len(U)))
                 if th[i] - edge[i] > 0.7:
                     left.append((U[i], edge[i] + rg.uniform(0.25, 1.0) * (th[i] - edge[i]), rg.uniform(0.25, 1.3) * small, rg.uniform(0.2, 0.75) * small))
-        # The layer creeps on the glaze.  Where it hangs from a line of nails higher up it has torn: long shallow crescents, a hand
-        # or two wide in the middle, the tiles bare in them, most of them in the lower half of the slope.
-        torn = []
-        if not self.lod and run > 2.6 and self.shelter <= 0.4 and not ends:
-            for _ in range(min(4, rg.poisson(0.02 * uh * min(run, 9.0) ** 0.5 + 0.2))):
-                wd = rg.uniform(0.9, 3.4) * min(1.0, run / 5.0 + 0.3)
-                uc, dc = rg.uniform(-0.86, 0.86) * uh, run * float(rg.choice([rg.uniform(0.1, 0.4), rg.uniform(0.1, 0.4), rg.uniform(0.5, 0.82)]))
-                t = np.clip(1 - ((U - uc) / wd) ** 2, 0.0, 1.0)
-                line = dc + rg.uniform(0.08, 0.2) * wd * (1 - t) + steps(0.035, 0.35, 1.3) * (t > 0)          # (it sags in the middle)
-                gap = rg.uniform(0.1, 0.26) * small * np.sqrt(t) * (1 + 0.3 * np.sin(U * 5.1 + uc) + 0.2 * np.sin(U * 11.7 + dc))
-                torn.append((line, np.where(line + gap < th - 0.15, np.maximum(gap, 0.0), 0.0)))
+        # (no tears across the slab: from any distance a tear a hand wide, crossing rolls and channels by turns, is a string of black beads)
         return dict(U=U, lo=np.minimum(lo, th), th=th, edge=edge, whole=whole, strip=strip, soft=soft, depth=depth, chan=kk % 2 != 0, ph=rg.uniform(0, 6.28, 3), left=left,
-                    way=rg.uniform(0, 6.28, (len(U), 2)), uh=uh, run=run, torn=torn)
+                    way=rg.uniform(0, 6.28, (len(U), 2)), uh=uh, run=run)
 
     def _slab(self, mb, M, face, pl):
         """The layer itself, a slab with thickness.  All its rows run along the slope at the same place on neighbouring rolls and
@@ -502,11 +492,7 @@ class Roof:
             first = np.minimum((edge + 0.12 * small)[:, None], far)
             nb = max(1, int(float((far - first).max()) / (2.0 if self.lod else 0.4)))
             rows += [edge[:, None] - fall * w, first + (far - first) * np.linspace(0, 1, nb + 1)]
-        for line, gap in pl['torn']:                                # (rows along both lips of each tear)
-            rows.append(line[:, None] + gap[:, None] * np.array([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]) + np.array([-0.09, -0.03, 0.0, 0.0, 0.02, 0.07]) * (gap > 0)[:, None])
         D = np.clip(np.concatenate(rows, 1), lo[:, None], np.maximum(th, lo)[:, None])                   # metres up the slope
-        if pl['torn']:
-            D = np.sort(D, 1)
         Um = np.repeat(U[:, None], D.shape[1], 1)
         wob = self._wob(pl, Um, D)
         dp = pl['depth']
@@ -524,16 +510,7 @@ class Roof:
             for uc, dc, wu, wd in pl['left']:
                 q = np.sqrt(((Um - uc) / wu) ** 2 + ((D - dc) / wd) ** 2) + 0.16 * np.sin(5.0 * Um / wu + 3.0 * D + uc)
                 h = np.maximum(h, np.where(D > edge[:, None], 0.86 * np.clip((1.12 - q) / 0.3, 0.0, 1.0) ** 0.6, 0.0))
-        if pl['torn']:
-            h = h * np.where((lo > 0)[:, None], np.interp((D - lo[:, None]) / np.maximum(k, 1e-6), b_off, [0.0, 0.84, 0.97, 1.0, 1.0]), 1.0)
-            for line, gap in pl['torn']:
-                x = D - line[:, None]
-                # (the lower lip has crept off and is rounded; the upper one stands as it tore)
-                f = np.maximum(np.interp(-x, [0.0, 0.03, 0.09], [0.0, 0.7, 1.0]), np.interp(x - gap[:, None], [0.0, 0.02, 0.07], [0.0, 0.88, 1.0]))
-                hold = np.where(chan, np.clip(0.1 * r / thick.mean(1), 0.0, 1.0), 0.0)[:, None]                  # (in the channels a film: full, they made a zip fastener of it)
-                h = np.where((gap > 0.02)[:, None], np.minimum(h, np.maximum(f, hold)), h)
-        else:
-            h[:, :hb.shape[1]] *= hb
+        h[:, :hb.shape[1]] *= hb
         h[gone & (pl['strip'] < 90)] = 0.0
         P0, Pu, Pt, N = self.frame(face, Um, D / B)
         Pp = P0 + N * (-0.3 * r + h * thick)[..., None]

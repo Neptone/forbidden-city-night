@@ -1679,7 +1679,7 @@ def festival(C, H, gates):
                            power=[105.0, 68.0, 46.0, 9.0, 13.0], gain=[0.9, 0.5, 0.2, 0.2, 0.4])
     for (nm, yf, arches, drop, power) in (
             ('Duan', Y['duan'] - 11.8, [(0, 10.0), (-14, 8.5), (14, 8.5), (-27, 7.1), (27, 7.1)], 0.8, 70.0),
-            ('Chengtian', Y['chengtian'] - 16.2, [(0, 10.75), (-14, 9.25), (14, 9.25), (-27, 7.75), (27, 7.75)], 0.9, 75.0),
+            ('Chengtian', Y['chengtian'] - 16.2, [(0, 10.75), (-14, 9.25), (14, 9.25), (-27, 7.75), (27, 7.75)], 0.9, 105.0),
             ('Daming', Y['daming'] - 7.2, [(0, 7.1), (-11, 6.1), (11, 6.1)], 0.5, 46.0),
             ('Xuanwu', WALL_Y - 4.3 + 8.3, [(0, 8.6), (-10, 7.1), (10, 7.1)], 0.7, 46.0)):
         k = np.array([1.0, 0.4, 0.62, 0.3, 0.16])[:len(arches)]           # (the middle one is trimmed first)
@@ -1701,7 +1701,7 @@ def festival(C, H, gates):
     # wall, and no two burn alike.  The lantern itself is the brightest thing there, and of pale silk: a red one is lost on the red wall.
     # (Those of the 午門 are what lights its wall: strong about the middle door, gone half-way up and along the wings)
     for nm, yw, w, posts in (('Wumen', -506.5, 92.0, ((-18.3, 0.9), (-6.1, 0.75), (5.9, 1.0), (17.7, 0.6))),
-                          ('Chengtian', Y['chengtian'] - 20.4, 60.0, ((-33.0, 0.4), (-20.4, 0.75), (-7.2, 1.0), (7.0, 0.7), (20.7, 0.9), (32.6, 0.3)))):
+                          ('Chengtian', Y['chengtian'] - 20.4, 100.0, ((-33.0, 0.55), (-20.4, 0.75), (-7.2, 1.0), (7.0, 0.75), (20.7, 0.9), (32.6, 0.45)))):      # (it is the far end of the avenue: it has to carry six hundred metres)
         k = np.array([q[1] for q in posts])
         off = 3.15 if nm == 'Wumen' else 3.1                 # (nearer, each burnt a disc into the plaster and left the wall dark between)
         dressing.lamp_posts(nm + '_door', [(x, yw - off - 0.12 * math.sin(3 * x), 0.0) for x, _ in posts], 0.0, L, seed=41, scale=0.8, power=w * k, gain=0.8 + 1.2 * k, pale=True)
