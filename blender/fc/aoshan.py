@@ -23,14 +23,24 @@ STAGES = [(15.0, 6.2, 0.0, 6.2), (12.4, 5.1, 6.2, 9.9), (9.6, 4.3, 9.9, 13.4), (
 SQUARE = (None, None, 5.0, 3.0, 2.4)                       # exponent of each stage's plan: None = square, 2 = round
 DOORS = [(0.0, 5.4, 2.6), (-8.4, 3.4, 2.5), (8.4, 3.4, 2.5)]
 EAVE = 0.45
-RED, GOLD_, GREEN, BLUE = (0.42, 0.022, 0.018), (0.55, 0.3, 0.045), (0.03, 0.16, 0.075), (0.03, 0.075, 0.26)
+DULL_RED, OLD_GOLD = (0.23, 0.014, 0.012), (0.3, 0.165, 0.035)
 _protos = {}
 
 
 # ─────────────────────────────────────────────────────────── materials
 def m_bough(name):
-    """Fresh-cut pine and cypress, greener than the old trees of the park."""
-    return mats.m_foliage(name, (0.034, 0.115, 0.036), (0.1, 0.205, 0.06))
+    """Fresh-cut pine and cypress, some days old: at night, with the lamps in front of it, next to black.  (Any greener, hung with lamps and red
+    silk, it was a Christmas tree.)"""
+    return mats.m_foliage(name, (0.011, 0.032, 0.016), (0.034, 0.064, 0.027))
+
+
+def m_twig(name):
+    """The stems of the cut sprays: bare dark wood.  (The park trees' bark, with snow along the top of every twig, drew white scratches all over the
+    mountain.)"""
+    m = mats.new_mat(name)
+    b = mats.NB(m.node_tree)
+    b.out(b.principled(base=(0.035, 0.024, 0.016), rough=0.9))
+    return m
 
 
 def m_matting(name):
@@ -121,7 +131,7 @@ def m_lamp_smoke(name):
     b.link(b.mixc(b.maprange(t, 0.02, 0.42, 0.0, 1.0, 'SMOOTHSTEP'), (1.0, 0.63, 0.35), (0.38, 0.47, 0.62)), e.inputs['Color'])      # warm over the lamps, grey by moonlight above
     b.link(b.math('ADD', 0.03, b.math('MULTIPLY', b.math('POWER', b.math('SUBTRACT', 1.0, t), 2.2), 0.42)), e.inputs['Strength'])
     mx = b.n('ShaderNodeMixShader')
-    b.link(env.veil(b, b.math('MULTIPLY', b.math('MULTIPLY', core, torn), b.math('MULTIPLY', fade, 0.36))), mx.inputs[0])
+    b.link(env.veil(b, b.math('MULTIPLY', b.math('MULTIPLY', core, torn), b.math('MULTIPLY', fade, 0.15))), mx.inputs[0])
     b.link(b.n('ShaderNodeBsdfTransparent', Color=(1, 1, 1, 1)).outputs[0], mx.inputs[1])
     b.link(e.outputs[0], mx.inputs[2])
     b.out(mx.outputs[0])
@@ -150,7 +160,7 @@ def m_lamp_air(name):
     return m
 
 
-for _f in (m_bough, m_matting, m_fir_pole, m_rope, m_scroll_silk, m_red_cloth, m_lamp_smoke, m_lamp_air):
+for _f in (m_bough, m_twig, m_matting, m_fir_pole, m_rope, m_scroll_silk, m_red_cloth, m_lamp_smoke, m_lamp_air):
     setattr(mats, _f.__name__, _f)
 
 
@@ -186,7 +196,7 @@ def proto_bough(v=0):
         for i in range(n):
             if r.random() < 0.8:
                 dressing._snow_load(mb, C[i] + (0.0, 0.0, 0.028), R[i] * r.uniform(0.75, 1.1), R[i] * r.uniform(0.4, 0.7), 0.018, r, mat=2, reach=(0.3, 1.15), lift=r.uniform(0.012, 0.026), flat=True)
-    ob = mb.obj(f'proto_bough_{v}', [mats.mat('bough'), mats.mat('bark'), mats.mat('snow')], proto_coll())
+    ob = mb.obj(f'proto_bough_{v}', [mats.mat('bough'), mats.mat('twig'), mats.mat('snow')], proto_coll())
     _protos[key] = ob
     return ob
 
@@ -357,6 +367,30 @@ def _rail(mb, k, r, gaps=()):
             box(mb, (0, 0, 0), (L, w, t), mat=2, M=Matrix.Translation(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z + h)) @ Matrix.Rotation(math.atan2(d[1], d[0]), 4, 'Z'))
 
 
+def _edge_snow(mb, k, r):
+    """What lies along the edge of terrace k, on the pine at its lip and on the top rail: low rounded lengths, broken off where the boughs
+    have shaken it down and where lamps hang under it."""
+    z = STAGES[k][3]
+    for grow, zz, wide, high, share, L0, L1 in ((EAVE + 0.06, z - 0.005, 0.19, 0.105, 0.56, 0.5, 2.6), (EAVE - 0.1, z + 0.735, 0.05, 0.05, 0.6, 0.3, 1.9)):
+        pl = outline(k, grow)
+        P, N = walk(pl, 0.1, 0.0)
+        n = len(P)
+        i = int(r.integers(0, 12))
+        while i < n - 4:
+            m = int(r.uniform(L0, L1) / 0.1)
+            if r.random() < share:
+                q = np.arange(i, min(i + m, n))
+                if len(q) > 3 and np.max(np.linalg.norm(np.diff(P[q], axis=0), axis=1)) < 0.3:
+                    t = np.linspace(0, 1, len(q))
+                    env_ = np.sqrt(np.clip(np.sin(math.pi * np.clip(t, 0.02, 0.98)), 0, 1)) * (0.72 + 0.28 * np.sin(r.uniform(4, 9) * t + r.uniform(0, 6)) + r.normal(0, 0.05, len(q)))
+                    w, h = wide * (0.55 + 0.45 * env_), high * np.clip(env_, 0.08, 1.4)
+                    a = np.linspace(-0.12 * math.pi, 1.12 * math.pi, 9)
+                    G = np.stack([P[q, 0][:, None] + N[q, 0][:, None] * w[:, None] * np.cos(a), P[q, 1][:, None] + N[q, 1][:, None] * w[:, None] * np.cos(a),
+                                  zz + h[:, None] * np.sin(a) * (1 + 0.12 * np.sin(5 * a + 9 * t[:, None]))], -1)
+                    grid(mb, G, mat=4, UV=np.stack(np.meshgrid(t * m * 0.1, a * 0.1, indexing='ij'), -1), smooth=True)
+            i += m + int(r.uniform(0.2, 1.3) / 0.1)
+
+
 def _panel(mb, x, z, w, h, y, sg, i, rnd):
     """A tall painting on silk (tex.lantern_silks: plum, bamboo, hills) in a lacquered frame, lit from behind, on the
     face y (sg: the way it looks)."""
@@ -376,7 +410,7 @@ def _screen(mb, x, z, w, h, y, sg, band, i, r, yaw=0.0):
     M = Matrix.Translation((x, y, z)) @ Matrix.Rotation(yaw, 4, 'Z')
     V = [(a * sg, 0, -c), (-a * sg, 0, -c), (-a * sg, 0, c), (a * sg, 0, c)]
     u0, u1, v0, v1 = (i + 0.02) / 5, (i + 0.98) / 5, 1 - (band + 0.98) / 4, 1 - (band + 0.02) / 4
-    mb.add(V, [(0, 1, 2, 3)], UV=[(u0, v0), (u1, v0), (u1, v1), (u0, v1)], mat=12, col=(float(r.uniform(0.35, 0.93)), float(r.random()), 0.55, 1), M=M)
+    mb.add(V, [(0, 1, 2, 3)], UV=[(u0, v0), (u1, v0), (u1, v1), (u0, v1)], mat=12, col=(float(r.uniform(0.2, 0.93)), float(r.random()), float(r.choice([0.55, 0.72, 0.85, 0.95], p=[0.24, 0.26, 0.26, 0.24])), 1), M=M)
     for (dx, dz, wx, wz) in ((0, c + 0.05, w + 0.2, 0.1), (0, -c - 0.05, w + 0.2, 0.1), (a + 0.05, 0, 0.1, h), (-a - 0.05, 0, 0.1, h)):
         box(mb, (dx, -sg * 0.02, dz), (wx, 0.2, wz), mat=2, M=M)
         box(mb, (dx, sg * 0.085, dz), (max(wx - 0.05, 0.035), 0.02, max(wz - 0.05, 0.035)), mat=3, M=M)
@@ -498,10 +532,11 @@ def build(name, x, y, coll_, seed=11, wash=1.0):
                 for (k_, px, pz, w_, h_) in screens():
                     if k_ == k:
                         keep &= ~(f & (np.abs(P[:, 0] - px) < w_ / 2 + 0.2) & (np.abs(Z - 0.22 - pz) < h_ / 2 + 0.24))
-            B.lay(np.c_[P, Z][keep], N[keep], down=0.8, out=(0.45, 1.05), scale=(0.95, 1.45), snow=0.015)
+            B.lay(np.c_[P, Z][keep], N[keep], down=0.8, out=(0.45, 1.05), scale=(0.95, 1.45))
         # a thick garland along the terrace's edge, holding the snow
         P, N = walk(outline(k, EAVE + 0.02), 0.27, r.random())
-        B.lay(np.c_[P, np.full(len(P), z1 - 0.02) + r.normal(0, 0.04, len(P))], N, down=0.35, out=(0.5, 0.9), scale=(0.6, 0.95), snow=0.34)
+        B.lay(np.c_[P, np.full(len(P), z1 - 0.02) + r.normal(0, 0.04, len(P))], N, down=0.35, out=(0.5, 0.9), scale=(0.6, 0.95))
+        _edge_snow(mb, k, r)
     # wreaths of pine round the passages
     for (cx, w, hs) in DOORS:
         R = w / 2 + 0.52
@@ -510,7 +545,7 @@ def build(name, x, y, coll_, seed=11, wash=1.0):
               [(cx + sg * R, zz, sg, 0.0) for zz in np.arange(0.5, hs, 0.2) for sg in (-1, 1)]
         for sg in (-1, 1):
             q = np.array(pts)
-            B.lay(np.c_[q[:, 0], np.full(len(q), sg * (b0 + 0.1)), q[:, 1]], np.c_[q[:, 2] * 0.35, np.full(len(q), sg * 0.8), q[:, 3] * 0.35], down=0.45, scale=(0.55, 0.85), snow=0.05)
+            B.lay(np.c_[q[:, 0], np.full(len(q), sg * (b0 + 0.1)), q[:, 1]], np.c_[q[:, 2] * 0.35, np.full(len(q), sg * 0.8), q[:, 3] * 0.35], down=0.45, scale=(0.55, 0.85))
     # ── crags of pine that break the steps into a mountain
     for k in range(4):
         a1, b1 = STAGES[k + 1][:2]
@@ -520,6 +555,10 @@ def build(name, x, y, coll_, seed=11, wash=1.0):
             for (fx, fy, H, R) in ((0.45, -0.55, 3.1, 0.85), (0.5, 0.55, 2.6, 0.8), (0.62, 0.0, 1.9, 0.7)):
                 H *= r.uniform(0.75, 1.2) * (1.0 - 0.1 * k)
                 _peak(B, mb, sx * (a1 + w * fx), b1 * fy, z, H, R * r.uniform(0.85, 1.15), r)
+    # whole young pines among them, set up where nobody would look for a step: they break the terraces' outline, on one side here, on the other there
+    for (px, py, k, H, R) in ((-11.0, -4.1, 0, 5.4, 1.5), (13.2, -2.6, 0, 4.6, 1.4), (10.6, -3.4, 1, 4.9, 1.35), (-9.3, 0.6, 1, 4.4, 1.3), (-7.6, -2.7, 2, 4.5, 1.2), (7.9, 1.0, 2, 3.9, 1.15), (5.6, -1.9, 3, 3.4, 1.0),
+                              (-5.4, 0.9, 3, 3.9, 1.05), (11.2, 3.9, 0, 5.2, 1.5), (-13.0, 2.4, 0, 4.8, 1.4), (-8.9, 3.2, 1, 4.6, 1.3), (7.2, 2.9, 2, 4.2, 1.2)):
+        _peak(B, mb, px, py, STAGES[k][3], H, R, r, snow=0.32)
     for sx in (-1, 1):
         for sy in (-1, 1):
             _peak(B, mb, sx * (a0 + 0.9), sy * (b0 - 0.4), 0.0, r.uniform(4.2, 5.6), 1.35, r)
@@ -535,7 +574,7 @@ def build(name, x, y, coll_, seed=11, wash=1.0):
                 lathe(mb, [(0.3, 0.0), (0.32, 0.12), (0.26, 0.2), (0.19, 0.3)], n=12, c=(X, Y, 0.0), mat=3)
                 t = np.linspace(0, 1, 34)
                 an = t * 5.2 * math.pi + r.uniform(0, 6)
-                B.lay(np.c_[X + 0.17 * np.cos(an), Y + 0.17 * np.sin(an), 0.6 + t * (h0 - 1.0)], np.c_[np.cos(an), np.sin(an)], down=0.7, scale=(0.4, 0.6), snow=0.04)
+                B.lay(np.c_[X + 0.17 * np.cos(an), Y + 0.17 * np.sin(an), 0.6 + t * (h0 - 1.0)], np.c_[np.cos(an), np.sin(an)], down=0.7, scale=(0.4, 0.6))
     # ── pictures on the piers, the boards beside the middle door, the name over it
     for sg in (-1, 1):
         for i, (px, pz, w, h) in enumerate(_panels()):
@@ -551,18 +590,14 @@ def build(name, x, y, coll_, seed=11, wash=1.0):
                 yi = yo = float(front(k, w / 2, 0.02))
             _screen(mb, px, pz, w, h, sg * ((yi + yo) / 2 + 0.17), sg, {1: (0, 3)[int(round(abs(px) / 3.45)) % 2], 2: 2, 3: 1, 4: 2}[k], int(r.integers(0, 5)), r,
                     yaw=-sg * (1 if px >= 0 else -1) * math.atan2(yi - yo, w) * -1.0)
-    # ── silk: swags under every terrace, knotted at the posts, in the five colours
-    cols = [RED, GOLD_, RED, GREEN, RED, GOLD_, RED, BLUE]
-    for k in range(5):
-        z = STAGES[k][3] - 0.24
-        ds = 2.3 if k == 0 else 2.0
-        P, N = walk(outline(k, EAVE + 0.1), ds, 0.0)
-        for i in range(len(P)):
-            j = (i + 1) % len(P)
-            c = cols[(i + k) % len(cols)]
-            p0, p1 = np.r_[P[i], z], np.r_[P[j], z]
-            swag(mb, p0, p1, 0.5 if k == 0 else 0.4, 0.15 if k == 0 else 0.125, c, r, 6)
-            rosette(mb, p0 + np.r_[N[i], 0] * 0.05, 0.27 if k == 0 else 0.22, np.r_[N[i], 0], cols[(i + k + 1) % len(cols)], r, 6, tails=0.75 if k == 0 else 0.6)
+    # ── silk: one row of long swags, under the eave of the base, knotted at every other post.  The terraces above are pine and lamplight only
+    P, N = walk(outline(0, EAVE + 0.1), 4.4, 0.0)
+    z = STAGES[0][3] - 0.24
+    for i in range(len(P)):
+        p0, p1 = np.r_[P[i], z], np.r_[P[(i + 1) % len(P)], z]
+        if np.linalg.norm(p1 - p0) < 5.5:
+            swag(mb, p0, p1, 0.62, 0.16, (DULL_RED, OLD_GOLD)[i % 2], r, 6)
+        rosette(mb, p0 + np.r_[N[i], 0] * 0.05, 0.3, np.r_[N[i], 0], DULL_RED, r, 6, tails=0.9)
     for sg in (-1, 1):                                       # long streamers at the corners
         for px in (12.9, 6.35):
             for sx in (-1, 1):
@@ -648,7 +683,7 @@ def _ladder(mb, p0, p1, w=0.5):
 
 def _burn(r):
     """How a lamp burns: a few guttering or out, some low, most well, the odd one freshly trimmed."""
-    return float(r.choice([-0.88, -0.45, 0.25, 0.8, 1.5], p=[0.07, 0.17, 0.36, 0.28, 0.12]))
+    return float(r.choice([-0.88, -0.6, -0.1, 0.6, 1.5], p=[0.14, 0.28, 0.3, 0.18, 0.1]))
 
 
 def _lanterns(name, x, y, C, r):
@@ -663,14 +698,15 @@ def _lanterns(name, x, y, C, r):
                 for sx in ((-1, 1) if px else (1,)):
                     q = (x + sx * px + r.normal(0, 0.04), y + sg * front(k, px, 0.42), z + r.normal(0, 0.03))
                     # (big and small by turns, the biggest in the middle: all of a size and evenly spaced they were rows of bulbs)
-                    s_ = round(s * ((1.42, 0.8, 1.18, 0.7)[j] if k != 2 else (1.5, 0.78, 1.2, 0.86)[j]), 2)
-                    by.setdefault((kind, hue[kind][(j + (sx > 0)) % len(hue[kind])], s_), []).append((*q, _burn(r)))
+                    # Each terrace has two or three that lead, trimmed bright; the others hang among them half burnt down
+                    s_ = round(s * ((1.5, 0.72, 1.3, 0.62)[j] if k != 2 else (1.62, 0.7, 1.28, 0.8)[j]), 2)
+                    by.setdefault((kind, hue[kind][(j + (sx > 0)) % len(hue[kind])], s_), []).append((*q, float(r.uniform(0.7, 1.4)) if j % 2 == 0 and r.random() < 0.8 else _burn(r) - 0.25))
                     LP.append((q[0], q[1] + sg * 0.32, q[2] - 0.8 * s))
         # the ends
         a, b = STAGES[k][0], STAGES[k][1]
         for sx in (-1, 1):
             for row, (dz, kd, cc, s2) in enumerate(((0.45, 'ball', ('red', 'yellow', 'white'), 1.0), (1.75, ('shadeng', 'gourd')[k % 2], ('red', 'red', 'green', 'yellow'), 0.8))):
-                Yk = np.arange(-(b - 1.1), b - 1.0, 1.75) + (0.5 if row else 0.0)
+                Yk = np.arange(-(b - 1.1), b - 1.0, 2.6) + (0.5 if row else 0.0)
                 for j, py in enumerate(Yk):
                     px = a * (1 - min(abs(py) / b, 0.97) ** (SQUARE[k] or 40)) ** (1 / (SQUARE[k] or 40)) + 0.42
                     q = (x + sx * px, y + py, STAGES[k][3] - dz)
@@ -681,7 +717,9 @@ def _lanterns(name, x, y, C, r):
         zr = STAGES[k - 1][3] + 0.93
         P, N = walk(outline(k - 1, EAVE - 0.1), 2.6, 0.0)
         for (px, py), (nx, ny) in zip(P, N):
-            s3 = float(r.choice([0.34, 0.46, 0.64], p=[0.36, 0.4, 0.24]))
+            if r.random() < 0.55:                                    # (one to every post, they were a string of fairy lights)
+                continue
+            s3 = float(r.choice([0.46, 0.64, 0.8], p=[0.4, 0.36, 0.24]))
             by.setdefault(('lotus', ('yellow', 'yellow', 'white', 'red')[int(r.integers(0, 4))], s3), []).append((x + px, y + py, zr + 0.62 * s3, _burn(r)))
             LF.append((x + px - nx * 0.18, y + py - ny * 0.18, zr + 0.3))
     # the base: a great lantern in every doorway, palace lanterns between the posts, small ones on the piers
@@ -693,7 +731,7 @@ def _lanterns(name, x, y, C, r):
             for sx in (-1, 1):
                 by.setdefault(('shadeng', 'yellow' if px == 10.55 else 'red', 0.95), []).append((x + sx * px, y + sg * (b0 + 0.95), h0 - 1.35, _burn(r)))
                 LP.append((x + sx * px, y + sg * (b0 + 1.1), h0 - 1.9))
-        for px in (4.1, 7.35, 9.45, 11.75, 13.6):
+        for px in (4.1, 9.45, 11.75):
             for sx in (-1, 1):
                 by.setdefault(('tong' if px in (7.35, 9.45) else 'fish', 'red' if px != 11.75 else 'yellow', float(r.choice([0.55, 0.8, 1.1]))), []).append((x + sx * px, y + sg * (b0 + 0.7), h0 - 0.75, _burn(r)))
                 n += 1
@@ -715,7 +753,11 @@ def _lanterns(name, x, y, C, r):
     for k in range(1, 5):
         a = min(STAGES[k][0] - 0.6, STAGES[k - 1][0] - 1.2)
         for sg in (-1, 1):
-            _strip(f'{name}_wash_foot_{k}{"sn"[sg > 0]}', C, (x, y + sg * (front(k - 1, 0.0) + EAVE - 0.22), STAGES[k - 1][3] + 0.2), sg, 2 * a, 5.5 * a, warm)
+            # (not one even bar of light: in a few lengths, bright where the lamps stand close, others all but out, and between them it is dark)
+            n_ = 5 if k < 3 else 4
+            for i, q in enumerate(r.permutation([0.12, 2.1, 0.35, 1.3, 0.08][:n_])):
+                _strip(f'{name}_wash_foot_{k}{"sn"[sg > 0]}{i}', C, (x - a + 2 * a * (i + 0.5) / n_, y + sg * (front(k - 1, 0.0) + EAVE - 0.22), STAGES[k - 1][3] + 0.2), sg, 1.5 * a / n_,
+                       5.5 * a / n_ * q, warm)
     return n
 
 

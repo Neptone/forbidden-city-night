@@ -76,7 +76,7 @@ def unit(c):
     return c / (c @ (0.2126, 0.7152, 0.0722))
 
 
-def two_lights(raw, img, col, white, E, own=0.0, open_=(0.02, 0.13)):
+def two_lights(raw, img, col, white, E, own=0.0, open_=(0.02, 0.13), stops=0.8):
     """env.compositor's snow under two lights (E: the colours it keeps in fc/env.py)."""
     M, Q = unit(E['MOONLIGHT']), unit(E['LAMPLIGHT'])
     raw = np.maximum(raw - own, 0)
@@ -90,6 +90,8 @@ def two_lights(raw, img, col, white, E, own=0.0, open_=(0.02, 0.13)):
     k = np.maximum(ramp(warm, *E['SNOW_WARM']), ramp(warm, d[0], d[1], d[2], 1.0) * ramp(warm / np.maximum(warm + cold, 1e-3), *E['SNOW_RATIO']))[..., None]
     cold = cold * (1 - ramp(warm, E['SNOW_OWN'][0], E['SNOW_OWN'][1], 0.0, E['SNOW_OWN'][2]))
     lit = ramp(cold, *open_)[..., None]
+    lev, soft = cold * 2.0 ** stops / E['SNOW_BRIGHT'][0], E['SNOW_BRIGHT'][1] / E['SNOW_BRIGHT'][0]
+    cold = cold * (np.minimum(lev, 1.0) + soft * np.log1p(np.maximum(lev - 1.0, 0.0) / soft)) / np.maximum(lev, 1e-4)
     over = np.maximum(warm - E['SNOW_KNEE'][0], 0)
     warm = np.minimum(warm, E['SNOW_KNEE'][0]) + E['SNOW_KNEE'][1] * np.log1p(over / E['SNOW_KNEE'][1])
     new = own + cold[..., None] * (unit(E['SNOW_SHADE']) * (1 - lit) + unit(E['SNOW_MOON']) * lit) + warm[..., None] * (unit(E['SNOW_FAINT']) * (1 - k) + unit(E['SNOW_LAMP']) * k)
@@ -143,7 +145,7 @@ def grade(img, col, P, lamp=0.0, own=0.0):
     lac = np.stack([held, g * k * (0.22 * k + 0.78), b * k * (0.5 * k + 0.5)], -1)
     w = (red * P['lacquer'])[..., None]
     img = img * (1 - w) + lac * w
-    return two_lights(raw, img, col, white * P['snow_two'], P['E'], own, P['open']) if P.get('snow_two') else img
+    return two_lights(raw, img, col, white * P['snow_two'], P['E'], own, P['open'], P['exposure']) if P.get('snow_two') else img
 
 
 def blur(a, s):

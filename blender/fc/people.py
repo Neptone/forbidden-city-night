@@ -469,7 +469,7 @@ def _place(C, name, items, r, snow=False):
     for proto, L in by.items():
         A = np.array([q[:5] for q in L], float)
         n = len(A)
-        g, hgt = r.normal(1.0, 0.045, n).clip(0.9, 1.12), r.normal(1.0, 0.032, n).clip(0.92, 1.08)
+        g, hgt = r.normal(1.0, 0.05, n).clip(0.89, 1.13), r.normal(1.0, 0.042, n).clip(0.9, 1.09)
         S = np.c_[g * np.where(A[:, 4] > 0, -1.0, 1.0), g, hgt]
         Q = _tilted(A[:, 3], r.normal(0, 0.012, n), r.normal(0, 0.012, n))
         pc = np.array([RANKS[k][0] for k in r.choice(3, n, p=[w for _, w in RANKS])]) + r.uniform(-0.05, 0.05, n)
@@ -544,7 +544,55 @@ PARTIES = [
     # seven or eight round one who knows the story of the pictures; a father of the court and the two who hold back for him
     (('point', 0.0, 1.35, 2.2), ('gaze', -0.95, 0.35, -0.5), ('behind', -0.3, -0.15, -0.1), ('talk', 0.55, 0.0, 0.25), ('cloaked2', 1.3, 0.5, 0.9), ('stout', -1.55, -0.25, -0.35), ('ear', 1.15, -0.45, 0.3)),
     (('old', 0.0, 0.0, 0.15), ('cloaked2', -1.02, -0.55, -0.5), ('talk', 0.92, 0.3, 1.45), ('cold', 2.35, -0.85, 0.75)),
+    # 14: one with an arm about his friend's shoulders, a third at his ease beside them
+    (('arm', 0.29, 0.0, 0.0), ('gaze', -0.31, 0.04, 0.05), ('belt', -1.22, -0.12, 0.3)),
+    # 15: two who have just met bow to each other over joined sleeves, a companion waits
+    (('yi', 0.8, 0.0, 1.45), ('yi', -0.8, 0.12, -1.4), ('gong', 1.75, -0.3, 0.9)),
+    # 16: a man stoops to a boy, who shows him where to look
+    (('stoop', 0.42, -0.12, 0.45), ('boy', -0.24, 0.3, 0.05), ('behind', -1.0, -0.35, 0.1)),
+    # 17: a storyteller, arms flung wide, with his back to the mountain; those round him laugh, listen, press in
+    (('wide', 0.0, 1.0, 2.75), ('stout', -0.72, 0.1, -0.45), ('ear', 0.62, -0.15, 0.2), ('cold', 1.15, 0.2, 0.75), ('crane', -0.05, -0.3, 0.0), ('boy2', -0.95, 0.75, -0.9)),
+    # 18: one pressing forward, one with a hand over his eyes, a boy between them
+    (('crane', 0.42, 0.22, 0.0), ('shade', -0.44, -0.05, 0.1), ('boy2', -0.02, 0.5, 0.0)),
 ]
+# who stands where in a crowd that presses to see: at the front, in the thick of it, and at the back on their toes
+FRONT = (('gaze', 0.2), ('behind', 0.14), ('point', 0.13), ('belt', 0.12), ('shade', 0.1), ('cold', 0.09), ('stout', 0.07), ('old', 0.05), ('boy', 0.05), ('boy2', 0.05))
+THICK = (('cold', 0.16), ('shade', 0.13), ('point', 0.13), ('gong', 0.12), ('gaze', 0.1), ('beard', 0.08), ('cloaked', 0.08), ('cloaked2', 0.08), ('talk', 0.08), ('crane', 0.04))
+BACK = (('crane', 0.3), ('point', 0.14), ('shade', 0.13), ('talk', 0.12), ('cloaked2', 0.1), ('gaze', 0.09), ('ear', 0.06), ('cloaked', 0.06))
+
+
+def _who(nm, r):
+    return figures.boy(int(nm[3:] or 1) - 1) if nm.startswith('boy') else figures.official(nm, 0 if nm in ONE else int(r.random() < 0.5))
+
+
+ONE = ('shade', 'yi', 'crane', 'arm', 'wide', 'belt', 'stoop')          # (poses kept in one likeness)
+
+
+def press(x, y, target, n, r, wide=2.2, deep=1.25):
+    """n people pressing forward to see `target` from about (x, y): shoulder to shoulder and half behind one another, loose at the edges, heads up."""
+    a = float(_face(np.array([(x, y)]), target)[0])
+    f = np.array([math.sin(a), -math.cos(a)])
+    rt = np.array([f[1], -f[0]])
+    Q = []
+    for _ in range(n * 40):
+        t, q = r.uniform(0, 2 * math.pi), math.sqrt(r.random())
+        u, v = wide * q * math.cos(t), deep * q * math.sin(t)
+        if all(((u - b) / 0.6) ** 2 + ((v - c) / 0.52) ** 2 > 1.0 for b, c in Q):
+            Q.append((u, v))
+            if len(Q) == n:
+                break
+    out = []
+    for i, (u, v) in enumerate(Q):
+        names, w = zip(*(FRONT if v > 0.38 * deep else BACK if v < -0.4 * deep else THICK))
+        nm = names[int(r.choice(len(names), p=np.array(w) / sum(w)))]
+        yaw = a + r.normal(0, 0.2) - 0.1 * u / wide
+        if nm in ('talk', 'ear', 'cloaked2', 'beard') and len(Q) > 1:                    # he has turned to the man beside him
+            j = min((j for j in range(len(Q)) if j != i), key=lambda j: (Q[j][0] - u) ** 2 + (Q[j][1] - v) ** 2)
+            d = rt * (Q[j][0] - u) + f * (Q[j][1] - v)
+            yaw = math.atan2(d[0], -d[1]) + r.normal(0, 0.25)
+        p = np.array([x, y]) + rt * u + f * v
+        out.append((_who(nm, r), float(p[0]), float(p[1]), 0.0, yaw, int(r.random() < 0.5)))
+    return out
 
 
 # three men at the fire nearest the way, as chance has set them and not as for a picture: a blue robe bent over the coals with
@@ -591,7 +639,7 @@ def party(x, y, target, kind, r, z=0.0, turn=0.0):
         if mir:
             dx, da = -dx, -da
         q = np.array([x, y]) + rt * (dx + r.normal(0, 0.05)) + f * (dy + r.normal(0, 0.06))
-        out.append((figures.official(nm, int(r.random() < 0.5)), float(q[0]), float(q[1]), z, a + da + r.normal(0, 0.08), 1 if mir else 0))
+        out.append((_who(nm, r), float(q[0]), float(q[1]), z, a + da + r.normal(0, 0.08), 1 if mir else 0))
     return out
 
 
@@ -912,8 +960,8 @@ def populate(root, Y):
             if (o[0] - x) ** 2 + (o[1] - y) ** 2 < 90:
                 FOOTFALL.append(('line', o[0], o[1], x, y, 0.5, 0.45))
     # those nearest the way, seen close from the shot that comes up to the mountain
-    for (x, y, kind) in ((-19.6, -690.6, 10), (-24.4, -680.0, 13), (-8.9, -678.8, 3), (-14.8, -668.6, 12), (-24.0, -667.4, 4), (-9.4, -663.6, 2), (-30.6, -671.5, 6),
-                         (13.4, -686.0, 11), (8.2, -676.4, 4), (20.0, -681.6, 12), (14.6, -669.8, 13), (26.4, -673.5, 0), (10.6, -662.6, 8), (29.0, -688.5, 6)):
+    for (x, y, kind) in ((-19.6, -690.6, 17), (-24.4, -680.0, 13), (-8.9, -678.8, 16), (-14.8, -668.6, 12), (-24.0, -667.4, 18), (-9.4, -663.6, 14), (-30.6, -671.5, 15),
+                         (13.4, -686.0, 11), (8.2, -676.4, 14), (20.0, -681.6, 12), (14.6, -669.8, 17), (26.4, -673.5, 18), (10.6, -662.6, 8), (29.0, -688.5, 15)):
         stand(x, y, kind)
     # A few hundred people have been moving about here since dusk: between the groups, too, the snow is trodden over - thickest toward
     # the mountain and along the lanes, whole only at the edges of the square.  (With a patch under every group and a line between
@@ -929,18 +977,27 @@ def populate(root, Y):
         full = 1.0 - 0.7 * max(0.0, (abs(x) - 15.0) / 12.0)
         if rm.random() < full:
             FOOTFALL.append(('spot', float(x), float(y), float(rm.uniform(1.2, 3.2)), float(rm.uniform(0.2, 0.46) * full)))
-    # The best places are close under the mountain: there they stand shoulder to shoulder in a crescent round its south side,
-    # five or six deep before the middle, thinning out toward the wings, on snow that is trodden to a crust
+    # The best places are close under the mountain: there they press together in knots, five or six deep, wherever there is something
+    # to be seen, with bare trodden snow between one knot and the next (spread evenly along the curve they were ninepins set out in rows)
     arc = lambda q, k: (18.0 * k * math.sin(q), -628.0 - (9.5 * k + 3.0) * math.cos(q))                              # noqa: E731
     for k in (1.02, 1.16, 1.3, 1.44):
         for q0, q1 in zip(np.linspace(-1.9, 1.8, 25), np.linspace(-1.75, 1.95, 25)):
             FOOTFALL.append(('line', *arc(q0, k), *arc(q1, k), 1.3, 0.92 - 0.3 * max(0.0, k - 1.16)))
-    for k, n_ in ((1.06, 27), (1.18, 25), (1.31, 20), (1.46, 13), (1.63, 8)):
+    for q, k, n_, wide in ((-1.5, 1.2, 9, 1.9), (-1.17, 1.14, 15, 2.5), (-0.83, 1.3, 6, 1.3), (-0.62, 1.12, 17, 2.7), (-0.36, 1.24, 12, 1.9), (0.33, 1.14, 9, 1.7), (0.55, 1.22, 18, 2.8),
+                           (0.86, 1.12, 8, 1.6), (1.08, 1.28, 13, 2.3), (1.42, 1.14, 12, 2.2), (-0.98, 1.52, 7, 1.6), (0.72, 1.55, 8, 1.7)):
+        x, y = arc(q, k)
+        if near(x, y, lane_, 3.4):
+            continue
+        items.extend(press(x, y, (0.35 * x, -628.0), n_, r, wide=wide, deep=0.55 * wide))
+        spots.append((x, y))
+        spots.extend((x + s_ * 0.6 * wide, y) for s_ in (-1, 1))
+        FOOTFALL.append(('spot', x, y, 1.2 + wide, 0.92))
+    for k, n_ in ((1.08, 12), (1.33, 11), (1.5, 9), (1.68, 7)):
         for q in np.linspace(-1.62, 1.62, n_) + r.normal(0, 0.028, n_):
             x, y = arc(q, k * r.uniform(0.985, 1.025))
             if abs(x) < 4.6 or r.random() < 0.1 + 0.16 * abs(q) or near(x, y, spots, 2.05) or near(x, y, lane_, 3.4):
                 continue
-            items.extend(party(x, y, (r.normal(0, 4.0), -628.0), int(r.choice(len(PARTIES), p=[0.13, 0.05, 0.05, 0.06, 0.21, 0.11, 0.17, 0.05, 0.05, 0.1, 0.0, 0.0, 0.0, 0.02])), r,
+            items.extend(party(x, y, (r.normal(0, 4.0), -628.0), int(r.choice(len(PARTIES), p=[0.1, 0.07, 0.05, 0.05, 0.13, 0.08, 0.1, 0.05, 0.05, 0.07, 0.0, 0.0, 0.0, 0.02, 0.07, 0.04, 0.04, 0.02, 0.06])), r,
                                turn=r.normal(0, 0.1)))
             spots.append((x, y))
     # the rest wherever there is room
@@ -951,7 +1008,7 @@ def populate(root, Y):
                 # drawn toward the mountain: of two places the nearer to it is taken
                 q = min(((r.uniform(x0, x1), r.uniform(y0, y1)) for _ in range(2)), key=lambda q: math.hypot(q[0], (q[1] + 628) * 1.3))
                 if not near(*q, spots, gap) and not near(*q, keep, 2.2) and not near(*q, lane_, 3.6) and math.hypot(q[0] / 20.0, (q[1] + 628) / 11.5) > 1.0:
-                    stand(*q, int(r.choice(len(PARTIES), p=[0.07, 0.15, 0.05, 0.1, 0.17, 0.09, 0.1, 0.06, 0.06, 0.05, 0.03, 0.02, 0.02, 0.03])))
+                    stand(*q, int(r.choice(len(PARTIES), p=[0.07, 0.11, 0.04, 0.08, 0.11, 0.07, 0.07, 0.05, 0.05, 0.05, 0.03, 0.02, 0.02, 0.03, 0.06, 0.05, 0.03, 0.02, 0.04])))
                     break
     # and a few who have had enough of the cold stand about the braziers
     for (x, y, who) in ((-7.2, -702.4, WARMING),
@@ -963,7 +1020,7 @@ def populate(root, Y):
     _place(C, 'Officials', items, r, snow=True)
     P = [(it[1], it[2], 0.0) for it in items]
     # attendants with lanterns beside them
-    for (x, y) in ((-13.6, -690.2), (-21.4, -683.6), (-17.2, -671.6), (13.8, -684.0), (21.2, -679.6), (10.4, -673.4)):
+    for (x, y) in ((-13.6, -690.2), (-17.8, -692.4), (-21.4, -683.6), (-17.2, -671.6), (13.8, -684.0), (21.2, -679.6), (10.4, -673.4)):
         A.append((x, y, 0.0))
     for (x0, x1, y0, y1, n_) in ((21, 44, -650, -604, 5), (-44, -21, -650, -604, 5), (8, 32, -662, -643, 3), (-32, -8, -662, -643, 3), (-34, -14, -716, -696, 2), (14, 34, -716, -696, 2)):
         for _ in range(n_):

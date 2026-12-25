@@ -76,14 +76,14 @@ SKY = {                                               # local mean time
     'S01_zhengyang_aerial': (91.3, 15.7, 1.9, 2.5, 0.2, 0.6, 0.0, 2.3, 8.0),  # 19:00
     'S02_qianbulang': (94.6, 19.4, 0.8, 1.0, 0.0, 0.85, 0.0, 1.5),            # 19:20
     'S03_chengtian': (98.7, 24.0, 0.85, 1.0, 0.0, 0.8, 0.0, 1.5),             # 19:45
-    'S04_duanmen_aoshan': (103.1, 28.6, 0.34, 1.0, 0.0, 0.75, 0.0, 1.4),      # 20:10; here the lantern mountain is the light
+    'S04_duanmen_aoshan': (103.1, 28.6, 0.6, 1.0, 0.0, 0.75, 0.0, 1.4),       # 20:10; the lantern mountain lights its square, and toward the camera the snow goes over to the moon
     'S05_wumen_over': (108.7, 34.0, 0.75, 1.3, 0.0, 0.7, 0, 2.3, 7.0),    # 20:40
     'S06_huangji_plaza': (117.5, 40.9, 0.82, 1.3, -0.1, 0.75, 0.0, 1.7, 7.0),        # 21:20
     'S07_yulu_porch': (147.5, 54.7, 0.44, 1.0, -0.05, 0.9, 0.0, 1.5),           # 23:00, the moment of full moon
     'S08_over_three_halls': (239.7, 41.8, 1.37, 2.4, -0.4, 0.5, 0.0, 3.8, 11.0),  # 03:00; crisp shadows between the halls, blue but not black
     'S09_qianqing': (249.5, 34.0, 0.8, 1.3, -0.05, 0.7, 0.0, 2.4, 7.0),    # 03:45
     'S10_garden': (257.9, 25.9, 0.85, 1.0, 0.0, 0.8, 0.0, 1.6),               # 04:30
-    'S11_wansui_finale': (272.3, 9.0, 3.5, 2.4, 0.2, 0.7, 60.0, 4.5, 7.0),    # 06:00, the sun nine degrees under the horizon: silver from the low moon on the western slopes, a breath of rose on the eastern ones
+    'S11_wansui_finale': (272.3, 9.0, 2.8, 2.4, 0.2, 0.7, 60.0, 4.5, 7.0),    # 06:00, the sun nine degrees under the horizon: silver from the low moon on the western slopes, a breath of rose on the eastern ones
 }
 
 
@@ -127,6 +127,7 @@ def bake_sky():
     hn = {k: hz.nodes[k].outputs[0] for k in ('air', 'low', 'mist')}
     mists = [(n, float(n['mist_fog'][0])) for n in comp.nodes if n.get('mist_fog') is not None] if comp else []
     opens = [(n, tuple(n['snow_open'])) for n in comp.nodes if n.get('snow_open') is not None] if comp else []
+    fulls = [n for n in comp.nodes if n.get('snow_full')] if comp else []
     h0 = {k: s.default_value for k, s in hn.items()}
     e0 = sc.view_settings.exposure
     for (name, f, n) in shot_frames():
@@ -165,6 +166,9 @@ def bake_sky():
             for i, v in enumerate(env.open_snow(m0 * gain, el, s0 * dome, fill)):
                 nd.inputs[i + 1].default_value = v
                 nd.inputs[i + 1].keyframe_insert('default_value', frame=f)
+        for nd in fulls:
+            nd.inputs[1].default_value = env.SNOW_BRIGHT[0] / 2.0 ** (e0 + stops)
+            nd.inputs[1].keyframe_insert('default_value', frame=f)
         sc.view_settings.exposure = e0 + stops
         sc.keyframe_insert('view_settings.exposure', frame=f)
     for k, s in hn.items():

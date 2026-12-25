@@ -21,7 +21,7 @@ LOOK = dict(
     # night vision: what is dim loses its colour toward blue, so lamplight dying away on snow turns blue, not brown,
     # and red walls out of the lamps' reach go nearly black
     shadow_desat=0.8, amber=0.75, pale=0.4, lacquer=1.0, snow_cool=0.9, snow_pale=0.58, snow_two=1.0, desat_lo=0.015, desat_hi=0.15, desat_tint=(0.74, 0.93, 1.26),
-    lantern=5.0, door=0.54, wash=3.6, lamp_pale=0.6, moon_az=env.MOON_AZ, moon_el=env.MOON_EL,
+    lantern=5.0, door=0.54, wash=1.4, lamp_pale=0.6, moon_az=env.MOON_AZ, moon_el=env.MOON_EL,
     # hue-preserving tone map: vermilion and red silk stay deep red under flame light instead of
     # going salmon-pink the way AgX takes bright reds; lantern lights are cut above the horizontal
     # lantern lights are points: the silk walls pass light upward too, so the brackets and painted
@@ -42,7 +42,7 @@ def _f(v):
 
 
 # judged on the film's views with the light of each kind of lamp laid in by itself (tests/t_grade.py g_hall=1.7 ...)
-LEVELS = {'men': 0.62, 'market': 1.8, 'row': 2.1, 'fire': 1.3, 'hall': 4.4, 'door': 2.1, 'post': 1.9, 'mast': 0.6, 'glow': 1.7}
+LEVELS = {'hill': 0.55, 'men': 0.62, 'market': 1.8, 'row': 2.1, 'fire': 1.7, 'hall': 4.4, 'door': 2.1, 'post': 1.9, 'mast': 0.95, 'glow': 1.7}
 
 
 def apply(**over):

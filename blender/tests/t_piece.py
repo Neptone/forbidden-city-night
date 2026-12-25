@@ -21,6 +21,9 @@ mb.obj('ground', [mats.mat('pave')], C)
 if piece == 'aoshan':
     from fc import aoshan
     aoshan.build('Aoshan', 0, -628, C)
+    if 'people' in kw:                        # with everybody who has come to see it
+        from fc import people, site
+        people.populate(C, site.Y)
 if piece == 'arch':
     from fc import caifang
     caifang.stand('Paifang', 0.0, -628.0, 0.0, C)
@@ -65,7 +68,7 @@ if piece == 'figures':                        # a line-up at close range: offici
         show_men(-2.0)
     elif row_ == 'a':
         for i_, nm_ in enumerate(kw.get('who', 'gong,cold,point,behind,talk,beard,old,gaze,ear,stout,cloaked,cloaked2').split(',')):
-            show(figures.official(nm_, i_ % 2), -5.4 + i_ * 0.98, -629.0 - 0.25 * (i_ % 2), 0.35 * math.sin(i_ * 2.1) + float(kw.get('turn', 0)), (0.1, 0.55, 0.85)[i_ % 3])
+            show(figures.boy(int(nm_[3:] or 0)) if nm_.startswith('boy') else figures.official(nm_, i_ % 2), -5.4 + i_ * 0.98, -629.0 - 0.25 * (i_ % 2), 0.35 * math.sin(i_ * 2.1) + float(kw.get('turn', 0)), (0.1, 0.55, 0.85)[i_ % 3])
     else:
         for i_, (nm_, rk_) in enumerate((('eunuch', 0), ('reach', 0), ('tray', 1), ('eunuch', 1))):
             show(figures.eunuch(nm_, rk_), -5.0 + i_ * 1.15, -629.0, 0.3 * math.sin(i_ * 2.1) + float(kw.get('turn', 0)), 0.8 if rk_ else 0.2)

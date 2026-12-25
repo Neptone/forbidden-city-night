@@ -365,7 +365,10 @@ def _trails(b):
     return b.math('MULTIPLY', w, keep)
 
 
-def _sparkle(b, sm, density=0.16):
+GLINT = 0.17            # how rough a crystal's face is taken to be (true mirrors would hit the moon once in a hundred thousand)
+
+
+def _sparkle(b, sm, density=0.85):
     """Snow crystals: a sparse scatter of millimetre facets, each tilted its own way, as a sharp
     clear-coat - under the moon and the lanterns a few of them always flash back at the camera.
     Returns (coat weight, coat normal)."""
@@ -374,12 +377,13 @@ def _sparkle(b, sm, density=0.16):
     vor = b.N.new('ShaderNodeTexVoronoi')
     vor.feature = 'F1'
     b.set(vor.inputs['Vector'], b.geom('Position'))
-    # (centimetre facets: finer ones fell below a pixel at preview and the denoiser took them)
-    vor.inputs['Scale'].default_value = 90.0
+    vor.inputs['Scale'].default_value = 150.0
     rc = vor.outputs['Color']
+    # (kept for the ground near the lens: farther off a facet is far smaller than a pixel, and nothing but noise)
+    density = b.math('MULTIPLY', density, b.maprange(b.n('ShaderNodeCameraData').outputs['View Distance'], 14.0, 34.0, 1.0, 0.0))
     tilt = b.vmath('MULTIPLY', b.vmath('SUBTRACT', rc, (0.5, 0.5, 0.5)), (2.6, 2.6, 1.2))
     gn = b.vmath('NORMALIZE', b.vmath('ADD', b.geom('Normal'), tilt))
-    on = b.math('GREATER_THAN', b.white(b.vmath('MULTIPLY', rc, (7.1, 3.3, 5.9))), 1.0 - density)
+    on = b.math('GREATER_THAN', b.white(b.vmath('MULTIPLY', rc, (7.1, 3.3, 5.9))), b.math('SUBTRACT', 1.0, density))
     # only facets turned toward the eye: one seen edge-on is all Fresnel - it hides the white snow
     # under it and mirrors the black sky, and the glints turned to pepper
     on = b.math('MULTIPLY', on, b.maprange(b.vmath('DOT_PRODUCT', gn, b.geom('Incoming'), out=1), 0.45, 0.65, 0.0, 1.0))
@@ -398,6 +402,13 @@ def _snow_normal(b, m, nrm=None, amp=1.0, joint=None, trample=False, base=None):
     rip = b.noise(b.vmath('MULTIPLY', pos, (0.55, 1.0, 1.0)), 0.42, 3, 0.55, dist=0.35)
     # (kept faint: a courtyard swept by a night's light wind, not a desert of dunes)
     h = b.math('ADD', h, b.math('MULTIPLY', b.maprange(rip, 0.33, 0.67, 0.0, 1.0, 'SMOOTHSTEP'), 0.34))
+    # and on them, in patches, the small ripple the wind combs into the last dry powder: crests a hand or two apart across the wind,
+    # finger-high at most, that fork and die out; lost to the eye thirty paces off
+    s_ = b.sep(pos)
+    al, ac = b.math('MULTIPLY', b.math('SUBTRACT', s_[0], s_[1]), 0.707), b.math('MULTIPLY', b.math('ADD', s_[0], s_[1]), 0.707)
+    small = b.noise(b.comb(b.math('ADD', b.math('MULTIPLY', al, 5.4), b.math('MULTIPLY', b.noise(pos, 0.5, 2, 0.5), 5.0)), b.math('MULTIPLY', ac, 1.5), 0.0), 1.0, 2, 0.45, dist=0.5)
+    where = b.math('MULTIPLY', b.maprange(b.noise(pos, 0.22, 3, 0.55), 0.4, 0.62, 0.12, 1.0, 'SMOOTHSTEP'), b.maprange(b.n('ShaderNodeCameraData').outputs['View Distance'], 14.0, 48.0, 1.0, 0.0))
+    h = b.math('ADD', h, b.math('MULTIPLY', b.math('MULTIPLY', b.maprange(small, 0.3, 0.7, 0.0, 1.0, 'SMOOTHSTEP'), where), 0.085))
     if joint is not None:
         h = b.math('SUBTRACT', h, b.math('MULTIPLY', joint, 0.022))
     if hasattr(b, '_sw_edge'):                              # the layer ends in a rounded lip where the broom stopped, with a low, lumpy ridge of what it pushed there
@@ -565,11 +576,11 @@ def m_snow_bank(name, melt=True):
     # (soft lumps: a fine hard grain in a low light makes gravel of it)
     h = b.math('ADD', b.math('MULTIPLY', clod, 0.42), b.math('MULTIPLY', b.noise(pos, 2.4, 2, 0.5), 1.0))
     h = b.math('ADD', b.math('MULTIPLY', h, up), b.math('MULTIPLY', face, b.math('MULTIPLY', scr, 0.6)))
-    cw, cn = _sparkle(b, 1.0, 0.1)
+    cw, cn = _sparkle(b, 1.0, 0.5)
     nrm = b.bump(h, 0.55, 0.05)
     if melt:
         nrm = b.vmath('NORMALIZE', b.mixc(b.math('MAXIMUM', b.maprange(s[2], 0.02, 0.13, 0.0, 1.0, 'SMOOTHSTEP'), face), (0.0, 0.0, 1.0), nrm))
-    b.out(b.principled(base=c, rough=0.9, normal=nrm, coat=cw, coat_rough=0.03, **{'Coat Normal': cn}))
+    b.out(b.principled(base=c, rough=0.9, normal=nrm, coat=cw, coat_rough=GLINT, **{'Coat Normal': cn}))
     return m
 
 
@@ -582,8 +593,8 @@ def m_snow_clod(name):
     k = b.maprange(n, 0.25, 0.8, 0.92, 1.0)
     c = b.mixc(1.0, SNOW['col'], b.comb(k, k, k), 'MULTIPLY')
     nrm = b.bump(b.math('ADD', n, b.math('MULTIPLY', b.noise(pos, 40.0, 2, 0.6), 0.3)), 0.6, 0.02)
-    cw, cn = _sparkle(b, 1.0, 0.1)
-    bs = b.principled(base=c, rough=0.7, normal=nrm, coat=cw, coat_rough=0.03, **{'Coat Normal': cn})
+    cw, cn = _sparkle(b, 1.0, 0.5)
+    bs = b.principled(base=c, rough=0.7, normal=nrm, coat=cw, coat_rough=GLINT, **{'Coat Normal': cn})
     tr = b.n('ShaderNodeBsdfTranslucent')
     b.link(c, tr.inputs['Color'])
     b.link(nrm, tr.inputs['Normal'])
@@ -610,8 +621,8 @@ def m_snow(name):
     face = b.maprange(b.math('ABSOLUTE', b.sep(b.geom('Normal'))[0]), 0.45, 0.8, 0.0, 1.0)
     scr = b.noise(b.vmath('MULTIPLY', pos, (0.5, 14.0, 0.35)), 1.0, 2, 0.5)
     h = b.math('ADD', b.math('ADD', n, b.math('MULTIPLY', clods, 0.4)), b.math('MULTIPLY', face, b.math('MULTIPLY', scr, 0.9)))
-    cw, cn = _sparkle(b, 1.0, 0.1)
-    b.out(b.principled(base=c, rough=0.7, normal=b.bump(h, 1.0, 0.08), coat=cw, coat_rough=0.03,
+    cw, cn = _sparkle(b, 1.0, 0.5)
+    b.out(b.principled(base=c, rough=0.7, normal=b.bump(h, 1.0, 0.08), coat=cw, coat_rough=GLINT,
                        **{'Coat Normal': cn}))
     return m
 
@@ -653,7 +664,7 @@ def _roof_snow(name, glaze):
     h = b.math('ADD', b.math('MULTIPLY', ridge_s, 0.85), b.math('ADD', b.math('MULTIPLY', n1, 1.2), b.math('ADD', b.math('MULTIPLY', n2, 0.16), b.math('MULTIPLY', n3, 0.09))))
     nrm = b.bump(h, 0.32, 0.035)
     cw, cn = _sparkle(b, b.math('SUBTRACT', 1.0, bare))
-    bs = b.principled(base=c, rough=b.mixf(bare, 0.74, 0.25), normal=nrm, coat=cw, coat_rough=0.03, **{'Coat Normal': cn})
+    bs = b.principled(base=c, rough=b.mixf(bare, 0.74, 0.25), normal=nrm, coat=cw, coat_rough=GLINT, **{'Coat Normal': cn})
     b.out(bs)
     return m
 
@@ -678,8 +689,8 @@ def m_snow_cap(name):
     n = b.noise(pos, 1.4, 4, 0.6)
     k = b.maprange(n, 0.25, 0.75, 0.9, 1.0)
     c = b.mixc(1.0, SNOW['col'], b.comb(k, k, k), 'MULTIPLY')
-    cw, cn = _sparkle(b, 1.0, 0.1)
-    b.out(b.principled(base=c, rough=0.68, normal=b.bump(n, 0.6, 0.06), coat=cw, coat_rough=0.03, **{'Coat Normal': cn}))
+    cw, cn = _sparkle(b, 1.0, 0.5)
+    b.out(b.principled(base=c, rough=0.68, normal=b.bump(n, 0.6, 0.06), coat=cw, coat_rough=GLINT, **{'Coat Normal': cn}))
     return m
 
 
@@ -734,7 +745,7 @@ def m_snow_drift(name):
     c, rough, sm = _fresh(b, (0.3, 0.3, 0.3), 0.6, up=(-0.2, 0.25), scale=0.06, trample=True)
     cw, cn = _sparkle(b, sm)
     kw = {} if cn is None else {'Coat Normal': cn}
-    b.out(b.principled(base=c, rough=rough, normal=_snow_normal(b, sm, None, trample=True), coat=cw, coat_rough=0.03, **kw))
+    b.out(b.principled(base=c, rough=rough, normal=_snow_normal(b, sm, None, trample=True), coat=cw, coat_rough=GLINT, **kw))
     return m
 
 
@@ -1159,7 +1170,7 @@ def m_marble(name):
     faces, soot and lichen in every hollow, edges chipped; snow lies only on what is truly level, and is swept off
     the lanes that are walked (SWEPT)."""
     # (warm enough to stay stone beside the snow: a neutral one took the moon's blue like it, and the whole terrace was one plaster)
-    return _marble(name, (0.46, 0.42, 0.345), (0.31, 0.28, 0.225), 1.0, blocks=True)
+    return _marble(name, (0.68, 0.635, 0.545), (0.5, 0.463, 0.39), 0.72, blocks=True)
 
 
 def m_marble_rail(name):
@@ -1229,7 +1240,7 @@ def _marble(name, hi, lo, grime, heads=None, reach=(9.0, 30.0), deep=0.034, bloc
     cw, cn = _sparkle(b, sm)
     kw = {} if cn is None else {'Coat Normal': cn}
     h = b.math('SUBTRACT', b.math('ADD', n2, b.math('MULTIPLY', b.noise(pos, 2.2, 4, 0.6), 1.2)), b.math('MULTIPLY', pit, 0.6))
-    b.out(b.principled(base=c, rough=rough, normal=b.bump(h, 0.35, 0.012, normal=cut), coat=cw, coat_rough=0.03, **kw))
+    b.out(b.principled(base=c, rough=rough, normal=b.bump(h, 0.35, 0.012, normal=cut), coat=cw, coat_rough=GLINT, **kw))
     return m
 
 
@@ -1380,7 +1391,7 @@ def m_pave(name):
         rough = b.mixf(dust_, rough, 0.7)
     cw, cn = _sparkle(b, sm)
     kw = {} if cn is None else {'Coat Normal': cn}
-    b.out(b.principled(base=c, rough=rough, normal=_snow_normal(b, sm, b.bump(h, 0.35, 0.012), trample=True), coat=cw, coat_rough=0.03, **kw))
+    b.out(b.principled(base=c, rough=rough, normal=_snow_normal(b, sm, b.bump(h, 0.35, 0.012), trample=True), coat=cw, coat_rough=GLINT, **kw))
     return m
 
 
@@ -2131,7 +2142,7 @@ def m_gate_silk(name):
     lamp = b.math('MULTIPLY', b.maprange(b.math('MULTIPLY', rnd, rnd), 0.0, 1.0, 0.5, 1.25), b.mixf(b.math('GREATER_THAN', rnd, 0.94), 1.0, 0.1))   # the odd box burnt out
     ed = b.math('MINIMUM', b.math('MINIMUM', px, b.math('SUBTRACT', 1.0, px)), b.math('MINIMUM', py, b.math('SUBTRACT', 1.0, py)))
     glow = b.math('MULTIPLY', b.math('ADD', 0.13, hot), b.maprange(ed, 0.0, 0.14, 0.3, 1.0))
-    glow = b.math('MULTIPLY', b.math('MULTIPLY', glow, lamp), flicker(b, 0.08, 0.15))
+    glow = b.math('MULTIPLY', b.math('MULTIPLY', b.math('MULTIPLY', glow, lamp), b.maprange(col[2], 0.55, 0.95, 1.0, 0.1)), flicker(b, 0.08, 0.15))      # (dimmed, its lamps burn low too)
     warm = b.mixc(1.0, c, b.mixc(b.math('MINIMUM', hot, 1.0), (1.0, 0.45, 0.15), (1.0, 0.7, 0.36)), 'MULTIPLY')
     b.out(b.principled(base=b.mixc(1.0, b.vmath('MULTIPLY', c, (0.55, 0.55, 0.55)), b.comb(dim, dim, dim), 'MULTIPLY'), rough=0.7, sheen=0.2, emit=warm, emit_s=b.math('MULTIPLY', glow, b.math('MULTIPLY', dim, GATE_GLOW[0]))))
     return m

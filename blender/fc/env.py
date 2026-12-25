@@ -455,6 +455,10 @@ SNOW_TOE = (0.3, 0.0, 0.12)                                           # of the w
 SNOW_DROWN = (0.0, 0.9, 0.3)                                          # and next to nothing of what is weak beside the moonlight on the same snow (this much of it, or as strong as it: shares of the moonlight; seen at the first)
 
 
+SNOW_BRIGHT = (0.42, 0.16)                                             # moonlit snow is held back from this share of white on (as the camera shows it, after its exposure), by a knee like the lamps':
+                                                                       # a roof that faces a low moon is five times as bright as the court below it, and was a scrap of white paper without a tile row on it
+
+
 def open_snow(moon, el, sky, fill):
     """How bright snow is that only the sky lights, and snow that the moon lights as well: between the two the grade goes over
     from the blue of the one to the silver of the other."""
@@ -641,6 +645,11 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, halo=0
         cold = mth('MULTIPLY', cold, mth('SUBTRACT', 1.0, ramp(warm, SNOW_OWN[0], SNOW_OWN[1], 0.0, SNOW_OWN[2])))
         lit = ramp(cold, *open_snow(moon, el, sky, fill))
         lit.node['snow_open'] = (moon, sky)                           # (keyed per shot by shots.bake_sky)
+        lev = mth('DIVIDE', cold, SNOW_BRIGHT[0] / 2.0 ** sc.view_settings.exposure)
+        lev.node['snow_full'] = 1                                     # (and so is this)
+        soft = SNOW_BRIGHT[1] / SNOW_BRIGHT[0]
+        held = mth('ADD', mth('MINIMUM', lev, 1.0), mth('MULTIPLY', mth('LOGARITHM', mth('MULTIPLY_ADD', mth('MAXIMUM', mth('SUBTRACT', lev, 1.0), 0.0), 1.0 / soft, 1.0), math.e), soft))
+        cold = mth('MULTIPLY', cold, mth('DIVIDE', held, mth('MAXIMUM', lev, 1e-4)))
         # and close by a flame the snow is held under a shoulder before the view transform can bleach it: amber, not cream
         over = mth('MAXIMUM', mth('SUBTRACT', warm, SNOW_KNEE[0]), 0.0)
         warm = mth('ADD', mth('MINIMUM', warm, SNOW_KNEE[0]), mth('MULTIPLY', mth('LOGARITHM', mth('MULTIPLY_ADD', over, 1.0 / SNOW_KNEE[1], 1.0), math.e), SNOW_KNEE[1]))

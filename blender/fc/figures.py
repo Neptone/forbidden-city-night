@@ -565,6 +565,9 @@ LOOKS = {
     'talk': (1, 1, False, (('L', 'open', (-0.6, 0.4, 0.6)),)), 'beard': (0, 2, False, (('R', 'mitt', (0.4, 0.3, 1.0)),)), 'old': (1, 2, True, (('R', 'grip', (0.0, 0.0, 1.0)),)),
     'gaze': (0, 3, False, (('L', 'mitt', (0.0, -1.0, 0.0)), ('R', 'mitt', (0.0, -1.0, 0.0)))), 'ear': (1, 1, False, ()), 'stout': (1, 2, False, ()),
     'cloaked': (1, 1, False, ()), 'cloaked2': (1, 0, False, ()), 'walk': (0, 1, False, ()),
+    'shade': (1, 1, False, (('R', 'open', (0.0, 1.0, -0.3)),)), 'yi': (0, 2, False, ()), 'crane': (1, 3, False, (('L', 'grip', (0.0, 0.0, 1.0)),)), 'arm': (0, 1, False, (('L', 'open', (0.0, -1.0, 0.3)),)),
+    'wide': (1, 2, False, (('L', 'open', (0.0, 0.4, 1.0)), ('R', 'open', (0.0, 0.4, 1.0)))), 'belt': (0, 2, False, (('L', 'grip', (0.0, 0.0, 1.0)), ('R', 'grip', (0.0, 0.0, 1.0)))),
+    'stoop': (1, 1, False, (('R', 'open', (0.6, 0.0, 1.0)),)),
     'warm': (1, 2, False, (('L', 'open', (-1.0, 0.0, 0.1)), ('R', 'open', (1.0, 0.0, 0.1)))), 'warm2': (1, 1, False, (('R', 'open', (1.0, 0.0, 0.1)),))}
 
 
@@ -669,6 +672,29 @@ def eunuch(name='eunuch', rank=0):
             lathe(f.mb, [(0.18, z - 0.003), (0.192, z), (0.18, z + 0.003)], n=22, c=tuple(c), mat=S_GOLD)
         f.mark()
     ob = f.obj(f'proto_eunuch_{name}_{rank}', slots('robe_dark'))
+    _PROTOS[key] = ob
+    return ob
+
+
+def boy(v=0):
+    """One of the small boys brought up in the palace service, ten or eleven years old, out to see the lanterns with the men."""
+    key = ('boy', v)
+    if key in _PROTOS:
+        return _PROTOS[key]
+    fig, d, p, V, F, pat = _dressed('boy2' if v else 'boy', 0)
+    f = Fig()
+    gown(f, V, F, pat)
+    J = cloth.joints(p)
+    M = _M(J['Rh'], J['head'] + np.array([0.0, 0.0, 0.015]), 1.17)                       # (a child's head is large for his body)
+    head(f, M, seed=90 + v)
+    (yuanmao if v else pingjin)(f, M)
+    collar(f, J, 'wrap')
+    boots(f, p, J, tall=0.32, full=True)
+    tie(f, p, fig['belt'], seed=5 + v, V=V)
+    if not v:
+        hand(f, J['wrL'], J['wrL'] - J['elL'], (0.0, -0.3, 1.0), 'point', 1.0)
+    ob = f.obj(f'proto_eunuch_boy_{v * 2}', slots('robe_dark'))
+    ob.data.transform(Matrix.Scale(0.765, 4))
     _PROTOS[key] = ob
     return ob
 

@@ -215,10 +215,11 @@ def gait(p, ph, amp=1.0):
 
 
 # ─────────────────────────────────────────────────────────── the patterns
-def robe(hem=0.43, z0=0.14, chest=0.275, cuff=0.98, bag=0.48, wrist=0.25, nz=48, na=16, nx=30, ks=32, neck=0.08, skirt=None, tuck=None):
+def robe(hem=0.43, z0=0.14, chest=0.275, cuff=0.98, bag=0.48, wrist=0.25, nz=48, na=16, nx=30, ks=32, neck=0.08, skirt=None, tuck=None, line=None):
     """The flat pattern of a round-collared robe with 琵琶袖 sleeves, laid round the outstretched body.
     hem: half the width of the skirt at its edge; bag: greatest depth of the sleeve; wrist: depth of its
-    mouth; cuff: how far out the sleeve reaches (well past the hand: 袖長過手).
+    mouth; cuff: how far out the sleeve reaches (well past the hand: 袖長過手).  line: widen steadily from the breast down to the hem
+    (a full robe that hangs in folds), with this much of the hem's width reached at knee and hip.
     skirt: a 貼裏 instead - from the waist seam (height, half its width) down a skirt of many pleats, `hem` half its width at the
     edge; the rows below it are laid out already pleated, four columns to a pleat.  tuck: (0 front / 1 back, where between the side
     seams, -1 to 1) of the corner of the skirt that is tucked into the band.
@@ -237,6 +238,8 @@ def robe(hem=0.43, z0=0.14, chest=0.275, cuff=0.98, bag=0.48, wrist=0.25, nz=48,
     def hw(z):
         if skirt:
             return ww + (hem - ww) * (zw - z) / (zw - z0) if z < zw else np.interp(z, [zw, zarm, ztop], [ww, chest, chest - 0.01])
+        if line:
+            return np.interp(z, [z0, 0.45, 0.8, 1.0, zarm, ztop], [hem, hem * line, hem * (line - 0.2), (chest + hem * (line - 0.2)) / 2 - 0.012, chest, chest - 0.01])
         return np.interp(z, [z0, 0.45, 0.8, 1.0, zarm, ztop], [hem, hem * 0.88, hem * 0.76, 0.318 if hem > 0.4 else 0.3, chest, chest - 0.01])
 
     def low(x):                                                 # lower edge of the sleeve
@@ -411,7 +414,10 @@ def _girdle(p, mw, md, z, tilt=0.0):
     return round(float(w * gw + mw), 4), round(float(d * gw + 0.35 * (g - 1) * math.exp(-((h - 0.1) / 0.16) ** 2) + md), 4), z, tilt
 
 
-OFF = dict(kind='robe', cut={}, belt=(0.045, 0.04, 0.985, 0.03))                                    # officials: a loose stiff belt
+# officials: a full robe down to the instep, of a heavy but limp silk that falls in deep folds from under a loose stiff belt
+# (cut narrow and stopping at the shin it was a smooth cone on two boots)
+FULL = dict(hem=0.6, z0=0.05, line=0.84, nx=40, nz=56)
+OFF = dict(kind='robe', cut=FULL, cloth=dict(bend=0.5), hold=58, belt=(0.045, 0.04, 0.985, 0.03))
 # 貼裏 of the palace eunuchs: wide sleeves, a skirt of twenty-seven deep pleats, the top pulled up through a broad woven band and
 # falling over it, so that the hem swings "eight or nine inches" clear of the snow
 SKIRT = dict(z0=0.2, hem=0.76, skirt=(0.93, 0.27))
@@ -456,16 +462,37 @@ FIGURES = {
     'warm2': dict(OFF, pose=_p(cuffR=-0.15, handR=(-0.14, -0.55, 1.08), handL=(0.05, -0.27, 1.02), elbR=(-0.8, 0.4, -0.6), elbL=(1.0, 0.4, -0.4), lean=0.22, shrug=0.034, twist=0.16, side=0.05,
                                head=(-0.42, 0.06, -0.06), hip=(0.04, 0.03, -0.015), footL=(0.1, 0.02, 0, 0), footR=(-0.14, -0.17, 0, 0), turnR=-0.4)),
     # stout, sleeves folded over the belly
-    'stout': dict(OFF, cut=dict(hem=0.5),
+    'stout': dict(OFF, cut=dict(FULL, hem=0.66),
                   pose=_p(girth=1.34, handL=(0.05, -0.34, 1.05), handR=(-0.05, -0.33, 1.06), elbL=(1.0, 0.4, -0.4), elbR=(-1.0, 0.4, -0.4), lean=-0.05, head=(0.0, -0.18, 0.0),
                           footL=(0.13, -0.03, 0, 0), footR=(-0.13, 0.0, 0, 0), turnL=0.45, turnR=-0.45)),
+    # a hand over the eyes against the glare, looking for something high up
+    'shade': dict(OFF, pose=_p(cuffR=-0.14, handR=(-0.17, -0.235, 1.585), handL=(0.07, -0.25, 1.02), elbR=(-1.0, 0.0, -0.35), elbL=(1.0, 0.4, -0.4), head=(-0.12, -0.3, 0.03), lean=-0.02, side=-0.04, twist=-0.12,
+                               hip=(-0.035, 0.0, -0.01), footL=(0.15, -0.08, 0, 0), footR=(-0.09, 0.03, 0, 0), turnL=0.5)),
+    # 作揖: joined sleeves raised before the face, bowing to someone he has just met
+    'yi': dict(OFF, pose=_p(handL=(0.045, -0.44, 1.31), handR=(-0.045, -0.44, 1.31), elbL=(1.0, 0.0, -0.5), elbR=(-1.0, 0.0, -0.5), lean=0.4, head=(0.0, 0.1, 0.0), hip=(0.0, 0.06, -0.01),
+                            footL=(0.09, -0.02, 0, 0), footR=(-0.09, 0.0, 0, 0))),
+    # pressing forward to see, his weight on the front foot, the skirt of his robe held up out of the snow
+    'crane': dict(OFF, pose=_p(cuffL=-0.12, handL=(0.2, -0.3, 0.86), handR=(-0.04, -0.3, 1.1), elbL=(1.0, 0.5, -0.2), elbR=(-1.0, 0.4, -0.4), lean=0.27, twist=0.1, head=(0.12, -0.56, 0.0), hip=(0.0, -0.05, -0.03),
+                               footL=(0.1, -0.24, 0, 0), footR=(-0.12, 0.17, 0, 0), turnR=-0.45)),
+    # an arm laid about the shoulders of the man on his left, his head bent toward him
+    'arm': dict(OFF, pose=_p(cuffL=-0.13, handL=(0.55, -0.02, 1.34), handR=(-0.06, -0.26, 1.04), elbL=(0.4, 0.9, -0.2), elbR=(-1.0, 0.4, -0.4), side=0.09, lean=0.02, head=(0.42, -0.16, 0.1), hip=(-0.03, 0.0, -0.01),
+                             footL=(0.13, 0.0, 0, 0), footR=(-0.11, 0.05, 0, 0))),
+    # both arms flung wide: as big as that
+    'wide': dict(OFF, pose=_p(cuffL=-0.14, cuffR=-0.14, handL=(0.47, -0.38, 1.27), handR=(-0.45, -0.42, 1.2), elbL=(0.5, 0.6, -0.8), elbR=(-0.5, 0.6, -0.8), lean=-0.05, twist=0.15, head=(0.2, -0.24, 0.0),
+                              footL=(0.13, -0.05, 0, 0), footR=(-0.12, 0.06, 0, 0), turnL=0.4)),
+    # at his ease, both hands on the belt, elbows out
+    'belt': dict(OFF, pose=_p(cuffL=-0.12, cuffR=-0.12, handL=(0.14, -0.27, 0.98), handR=(-0.14, -0.27, 0.98), elbL=(1.0, 0.35, 0.0), elbR=(-1.0, 0.35, 0.0), lean=-0.08, girth=1.14, head=(0.18, -0.3, 0.0),
+                              footL=(0.15, -0.06, 0, 0), footR=(-0.13, 0.03, 0, 0), turnL=0.5, turnR=-0.4)),
+    # stooping to someone smaller, one hand held out to show him where to look
+    'stoop': dict(OFF, pose=_p(cuffR=-0.13, handR=(-0.2, -0.6, 1.02), handL=(0.1, -0.34, 0.82), elbR=(-0.8, 0.3, -0.7), elbL=(1.0, 0.4, -0.2), lean=0.62, head=(-0.15, -0.3, -0.05), hip=(0.0, 0.12, -0.06),
+                               footL=(0.11, -0.12, 0, 0), footR=(-0.12, 0.05, 0, 0))),
     # wrapped in cloaks
     'cloaked': dict(kind='robe', cut={}, belt=None, cloak={}, pose=_p(handL=(0.03, -0.24, 1.06), handR=(-0.03, -0.24, 1.06), elbL=(0.7, 0.5, -0.5), elbR=(-0.7, 0.5, -0.5), lean=0.05,
                                                                     head=(-0.1, -0.12, 0.0))),
     'cloaked2': dict(kind='robe', cut={}, belt=None, cloak=dict(z0=0.38, folds=10), pose=_p(handL=(0.12, -0.24, 1.1), handR=(-0.05, -0.24, 1.0), elbL=(0.7, 0.5, -0.5), elbR=(-0.7, 0.5, -0.5), lean=0.1,
                                                                                 side=0.05, head=(0.3, 0.05, 0.05), hip=(0.03, 0.0, 0.0), footR=(-0.14, -0.08, 0, 0))),
     # officials coming down from the gate, sleeves joined
-    'walk': dict(OFF, walk=True, pose=_p(handL=(0.05, -0.26, 1.06), handR=(-0.05, -0.26, 1.06), elbL=(1.0, 0.3, -0.5), elbR=(-1.0, 0.3, -0.5), lean=0.07)),
+    'walk': dict(OFF, cut=dict(FULL, hem=0.56, z0=0.09, nx=34, nz=50), walk=True, pose=_p(handL=(0.05, -0.26, 1.06), handR=(-0.05, -0.26, 1.06), elbL=(1.0, 0.3, -0.5), elbR=(-1.0, 0.3, -0.5), lean=0.07)),
     # palace eunuchs: waiting, reaching up to trim a lantern, carrying a covered tray, and walking with the lantern poles
     'eunuch': dict(EUN, pose=_p(handL=(0.0, -0.24, 1.08), handR=(0.02, -0.27, 1.06), elbL=(1.0, 0.4, -0.4), elbR=(-1.0, 0.4, -0.4), lean=0.09, head=(0.0, 0.14, 0.0))),
     'reach': dict(EUN, pose=_p(cuffL=-0.12, cuffR=-0.12, handR=(-0.16, -0.3, 1.86), handL=(0.1, -0.33, 1.62), elbR=(-1.0, -0.2, -0.3), elbL=(1.0, -0.2, -0.4), lean=-0.05, head=(0.0, -0.42, 0.0),
@@ -488,6 +515,11 @@ FIGURES['shoulder_s'] = dict(eun(z0=0.24, hem=0.8, chest=0.29, skirt=(0.93, 0.3)
                                                                                          footR=(-0.12, 0.03, 0, 0), turnL=0.4, turnR=-0.3))
 
 
+# the boys of the palace, in their first years of service: one points, one stands with his mouth open
+FIGURES['boy'] = dict(eun(z0=0.24, hem=0.7), pose=_p(cuffL=-0.12, handL=(0.24, -0.4, 1.66), handR=(-0.2, -0.16, 0.95), elbL=(0.9, 0.0, -0.6), elbR=(-1.0, 0.5, -0.2), lean=-0.05, side=-0.06, head=(0.1, -0.42, 0.0),
+                                                      footL=(0.12, -0.12, 0, 0), footR=(-0.1, 0.1, 0, 0)))
+FIGURES['boy2'] = dict(eun(z0=0.24, hem=0.7), pose=_p(handL=(0.03, -0.24, 1.14), handR=(-0.02, -0.27, 1.12), elbL=(1.0, 0.3, -0.5), elbR=(-1.0, 0.3, -0.5), shrug=0.03, lean=-0.06, head=(-0.1, -0.44, 0.04),
+                                                       hip=(0.03, 0.0, -0.01), footR=(-0.14, -0.06, 0, 0)))
 FIGURES['guard'] = dict(kind='robe', cut=dict(hem=0.4, z0=0.34, chest=0.255, cuff=0.76, bag=0.3, wrist=0.13, nz=40), belt=(0.03, 0.025, 1.0, 0.0),
                         pose=_p(cuffL=-0.12, cuffR=-0.12, handR=(-0.29, -0.27, 1.17), handL=(0.255, -0.07, 0.94), elbR=(-0.55, 0.8, -0.5), elbL=(0.3, 1.0, 0.0), lean=-0.03, side=0.03,
                                 hip=(0.038, 0.0, -0.012), head=(-0.18, 0.03, 0.03), footL=(0.11, 0.02, 0, 0), footR=(-0.17, -0.12, 0, 0), turnL=0.25, turnR=-0.5))
@@ -644,7 +676,7 @@ def run(name):
     sc.render.fps = FPS
     p = fig['pose']
     walk = fig.get('walk', False)
-    T_, HOLD = 30, 34
+    T_, HOLD = 30, fig.get('hold', 34)                      # (time to hang still: caught while it still swings, a skirt stands out like a bell)
     fr = [1] + [1 + int(round(T_ * k / 10)) for k in range(1, 11)]
     keys = [body(blend(gait(p, 0.0, 0.0) if walk else p, _s(k / 10)))[0] for k in range(11)]
     end = T_ + 1 + HOLD
