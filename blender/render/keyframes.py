@@ -158,6 +158,31 @@ def project(a, b, u, v, w, shift, W, H):
     return (fb * q[..., 0] / d + cx).astype(np.float32), (cy - fb * q[..., 1] / d).astype(np.float32), s
 
 
+def project_all(a, b, w):
+    """project() for all pixels of a picture of nearness w, in a third of the time: across a row and down a column the rays add up."""
+    Ra, Ca, fa = a
+    Rb, Cb, fb = b
+    H, W = w.shape
+    cx, cy = (W - 1) / 2.0, (H - 1) / 2.0
+    M, t = Rb.T @ Ra, Rb.T @ (Ca - Cb)
+    X, Y = (np.arange(W) - cx) / fa, (cy - np.arange(H)) / fa
+    w = w.astype(np.float32, copy=False)
+
+    def along(i, k):
+        q = np.multiply(w, np.float32(k * t[i]))
+        q += (k * M[i, 0] * X).astype(np.float32)[None, :]
+        q += (k * (M[i, 1] * Y - M[i, 2])).astype(np.float32)[:, None]
+        return q
+    s = along(2, -1.0)
+    d = np.reciprocal(np.where(s > 0.02, s, np.float32(1)))
+    x, y = along(0, fb), along(1, -fb)
+    x *= d
+    x += np.float32(cx)
+    y *= d
+    y += np.float32(cy)
+    return x, y, s
+
+
 def unseen(wa, ca, wb, cb):
     """Share of key frame b (nearness wb, camera cb) that was hidden from key frame a behind something, or that a saw so much smaller
     or so much more aslant that its picture would have to be stretched.  What merely lay outside a is not counted."""

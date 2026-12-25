@@ -30,7 +30,7 @@ from multiprocessing import Pool
 import cv2
 import numpy as np
 
-from keyframes import camera, nearness, project, read_exr
+from keyframes import camera, nearness, project, project_all, read_exr
 
 SHARP = 0.92                        # sharpness of every frame, of that of a key frame
 cv2.setNumThreads(1)
@@ -274,19 +274,19 @@ class Between:
         key = self.key(k)
         H, W = key.w.shape
         a, b = camera(key.cam, W), camera(self.cams[f], W)
-        u, v = grid(W, H)
-        x, y, s = project(a, b, u, v, key.w, None, W, H)
+        x, y, s = project_all(a, b, key.w)
         ok = (s > 0.02) & (x > -1) & (x < W) & (y > -1) & (y < H) & key.free
-        x, y, w = x[ok], y[ok], key.w[ok] / s[ok]
-        o = np.argsort(w, kind='stable')                 # far to near: the last to write a pixel wins
-        x, y, w = x[o], y[o], w[o]
-        xi, yi = np.floor(x).astype(int), np.floor(y).astype(int)
-        best, one = np.full((H + 1) * (W + 1), -1.0, np.float32), np.empty((H + 1) * (W + 1), np.float32)
-        for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
-            one[:] = -1.0
-            one[np.clip(yi + dy, 0, H) * (W + 1) + np.clip(xi + dx, 0, W)] = w
-            best = np.maximum(best, one)
-        best = best.reshape(H + 1, W + 1)[:H, :W].copy()
+        w = key.w[ok] / s[ok]
+        # (the pixel up and to the left of where each comes to lie, in a picture with a margin of one)
+        at = (np.floor(y[ok]).astype(np.int64) + 1) * (W + 2) + np.floor(x[ok]).astype(np.int64) + 1
+        o = order(w)                                     # far to near: the last to write a pixel wins
+        at, w = at[o], w[o]
+        best, one = np.full((H + 2) * (W + 2), -1.0, np.float32), np.empty((H + 2) * (W + 2), np.float32)
+        for d in (0, 1, W + 2, W + 3):
+            one.fill(-1.0)
+            one[at + d] = w
+            np.maximum(best, one, out=best)
+        best = best.reshape(H + 2, W + 2)[1:H + 1, 1:W + 1].copy()
         for _ in range(2):                               # hairline cracks where a surface is stretched: filled when most of the pixels round about are known
             gap = best < 0
             if not gap.any():
@@ -296,7 +296,7 @@ class Between:
             best = np.where(gap & (n > 5.5), m, best)
         known, w = best >= 0, np.maximum(best, 0)
         # and back: where in the key frame is each pixel of the new one
-        mx, my, s = project(b, a, u, v, w, None, W, H)
+        mx, my, s = project_all(b, a, w)
         known &= (s > 0.02) & (mx > -0.6) & (mx < W - 0.4) & (my > -0.6) & (my < H - 0.4)
         im = cv2.remap(key.im, mx, my, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
         sure = cv2.remap(key.sure, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
@@ -306,7 +306,7 @@ class Between:
         """Things of nearness w seen at frame f: could key frame k have seen them, and does it see farther there instead?"""
         key = self.key(k)
         H, W = w.shape
-        mx, my, s = project(camera(self.cams[f], W), camera(key.cam, W), *grid(W, H), w, None, W, H)
+        mx, my, s = project_all(camera(self.cams[f], W), camera(key.cam, W), w)
         there = cv2.remap(key.w, mx, my, cv2.INTER_NEAREST, borderMode=cv2.BORDER_CONSTANT, borderValue=1e6)     # (outside the picture: it cannot say)
         return there < 0.94 * w / np.maximum(s, 1e-3)
 
@@ -472,7 +472,7 @@ class Between:
         a, b, (u, v) = camera(self.cams[f], W), camera(self.cams[g], W), grid(W, H)
 
         def way(w):
-            x, y, s = project(a, b, u, v, w, None, W, H)
+            x, y, s = project_all(a, b, w)
             return np.stack([x - u, y - v], -1) * ((g - f) * self.shutter) * (s > 0.02)[..., None]
         m = way(near)
         far = np.percentile(np.hypot(m[..., 0], m[..., 1]), 99.5)
@@ -491,6 +491,13 @@ class Between:
             out = out + cv2.remap(lin, x, y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
         k = smooth(size, 0.4, 1.2)[..., None]             # (below a pixel there is nothing to smear, only sharpness to lose)
         return np.sqrt(np.clip(lin + (out / n - lin) * k, 0, 1))
+
+
+def order(w):
+    """The order from far to near, to a fiftieth of a per cent of the distance (whole numbers of 16 bits are sorted ten times faster)."""
+    q = np.log2(np.maximum(w, 2.0 ** -20), dtype=np.float32)
+    q -= q.min()
+    return np.argsort((q * (65535.0 / max(float(q.max()), 1e-6))).astype(np.uint16), kind='stable')
 
 
 def smooth(a, lo, hi):
