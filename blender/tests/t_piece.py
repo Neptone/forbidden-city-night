@@ -249,6 +249,16 @@ if piece == 'hall':
     for x, y in ((-6, -640), (6, -640)) if 'porch' not in kw else ():
         lt = bpy.data.lights.new('l', 'POINT'); lt.energy = 400; lt.color = (1, 0.45, 0.2); lt.shadow_soft_size = 0.1
         o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (x, y, 3.0)
+if piece == 'porch':                          # the front of the 皇極殿 as shot 7 comes to rest on it: the hall alone on its deck, its lanterns, the posts and the guards
+    from fc import site, people
+    hh = site.huangji_dian(C)
+    if 'lamps' in kw:                         # lamps=1.5: another level for them
+        site.HUANGJI_LAMPS['level'] = float(kw['lamps'])
+    site.eave_lanterns(hh, C, **site.HUANGJI_LAMPS)
+    y_ = site.Y['huangji']
+    dk_ = core.MB(); core.boxz(dk_, -60, y_ - 40, 8.0, 60, y_ + 40, 8.13); dk_.obj('deck', [mats.mat('pave')], C)
+    dressing.lamp_posts('Santai', [(-7.4, y_ - 20.9, 8.13), (7.4, y_ - 20.9, 8.13)], [math.pi / 2, -math.pi / 2], C, seed=74, scale=0.8)
+    people.guards(C, 'Guards', [(-5.6, -120.7, 8.13), (8.1, -121.3, 8.13)], [-0.95, 0.35])
 if piece == 'roof':                           # a roof on its own, its eave at z 0: kind=wudian|xieshan|skirt|zanjian
     from fc import roof
     rb = core.MB()

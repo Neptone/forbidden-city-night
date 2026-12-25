@@ -131,7 +131,7 @@ def grade(img, col, P, lamp=0.0, own=0.0):
     fac = ramp(L, 0.12, 0.8, 0.0, P['pale']) * (1 - red - 0.8 * lamp)
     fac = np.maximum(fac, white * ramp(L, 0.05, 0.3, 0.0, max(P['pale'], P['snow_pale'])))
     fac = np.maximum(fac, byl * ramp(L, 0.08, 0.5, 0.0, 0.75) * np.maximum(1 - red - lamp, 0))
-    img = img * (1 - fac[..., None]) + L[..., None] * fac[..., None] * (1 + byl[..., None] * (np.array(P['E']['LAMP_PALE']) - 1))
+    img = img * (1 - fac[..., None]) + L[..., None] * fac[..., None] * (1 + byl[..., None] * (np.array(P['E']['LAMP_PALE']) + yellow[..., None] * (np.array(P['E']['LAMP_GOLD']) - np.array(P['E']['LAMP_PALE'])) - 1))
     kn = P['E']['LAMP_KNEE']
     over = np.maximum(L - kn[0], 0)
     held = (np.minimum(L, kn[0]) + kn[1] * np.log1p(over / kn[1])) / np.maximum(L, 1e-4)

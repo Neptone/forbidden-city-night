@@ -5,10 +5,10 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Euler
 from .core import MB, box, boxz, cyl, lathe, T, xform, coll, quat_z
-from . import parts, roof as roofm, mats
+from . import parts, roof as roofm, mats, doors
 
 # body material slots
-B_VERM, B_WALL, B_BASE, B_HEXA, B_HEXB, B_RED, B_PING, B_DOOR, B_WIN, B_CEIL, B_STONE, B_GATE, B_MARBLE, B_PLAQ, B_VCOL, B_PLINTH, B_FLOOR, B_DGB = range(18)
+B_VERM, B_WALL, B_BASE, B_HEXA, B_HEXB, B_RED, B_PING, B_DOOR, B_WIN, B_CEIL, B_STONE, B_GATE, B_MARBLE, B_PLAQ, B_VCOL, B_PLINTH, B_FLOOR, B_DGB, B_SOFF = range(19)
 
 
 def body_mats(paint='hexi', plaque=None):
@@ -16,7 +16,7 @@ def body_mats(paint='hexi', plaque=None):
     L = [mats.mat('verm'), mats.mat('wall_red'), mats.mat('wall_base'), mats.mat(a), mats.mat(b), mats.mat('paint'),
          mats.mat('pingban'), mats.mat('leaf_door'), mats.mat('leaf_win'), mats.mat('ceiling'), mats.mat('stone_gray'),
          mats.mat('gate_door'), mats.mat('marble'), mats.plaque_mat(plaque) if plaque else mats.mat('paint'), mats.mat('vcol'),
-         mats.mat('stone_plinth'), mats.mat('fangzhuan'), mats.mat('dg_board')]
+         mats.mat('stone_plinth'), mats.mat('fangzhuan'), mats.mat('dg_board'), mats.mat('soffit')]
     return L
 
 
@@ -28,11 +28,12 @@ def grid_from_bays(b):
 DEFAULT = dict(bw=[5.0] * 5, bd=[5.0] * 3, ch=5.5, cr=None, roof='xieshan', double=False, gallery='none', dg=(2, 0.08), dg2=None,
                ove=1.6, ove2=None, paint='xuanzi', doors=3, back_doors=False, plaque=None, beasts=5, tile='y', glow=0.6,
                gate=False, s0=0.32, slopes=(0.5, 0.65, 0.75, 0.9), push=0.0, scale=None, finial=False, wall_all=False,
-               top_t=0.8, open_front=False, side_doors=0, back_n=None, tm=None, lod=0, steps=None, shear=0.0, ends=True)
+               top_t=0.8, open_front=False, side_doors=0, back_n=None, tm=None, lod=0, steps=None, shear=0.0, ends=True, carved=False)
 # side_doors: how many bays in the middle of each end wall open in doors (windows over brick sills in the rest); 0: blank walls
 # back_n: the same for the back wall, where it differs from the front (`doors`)
 # steps: which sides of the 台明 get a flight, e.g. 'f' (front only), '' (none), 'fb', 's' (both ends); 'F', 'B': three flights, to
 # the middle bay and to the one on either side of it; None = by gallery type
+# carved: the front's lattice leaves as real joinery (fc.doors), for a camera that comes close
 # shear: rise per metre along local x - a sloping gallery (斜廊): posts stay plumb, beams and roof climb
 # ends: False leaves out the gable walls, where a gallery runs on into the next building
 
@@ -258,9 +259,9 @@ class Hall:
         # ------------------------------------------------ beam band on the outer ring
         dep = cr * 1.6
         for (a, b) in parts.ring_edges(xs, ys):
-            parts.beam(mb, a, b, ch - e1, ch, dep, B_HEXA)
+            parts.beam(mb, a, b, ch - e1, ch, dep, B_HEXA, under=B_SOFF)
             parts.beam(mb, a, b, ch - e1 - pad, ch - e1, dep * 0.7, B_RED)
-            parts.beam(mb, a, b, zbb, ch - e1 - pad, dep * 0.9, B_HEXB)
+            parts.beam(mb, a, b, zbb, ch - e1 - pad, dep * 0.9, B_HEXB, under=B_SOFF)
             if s['dg']:
                 parts.beam(mb, a, b, ch, ch + pb, dep * 1.2, B_PING)
         # ------------------------------------------------ walls + door line
@@ -287,17 +288,33 @@ class Hall:
             if gal in ('around', 'front'):
                 # inner beam band over door line + inner ring top
                 for (a, b) in parts.ring_edges(wx, wy):
-                    parts.beam(mb, a, b, zbb - 0.05, zbb + e2 * 0.8, dep * 0.8, B_HEXB)
+                    parts.beam(mb, a, b, zbb - 0.05, zbb + e2 * 0.8, dep * 0.8, B_HEXB, under=B_SOFF)
         else:
             if s['ends']:
                 wall((xs[0], ys[0]), (xs[0], ys[-1]), 0, zbb)
                 wall((xs[-1], ys[0]), (xs[-1], ys[-1]), 0, zbb)
             door_y = ys[len(ys) // 2]
-            parts.beam(mb, (xs[0], door_y), (xs[-1], door_y), zbb - 0.05, zbb + e2 * 0.8, dep * 0.8, B_HEXB)
+            parts.beam(mb, (xs[0], door_y), (xs[-1], door_y), zbb - 0.05, zbb + e2 * 0.8, dep * 0.8, B_HEXB, under=B_SOFF)
         # door-line bays
         sill = 0.28
         zt = zw_top
         transom = 0.16 * (zt - sill) if zt - sill > 4.0 else 0.0
+
+        leaves = []
+
+        def leaf_bay(mb, a, b, y, z0, z1, kind, outw, n=None):
+            """The leaves between a and b: painted on one face, or on a carved front each a thing of its own."""
+            if not (s['carved'] and y < 0 and outw < 0 and mb is self._mb):
+                parts.leaf_bay(mb, a, b, y, z0, z1, 'door' if kind == 'door' else 'win', B_DOOR, B_WIN, outward=outw, nleaf=n)
+                return
+            if n is None:
+                n = max(2, int(round((b - a) / 1.25)))
+                n += n % 2 if kind == 'door' else 0
+            mid = 1.0 if abs(a + b) < 0.1 else 0.0
+            for i in range(n):
+                leaves.append((kind, a + (b - a) * i / n, a + (b - a) * (i + 1) / n, y - 0.06, z0, z1, 0.16 * mid + 0.012))
+            boxz(mb, a, y + 0.12, z0, b, y + 0.14, z1, mat=B_RED)                    # (nothing to be seen past them)
+        self._mb = mb
 
         def bays(mb, W, yl, outw, nd):
             """The bays between the columns at W (along x), in the plane y = yl, looking toward outw * y: doors in the middle nd of them."""
@@ -325,14 +342,14 @@ class Hall:
                     low((x0 - cr * 0.9, yl), (x1 + cr * 0.9, yl), 0, zt)
                     continue
                 elif i in door_bays:
-                    parts.leaf_bay(mb, x0, x1, yl + 0.04 * outw, sill, zt - transom - 0.18, 'door', B_DOOR, B_WIN, outward=outw)
+                    leaf_bay(mb, x0, x1, yl + 0.04 * outw, sill, zt - transom - 0.18, 'door', outw)
                 else:
                     kw_h = min(1.05, 0.22 * zt)
                     boxz(mb, x0, yl - tw * 0.4, 0, x1, yl + tw * 0.4, kw_h, mat=B_BASE)
                     boxz(mb, x0, yl - 0.1, kw_h, x1, yl + 0.1, kw_h + 0.14, mat=B_VERM)
-                    parts.leaf_bay(mb, x0, x1, yl + 0.04 * outw, kw_h + 0.14, zt - transom - 0.18, 'win', B_DOOR, B_WIN, outward=outw)
+                    leaf_bay(mb, x0, x1, yl + 0.04 * outw, kw_h + 0.14, zt - transom - 0.18, 'win', outw)
                 if transom > 0:
-                    parts.leaf_bay(mb, x0, x1, yl + 0.04 * outw, zt - transom, zt - 0.05, 'win', B_DOOR, B_WIN, outward=outw, nleaf=max(2, int(round((x1 - x0) / 1.6))))
+                    leaf_bay(mb, x0, x1, yl + 0.04 * outw, zt - transom, zt - 0.05, 'top', outw, max(2, int(round((x1 - x0) / 1.6))))
         bays(mb, wx, door_y, -1, s['doors'])
         if s['back_doors']:
             bays(mb, wx, wy[-1], 1, s['doors'] if s['back_n'] is None else s['back_n'])
@@ -355,12 +372,12 @@ class Hall:
                 q = a_ + (b_ - a_) * f
                 sx, sy = (dep * 0.46, 0.1 * sc) if turned else (0.1 * sc, dep * 0.46)
                 box(mb, (q[0], q[1], (z0 + z1) / 2), (sx, sy, z1 - z0), mat=B_VERM)
-            parts.beam(mb, a, b, z1, ch, dep * 0.8, B_HEXA)
+            parts.beam(mb, a, b, z1, ch, dep * 0.8, B_HEXA, under=B_SOFF)
             parts.beam(mb, a, b, ch, zc + 0.015, dep * 0.5, B_RED)
 
         def tie(a, b):
-            parts.beam(mb, a, b, zbb + e2 * 0.12, zbb + e2 * 0.92, dep * 0.5, B_HEXB)
-            parts.beam(mb, a, b, ch - e1 * 0.92, ch, dep * 0.6, B_HEXA)
+            parts.beam(mb, a, b, zbb + e2 * 0.12, zbb + e2 * 0.92, dep * 0.5, B_HEXB, under=B_SOFF)
+            parts.beam(mb, a, b, ch - e1 * 0.92, ch, dep * 0.6, B_HEXA, under=B_SOFF)
         if gal in ('around', 'front'):
             row = [((wx[i], wy[0]), (wx[i + 1], wy[0])) for i in range(len(wx) - 1)]
             ties = [((x_, ys[0]), (x_, ys[1])) for x_ in xs[1:-1]]
@@ -444,9 +461,9 @@ class Hall:
                 cyl(mb, (cx, cy, z_w - 1.0), cr * 0.95, ch2 - z_w + 1.0, n=16, mat=B_VERM)
             for (a, b) in parts.ring_edges(ixs, iys):
                 parts.beam(mb, a, b, z_w - 1.0, z_w + 0.5 * sc, tw * 0.8, B_RED)
-                parts.beam(mb, a, b, ch2 - e1, ch2, dep, B_HEXA)
+                parts.beam(mb, a, b, ch2 - e1, ch2, dep, B_HEXA, under=B_SOFF)
                 parts.beam(mb, a, b, ch2 - e1 - pad, ch2 - e1, dep * 0.7, B_RED)
-                parts.beam(mb, a, b, z_w + 0.5 * sc, ch2 - e1 - pad, dep * 0.9, B_HEXB)
+                parts.beam(mb, a, b, z_w + 0.5 * sc, ch2 - e1 - pad, dep * 0.9, B_HEXB, under=B_SOFF)
                 parts.beam(mb, a, b, ch2, ch2 + pb, dep * 1.2, B_PING)
             parts.dougong_ring(self.name + '_dg2', ixs, iys, ch2 + pb, st2, dk2, self.M, C)
             for (a, b) in parts.ring_edges(ixs, iys):
@@ -489,6 +506,8 @@ class Hall:
         body = mb.obj(self.name + '_body', body_mats(s['paint'], s['plaque']), C)
         body.matrix_world = self.M
         body['glow'] = s['glow']
+        if leaves:
+            doors.hang(self.name + '_leaves', leaves, C, self.M)
         rob = rb.obj(self.name + '_roof', rmats, C)
         rob.matrix_world = self.M
         self.info.update(xs=xs, ys=ys, ch=ch, zbb=zbb, door_y=door_y, wx=wx, wy=wy, z_dt=z_dt, pdg=pdg, A=A, B=B,

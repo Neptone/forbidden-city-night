@@ -442,6 +442,7 @@ MOONLIGHT, LAMPLIGHT = (0.6, 0.76, 1.0), (1.0, 0.64, 0.33)         # the lights 
 LAMPLIT = (0.9, 1.9, 0.4)                                              # red to blue in the light on a thing (moon 0.6, lamp 3): from where on it counts as lamplit, where it does wholly, and how much of the greying is left then
 LAMP_GREY = (1.3, 1.02, 0.72)                                         # and that grey
 LAMP_PALE = (1.35, 0.95, 0.5)                                          # what its colour goes over to where the lamplight is strong
+LAMP_GOLD = (1.36, 0.82, 0.19)                                         # gilding and yellow glaze: these stay what they are, close to a lamp too
 LAMP_KNEE = (0.12, 0.12)                                               # and from the first brightness on it is held back as an eye or a film does it: every doubling adds the same step (the second figure x 0.7), so near a flame stays brighter than a little way off
 SNOW_MOON, SNOW_FAINT, SNOW_LAMP = (0.76, 0.9, 1.18), (1.08, 0.97, 0.8), (1.0, 0.6, 0.21)       # and snow under them: moon, weak lamp, strong lamp
 SNOW_SHADE = (0.4, 0.8, 1.72)                                         # snow the moon does not reach, under the open sky: blue beside its silver
@@ -583,8 +584,8 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, halo=0
             gold_.inputs[0].default_value = 1.0
             L.new(bw.outputs['Val'], gold_.inputs[6])
             tint_ = N.new('CompositorNodeCombineColor')
-            for i, c1 in enumerate(LAMP_PALE):
-                L.new(mth('MULTIPLY_ADD', byl, c1 - 1.0, 1.0), tint_.inputs[i])
+            for i, (c1, c2) in enumerate(zip(LAMP_PALE, LAMP_GOLD)):
+                L.new(mth('MULTIPLY_ADD', byl, mth('MULTIPLY_ADD', yellow, c2 - c1, c1 - 1.0), 1.0), tint_.inputs[i])
             L.new(tint_.outputs[0], gold_.inputs[7])
             fac = mth('MAXIMUM', fac, mth('MULTIPLY', mth('MULTIPLY', byl, ramp(bw.outputs['Val'], 0.08, 0.5, 0.0, 0.75)), mth('MAXIMUM', mth('SUBTRACT', mth('SUBTRACT', 1.0, red), lamp), 0.0)))
             img = blend(fac, img, gold_.outputs[2])

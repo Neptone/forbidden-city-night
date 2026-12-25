@@ -256,8 +256,9 @@ def dougong_ring(name, xs, ys, z, steps, dk, M, coll, per_bay=None, sides=(0, 1,
 
 
 # ───────────────────────────────────────────────────────── beams with per-bay painting
-def beam(mb, p0, p1, z0, z1, depth, mat, flip=False):
-    """Box beam from p0 to p1 (2D points) between z0..z1, front/back faces UV-mapped 0..1."""
+def beam(mb, p0, p1, z0, z1, depth, mat, flip=False, under=None):
+    """Box beam from p0 to p1 (2D points) between z0..z1, front/back faces UV-mapped 0..1.  under: another material for its underside
+    (UV: metres along it, 0..1 across)."""
     p0 = np.array(p0, float)
     p1 = np.array(p1, float)
     d = p1 - p0
@@ -274,8 +275,11 @@ def beam(mb, p0, p1, z0, z1, depth, mat, flip=False):
     uvf = [(0, 0), (1, 0), (1, 1), (0, 1)]
     uvb = [(1, 0), (0, 0), (0, 1), (1, 1)]
     blank = [(0.5, 0.5)] * 4
-    UV = uvf + uvb + blank + blank + blank + blank
-    mb.add(V, F, UV=UV, mat=mat)
+    if under is None:
+        mb.add(V, F, UV=uvf + uvb + blank + blank + blank + blank, mat=mat)
+        return
+    mb.add(V, F[:3] + F[4:], UV=uvf + uvb + blank + blank + blank, mat=mat)
+    mb.add(V[[4, 5, 1, 0]], [(0, 1, 2, 3)], UV=[(0, 0), (L, 0), (L, 1), (0, 1)], mat=under)
 
 
 def from_top(mb, k0, mat, top, M=None):

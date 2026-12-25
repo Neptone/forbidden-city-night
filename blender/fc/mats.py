@@ -211,7 +211,7 @@ def mat(name):
 
 
 NO_EMISSION_SAMPLING = {'palace_silk', 'lantern_silk', 'lantern_yellow', 'lantern_white', 'lantern_green', 'lantern_panel', 'candle',
-                        'window_warm', 'moon', 'window_city', 'lantern_city', 'leaf_door', 'leaf_win', 'gate_silk', 'scroll_silk', 'puppet', 'lantern_cap'}
+                        'window_warm', 'moon', 'window_city', 'lantern_city', 'leaf_door', 'leaf_win', 'geshan', 'gate_silk', 'scroll_silk', 'puppet', 'lantern_cap'}
 
 
 def reset():
@@ -501,7 +501,7 @@ def _fresh(b, col, rough, up=(0.7, 0.9), holes=0.0, scale=0.3, joint=None, joint
 
 # lanes swept clear of tonight's snow (x0, x1, y0, y1, broom 0 = along y / 1 = across): the flights either
 # side of the carved slab, up the three-tier terrace, over its deck to the porch, and down behind
-SWEPT = [(1.9, 7.2, -152.6, -129.0, 0), (-7.2, -1.9, -152.6, -129.0, 0), (-6.2, 6.2, -131.0, -119.4, 1),
+SWEPT = [(1.9, 7.2, -152.6, -129.0, 0), (-7.2, -1.9, -152.6, -129.0, 0), (-6.2, 6.2, -131.0, -117.6, 1),
          (2.4, 7.2, 23.5, 46.6, 0), (-7.2, -2.4, 23.5, 46.6, 0)]
 
 
@@ -1391,27 +1391,28 @@ def m_fangzhuan(name):
     b = NB(m.node_tree)
     pos = b.geom('Position')
     s = b.sep(pos)
-    br = b.N.new('ShaderNodeTexBrick')
-    br.offset = 0.0
-    b.set(br.inputs['Vector'], b.comb(s[0], s[1], 0.0))
-    br.inputs['Color1'].default_value = (0.1, 0.103, 0.108, 1)
-    br.inputs['Color2'].default_value = (0.072, 0.075, 0.08, 1)
-    br.inputs['Mortar'].default_value = (0.17, 0.168, 0.162, 1)
-    br.inputs['Scale'].default_value = 1.0
-    br.inputs['Mortar Size'].default_value = 0.01
-    br.inputs['Bias'].default_value = 0.0
-    br.inputs['Brick Width'].default_value = 0.64
-    br.inputs['Row Height'].default_value = 0.64
-    n = b.noise(pos, 0.3, 4, 0.6)
-    k = b.maprange(n, 0.3, 0.7, 0.8, 1.15)
-    c = b.mixc(1.0, br.outputs['Color'], b.comb(k, k, k), 'MULTIPLY')
+    # every brick for itself: its own grey, its own wear, a hair out of level with its neighbours, so that a lantern's reflection breaks at the joints
+    M_ = b.math
+    qx, qy = M_('DIVIDE', s[0], 0.64), M_('DIVIDE', s[1], 0.64)
+    cell = b.comb(M_('FLOOR', qx), M_('FLOOR', qy), 0.0)
+    r1, r2, r3 = b.white(cell), b.white(b.vmath('ADD', cell, (7.3, 1.9, 4.1))), b.white(b.vmath('ADD', cell, (3.7, 11.3, 2.9)))
+    ex, ey = (M_('SUBTRACT', 0.5, M_('ABSOLUTE', M_('SUBTRACT', M_('FRACT', q), 0.5))) for q in (qx, qy))
+    edge = M_('MULTIPLY', M_('MINIMUM', ex, ey), 0.64)                                      # metres to the nearest joint
+    edge = M_('ADD', edge, M_('MULTIPLY', M_('SUBTRACT', b.noise(pos, 14.0, 3, 0.65), 0.5), 0.012))         # (arrises worn and chipped)
+    joint = b.maprange(edge, 0.004, 0.011, 1.0, 0.0)
+    c = b.mixc(M_('POWER', r1, 1.3), (0.05, 0.053, 0.059), (0.135, 0.136, 0.137))
+    c = b.mixc(b.maprange(b.noise(pos, 0.3, 4, 0.6), 0.3, 0.7, 0.35, 0.0), c, (0.045, 0.045, 0.046))
+    c = b.mixc(b.maprange(b.noise(pos, 5.0, 5, 0.65), 0.5, 0.75, 0.0, 0.3), c, (0.15, 0.143, 0.13))      # (dust of the plaza, trodden in)
+    c = b.mixc(M_('MULTIPLY', joint, 0.85), c, (0.02, 0.019, 0.018))
     wear = b.noise(pos, 1.2, 3, 0.6)
     # rubbed smooth (金磚 style): a soft, dull sheen - stone, not lacquered boards (glossier, it
     # mirrored the red columns and read as polished wood)
-    rough = b.maprange(wear, 0.3, 0.7, 0.42, 0.62)
-    c, rough, sm = _fresh(b, c, rough, up=(0.7, 0.9), scale=0.06)
-    b.out(b.principled(base=c, rough=rough, coat=0.08, coat_rough=0.35,
-                       normal=b.bump(b.math('SUBTRACT', 1.0, br.outputs['Factor']), 0.5, 0.006)))
+    rough = M_('ADD', b.maprange(wear, 0.3, 0.7, 0.27, 0.45), M_('MULTIPLY', r2, 0.16))
+    c, rough, sm = _fresh(b, c, b.mixf(joint, rough, 0.8), up=(0.7, 0.9), scale=0.06)
+    tilt = b.vmath('ADD', b.geom('Normal'), b.comb(M_('MULTIPLY', M_('SUBTRACT', r2, 0.5), 0.02), M_('MULTIPLY', M_('SUBTRACT', r3, 0.5), 0.02), 0.0))
+    hollow = b.math('MULTIPLY', b.noise(pos, 2.6, 2, 0.5), 0.35)                            # worn a little hollow by the feet of the guards
+    b.out(b.principled(base=c, rough=rough, coat=0.06, coat_rough=0.3,
+                       normal=b.bump(M_('ADD', M_('MULTIPLY', joint, -1.0), hollow), 0.55, 0.006, normal=b.vmath('NORMALIZE', tilt))))
     return m
 
 
@@ -1761,6 +1762,39 @@ def m_pingban(name):
     return _image_paint(name, 'pingban.png')
 
 
+def m_soffit(name):
+    """枋底: the undersides of the painted beams, seen by whoever stands in the porch: a malachite field between a dark and a gilt line, and down the
+    middle of it a running flower in a ring of azurite, one to every hand's length; smoked and dull like the rest."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    M_ = b.math
+    u, v, _ = b.sep(b.coord('UV'))
+    pos = b.geom('Position')
+    edge = M_('ABSOLUTE', M_('SUBTRACT', v, 0.5))
+    c = b.mixc(b.maprange(b.noise(pos, 3.0, 4, 0.6), 0.3, 0.7, 0, 1), (0.022, 0.085, 0.052), (0.04, 0.125, 0.075))
+    x = M_('SUBTRACT', M_('FRACT', M_('DIVIDE', u, 0.62)), 0.5)
+    y = M_('MULTIPLY', M_('SUBTRACT', v, 0.5), 0.9)
+    r = M_('SQRT', M_('ADD', M_('MULTIPLY', x, x), M_('MULTIPLY', y, y)))
+    a = M_('ARCTAN2', y, x)
+    rose = M_('MULTIPLY_ADD', M_('COSINE', M_('MULTIPLY', a, 8.0)), 0.025, 0.2)                    # the petals' edge
+    ring = M_('LESS_THAN', r, 0.31)
+    c = b.mixc(ring, c, (0.022, 0.045, 0.135))
+    petal = M_('LESS_THAN', r, rose)
+    c = b.mixc(petal, c, b.mixc(b.maprange(r, 0.09, 0.2, 0, 1), (0.16, 0.022, 0.012), (0.34, 0.34, 0.27)))
+    gold = M_('MAXIMUM', M_('LESS_THAN', M_('ABSOLUTE', M_('SUBTRACT', r, 0.31)), 0.016), M_('LESS_THAN', M_('ABSOLUTE', M_('SUBTRACT', edge, 0.37)), 0.022))
+    gold = M_('MAXIMUM', gold, M_('LESS_THAN', r, 0.05))
+    c = b.mixc(M_('GREATER_THAN', edge, 0.41), c, (0.014, 0.026, 0.07))
+    wear = _gilt_wear(b)
+    c = b.mixc(gold, c, b.mixc(M_('MULTIPLY', wear, 0.8), (0.72, 0.42, 0.12), (0.13, 0.068, 0.026)))
+    k = b.maprange(b.noise(pos, 0.7, 4, 0.62), 0.3, 0.72, 0.6, 1.0)
+    c = b.mixc(1.0, c, b.comb(k, k, k), 'MULTIPLY')
+    flake = b.maprange(M_('ADD', M_('MULTIPLY', b.noise(pos, 1.6, 3, 0.6), 0.5), M_('MULTIPLY', b.noise(pos, 21.0, 4, 0.7), 0.6)), 0.68, 0.71, 0.0, 0.7)
+    c = b.mixc(flake, c, (0.16, 0.15, 0.13))
+    gm = M_('MULTIPLY', gold, M_('SUBTRACT', 1.0, M_('MULTIPLY', wear, 0.85)))
+    b.out(b.principled(base=c, metal=M_('MULTIPLY', gm, 0.85), rough=b.mixf(gm, 0.62, 0.34)))
+    return m
+
+
 def m_ceiling(name):
     """天花, the coffers over the porch.  The lanterns hang below it under canopies of their own, and it gets only what floor
     and doors throw back: two bounces in the render do not reach it, so that is given here (object attribute 'porch')."""
@@ -1837,6 +1871,48 @@ def m_leaf_door(name):
 
 def m_leaf_win(name):
     return _leaf(name, 'win')
+
+
+def m_geshan(name):
+    """The carved leaves of fc.doors: old red lacquer, leaf gold on the flowers, the dragon and the beads - rubbed to the brown size where hands and
+    dusters reach, black with lamp soot in the hollows - and winter paper pasted on the inside in sheets, wrinkled where it dried, stained here and
+    there.  Col: r = gilt, g = hollow, b = paper; on each copy 'leaf' = a number of its own, 'lit' = lamplight on the paper from within."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    M_ = b.math
+    gilt, dirt, paper = b.sep(b.attr('Col'))
+    pos = b.geom('Position')
+    own = b.attr('leaf', 'INSTANCER', 'Fac')
+    at = b.vmath('ADD', pos, b.comb(M_('MULTIPLY', own, 31.0), M_('MULTIPLY', own, 7.0), M_('MULTIPLY', own, 17.0)))       # (every leaf has weathered in its own way)
+    # lacquer
+    c = b.mixc(b.maprange(b.noise(at, 1.7, 5, 0.6), 0.32, 0.68, 0, 1), (0.29, 0.024, 0.012), (0.19, 0.016, 0.01))
+    c = b.mixc(b.maprange(b.noise(at, 0.7, 3, 0.55), 0.5, 0.74, 0.0, 0.5), c, (0.17, 0.04, 0.026))
+    run = b.maprange(b.noise(b.vmath('MULTIPLY', at, (9.0, 9.0, 0.35)), 1.6, 3, 0.55), 0.5, 0.78, 1.0, 0.62)
+    c = b.mixc(1.0, c, b.comb(run, run, run), 'MULTIPLY')
+    # gilding
+    wear = _gilt_wear(b, 1.3)
+    leafgold = b.mixc(b.maprange(b.noise(at, 5.0, 3, 0.6), 0.3, 0.7, 0, 1), (0.86, 0.55, 0.17), (0.66, 0.38, 0.1))
+    leafgold = b.mixc(M_('MULTIPLY', wear, 0.8), leafgold, (0.14, 0.06, 0.022))
+    c = b.mixc(gilt, c, leafgold)
+    c = b.mixc(M_('MULTIPLY', dirt, 0.82), c, (0.022, 0.011, 0.007))
+    metal = M_('MULTIPLY', gilt, M_('MULTIPLY', b.maprange(wear, 0.0, 1.0, 0.82, 0.12), M_('SUBTRACT', 1.0, dirt)))
+    rough = b.mixf(gilt, b.maprange(b.noise(at, 3.0, 3, 0.6), 0.3, 0.7, 0.36, 0.56), b.maprange(wear, 0.0, 1.0, 0.27, 0.6))
+    # paper
+    s = b.sep(at)
+    sheet = b.white(b.comb(M_('FLOOR', M_('DIVIDE', s[0], 0.47)), 0.0, M_('FLOOR', M_('DIVIDE', s[2], 0.62))))
+    p = b.mixc(sheet, (0.40, 0.35, 0.265), (0.53, 0.475, 0.375))
+    p = b.mixc(b.maprange(b.noise(at, 2.2, 5, 0.65, 0.4), 0.52, 0.72, 0.0, 0.7), p, (0.27, 0.19, 0.11))
+    seam = b.maprange(M_('ABSOLUTE', M_('SUBTRACT', M_('FRACT', M_('DIVIDE', s[2], 0.62)), 0.5)), 0.47, 0.485, 1.0, 0.7)
+    p = b.mixc(1.0, p, b.comb(seam, seam, seam), 'MULTIPLY')
+    c = b.mixc(paper, c, p)
+    crease = b.noise(b.vmath('MULTIPLY', at, (1.0, 1.0, 0.45)), 11.0, 4, 0.62, 0.8)
+    grain = b.noise(b.vmath('MULTIPLY', at, (7.0, 7.0, 0.5)), 9.0, 3, 0.6)
+    n = b.bump(b.mixf(paper, M_('MULTIPLY', grain, 0.05), crease), 0.65, 0.012)
+    low = b.maprange(b.noise(at, 0.9, 2, 0.5), 0.35, 0.65, 0.5, 1.4)
+    lit = M_('MULTIPLY', M_('MULTIPLY', b.attr('lit', 'INSTANCER', 'Fac'), paper), M_('MULTIPLY', low, b.maprange(sheet, 0, 1, 0.8, 1.15)))
+    b.out(b.principled(base=c, metal=metal, rough=b.mixf(paper, rough, 0.92), coat=M_('MULTIPLY', M_('SUBTRACT', 1.0, M_('MAXIMUM', paper, gilt)), 0.1), normal=n,
+                       emit=(1.0, 0.52, 0.18), emit_s=lit))
+    return m
 
 
 def m_gate_door(name):
@@ -1992,8 +2068,8 @@ def m_palace_silk(name):
     # held under what the film can take (0.8, then a knee toward 1.4), or red silk turns salmon pink
     knee = b.math('ADD', 0.8, b.math('MULTIPLY', 0.6, b.math('SUBTRACT', 1.0, b.math('EXPONENT', b.math('MULTIPLY', b.math('SUBTRACT', es, 0.8), -1.6)))))
     es = b.mixf(b.math('GREATER_THAN', es, 0.8), es, knee)
-    # and the flame itself through it, small and burnt out
-    es = b.math('ADD', es, b.math('MULTIPLY', b.math('MULTIPLY', _spot(b, dl, 0.058), 4.2), b.math('MINIMUM', k, 1.3)))
+    # and the flame itself through it: not its shape, a hot place on the silk
+    es = b.math('ADD', es, b.math('MULTIPLY', b.math('MULTIPLY', _spot(b, dl, 0.088), 2.4), b.math('MINIMUM', k, 1.3)))
     # as each silk passes it on: deep toward the frame, orange, gold (an orange made bright turns to pink), white-yellow over the candle
     amber = b.mixc(b.maprange(es, 0.12, 0.6, 0.0, 1.0), (0.9, 0.2, 0.012), (1.0, 0.42, 0.04))
     dyed = b.mixc(b.maprange(es, 0.1, 0.55, 0.0, 1.0), (0.6, 0.02, 0.003), (1.0, 0.17, 0.01))
