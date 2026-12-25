@@ -1565,7 +1565,8 @@ def festival(C, H, gates):
     # inside: every other one hangs in the depth of the porch (廊下) and not under the eave (簷下).  Seven metres from the doors a
     # row of lanterns lights them evenly from end to end; at three each throws a pool of its own, with the columns dark before it.
     # 'all': all but the middle one.  One rule for every building of the axis: a lantern hangs before a wall, and that wall is lit
-    def eave_lanterns(h, back=False, kind='gongdeng', color='red', scale=None, every=1, seed=0, level=1.0, inside=False):
+    # own: bays of the front hung by hand, {bay: None or (kind, candle, deep)}
+    def eave_lanterns(h, back=False, kind='gongdeng', color='red', scale=None, every=1, seed=0, level=1.0, inside=False, own={}):
         I = h.info
         if level > 0.4 and h.name + '_body' in bpy.data.objects:
             bpy.data.objects[h.name + '_body']['porch'] = 0.05 * level          # what little of it reaches the coffers (mats.m_ceiling)
@@ -1601,6 +1602,12 @@ def festival(C, H, gates):
                 yy = y_deep if deep else y_eave
                 key += (deep, side)
                 drop = rr.uniform(-0.12, 0.2) * sc + (0.85 * sc if out < 0.6 else 0.0)          # (the middle one well below the name board)
+                if side < 0 and i in own:
+                    rr.random()
+                    if own[i]:
+                        kd, burn, deep = own[i]
+                        groups.setdefault((kd, color, round(sc * 0.95, 2), burn, deep, side), []).append(((a + b) / 2, y_deep if deep else y_eave, zb - drop))
+                    continue
                 if every == 1 and not centre and rr.random() < 0.3:
                     # a pair hung either side of the bay's middle
                     for f in (0.36, 0.64):
@@ -1627,7 +1634,9 @@ def festival(C, H, gates):
             lv = {'huangji': 1.5, 'qianqing': 1.2, 'huangji_men': 1.3, 'qianqing_men': 1.2, 'jianji': 1.1, 'kunning': 0.8, 'zhongji': 0.9, 'jiaotai': 0.5}.get(k, 0.32)
             # (the halls of the axis are hung on both faces: from the hill in the north they are seen one over another)
             eave_lanterns(H[k], back=k in ('huangji', 'zhongji', 'jianji', 'huangji_men', 'qianqing', 'jiaotai', 'kunning', 'kunning_men', 'qinan'),
-                          level=lv, every=1 if lv > 0.4 else 2, inside={'huangji': True, 'qianqing': True, 'kunning': True, 'jianji': 'all', 'zhongji': 'all', 'huangji_men': 'all', 'qianqing_men': 'all'}.get(k, False))
+                          level=lv, every=1 if lv > 0.4 else 2, inside={'huangji': True, 'qianqing': True, 'kunning': True, 'jianji': 'all', 'zhongji': 'all', 'huangji_men': 'all', 'qianqing_men': 'all'}.get(k, False),
+                          # (as the camera comes to rest on this porch the lanterns of two of its bays would hang about the head of the lamp post before it)
+                          own={6: ('gongdeng', 'b', True), 7: None} if k == 'huangji' else {})
     for k, g in gates.items():
         lv = {'wumen': 0.45, 'chengtian': 0.5, 'duan': 0.4}.get(k, 0.22)      # 玄武 / 東華 / 西華: a few lamps for the guard
         eave_lanterns(g, back=lv > 0.3, kind='shadeng', color='red', level=lv, every=1 if lv > 0.3 else 3)
@@ -1774,7 +1783,7 @@ def build_all(parent=None, lod='full'):
     dressing.braziers('Braziers', BRAZIERS, coll('Festival_fire', root), power=[52.0] * 4 + [125.0, 125.0])          # (those before the gate light the foot of its wall)
     # bronze vats and incense burners in the main courtyards
     dressing.vats('Vats', [(-48, -150, 0), (48, -150, 0), (-30, 130, 0), (30, 130, 0), (-50, -280, 0), (50, -280, 0), (-23.5, Y['qianqing_men'] - 6.5, 0), (23.5, Y['qianqing_men'] - 6.5, 0)], C_main)
-    dressing.objects('Incense', 'incense', [(-20, Y['huangji'] - 24, 8.13), (20, Y['huangji'] - 24, 8.13)], 0.0, C_main)
+    dressing.objects('Incense', 'incense', [(-20, Y['huangji'] - 27.5, 8.13), (20, Y['huangji'] - 27.5, 8.13)], 0.0, C_main)
     sculpt.lions('Lions_HJM', 'bronze_lion', 12.0, Y['huangji_men'] - 24, C_main, scale=1.12)
     sculpt.lions('Lions_QQM', 'gilt_lion', 14.0, Y['qianqing_men'] - 14, C_main, scale=0.68)                 # 「乾清門外左右金獅二」
     return root, H

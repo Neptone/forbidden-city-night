@@ -21,6 +21,7 @@ render/assemble.py.
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -39,6 +40,61 @@ soft = lambda a, s: cv2.GaussianBlur(a.astype(np.float32), (0, 0), s)
 
 def grid(W, H):
     return np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
+
+
+class Corners:
+    """The compositor's vignette (fc/env.py).  It belongs to the picture's frame and not to the things in it: carried over with them
+    it leaves the outline of every key frame in the frames between.  So it is taken off the key frames, and laid over each finished
+    frame: exactly, on the light behind the view transform (Khronos PBR Neutral, sRGB)."""
+
+    def __init__(self, W, H):
+        here = os.path.dirname(os.path.abspath(__file__))
+        m = re.search(r'vignette=([0-9.]+)', open(os.path.join(here, '..', 'fc', 'look.py'), encoding='utf-8').read())
+        u, v = grid(W, H)
+        inside = (np.hypot(u + 0.5 - W / 2, v + 0.5 - H / 2) < 0.46 * W).astype(np.float32)
+        k = 1 - float(m.group(1)) * (1 - cv2.GaussianBlur(inside, (0, 0), 220 / 3 * W / 1280, borderType=cv2.BORDER_REPLICATE))
+        self.at = k < 0.9985
+        self.k = k[self.at][:, None]
+
+    @staticmethod
+    def light(c):
+        """Scene light of display values (n, 3)."""
+        c = np.where(c <= 0.04045, c / 12.92, cv2.pow((np.maximum(c, 0) + 0.055) / 1.055, 2.4))
+        p1 = np.minimum(c.max(1, keepdims=True), 0.9995)
+        p = 0.24 * 0.24 / (1 - p1) - 0.24 + 0.76
+        white = 1 - 1 / (0.15 * (p - p1) + 1)
+        c = np.where(p1 > 0.76, np.maximum((c - p1 * white) / (1 - white), 0) * p / p1, c)
+        x = c.min(1, keepdims=True)
+        return c + np.where(x < 0.04, np.sqrt(np.maximum(x, 0) / 6.25), x + 0.04) - x
+
+    @staticmethod
+    def shown(c):
+        """And back."""
+        x = c.min(1, keepdims=True)
+        c = c - np.where(x < 0.08, x - 6.25 * x * x, 0.04)
+        p = c.max(1, keepdims=True)
+        p1 = 1 - 0.24 * 0.24 / np.maximum(p + 0.24 - 0.76, 1e-6)
+        white = 1 - 1 / (0.15 * (p - p1) + 1)
+        c = np.where(p > 0.76, c * (p1 / np.maximum(p, 1e-6)) * (1 - white) + p1 * white, c)
+        return np.where(c <= 0.0031308, 12.92 * c, 1.055 * cv2.pow(np.maximum(c, 0), 1 / 2.4) - 0.055)
+
+    def off(self, im):
+        im[self.at] = self.shown(self.light(im[self.at]) / self.k)
+        return im
+
+    def on(self, im):
+        im[self.at] = self.shown(self.light(im[self.at]) * self.k)
+        return im
+
+
+CORNERS = {}
+
+
+def corners(im):
+    H, W = im.shape[:2]
+    if (W, H) not in CORNERS:
+        CORNERS[W, H] = Corners(W, H)
+    return CORNERS[W, H]
 
 
 def fill(im, ok, least=1.0):
@@ -170,6 +226,7 @@ class Key:
     def __init__(self, folder, f, cam, walks):
         im = cv2.imread(os.path.join(folder, f'f_{f:04d}.png'), cv2.IMREAD_UNCHANGED)
         im = im[:, :, :3].astype(np.float32) / (65535.0 if im.dtype == np.uint16 else 255.0)
+        im = corners(im).off(im)
         self.f, self.cam = f, cam
         self.edge = cv2.Laplacian(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY), cv2.CV_32F).std()
         self.all = w = nearness(folder, f)
@@ -190,6 +247,10 @@ class Key:
         # and on either side of the edge its colour is not to be relied on: once the things have moved apart, a bit of the one would
         # be seen lying on the other
         self.sure = 1.0 - (edge | (w > 1.04 * cv2.erode(w, box(3)))).astype(np.float32)
+        # (toward its own frame it is trusted less and less, so that nobody sees where it ends)
+        H, W = w.shape
+        u, v = grid(W, H)
+        self.sure *= 0.02 + 0.98 * smooth(np.minimum(np.minimum(u, W - 1 - u), np.minimum(v, H - 1 - v)) / (0.06 * W), 0.0, 1.0)
         self.w = np.where(edge, n, w)
 
 
@@ -401,7 +462,8 @@ class Between:
         if e1 > 1.01 * e:
             k = float(np.clip(0.5 * (goal - e) / (e1 - e), -0.9, 1.2))
         im = np.clip(im + k * fine, 0, 1)
-        return self.blur(im, f, near, men and (men[3], men[1] * see)) if self.shutter else im
+        im = self.blur(im, f, near, men and (men[3], men[1] * see)) if self.shutter else im
+        return np.clip(corners(im).on(im), 0, 1)
 
     def blur(self, im, f, near, men):
         """The picture as the open shutter smears it."""
