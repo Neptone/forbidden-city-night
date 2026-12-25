@@ -684,7 +684,7 @@ def guard(v=0):
     f = Fig()
     # (belted in at the waist, wide at the shoulder, plates to below the knee and the robe to the calf: as broad at the belt as
     # at the breast and cut off above the knee, he was a barrel on two sticks)
-    prof = [(0.4, 0.287, 0.25), (0.54, 0.278, 0.242), (0.72, 0.262, 0.226), (0.88, 0.236, 0.2), (0.985, 0.203, 0.17), (1.02, 0.199, 0.165), (1.12, 0.208, 0.171), (1.24, 0.226, 0.178), (1.33, 0.224, 0.17),
+    prof = [(0.44, 0.252, 0.226), (0.56, 0.247, 0.221), (0.72, 0.238, 0.21), (0.88, 0.22, 0.19), (0.985, 0.194, 0.165), (1.02, 0.19, 0.16), (1.12, 0.2, 0.167), (1.24, 0.219, 0.175), (1.33, 0.219, 0.168),
             (1.4, 0.187, 0.146), (1.44, 0.132, 0.112), (1.455, 0.1, 0.095)]
     J = cloth.joints(p)
     zz, ww, dd = np.array(prof).T
@@ -750,9 +750,9 @@ def guard(v=0):
         u = J['el' + s] - J['sh' + s]
         R = _frame(-u, (1.0 if s == 'L' else -1.0, 0.0, 0.3))
         b = MB()
-        lathe(b, [(0.112, -0.225), (0.116, -0.2), (0.11, -0.1), (0.105, -0.02), (0.088, 0.045), (0.05, 0.082), (0.0, 0.092)], n=22, mat=S_GOLD, M=Matrix.Diagonal((1.0, 1.08, 1.0, 1.0)))
-        lathe(b, [(0.108, -0.222), (0.1, -0.1), (0.09, 0.0)], n=22, mat=S_SASH)
-        lathe(b, [(0.11, -0.232), (0.119, -0.23), (0.122, -0.222), (0.118, -0.214), (0.11, -0.214)], n=22, mat=S_SASH, M=Matrix.Diagonal((1.0, 1.08, 1.0, 1.0)))
+        lathe(b, [(0.099, -0.225), (0.102, -0.2), (0.1, -0.1), (0.098, -0.02), (0.084, 0.045), (0.05, 0.08), (0.0, 0.09)], n=22, mat=S_GOLD, M=Matrix.Diagonal((1.0, 1.1, 1.0, 1.0)))
+        lathe(b, [(0.095, -0.222), (0.092, -0.1), (0.086, 0.0)], n=22, mat=S_SASH)
+        lathe(b, [(0.097, -0.232), (0.105, -0.23), (0.108, -0.222), (0.104, -0.214), (0.097, -0.214)], n=22, mat=S_SASH, M=Matrix.Diagonal((1.0, 1.1, 1.0, 1.0)))
         rest_of(b, _M(R, J['sh' + s] + np.array([0, 0, 0.012])))
     M = _M(J['Rh'], J['head'])
     head(f, M, seed=33)
@@ -790,7 +790,7 @@ def guard(v=0):
     if not v:
         # 腰刀 at the left hip, his palm on its pommel: black scabbard with gilt fittings, hung from the belt by two straps
         hand(f, J['wrL'], (-0.12, -0.75, -0.62), (-1.0, 0.1, 0.25), 'mitt', 1.0)
-        A, B, C_ = np.array([0.302, -0.175, 0.922]), np.array([0.322, 0.03, 0.862]), np.array([0.352, 0.7, 0.6])
+        A, B, C_ = np.array([0.267, -0.145, 0.872]), np.array([0.287, 0.06, 0.812]), np.array([0.317, 0.72, 0.54])
         oval = lambda w, h: [(w * math.cos(q), h * math.sin(q)) for q in np.linspace(0, 2 * math.pi, 11)[:-1]]
         t = np.linspace(0, 1, 9)[:, None]
         sweep(mb, oval(0.011, 0.016), A + (B - A) * t, mat=S_SASH, smooth=True, caps=True)

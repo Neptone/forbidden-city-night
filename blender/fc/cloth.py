@@ -489,7 +489,7 @@ FIGURES['shoulder_s'] = dict(eun(z0=0.24, hem=0.8, chest=0.29, skirt=(0.93, 0.3)
 
 
 FIGURES['guard'] = dict(kind='robe', cut=dict(hem=0.4, z0=0.34, chest=0.255, cuff=0.76, bag=0.3, wrist=0.13, nz=40), belt=(0.03, 0.025, 1.0, 0.0),
-                        pose=_p(cuffL=-0.12, cuffR=-0.12, handR=(-0.35, -0.24, 1.2), handL=(0.29, -0.1, 0.99), elbR=(-1.0, 0.5, -0.3), elbL=(1.0, 0.7, 0.1), lean=-0.03, side=0.05,
+                        pose=_p(cuffL=-0.12, cuffR=-0.12, handR=(-0.29, -0.27, 1.17), handL=(0.255, -0.07, 0.94), elbR=(-0.55, 0.8, -0.5), elbL=(0.3, 1.0, 0.0), lean=-0.03, side=0.03,
                                 hip=(0.038, 0.0, -0.012), head=(-0.18, 0.03, 0.03), footL=(0.11, 0.02, 0, 0), footR=(-0.17, -0.12, 0, 0), turnL=0.25, turnR=-0.5))
 # the same man deep in a winter night's watch: a heavy cloak over the armour, the pole held before him, his weight on one leg
 FIGURES['guard_cloak'] = dict(kind='robe', cut=dict(hem=0.4, z0=0.34, chest=0.255, cuff=0.76, bag=0.3, wrist=0.13, nz=40), belt=(0.03, 0.025, 1.0, 0.0), cloak=dict(z0=0.36, flare=0.76, folds=10),

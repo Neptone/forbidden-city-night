@@ -126,6 +126,11 @@ if piece == 'wall':                           # courtyard walls under their snow
     site.red_wall(mb, (-26, -628), (14, -628), h=3.75, t=0.94)
     site.red_wall(mb, (14, -640), (14, -560), h=5.0, t=1.4)
     mb.obj('wall', site.wall_mats(tile=kw.get('tile', 'y')), C)
+if piece == 'citywall':                       # eighty metres of the palace wall, its battlements to the north
+    from fc import site
+    mb = core.MB()
+    site._wall_piece(mb, (45.0, -628.0), (-45.0, -628.0), 4.3, 3.33)
+    mb.obj('Palace_Wall', site.M_mat(['city_brick', 'brick_gray', 'ridge_y', 'pave', 'snow_cap', 'stone_gray']), C)
 if piece == 'huabiao':
     dressing.objects('Hb', 'huabiao', [(0.0, -628.0, 0.0)], 0.0, C)
 if piece == 'stones':                         # the garden's lake stones on their bases

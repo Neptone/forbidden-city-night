@@ -57,18 +57,18 @@ def weigh_moon(L, k=MOON_WEIGHT):
 
 
 DAWN_AZ = 97.0                            # where the sun stands under the horizon of Beijing about 6 in the morning, 23 February
-# first light, by the sine of the height above the horizon: strongest on the horizon itself, a deep orange into which the far city
-# fades, gold a finger above, straw, a pale green, then a greenish blue that thins out over the dome
-# (added to the moonlit haze.  It is an hour to sunrise: apricot, not orange.  Nothing below nought - a colour socket cuts that off)
-DAWN_FOOT = (0.66, 0.31, 0.02)
-DAWN = ((0.0, DAWN_FOOT), (0.015, (0.61, 0.325, 0.022)), (0.034, (0.42, 0.28, 0.03)), (0.058, (0.2, 0.195, 0.058)), (0.09, (0.075, 0.118, 0.074)), (0.15, (0.016, 0.045, 0.052)),
-        (0.4, (0.0, 0.0, 0.0)))
+# first light an hour before sunrise, by the sine of the height above the horizon: rose on the horizon itself, where the far city
+# fades into it, apricot half a degree up, then straw, a pale grey-green, and the blue of the night again three fingers higher
+# (added to the moonlit haze.  Every colour in it has its share of blue: a dim orange without any, laid over the night, is brown smog)
+DAWN_FOOT = (0.58, 0.29, 0.20)
+DAWN = ((0.0, DAWN_FOOT), (0.008, (0.6, 0.335, 0.17)), (0.018, (0.44, 0.32, 0.17)), (0.03, (0.22, 0.235, 0.17)), (0.045, (0.08, 0.13, 0.13)), (0.08, (0.02, 0.05, 0.07)),
+        (0.25, (0.0, 0.0, 0.0)))
 
 
 def _dawnward(b, dot):
-    """How much of the first light is seen in a direction, from its cosine to the sun's: widest and brightest over the sun, a
-    fifth of it sixty degrees of the compass away, next to none beyond a right angle."""
-    return b.math('POWER', b.math('MULTIPLY', b.math('ADD', dot, 1.0), 0.5), 6.0)
+    """How much of the first light is seen in a direction, from its cosine to the sun's: widest and brightest over the sun, half of
+    it forty degrees of the compass away, next to none at eighty."""
+    return b.math('POWER', b.math('MULTIPLY', b.math('ADD', dot, 1.0), 0.5), 12.0)
 
 
 def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(0.006, 0.011, 0.030), glow=(0.0, 0.0, 0.0),
@@ -430,7 +430,7 @@ def set_haze(air, low, top, mist=0.0):
 
 def mist_light(moon, el):
     """What frost mist sends back of a moon of this strength at this height, over and above the colour of the air."""
-    k = 0.052 * moon * min(1.0, 2.0 * math.sin(math.radians(el))) / 0.7476
+    k = 0.085 * moon * min(1.0, 2.0 * math.sin(math.radians(el))) / 0.7476
     return tuple(k * v for v in MOONLIGHT)
 
 
@@ -438,14 +438,14 @@ MOONLIGHT, LAMPLIGHT = (0.6, 0.76, 1.0), (1.0, 0.64, 0.33)         # the lights 
 LAMPLIT = (0.9, 1.9, 0.4)                                              # red to blue in the light on a thing (moon 0.6, lamp 3): from where on it counts as lamplit, where it does wholly, and how much of the greying is left then
 LAMP_GREY = (1.3, 1.02, 0.72)                                         # and that grey
 LAMP_PALE = (1.35, 0.95, 0.5)                                          # what its colour goes over to where the lamplight is strong
-LAMP_KNEE = (0.22, 0.26)                                               # and from the first brightness on it is held back, by the second and no more
+LAMP_KNEE = (0.12, 0.12)                                               # and from the first brightness on it is held back as an eye or a film does it: every doubling adds the same step (the second figure x 0.7), so near a flame stays brighter than a little way off
 SNOW_MOON, SNOW_FAINT, SNOW_LAMP = (0.76, 0.9, 1.18), (1.08, 0.97, 0.8), (1.0, 0.6, 0.21)       # and snow under them: moon, weak lamp, strong lamp
 SNOW_SHADE = (0.4, 0.8, 1.72)                                         # snow the moon does not reach, under the open sky: blue beside its silver
 SNOW_OWN = (0.03, 0.24, 0.7)                                          # an eye that looks at a lamp's pool sees less of the moonlight in it: by the last figure where the pool is strong
 SNOW_WARM = (0.04, 0.28)                                              # how much lamplight counts as weak, and as strong
 SNOW_RATIO = (0.5, 0.82)                                              # and where it outshines the moon by this share, it is seen as lamplight however weak
 SNOW_DIM = (0.02, 0.15, 0.25)                                            # (but less so the weaker it is: a glimmer of orange in deep shade is brown, and snow turns to earth)
-SNOW_KNEE = (0.14, 0.17)                                               # above the first figure lamplight is held back, by the second and no more: a pool is never as bright as its flame
+SNOW_KNEE = (0.10, 0.09)                                               # above the first figure lamplight is held back in the same way: a pool is never as bright as its flame, and still falls off and carries shadows
 SNOW_TOE = (0.3, 0.0, 0.12)                                           # of the weakest only this share is seen, all of it from the last figure on
 SNOW_DROWN = (0.0, 0.9, 0.3)                                          # and next to nothing of what is weak beside the moonlight on the same snow (this much of it, or as strong as it: shares of the moonlight; seen at the first)
 
@@ -585,7 +585,7 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, halo=0
             fac = mth('MAXIMUM', fac, mth('MULTIPLY', mth('MULTIPLY', byl, ramp(bw.outputs['Val'], 0.08, 0.5, 0.0, 0.75)), mth('MAXIMUM', mth('SUBTRACT', mth('SUBTRACT', 1.0, red), lamp), 0.0)))
             img = blend(fac, img, gold_.outputs[2])
             over = mth('MAXIMUM', mth('SUBTRACT', bw.outputs['Val'], LAMP_KNEE[0]), 0.0)
-            held = mth('DIVIDE', mth('ADD', mth('MINIMUM', bw.outputs['Val'], LAMP_KNEE[0]), mth('DIVIDE', over, mth('MULTIPLY_ADD', over, 1.0 / LAMP_KNEE[1], 1.0))), mth('MAXIMUM', bw.outputs['Val'], 1e-4))
+            held = mth('DIVIDE', mth('ADD', mth('MINIMUM', bw.outputs['Val'], LAMP_KNEE[0]), mth('MULTIPLY', mth('LOGARITHM', mth('MULTIPLY_ADD', over, 1.0 / LAMP_KNEE[1], 1.0), math.e), LAMP_KNEE[1])), mth('MAXIMUM', bw.outputs['Val'], 1e-4))
             held = mth('MULTIPLY_ADD', mth('MULTIPLY', byl, mth('SUBTRACT', 1.0, lamp)), mth('SUBTRACT', held, 1.0), 1.0)
             dim_ = N.new('ShaderNodeMix')
             dim_.data_type, dim_.blend_type = 'RGBA', 'MULTIPLY'
@@ -638,7 +638,7 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, halo=0
         lit.node['snow_open'] = (moon, sky)                           # (keyed per shot by shots.bake_sky)
         # and close by a flame the snow is held under a shoulder before the view transform can bleach it: amber, not cream
         over = mth('MAXIMUM', mth('SUBTRACT', warm, SNOW_KNEE[0]), 0.0)
-        warm = mth('ADD', mth('MINIMUM', warm, SNOW_KNEE[0]), mth('DIVIDE', over, mth('MULTIPLY_ADD', over, 1.0 / SNOW_KNEE[1], 1.0)))
+        warm = mth('ADD', mth('MINIMUM', warm, SNOW_KNEE[0]), mth('MULTIPLY', mth('LOGARITHM', mth('MULTIPLY_ADD', over, 1.0 / SNOW_KNEE[1], 1.0), math.e), SNOW_KNEE[1]))
         cc = N.new('CompositorNodeCombineColor')
         for i, (c0, c1, c2, c3) in enumerate(zip(_unit(SNOW_MOON), _unit(SNOW_FAINT), _unit(SNOW_LAMP), _unit(SNOW_SHADE))):
             L.new(mth('ADD', own[i], mth('MULTIPLY_ADD', cold, mth('MULTIPLY_ADD', lit, c0 - c3, c3), mth('MULTIPLY', warm, mth('MULTIPLY_ADD', k, c2 - c1, c1)))), cc.inputs[i])

@@ -391,10 +391,10 @@ def _peak(B, mb, x, y, z, H, R, r, snow=0.25):
     B.lay(P, N, down=0.35, out=(0.5, 0.9), scale=(0.75, 1.15), snow=snow)
 
 
-def _wash(name, C, loc, rot, sx, sy, power, col, ref=25.0, far=None, spread=None):
-    """A broad soft light standing for a whole face of lanterns.  Its strength falls off with distance, not with its
-    square - a wall of lamps thirty metres wide does not burn out the snow at its own foot.  far: it holds its strength (that
-    which a plain light has at `ref` metres) as far as this, and only then dies away.  spread: the opening of its beam in degrees."""
+def _wash(name, C, loc, rot, sx, sy, power, col, spread=None):
+    """A broad soft light standing for a whole face of lanterns.  It dies away with distance as the light of any lamp does: gold at
+    the mountain's foot, half gone where the crowd stands, and at the far end of the square the snow is the moon's again.
+    spread: the opening of its beam in degrees."""
     L = bpy.data.lights.new(name, 'AREA')
     if spread:
         L.spread = math.radians(spread)
@@ -402,27 +402,6 @@ def _wash(name, C, loc, rot, sx, sy, power, col, ref=25.0, far=None, spread=None
     L.size, L.size_y = sx, sy
     L.energy = power
     L.color = col
-    try:
-        L.use_nodes = True
-    except AttributeError:
-        pass
-    nt = L.node_tree
-    em = next(n for n in nt.nodes if n.type == 'EMISSION')
-    f = nt.nodes.new('ShaderNodeLightFalloff')
-    f.inputs['Strength'].default_value = 1.0 / ref
-    if far is None:
-        nt.links.new(f.outputs['Linear'], em.inputs['Strength'])
-    else:
-        f.inputs['Strength'].default_value = 1.0 / ref ** 2
-        lp, mr, mu = (nt.nodes.new(k) for k in ('ShaderNodeLightPath', 'ShaderNodeMapRange', 'ShaderNodeMath'))
-        mr.interpolation_type = 'SMOOTHSTEP'
-        for i, v in enumerate((far, 2.6 * far, 1.0, 0.06)):
-            mr.inputs[i + 1].default_value = v
-        mu.operation = 'MULTIPLY'
-        nt.links.new(lp.outputs['Ray Length'], mr.inputs[0])
-        nt.links.new(f.outputs['Constant'], mu.inputs[0])
-        nt.links.new(mr.outputs[0], mu.inputs[1])
-        nt.links.new(mu.outputs[0], em.inputs['Strength'])
     o = bpy.data.objects.new(name, L)
     o.location = loc
     o.rotation_euler = rot
@@ -452,7 +431,24 @@ def build(name, x, y, coll_, seed=11, wash=1.0):
         q = np.linspace(math.pi, 0, 17)
         lo = np.array([(cx - w / 2, 0.0)] + [(cx + w / 2 * math.cos(t), hs + w / 2 * math.sin(t)) for t in q] + [(cx + w / 2, 0.0)])
         G = np.stack([np.c_[lo[:, 0], np.full(len(lo), yy), lo[:, 1]] for yy in np.linspace(-b0, b0, 5)], 1)
-        grid(mb, G, mat=11, smooth=True)
+        grid(mb, G, mat=0, smooth=True)
+        # ribs of bent poles that carry the matting, and rails lashed along them; the red cloth hangs from the rail at
+        # head height, looped up between the ribs
+        ribs = np.linspace(-b0 + 0.35, b0 - 0.35, 8)
+        inner = lambda d: np.array([(cx - w / 2 + d, 0.0)] + [(cx + (w / 2 - d) * math.cos(t), hs + (w / 2 - d) * math.sin(t)) for t in q] + [(cx + w / 2 - d, 0.0)])
+        for yy in ribs:
+            L_ = inner(0.07)
+            sweep(mb, [(0.075 * math.cos(t), 0.075 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 7)[:-1]], np.c_[L_[:, 0], np.full(len(L_), yy), L_[:, 1]], up=(0, 1, 0), mat=1, smooth=True)
+        for sx in (-1, 1):
+            for zz in (1.9, hs):
+                cyl(mb, (0, 0, -b0 + 0.2), 0.05, 2 * b0 - 0.4, n=7, mat=1, M=Matrix.Translation((cx + sx * (w / 2 - 0.17), 0, zz)) @ Matrix.Rotation(-math.pi / 2, 4, 'X'))
+            for y0, y1 in zip(ribs[:-1], ribs[1:]):
+                t = np.linspace(0, 1, 9)
+                top = 1.93 + 0.0 * t
+                foot = 0.75 + 0.42 * np.sin(math.pi * t) + r.normal(0, 0.02, 9)
+                bulge = 0.05 + 0.05 * np.abs(np.sin(3 * math.pi * t))
+                cloth = np.stack([np.c_[cx + sx * (w / 2 - 0.2 - bulge * e), y0 + 0.08 + t * (y1 - y0 - 0.16), top + (foot - top) * s] for s, e in ((0, 0.4), (0.35, 0.8), (0.7, 1.0), (1.0, 1.1))], 1)
+                grid(mb, cloth, mat=11, smooth=True, flip=sx > 0)
     # ── stages and terraces
     for k in range(1, 5):
         prism(mb, outline(k), STAGES[k][2], STAGES[k][3], mat=0, caps=False)
@@ -592,16 +588,15 @@ def build(name, x, y, coll_, seed=11, wash=1.0):
     warm = (1.0, 0.56, 0.23)
     if wash:
         down = math.radians(78)
-        # (three hundred lamps are some three thousand candela: on the snow ten metres off that is ten times the full moon,
-        # and still twice as much at fifty.  The mountain is what lights this court, and the light goes blue where it ends)
-        # Most of it comes from the upper tiers: from up there it reaches far over the snow, falling off slowly, and throws
-        # everybody's shadow away from the mountain; at its own foot it is not much brighter than twenty metres off
-        _wash(name + '_wash_s', C, (x, y - b0 - 1.7, 8.6), (math.radians(60), 0, math.pi), 25.0, 12.5, 4300.0 * wash, warm)
-        # (to the north only on the snow: let run on as far as the 午門 it lit the whole of that wall alike, and made it a flat red board)
-        _wash(name + '_wash_n', C, (x, y + b0 + 1.7, 8.6), (math.radians(40), 0, 0), 25.0, 12.5, 4400.0 * wash, warm, spread=120.0)
-        _wash(name + '_wash_key_s', C, (x, y - b0 - 1.7, 14.5), (math.radians(78), 0, math.pi), 4.0, 3.0, 1300.0 * wash, warm, far=78.0)
+        # (three hundred lamps are some three thousand candela: on the snow thirty metres off that is ten times the full moon,
+        # at eighty no more than the moon itself.  The mountain is what lights this court, and the light goes blue where it ends)
+        # A good third of it comes from the middle of the upper tiers alone, and throws everybody's shadow away from the mountain
+        _wash(name + '_wash_s', C, (x, y - b0 - 1.7, 8.6), (math.radians(75), 0, math.pi), 25.0, 12.5, 9000.0 * wash, warm)
+        _wash(name + '_wash_key_s', C, (x, y - b0 - 1.7, 13.0), (math.radians(78), 0, math.pi), 4.0, 3.0, 4500.0 * wash, warm)
+        # (to the north mostly on the snow: let run on level as far as the 午門 it made that whole wall a flat red board)
+        _wash(name + '_wash_n', C, (x, y + b0 + 1.7, 8.6), (math.radians(40), 0, 0), 25.0, 12.5, 9500.0 * wash, warm, spread=120.0)
         for sx in (-1, 1):
-            _wash(name + f'_wash_{"we"[sx > 0]}', C, (x + sx * (a0 + 1.9), y, 7.5), (down, 0, -sx * math.pi / 2), 9.0, 10.0, 2800.0 * wash, warm)
+            _wash(name + f'_wash_{"we"[sx > 0]}', C, (x + sx * (a0 + 1.9), y, 7.5), (down, 0, -sx * math.pi / 2), 9.0, 10.0, 5500.0 * wash, warm)
     print(f'[aoshan] lanterns {n_l}, boughs {n_b}, frame {len(ob.data.vertices)} verts')
     return ob
 

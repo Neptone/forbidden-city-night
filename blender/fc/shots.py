@@ -80,10 +80,10 @@ SKY = {                                               # local mean time
     'S05_wumen_over': (108.7, 34.0, 0.75, 1.3, 0.0, 0.7, 0, 2.3, 7.0),    # 20:40
     'S06_huangji_plaza': (117.5, 40.9, 0.82, 1.3, -0.1, 0.75, 0.0, 1.7, 7.0),        # 21:20
     'S07_yulu_porch': (147.5, 54.7, 0.44, 1.0, -0.05, 0.9, 0.0, 1.5),           # 23:00, the moment of full moon
-    'S08_over_three_halls': (239.7, 41.8, 0.86, 3.0, -0.4, 0.5, 0.0, 7.6, 9.0),   # 03:00; the shadows between the halls kept open and blue
+    'S08_over_three_halls': (239.7, 41.8, 1.37, 2.4, -0.4, 0.5, 0.0, 3.8, 11.0),  # 03:00; crisp shadows between the halls, blue but not black
     'S09_qianqing': (249.5, 34.0, 0.8, 1.3, -0.05, 0.7, 0.0, 2.4, 7.0),    # 03:45
     'S10_garden': (257.9, 25.9, 0.85, 1.0, 0.0, 0.8, 0.0, 1.6),               # 04:30
-    'S11_wansui_finale': (272.3, 9.0, 1.3, 2.8, 0.2, 0.7, 8.0, 10.5, 6.0),    # 06:00, the sun nine degrees under the horizon: the sky itself gives more light by now than the low moon
+    'S11_wansui_finale': (272.3, 9.0, 3.5, 2.4, 0.2, 0.7, 60.0, 4.5, 7.0),    # 06:00, the sun nine degrees under the horizon: silver from the low moon on the western slopes, a breath of rose on the eastern ones
 }
 
 

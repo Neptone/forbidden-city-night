@@ -91,7 +91,7 @@ def two_lights(raw, img, col, white, E, own=0.0, open_=(0.02, 0.13)):
     cold = cold * (1 - ramp(warm, E['SNOW_OWN'][0], E['SNOW_OWN'][1], 0.0, E['SNOW_OWN'][2]))
     lit = ramp(cold, *open_)[..., None]
     over = np.maximum(warm - E['SNOW_KNEE'][0], 0)
-    warm = np.minimum(warm, E['SNOW_KNEE'][0]) + over / (1 + over / E['SNOW_KNEE'][1])
+    warm = np.minimum(warm, E['SNOW_KNEE'][0]) + E['SNOW_KNEE'][1] * np.log1p(over / E['SNOW_KNEE'][1])
     new = own + cold[..., None] * (unit(E['SNOW_SHADE']) * (1 - lit) + unit(E['SNOW_MOON']) * lit) + warm[..., None] * (unit(E['SNOW_FAINT']) * (1 - k) + unit(E['SNOW_LAMP']) * k)
     return img * (1 - white[..., None]) + new * white[..., None]
 
@@ -134,7 +134,7 @@ def grade(img, col, P, lamp=0.0, own=0.0):
     img = img * (1 - fac[..., None]) + L[..., None] * fac[..., None] * (1 + byl[..., None] * (np.array(P['E']['LAMP_PALE']) - 1))
     kn = P['E']['LAMP_KNEE']
     over = np.maximum(L - kn[0], 0)
-    held = (np.minimum(L, kn[0]) + over / (1 + over / kn[1])) / np.maximum(L, 1e-4)
+    held = (np.minimum(L, kn[0]) + kn[1] * np.log1p(over / kn[1])) / np.maximum(L, 1e-4)
     img = img * (1 + byl * (1 - lamp) * (held - 1))[..., None]
     r, g, b = f(img)
     over = np.maximum(r - 0.2, 0)
@@ -196,7 +196,7 @@ if __name__ == '__main__':
         fd = os.path.join(d, f'{v}_dawn.exr')
         east = read(fd)[..., :1] * E['DAWN_FOOT'] if first and os.path.exists(fd) else 0.0
         fm = os.path.join(d, f'{v}_mist.exr')
-        k_ = 0.052 * ns['LOOK']['moon'] * sh[2] * min(1.0, 2.0 * np.sin(np.radians(sh[1]))) / 0.7476
+        k_ = 0.085 * ns['LOOK']['moon'] * sh[2] * min(1.0, 2.0 * np.sin(np.radians(sh[1]))) / 0.7476
         frost = read(fm)[..., :1] * np.array(E['MOONLIGHT']) * k_ if os.path.exists(fm) else 0.0
         row = []
         for c in cols:

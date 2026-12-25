@@ -245,12 +245,12 @@ def m_buzi(name):
 
 def m_cloak(name):
     """雨衣, the cloaks worn in snow: "jade-coloured, deep blue or official green, of silk or oiled silk", with a
-    dull gloss; some of plain dark wool."""
+    dull gloss; some of plain dark wool.  (The jade is kept deep: pale, by a fire, it is the white of mourning.)"""
     m = new_mat(name)
     b = NB(m.node_tree)
     rnd = b.n('ShaderNodeObjectInfo').outputs['Random']
     col = b.ramp(rnd, [(0.0, (0.02, 0.036, 0.085)), (0.36, (0.02, 0.036, 0.085)), (0.37, (0.022, 0.07, 0.045)), (0.62, (0.022, 0.07, 0.045)),
-                       (0.63, (0.2, 0.25, 0.22)), (0.74, (0.2, 0.25, 0.22)), (0.75, (0.03, 0.024, 0.02)), (1.0, (0.03, 0.024, 0.02))])
+                       (0.63, (0.07, 0.125, 0.1)), (0.74, (0.07, 0.125, 0.1)), (0.75, (0.045, 0.028, 0.018)), (1.0, (0.03, 0.024, 0.02))])
     wool = b.math('GREATER_THAN', rnd, 0.75)
     o = b.coord('Object')
     n = b.noise(b.vmath('MULTIPLY', o, (1.0, 1.0, 0.4)), 16.0, 4, 0.6)
@@ -459,8 +459,11 @@ def _place(C, name, items, r, snow=False):
     snow: they stand in snow that nobody has cleared, their boots sunk in it."""
     by = {}
     if snow:
-        treads(name + '_tread', [(it[1], it[2], it[3]) for it in items if abs(it[1]) > 5.2], C)
-        items = [(*it[:3], it[3] - (SUNK if abs(it[1]) > 5.2 else 0.0), *it[4:]) for it in items]
+        from .site import BRAZIERS
+        # (on the swept way, and where a fire has melted the ground bare about it, they stand on stone)
+        deep = lambda x, y: abs(x) > 5.2 and all(math.hypot(x - bx, y - by_) > 1.75 for bx, by_ in BRAZIERS)
+        treads(name + '_tread', [(it[1], it[2], it[3]) for it in items if deep(it[1], it[2])], C)
+        items = [(*it[:3], it[3] - (SUNK if deep(it[1], it[2]) else 0.0), *it[4:]) for it in items]
     for it in items:
         by.setdefault(it[0], []).append(it[1:])
     for proto, L in by.items():
@@ -544,9 +547,10 @@ PARTIES = [
 ]
 
 
-# three men at the fire nearest the way: a red robe with both hands to the flames, an old man in his cloak and hood, a young one in
-# green who holds out one hand
-WARMING = (('warm', 2.2, 1.3, 0.0, 0, 0), ('cloaked2', 1.15, 1.72, -0.25, 2, 1), ('warm2', 0.3, 1.36, 0.15, 1, 2))
+# three men at the fire nearest the way, as chance has set them and not as for a picture: a blue robe bent over the coals with
+# his back half to whoever comes up the way, a red one across from him holding out one hand, and an old man in cloak and hood who
+# stays a step behind and has something to say to the second.  Between the two the flames stand clear against the snow
+WARMING = (('warm', 3.5, 1.3, 0.0, 0, 1), ('warm2', 0.4, 1.4, 0.1, 1, 0), ('cloaked2', -0.42, 2.15, -0.75, 2, 1))
 
 
 def round_fire(x, y, r, who, gap=None):
@@ -621,8 +625,8 @@ def guards(C, name, P, yaw, seed=21):
     r = rng(seed)
     P = np.asarray(P, float)
     _spots(P, 0.6, 0.8)
-    # (six in ten have been given a cloak: it is the small hours, and freezing hard)
-    _place(C, name, [(figures.guard(int(r.random() < 0.62)), *q, float(a) + r.normal(0, 0.16), int(r.random() < 0.35)) for q, a in zip(P, yaw)], r)
+    # (six in ten have been given a cloak, and all of those up on the terraces: it is the small hours, and freezing hard)
+    _place(C, name, [(figures.guard(int(r.random() < 0.62 or q[2] > 5.0)), *q, float(a) + r.normal(0, 0.16), int(r.random() < 0.35)) for q, a in zip(P, yaw)], r)
 
 
 def lamplighters(posts, r):
