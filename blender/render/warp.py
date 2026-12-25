@@ -1,7 +1,8 @@
 """The loops of inbetween.py that go over every pixel, compiled (numba): carrying the depth of a key frame to another moment,
-fetching its colours from there, mixing what several key frames show, and smearing it all along its way.  A 4K picture has eight
-million pixels, and each of them is looked up some thirty times for every frame of the film."""
-from math import floor, sqrt
+fetching its colours from there, mixing what several key frames show, cutting out the people who walk and setting them where they
+have got to, and smearing it all along its way.  A 4K picture has eight million pixels, and each of them is looked up some thirty
+times for every frame of the film.  Pictures of key frames are kept in sixteen bits, everything else in 32-bit floats."""
+from math import exp, floor, sqrt
 
 import numpy as np
 from numba import njit
@@ -103,7 +104,7 @@ def fetch(im, sure, own, near, M, t, fa, fb):
     camera to the key frame's.)  Returns the picture, how far each pixel is to be trusted, and (own given) how far it lies in the
     part of the key frame that is rendered more often.  What lies outside the key frame becomes -1 in `near`."""
     H, W = near.shape
-    cx, cy = F((W - 1) * 0.5), F((H - 1) * 0.5)
+    cx, cy, one = F((W - 1) * 0.5), F((H - 1) * 0.5), F(1.0 / 65535.0)
     out, trust = np.zeros((H, W, 3), np.float32), np.zeros((H, W), np.float32)
     part = np.zeros((H, W) if own is not None else (1, 1), np.float32)
     for v in range(H):
@@ -124,9 +125,9 @@ def fetch(im, sure, own, near, M, t, fa, fb):
                     r0, r1, r2 = F(0.0), F(0.0), F(0.0)
                     for p in range(4):
                         g = X[p]
-                        r0 += g * im[j + q - 1, i + p - 1, 0]
-                        r1 += g * im[j + q - 1, i + p - 1, 1]
-                        r2 += g * im[j + q - 1, i + p - 1, 2]
+                        r0 += g * F(im[j + q - 1, i + p - 1, 0])
+                        r1 += g * F(im[j + q - 1, i + p - 1, 1])
+                        r2 += g * F(im[j + q - 1, i + p - 1, 2])
                     c0 += Y[q] * r0
                     c1 += Y[q] * r1
                     c2 += Y[q] * r2
@@ -136,12 +137,12 @@ def fetch(im, sure, own, near, M, t, fa, fb):
                     b = min(max(j + q - 1, 0), H - 1)
                     for p in range(4):
                         a, g = min(max(i + p - 1, 0), W - 1), X[p] * Y[q]
-                        c0 += g * im[b, a, 0]
-                        c1 += g * im[b, a, 1]
-                        c2 += g * im[b, a, 2]
-            out[v, u, 0] = min(max(c0, F(0.0)), F(1.0))
-            out[v, u, 1] = min(max(c1, F(0.0)), F(1.0))
-            out[v, u, 2] = min(max(c2, F(0.0)), F(1.0))
+                        c0 += g * F(im[b, a, 0])
+                        c1 += g * F(im[b, a, 1])
+                        c2 += g * F(im[b, a, 2])
+            out[v, u, 0] = min(max(c0 * one, F(0.0)), F(1.0))
+            out[v, u, 1] = min(max(c1 * one, F(0.0)), F(1.0))
+            out[v, u, 2] = min(max(c2 * one, F(0.0)), F(1.0))
             g = F(0.03) + F(0.97) * _flat(sure, x, y)
             if own is not None:
                 part[v, u] = _flat(own, x, y)
@@ -300,3 +301,298 @@ def smear(im, m, most):
                 q = im[v, u, c] ** 2
                 out[v, u, c] = sqrt(min(max(q + (s / F(n) - q) * k, F(0.0)), F(1.0)))
     return out
+
+
+# ──────────────────────────────────────────────── filling in
+@fast
+def halve(im, c):
+    """Half the size: im times its weight c, and c itself, each averaged over two by two pixels."""
+    H, W = c.shape
+    out = np.zeros(((H + 1) // 2, (W + 1) // 2, 4), np.float32)
+    for v in range(H):
+        for u in range(W):
+            k = F(0.25) * c[v, u]
+            if k > 0:
+                out[v >> 1, u >> 1, 0] += k * im[v, u, 0]
+                out[v >> 1, u >> 1, 1] += k * im[v, u, 1]
+                out[v >> 1, u >> 1, 2] += k * im[v, u, 2]
+                out[v >> 1, u >> 1, 3] += k
+    return out
+
+
+# ──────────────────────────────────────────────── the dark corners
+def _curve():
+    x = np.linspace(0, 1, 4098)
+    off = np.where(x <= 0.04045, x / 12.92, ((x + 0.055) / 1.055) ** 2.4)
+    on = np.where(x * x <= 0.0031308, 12.92 * x * x, 1.055 * np.maximum(x, 1e-9) ** (2 / 2.4) - 0.055)       # (by the root of the light)
+    return off.astype(F), on.astype(F)
+
+
+LINEAR, SRGB = _curve()
+
+
+@fast
+def _at(t, x):
+    x = min(max(x, F(0.0)), F(1.0)) * F(4096.0)
+    i = int(x)
+    return t[i] + (x - F(i)) * (t[i + 1] - t[i])
+
+
+@fast
+def shade(im, k, most, linear, srgb):
+    """The light behind the display values im (Khronos PBR Neutral, sRGB) times k, in place, wherever k is not one."""
+    H, W = k.shape
+    for v in range(H):
+        for u in range(W):
+            g = k[v, u]
+            if abs(g - F(1.0)) < F(0.0015):
+                continue
+            r0, r1, r2 = _at(linear, im[v, u, 0]), _at(linear, im[v, u, 1]), _at(linear, im[v, u, 2])
+            p1 = min(max(max(r0, r1, r2), F(1e-6)), most)
+            if p1 > F(0.76):
+                p = F(0.0576) / (F(1.0) - p1) + F(0.52)
+                w = F(1.0) - F(1.0) / (F(0.15) * (p - p1) + F(1.0))
+                q = p / p1 / (F(1.0) - w)
+                r0, r1, r2 = max(r0 - p1 * w, F(0.0)) * q, max(r1 - p1 * w, F(0.0)) * q, max(r2 - p1 * w, F(0.0)) * q
+            x = min(r0, r1, r2)
+            d = (F(sqrt(max(x, F(0.0)) / F(6.25))) if x < F(0.04) else x + F(0.04)) - x
+            r0, r1, r2 = (r0 + d) * g, (r1 + d) * g, (r2 + d) * g
+            x = min(r0, r1, r2)
+            d = x - F(6.25) * x * x if x < F(0.08) else F(0.04)
+            r0, r1, r2 = r0 - d, r1 - d, r2 - d
+            p = max(r0, r1, r2)
+            if p > F(0.76):
+                p1 = F(1.0) - F(0.0576) / (p - F(0.52))
+                w = F(1.0) - F(1.0) / (F(0.15) * (p - p1) + F(1.0))
+                q, w = p1 / p * (F(1.0) - w), p1 * w
+                r0, r1, r2 = r0 * q + w, r1 * q + w, r2 * q + w
+            im[v, u, 0] = _at(srgb, F(sqrt(max(r0, F(0.0)))))
+            im[v, u, 1] = _at(srgb, F(sqrt(max(r1, F(0.0)))))
+            im[v, u, 2] = _at(srgb, F(sqrt(max(r2, F(0.0)))))
+
+
+@fast
+def edges(im, fine, k):
+    """How strong the edges of the picture im + k fine are: the spread of its second differences (every third row says enough)."""
+    H, W = im.shape[:2]
+    n, s1, s2 = 0, 0.0, 0.0
+    for v in range(1, H - 1, 3):
+        for u in range(1, W - 1):
+            d = F(0.0)
+            for c, g in ((0, F(0.114)), (1, F(0.587)), (2, F(0.299))):
+                d += g * (im[v - 1, u, c] + im[v + 1, u, c] + im[v, u - 1, c] + im[v, u + 1, c] - F(4.0) * im[v, u, c]
+                          + k * (fine[v - 1, u, c] + fine[v + 1, u, c] + fine[v, u - 1, c] + fine[v, u + 1, c] - F(4.0) * fine[v, u, c]))
+            n, s1, s2 = n + 1, s1 + d, s2 + d * d
+    return sqrt(max(s2 / n - (s1 / n) ** 2, 0.0))
+
+
+# ──────────────────────────────────────────────── the people
+@fast
+def figures(who, a, rest, w):
+    """The people cut out of a key frame (who they are, how far they cover each pixel, which point of them it shows, how near).  For each
+    of their pixels the one inside them that it goes with (its index, -1: none), inside meaning nothing but the one man all round and no
+    jump from one part of him to another; and which pixels lie beside such a jump."""
+    H, W = who.shape
+    idx, rim = np.full((H, W), -1, np.int32), np.zeros((H, W), np.bool_)
+    for v in range(H):
+        for u in range(W):
+            if who[v, u] > 0 and a[v, u] > F(0.97):
+                idx[v, u] = v * W + u
+    for v in range(H):
+        for u in range(W):
+            size = F(0.03) + F(0.003) / max(w[v, u], F(1e-4))                # what counts as a jump, in metres: more, the farther off
+            for q, p in ((v + 1, u), (v, u + 1)):
+                if q >= H or p >= W:
+                    continue
+                far = max(abs(rest[v, u, 0] - rest[q, p, 0]), abs(rest[v, u, 1] - rest[q, p, 1]), abs(rest[v, u, 2] - rest[q, p, 2]))
+                if who[v, u] == who[q, p] and not far > size:
+                    continue
+                idx[v, u] = idx[q, p] = -1
+                if who[v, u] > 0 and who[q, p] > 0:
+                    rim[v, u] = rim[q, p] = True
+    for step in range(5):
+        if step == 4:                                          # thin things - a pole, a cord - have no inside: they go by themselves
+            for v in range(H):
+                for u in range(W):
+                    if idx[v, u] < 0 and who[v, u] > 0 and a[v, u] > F(0.02):
+                        idx[v, u] = v * W + u
+        for dv, du in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (-1, -1), (1, -1), (-1, 1)):
+            _spread(idx, who, a, dv, du)
+    return idx, rim
+
+
+@fast
+def _spread(idx, who, a, dv, du):
+    """Every pixel of a man that goes with none yet, with that of its neighbour's at (-dv, -du)."""
+    H, W = idx.shape
+    for q in range(H):
+        v = H - 1 - q if dv > 0 else q                          # (each neighbour is asked before its own turn comes)
+        if v - dv < 0 or v - dv >= H:
+            continue
+        for p in range(W):
+            u = W - 1 - p if du > 0 else p
+            if u - du < 0 or u - du >= W or idx[v, u] >= 0 or not a[v, u] > F(0.02):
+                continue
+            n = idx[v - dv, u - du]
+            if n >= 0 and (who[v, u] == 0 or who[n // W, n % W] == who[v, u]):
+                idx[v, u] = n
+
+
+@fast
+def poses(r, keys, mid, move, cell):
+    """How far every pose of a stride takes the points r of a body at rest, from what it does to the points of the mesh round about, which
+    lie sorted in cells: (points, poses, xyz) in tenths of a millimetre."""
+    N, K = len(r), move.shape[1]
+    out, js, acc = np.zeros((N, K, 3), np.int16), np.empty(256, np.int64), np.empty((K, 3), np.float64)
+    m, c0, c1, c2, best = 0, -10 ** 9, 0, 0, 0
+    for i in range(N):
+        q0, q1, q2 = int(floor(r[i, 0] / cell)), int(floor(r[i, 1] / cell)), int(floor(r[i, 2] / cell))
+        if q0 != c0 or q1 != c1 or q2 != c2:
+            m, c0, c1, c2 = 0, q0, q1, q2
+            for d0 in (-1, 0, 1):
+                for d1 in (-1, 0, 1):
+                    k = ((q0 + d0 + 4096) << 26) + ((q1 + d1 + 4096) << 13) + q2 + 4095
+                    j = np.searchsorted(keys, k)
+                    while j < len(keys) and keys[j] <= k + 2:
+                        js[m] = j
+                        m, j = m + 1, j + 1
+            if m == 0:                                          # in the middle of a large face: the nearest point there is
+                low = 1e9
+                for j in range(len(mid)):
+                    d = (r[i, 0] - mid[j, 0]) ** 2 + (r[i, 1] - mid[j, 1]) ** 2 + (r[i, 2] - mid[j, 2]) ** 2
+                    if d < low:
+                        low, best = d, j
+        if m == 0:
+            for k in range(K):
+                for c in range(3):
+                    out[i, k, c] = int(round(1e4 * min(max(move[best, k, c], F(-3.2)), F(3.2))))
+            continue
+        low = 1e9
+        for q in range(m):
+            j = js[q]
+            low = min(low, (r[i, 0] - mid[j, 0]) ** 2 + (r[i, 1] - mid[j, 1]) ** 2 + (r[i, 2] - mid[j, 2]) ** 2)
+        tot = 0.0
+        acc[:] = 0.0
+        for q in range(m):                                      # (the nearest points say most: a robe and what is worn under it do not move alike)
+            j = js[q]
+            d = (r[i, 0] - mid[j, 0]) ** 2 + (r[i, 1] - mid[j, 1]) ** 2 + (r[i, 2] - mid[j, 2]) ** 2 - low
+            if d > 4e-4:
+                continue
+            g = exp(-d / (2 * 0.006 ** 2))
+            tot += g
+            for k in range(K):
+                for c in range(3):
+                    acc[k, c] += g * move[j, k, c]
+        for k in range(K):
+            for c in range(3):
+                out[i, k, c] = int(round(1e4 * min(max(acc[k, c] / tot, -3.2), 3.2)))
+    return out
+
+
+@fast
+def goes(u, v, w, who, rest, moves, ga, Ma, gb, Mb, turn, M, t, fa, fb, W, H):
+    """The walkers' pixels (u, v, nearness w) of a key frame seen at another moment: x, y, nearness (-1: behind the camera).  ga, Ma, gb, Mb:
+    how much of every pose and which matrix each walker has then and now; turn: from the world to the camera of that moment."""
+    n, K = len(u), moves.shape[1]
+    X, Y, near = np.empty(n, np.float32), np.empty(n, np.float32), np.empty(n, np.float32)
+    cx, cy = F((W - 1) * 0.5), F((H - 1) * 0.5)
+    for i in range(n):
+        j = who[i]
+        a0 = b0 = float(rest[i, 0])
+        a1 = b1 = float(rest[i, 1])
+        a2 = b2 = float(rest[i, 2])
+        for k in range(K):
+            g, h = 1e-4 * ga[j, k], 1e-4 * gb[j, k]
+            a0, a1, a2 = a0 + g * moves[i, k, 0], a1 + g * moves[i, k, 1], a2 + g * moves[i, k, 2]
+            b0, b1, b2 = b0 + h * moves[i, k, 0], b1 + h * moves[i, k, 1], b2 + h * moves[i, k, 2]
+        A, B = Ma[j], Mb[j]
+        d0 = B[0, 0] * b0 + B[0, 1] * b1 + B[0, 2] * b2 + B[0, 3] - (A[0, 0] * a0 + A[0, 1] * a1 + A[0, 2] * a2 + A[0, 3])
+        d1 = B[1, 0] * b0 + B[1, 1] * b1 + B[1, 2] * b2 + B[1, 3] - (A[1, 0] * a0 + A[1, 1] * a1 + A[1, 2] * a2 + A[1, 3])
+        d2 = B[2, 0] * b0 + B[2, 1] * b1 + B[2, 2] * b2 + B[2, 3] - (A[2, 0] * a0 + A[2, 1] * a1 + A[2, 2] * a2 + A[2, 3])
+        s0 = t[0] + F(turn[0, 0] * d0 + turn[0, 1] * d1 + turn[0, 2] * d2)
+        s1 = t[1] + F(turn[1, 0] * d0 + turn[1, 1] * d1 + turn[1, 2] * d2)
+        s2 = t[2] + F(turn[2, 0] * d0 + turn[2, 1] * d1 + turn[2, 2] * d2)
+        x, y, k_ = (F(u[i]) - cx) / fa, (cy - F(v[i])) / fa, w[i]
+        s = -(M[2, 0] * x + M[2, 1] * y - M[2, 2] + k_ * s2)
+        if not s > F(0.02):
+            X[i], Y[i], near[i] = F(-9.0), F(-9.0), F(-1.0)
+            continue
+        X[i] = fb * (M[0, 0] * x + M[0, 1] * y - M[0, 2] + k_ * s0) / s + cx
+        Y[i] = cy - fb * (M[1, 0] * x + M[1, 1] * y - M[1, 2] + k_ * s1) / s
+        near[i] = k_ / s
+    return X, Y, near
+
+
+@fast
+def shown(x, y, w, who, rest, scale, f, all_, index, x0, y0, who2, rest2):
+    """Which of these points of walkers another key frame shows too (all_: how near everything in it is; index: which of its own points of
+    walkers, who2 and rest2, lies on a pixel, from (x0, y0) on; scale: the walkers' size).  Where it shows a walker it must be the same one,
+    and the same place on him: his arm hides his body too."""
+    H, W = all_.shape
+    n, out = len(x), np.zeros(len(x), np.uint8)
+    for i in range(n):
+        if not w[i] > 0:
+            continue
+        a, b = int(floor(x[i] + F(0.5))), int(floor(y[i] + F(0.5)))
+        if a < 0 or a >= W or b < 0 or b >= H or not all_[b, a] < w[i] / max(F(1.0) - F(0.03) * w[i] - F(2.0) / f, F(0.5)):
+            continue
+        p, q = a - x0, b - y0
+        if p >= 0 and q >= 0 and p < index.shape[1] and q < index.shape[0] and index[q, p] >= 0:
+            j, m = index[q, p], who[i]
+            if who2[j] != m:
+                continue
+            d = sqrt(((rest2[j, 0] - rest[i, 0]) * scale[m, 0]) ** 2 + ((rest2[j, 1] - rest[i, 1]) * scale[m, 1]) ** 2 + ((rest2[j, 2] - rest[i, 2]) * scale[m, 2]) ** 2)
+            if not d < 0.05 + 4.0 / f / max(w[i], F(1e-4)):
+                continue
+        out[i] = 1
+    return out
+
+
+@fast
+def extent(x, y, w, W, H):
+    """The part (x0, y0, x1, y1) of the picture that these points fall in; x1 = 0: none does."""
+    a, b, c, d = W, H, 0, 0
+    for i in range(len(x)):
+        if w[i] > 0 and x[i] > F(-1.0) and x[i] < W and y[i] > F(-1.0) and y[i] < H:
+            p, q = int(floor(x[i])), int(floor(y[i]))
+            a, b, c, d = min(a, p), min(b, q), max(c, p + 2), max(d, q + 2)
+    return max(a, 0), max(b, 0), min(c, W), min(d, H)
+
+
+@fast
+def lay(x, y, w, u, v, see, x1, y1, ahead, box, x0, y0):
+    """The walkers' points laid out in the part `box` of the picture, the nearest on top: how near, which place (mx, my) of their cut-out
+    (whose corner lies at x0, y0) is to be looked up, which other key frames show it too (bits), and its way to the next frame."""
+    a, b, c, d = box
+    H, W = d - b, c - a
+    near, src = np.zeros((H, W), np.float32), np.full((H, W), -1, np.int32)
+    for i in range(len(x)):
+        k = w[i]
+        if not (k > 0 and x[i] > F(-1.0) and y[i] > F(-1.0)):
+            continue
+        p, q = int(floor(x[i])) - a, int(floor(y[i])) - b
+        for n in (q, q + 1):
+            if n < 0 or n >= H:
+                continue
+            for m in (p, p + 1):
+                if m >= 0 and m < W and near[n, m] < k:
+                    near[n, m], src[n, m] = k, i
+    mx, my, seen, way = np.full((H, W), F(-9.0), np.float32), np.full((H, W), F(-9.0), np.float32), np.zeros((H, W), np.uint8), np.zeros((H, W, 2), np.float32)
+    for q in range(H):
+        for p in range(W):
+            i = src[q, p]
+            if i >= 0:
+                mx[q, p], my[q, p], seen[q, p] = F(p + a - x0) - (x[i] - F(u[i])), F(q + b - y0) - (y[i] - F(v[i])), see[i]
+                way[q, p, 0], way[q, p, 1] = (x1[i] - x[i]) * ahead, (y1[i] - y[i]) * ahead
+                continue
+            n, bits, sx, sy, sw = 0, 255, F(0.0), F(0.0), F(0.0)              # cracks, where he comes nearer or turns
+            for j in range(max(q - 1, 0), min(q + 2, H)):
+                for o in range(max(p - 1, 0), min(p + 2, W)):
+                    i = src[j, o]
+                    if i >= 0:
+                        n, bits = n + 1, bits & see[i]
+                        sx, sy, sw = sx + x[i] - F(u[i]), sy + y[i] - F(v[i]), sw + w[i]
+            if n > 4:
+                near[q, p], seen[q, p] = sw / n, bits
+                mx[q, p], my[q, p] = F(p + a - x0) - sx / n, F(q + b - y0) - sy / n
+    return near, mx, my, seen, way

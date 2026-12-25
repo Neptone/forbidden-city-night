@@ -19,7 +19,7 @@ of it.  They, and the lamplight that goes with them, are then taken from the nea
 Needs numpy, OpenCV and Numba (pip install opencv-python-headless numba).  Reads what render_film.py --keys has written: f_####.png,
 z_####.exr (depth), i_####, a_####, r_####.exr (the walkers), walk_S##.npz, shots.json and camera.json; writes f_####.png for every
 frame (--pack: one all but lossless video for every shot instead, which takes a tenth of the room), and a shots.json for
-render/assemble.py.
+render/assemble.py.  --jobs frames are made at a time, from the same key frames; at 3840x2160 four of them take some 7 GB.
 """
 import argparse
 import json
@@ -27,24 +27,21 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
-from collections import namedtuple
-from multiprocessing import Pool
+from collections import deque, namedtuple
+from concurrent.futures import ThreadPoolExecutor
 
 import cv2
 import numpy as np
 
 import warp
-from keyframes import camera, near_people, nearness, part, project, read_exr
+from keyframes import camera, near_people, nearness, part, read_exr
 
 SHARP = 0.92                        # sharpness of every frame, of that of a key frame
 cv2.setNumThreads(1)
 square = lambda n: np.ones((n, n), np.uint8)
 soft = lambda a, s: cv2.GaussianBlur(a.astype(np.float32), (0, 0), s)
-
-
-def grid(W, H):
-    return np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
 
 
 def inside(W, H, b, g):
@@ -56,7 +53,7 @@ def inside(W, H, b, g):
             np.minimum(k, d - lo, out=k)
         if hi < n:
             np.minimum(k, hi - 1 - d, out=k)
-    return smooth(np.minimum(x[None, :], y[:, None]) / g, 0.0, 1.0)
+    return smooth(np.minimum(x[None, :], y[:, None]) / np.float32(g), 0.0, 1.0)
 
 
 class Corners:
@@ -67,40 +64,18 @@ class Corners:
     def __init__(self, W, H):
         here = os.path.dirname(os.path.abspath(__file__))
         m = re.search(r'vignette=([0-9.]+)', open(os.path.join(here, '..', 'fc', 'look.py'), encoding='utf-8').read())
-        u, v = grid(W, H)
-        inside = (np.hypot(u + 0.5 - W / 2, v + 0.5 - H / 2) < 0.46 * W).astype(np.float32)
-        k = 1 - float(m.group(1)) * (1 - cv2.GaussianBlur(inside, (0, 0), 220 / 3 * W / 1280, borderType=cv2.BORDER_REPLICATE))
-        self.at = k < 0.9985
-        self.k = k[self.at][:, None]
-
-    @staticmethod
-    def light(c):
-        """Scene light of display values (n, 3)."""
-        c = np.where(c <= 0.04045, c / 12.92, cv2.pow((np.maximum(c, 0) + 0.055) / 1.055, 2.4))
-        p1 = np.clip(c.max(1, keepdims=True), 1e-6, 0.9995)
-        p = 0.24 * 0.24 / (1 - p1) - 0.24 + 0.76
-        white = 1 - 1 / (0.15 * (p - p1) + 1)
-        c = np.where(p1 > 0.76, np.maximum((c - p1 * white) / (1 - white), 0) * p / p1, c)
-        x = c.min(1, keepdims=True)
-        return c + np.where(x < 0.04, np.sqrt(np.maximum(x, 0) / 6.25), x + 0.04) - x
-
-    @staticmethod
-    def shown(c):
-        """And back."""
-        x = c.min(1, keepdims=True)
-        c = c - np.where(x < 0.08, x - 6.25 * x * x, 0.04)
-        p = c.max(1, keepdims=True)
-        p1 = 1 - 0.24 * 0.24 / np.maximum(p + 0.24 - 0.76, 1e-6)
-        white = 1 - 1 / (0.15 * (p - p1) + 1)
-        c = np.where(p > 0.76, c * (p1 / np.maximum(p, 1e-6)) * (1 - white) + p1 * white, c)
-        return np.where(c <= 0.0031308, 12.92 * c, 1.055 * cv2.pow(np.maximum(c, 0), 1 / 2.4) - 0.055)
+        w = min(W, 1280)                                     # (it is so soft that a small one, enlarged, is the same)
+        h = max(int(round(H * w / W)), 1)
+        u, v = np.meshgrid((np.arange(w, dtype=np.float32) + 0.5) / w - 0.5, ((np.arange(h, dtype=np.float32) + 0.5) / h - 0.5) * H / W)
+        k = cv2.GaussianBlur((np.hypot(u, v) < 0.46).astype(np.float32), (0, 0), 220 / 3 * w / 1280, borderType=cv2.BORDER_REPLICATE)
+        self.k = cv2.resize(1 - np.float32(m.group(1)) * (1 - k), (W, H), interpolation=cv2.INTER_CUBIC)
 
     def off(self, im):
-        im[self.at] = self.shown(self.light(im[self.at]) / self.k)
+        warp.shade(im, 1 / self.k, np.float32(0.9995), warp.LINEAR, warp.SRGB)
         return im
 
     def on(self, im):
-        im[self.at] = self.shown(self.light(im[self.at]) * self.k)
+        warp.shade(im, self.k, np.float32(0.9995), warp.LINEAR, warp.SRGB)
         return im
 
 
@@ -114,17 +89,18 @@ def corners(im):
     return CORNERS[W, H]
 
 
-def fill(im, ok, where, least=1.0):
-    """The picture with everything outside the mask `ok`, but within `where`, filled in from round about."""
-    out, left, r = im.copy(), ~ok & where, least
-    base = im * ok[..., None]
-    while left.any() and r < 60:
-        d = soft(ok, r)
-        m = left & (d > 1e-3)
-        out[m] = (soft(base, r)[m] / d[m][:, None])
-        left &= ~m
-        r *= 2
-    return out
+def mend(im, known, lost):
+    """The picture im, where it is `lost`, made up from what lies round about and is known, as far as `known` says: gathered in ever
+    coarser pictures, and laid out again from the coarsest."""
+    p = [warp.halve(im, known)]
+    while min(p[-1].shape[:2]) > 8:
+        p.append(cv2.pyrDown(p[-1]))
+    q = p[-1][..., :3] / np.maximum(p[-1][..., 3:], 1e-6)
+    for a in p[-2::-1]:
+        q = cv2.pyrUp(q, dstsize=(a.shape[1], a.shape[0]))
+        k = np.minimum(a[..., 3:] / 0.5, 1)                  # (where this one knows enough, it is finer)
+        q = q * (1 - k) + a[..., :3] / np.maximum(a[..., 3:], 1e-6) * k
+    im[lost] = np.clip(cv2.pyrUp(q, dstsize=(im.shape[1], im.shape[0]))[lost], 0, 1)
 
 
 class Stride:
@@ -133,42 +109,16 @@ class Stride:
 
     def __init__(self, rest, pose):
         self.n = len(pose)
-        q = self._key(np.floor(rest / self.CELL).astype(np.int64))
-        self.keys, at = np.unique(q, return_inverse=True)
+        q = np.floor(rest / self.CELL).astype(np.int64) + 4096
+        self.keys, at = np.unique((q[:, 0] << 26) + (q[:, 1] << 13) + q[:, 2], return_inverse=True)
         n = np.bincount(at).astype(np.float32)
         mean = lambda v: np.stack([np.bincount(at, v[:, a]) for a in range(3)], -1).astype(np.float32) / n[:, None]
         self.mid = mean(rest)
         self.move = np.stack([mean(p.astype(np.float32)) for p in pose], 1) if self.n else np.zeros((len(n), 0, 3), np.float32)
 
-    @staticmethod
-    def _key(q):
-        return ((q[..., 0] + 4096) << 26) + ((q[..., 1] + 4096) << 13) + q[..., 2] + 4096
-
     def __call__(self, r):
-        """(points, poses, xyz) for points r of the mesh at rest."""
-        out = np.zeros((len(r), self.n, 3), np.float32)
-        if not self.n or not len(r):
-            return out
-        q = np.floor(r / self.CELL).astype(np.int64)
-        cells = []
-        for d in np.ndindex(3, 3, 3):
-            k = self._key(q + np.array(d) - 1)
-            i = np.minimum(np.searchsorted(self.keys, k), len(self.keys) - 1)
-            d2 = ((r - self.mid[i]) ** 2).sum(-1)
-            cells.append((i, np.where(self.keys[i] == k, d2, np.inf)))
-        near = np.min([d2 for _, d2 in cells], axis=0)
-        far = np.nonzero(~np.isfinite(near))[0]              # in the middle of a large face: the nearest point there is
-        for a in range(0, len(far), 512):
-            j = far[a:a + 512]
-            d2 = ((r[j][:, None] - self.mid[None]) ** 2).sum(-1)
-            out[j] = self.move[np.argmin(d2, 1)]
-        tot = np.zeros(len(r), np.float32)
-        for i, d2 in cells:                              # (the nearest points say most: a robe and what is worn under it do not move alike)
-            m = np.isfinite(d2)
-            g = np.exp(-(d2[m] - near[m]) / (2 * 0.006 ** 2)).astype(np.float32)
-            out[m] += self.move[i[m]] * g[:, None, None]
-            tot[m] += g
-        return np.where((tot > 0)[:, None, None], out / np.maximum(tot, 1e-6)[:, None, None], out)
+        """(points, poses, xyz) for points r of the mesh at rest, in tenths of a millimetre."""
+        return warp.poses(r, self.keys, self.mid, self.move, self.CELL)
 
 
 class Walks:
@@ -176,69 +126,45 @@ class Walks:
 
     def __init__(self, path, first):
         d = np.load(path)
-        self.first, self.mat, self.weight, self.mesh = first, d['mat'], d['weight'], d['mesh']
+        self.first, self.mesh = first, d['mesh']
+        self.mat, self.weight = d['mat'].astype(np.float64), d['weight'].astype(np.float64)       # (walker, frame, ...)
         self.stride = [Stride(d[f'rest{i}'], d[f'pose{i}']) for i in range(int(self.mesh.max()) + 1)] if len(self.mesh) else []
-
-    def where(self, f, who, rest, moves):
-        """Where in the world the points `rest` of the walkers `who` (from 0) are at frame f."""
-        t = f - self.first
-        p = rest.astype(np.float64)
-        if moves.shape[1]:
-            p = p + np.einsum('np,npa->na', self.weight[who, t][:, :moves.shape[1]], moves)
-        M = self.mat[who, t]
-        return np.einsum('nab,nb->na', M[..., :3], p) + M[..., 3]
 
 
 class Men:
-    """Everybody who walks in one key frame, cut out of it: colour (times cover), cover, how far each pixel is to be trusted, and
-    for each of their pixels where it is, how near, who it shows and which point of him."""
+    """Everybody who walks in one key frame, cut out of it: colour (times cover) and cover, how far each pixel is to be trusted, and
+    for each of their pixels where it is, how near, who it shows and which point of him.  All pictures given are the part of the key
+    frame that they are in; it begins at (x0, y0)."""
 
-    def __init__(self, im, back, w, who, a, rest, walks):
-        H, W = w.shape
-        self.a = np.clip(a, 0, 1)
-        self.im = np.clip(im - (1 - self.a[..., None]) * back, 0, None) * (self.a > 0)[..., None]
-        on = self.a > 0.02
-        rest = rest / np.maximum(a, 1e-3)[..., None]
-        # inside a figure: nothing but him all round, and no jump from one part of him to another
-        inner, rim = on & (who > 0) & (self.a > 0.97), np.zeros((H, W), bool)
-        size = 0.03 + 3.0 / 1000 / np.maximum(w, 1e-4)           # what counts as a jump, in metres: more, the farther off
-        for ax in (0, 1):
-            lo = (slice(None),) * ax + (slice(None, -1),)
-            hi = (slice(None),) * ax + (slice(1, None),)
-            jump = (who[lo] != who[hi]) | (np.abs(rest[lo] - rest[hi]).max(-1) > size[lo])
-            for s in (lo, hi):
-                inner[s] &= ~jump
-                rim[s] |= jump & (who[lo] > 0) & (who[hi] > 0)
-        # every other pixel of his goes with the nearest of these
-        idx = np.where(inner, np.arange(H * W).reshape(H, W), -1)
-        for step in range(5):
-            if step == 4:                                     # thin things - a pole, a cord - have no inside: they go by themselves
-                idx = np.where((idx < 0) & on & (who > 0), np.arange(H * W).reshape(H, W), idx)
-            for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (-1, -1), (1, -1), (-1, 1)):
-                n = np.roll(idx, (dy, dx), (0, 1))
-                ok = on & (idx < 0) & (n >= 0)
-                ok[ok] = (who[ok] == 0) | (who.ravel()[n[ok]] == who[ok])
-                idx = np.where(ok, n, idx)
-        self.v, self.u = np.nonzero(idx >= 0)
-        self.flat = self.v * W + self.u                    # (in rising order)
-        src = idx[self.v, self.u]
-        self.w, self.who = w.ravel()[src], who.ravel()[src] - 1
-        self.rest = rest.reshape(-1, 3)[src]
-        self.moves = np.zeros((len(src), max([s.n for s in walks.stride], default=0), 3), np.float32)
+    def __init__(self, im, back, w, who, a, rest, walks, x0, y0):
+        a = np.clip(a, 0, 1)
+        pic = np.dstack([np.clip(im - (1 - a[..., None]) * back, 0, None) * (a > 0)[..., None], a])
+        self.pic = np.rint(np.minimum(pic, 1) * 65535).astype(np.uint16)
+        rest = np.ascontiguousarray(rest[..., :3] / np.maximum(a, 1e-3)[..., None])
+        idx, rim = warp.figures(who, a, rest, w)
+        v, u = np.nonzero(idx >= 0)
+        src = idx[v, u]
+        self.x0, self.y0, self.u, self.v = x0, y0, (u + x0).astype(np.int16), (v + y0).astype(np.int16)
+        self.index = np.full(idx.shape, -1, np.int32)        # which of them lies on a pixel
+        self.index[v, u] = np.arange(len(u), dtype=np.int32)
+        self.w, self.who, self.rest = w.ravel()[src], (who.ravel()[src] - 1).astype(np.int16), rest.reshape(-1, 3)[src]
+        self.moves = np.zeros((len(src), max([s.n for s in walks.stride], default=0), 3), np.int16)
+        mesh = walks.mesh[self.who]
         for i, s in enumerate(walks.stride):
-            m = walks.mesh[self.who] == i
-            self.moves[m, :s.n] = s(self.rest[m])
+            m = mesh == i
+            if s.n and m.any():
+                self.moves[m, :s.n] = s(self.rest[m])
         # where something before him cuts him off, his cover falls away without his ending there
-        front = np.where(on, 0, w)
-        cut = np.zeros((H, W), bool)
-        cut[self.v, self.u] = cv2.dilate(front, square(3))[self.v, self.u] > 1.02 * self.w
+        cut = np.zeros(idx.shape, bool)
+        cut[v, u] = cv2.dilate(np.where(a > 0.02, np.float32(0), w), square(3))[v, u] > 1.02 * self.w
         self.sure = np.where(cut, 0.02, np.where(rim, 0.3, 1.0)).astype(np.float32)
-        self.pic = np.dstack([self.im, self.a]).astype(np.float32)
-        self.home, self.at = None, {}
+        self.own, self.at, self.seen = None, {}, {}
+        self.lock = threading.Lock()
 
 
-# People as one key frame shows them, carried to another moment: colour (times cover), cover, how far each pixel is to be trusted, nearness;
-# {other key frame: does it see this too}; how far it moves in a frame; and whether it lies in the part of the picture that was rendered more often
+# People as one key frame shows them, carried to another moment, in one part of the picture: colour (times cover), cover, how far each pixel
+# is to be trusted, nearness; which of the other key frames see this too (bits); how far it moves in a frame; and whether it lies in the
+# part of the key frame that was rendered more often
 Layer = namedtuple('Layer', 'im cover sure near see way own')
 
 
@@ -248,45 +174,52 @@ class Key:
 
     def __init__(self, folder, f, cam, walks, box=None):
         im = cv2.imread(os.path.join(folder, f'f_{f:04d}.png'), cv2.IMREAD_UNCHANGED)
-        im = im[:, :, :3].astype(np.float32) / (65535.0 if im.dtype == np.uint16 else 255.0)
+        im = np.multiply(im[:, :, :3], np.float32(1 / 65535 if im.dtype == np.uint16 else 1 / 255), dtype=np.float32)
         im = corners(im).off(im)
         self.f, self.cam = f, cam
-        self.edge = cv2.Laplacian(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY), cv2.CV_32F).std()
+        self.edge = warp.edges(im, im, np.float32(0))
         self.all = w = nearness(folder, f)
         H, W = w.shape
         self.own = inside(W, H, box, 0.04 * W) if box else None
         there = w < 999                                     # (what was rendered)
         self.free, self.men = there, None
-        w = np.where(there, w, 0)
+        w = np.where(there, w, np.float32(0))
         if walks is not None:
-            a, rest = (read_exr(os.path.join(folder, f'{c}_{f:04d}.exr')) for c in 'ar')
-            self.who = np.rint(read_exr(os.path.join(folder, f'i_{f:04d}.exr'))).astype(np.int32)
-            on = (a > 0.01) | (self.who > 0)
+            a, rest, who = (read_exr(os.path.join(folder, f'{c}_{f:04d}.exr')) for c in 'ari')
+            who = np.rint(who).astype(np.int32)
+            on = (a > 0.01) | (who > 0)
             if on.any():
                 self.free = there & (cv2.dilate(on.astype(np.uint8), square(3)) == 0)
-                back = fill(im, self.free, there)
-                self.men = Men(im, back, self.all, self.who, a, rest, walks)
-                im, w = back, np.where(self.free, w, 0)
-        self.im = im
+                back = im.copy()
+                mend(back, self.free.astype(np.float32), ~self.free & there)
+                y, x = np.flatnonzero(on.any(1)), np.flatnonzero(on.any(0))
+                x0, y0 = max(x[0] - 3, 0), max(y[0] - 3, 0)
+                c = np.s_[y0:y[-1] + 4, x0:x[-1] + 4]
+                self.men = Men(im[c], back[c], self.all[c], who[c], a[c], rest[c], walks, x0, y0)
+                if self.own is not None:
+                    self.men.own = self.own[c]
+                im, w = back, np.where(self.free, w, np.float32(0))
+        self.im = np.rint(im * 65535).astype(np.uint16)
         # a pixel on an edge is a mixture; let it go with the nearer of the things in it
         n = cv2.dilate(w, square(3))
         edge = n > 1.04 * w
         # and on either side of the edge its colour is not to be relied on: once the things have moved apart, a bit of the one would
         # be seen lying on the other
-        self.sure = 1.0 - (edge | (w > 1.04 * cv2.erode(w, square(3)))).astype(np.float32)
+        self.sure = 1 - (edge | (w > 1.04 * cv2.erode(w, square(3)))).astype(np.float32)
         # (toward its own frame it is trusted less and less, so that nobody sees where it ends)
-        u, v = grid(W, H)
-        self.sure *= 0.02 + 0.98 * smooth(np.minimum(np.minimum(u, W - 1 - u), np.minimum(v, H - 1 - v)) / (0.06 * W), 0.0, 1.0)
+        u, v = (np.minimum(np.arange(k, dtype=np.float32), np.arange(k, dtype=np.float32)[::-1]) for k in (W, H))
+        self.sure *= 0.02 + 0.98 * smooth(np.minimum(u[None, :], v[:, None]) / np.float32(0.06 * W), 0.0, 1.0)
         self.w = np.where(edge & there, n, w)
-        self.look = self.w if there.all() else np.where(there, self.w, 1e6)          # (where nothing was rendered it cannot say)
+        self.look = self.w if there.all() else np.where(there, self.w, np.float32(1e6))          # (where nothing was rendered it cannot say)
 
 
 class Between:
-    """One shot, ready to be asked for any of its frames."""
+    """One shot, ready to be asked for any of its frames, by several threads at a time."""
 
     def __init__(self, folder, name, first, n, keyed, parts, cams, shutter=0.5):
         self.folder, self.keyed, self.cams, self.have, self.shutter = folder, keyed, cams, {}, shutter
         self.close = sorted(keyed + parts) if parts else []
+        self.lock = threading.Lock()
         p = os.path.join(folder, f'walk_{name.split("_")[0]}.npz')
         self.walks = Walks(p, first) if os.path.exists(p) else None
         if self.walks is not None and not len(self.walks.mesh):
@@ -301,9 +234,33 @@ class Between:
                     self.box[k] = near[k]
 
     def key(self, k):
-        if k not in self.have:
-            self.have[k] = Key(self.folder, k, self.cams[k], self.walks, self.box.get(k))
-        return self.have[k]
+        with self.lock:
+            q = self.have.get(k)
+            if q is None:
+                q = self.have[k] = [threading.Lock(), None]
+        with q[0]:                                          # (whoever comes first loads it, the others wait)
+            if q[1] is None:
+                q[1] = Key(self.folder, k, self.cams[k], self.walks, self.box.get(k))
+        return q[1]
+
+    def needs(self, f):
+        """The key frames that frame f is made from."""
+        out = set()
+        for ks in (self.keyed, self.close):
+            i = max([j for j in range(len(ks) - 1) if ks[j] <= f], default=0)
+            out.update(ks[max(i - 1, 0):i + 3])
+        return out
+
+    def forget(self, fs):
+        """Let go of what none of the frames fs needs."""
+        keep = set().union(*(self.needs(f) for f in fs))
+        with self.lock:
+            for k in [k for k in self.have if k not in keep]:
+                del self.have[k]
+            for q in self.have.values():
+                if q[1] is not None and q[1].men is not None:
+                    for f in [f for f in list(q[1].men.at) if f < min(fs) - 1 and f not in keep]:
+                        q[1].men.at.pop(f, None)
 
     def carry(self, k, f, close=False):
         """Key frame k, but for the people, as it would look at frame f: picture, nearness (-1 where it knows nothing), how far each pixel is
@@ -319,108 +276,72 @@ class Between:
 
     def goes(self, k, f):
         """Where the pixels of the walkers of key frame k are seen at frame f: (x, y, nearness)."""
-        key, men = self.key(k), self.key(k).men
-        if f not in men.at:
-            if len(men.at) > 8:
-                men.at.clear()
-            H, W = key.w.shape
-            if men.home is None:
-                men.home = self.walks.where(k, men.who, men.rest, men.moves)
-            shift = (self.walks.where(f, men.who, men.rest, men.moves) - men.home).astype(np.float32)
-            x, y, s = project(camera(key.cam, W), camera(self.cams[f], W), men.u.astype(np.float32), men.v.astype(np.float32), men.w, shift, W, H)
-            men.at[f] = (x, y, np.where(s > 0.02, men.w / np.where(s > 0.02, s, 1), -1.0))
-        return men.at[f]
+        key, men, W = self.key(k), self.key(k).men, self.key(k).w.shape[1]
+        with men.lock:
+            if f not in men.at:
+                a, b, d = camera(key.cam, W), camera(self.cams[f], W), self.walks
+                i, j = k - d.first, f - d.first
+                men.at[f] = warp.goes(men.u, men.v, men.w, men.who, men.rest, men.moves, d.weight[:, i], d.mat[:, i], d.weight[:, j], d.mat[:, j], b[0].T.copy(), *warp.pose(a, b), *key.w.shape[::-1])
+            return men.at[f]
 
     def shown(self, k, other):
         """Which of the walkers' pixels in key frame k can be seen in the other key frame too."""
-        x, y, w = self.goes(k, other)
         o, men = self.key(other), self.key(k).men
-        H, W = o.all.shape
-        i, j = np.rint(x), np.rint(y)
-        ins = np.nonzero((w > 0) & (i >= 0) & (i < W) & (j >= 0) & (j < H))[0]
-        i, j, w, f = i[ins].astype(np.int64), j[ins].astype(np.int64), w[ins], camera(o.cam, W)[2]
-        see = o.all[j, i] < before(w, 0.03, 2 / f)
-        if o.men is not None and len(o.men.u):
-            # where the other shows a walker it must be the same one, and the same place on him: his arm hides his body too
-            q = j * W + i
-            at = np.minimum(np.searchsorted(o.men.flat, q), len(o.men.flat) - 1)
-            somebody = o.men.flat[at] == q
-            size = np.linalg.norm(self.walks.mat[men.who[ins], other - self.walks.first][:, :, :3], axis=1)
-            off = np.linalg.norm((o.men.rest[at] - men.rest[ins]) * size, axis=1)
-            see &= ~somebody | ((o.men.who[at] == men.who[ins]) & (off < 0.05 + 4 / f / np.maximum(w, 1e-4)))
-        out = np.zeros(len(x), bool)
-        out[ins] = see
-        return out
+        x, y, w = self.goes(k, other)
+        with men.lock:
+            if other not in men.seen:
+                f, d, t = camera(o.cam, o.all.shape[1])[2], o.men, self.walks
+                size = np.linalg.norm(t.mat[:, other - t.first, :, :3], axis=1)
+                men.seen[other] = warp.shown(x, y, w, men.who, men.rest, size, f, o.all, *((d.index, d.x0, d.y0, d.who, d.rest) if d else (NOBODY, 0, 0, men.who, men.rest)))
+            return men.seen[other]
 
-    def people(self, k, others, f):
-        """The walkers of key frame k as they are at frame f, a Layer (all 0 where there are none)."""
-        key, men = self.key(k), self.key(k).men
-        H, W = key.w.shape
-        if men is None or not len(men.u):
-            return None
-        x, y, w = self.goes(k, f)
-        too = {o: self.shown(k, o) for o in others}
-        ok = (w > 0) & (x > -1) & (x < W) & (y > -1) & (y < H)
-        o = np.nonzero(ok)[0]
-        o = o[np.argsort(w[o], kind='stable')]
-        xi, yi = np.floor(x[o]).astype(int), np.floor(y[o]).astype(int)
-        near, src = np.full((H + 1) * (W + 1), -1.0, np.float32), np.full((H + 1) * (W + 1), -1, np.int64)
-        one, who = np.empty_like(near), np.empty_like(src)
-        for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
-            at = np.clip(yi + dy, 0, H) * (W + 1) + np.clip(xi + dx, 0, W)
-            one[:] = -1.0
-            one[at], who[at] = w[o], o
-            m = one > near
-            near[m], src[m] = one[m], who[m]
-        near, src = near.reshape(H + 1, W + 1)[:H, :W], src.reshape(H + 1, W + 1)[:H, :W]
-        on = src >= 0
-        s = src[on]
-        mx, my = np.zeros((H, W), np.float32), np.zeros((H, W), np.float32)
-        mx[on], my[on] = x[s] - men.u[s], y[s] - men.v[s]
-        see = {o: np.zeros((H, W), np.float32) for o in others}
-        for o in others:
-            see[o][on] = too[o][s]
+    def people(self, k, bit, f, b):
+        """The walkers of key frame k as they are at frame f, in the part b of the picture, a Layer.  bit: {other key frame: its bit}."""
+        men = self.key(k).men
         g = f + 1 if f < self.keyed[-1] else f - 1
-        x1, y1, _ = self.goes(k, g)
-        way = np.zeros((H, W, 2), np.float32)
-        way[on] = np.stack([x1 - x, y1 - y], -1)[s] * (g - f)
-        near = np.where(on, near, 0)
-        n = cv2.blur(on.astype(np.float32), (3, 3)) * 9
-        gap = ~on & (n > 4.5)                              # cracks, where he comes nearer or turns
-        for a in (mx, my, near, *see.values()):
-            a[gap] = (cv2.blur(a, (3, 3)) * 9)[gap] / n[gap]
-        on |= gap
-        u, v = grid(W, H)
-        mx, my = np.where(on, u - mx, -9), np.where(on, v - my, -9)
-        p = cv2.remap(men.pic, mx, my, cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+        see = np.zeros(len(men.u), np.uint8)
+        for o, i in bit.items():
+            if o != k:
+                see |= self.shown(k, o) << np.uint8(i)
+        near, mx, my, see, way = warp.lay(*self.goes(k, f), men.u, men.v, see, *self.goes(k, g)[:2], np.float32(g - f), b, men.x0, men.y0)
+        p = cv2.remap(men.pic, mx, my, cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT, borderValue=0) * np.float32(1 / 65535)
         sure = cv2.remap(men.sure, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=1)
-        own = None if key.own is None else cv2.remap(key.own, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+        own = None if men.own is None else cv2.remap(men.own, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
         near[p[..., 3] < 0.02] = 0
-        return Layer(np.clip(p[..., :3], 0, 1), np.clip(p[..., 3], 0, 1), sure, near, see, way, own)
+        return Layer(p[..., :3], p[..., 3], sure, near, see, way, own)
 
     def walkers(self, ks, f, least=1e-5):
-        """Everybody who walks, at frame f: (colour times cover, cover, nearness, motion) or None.  ks: {key frame: (its weight, its weight in
-        the part of it that is rendered more often, how far each pixel of frame f lies in that part)}."""
-        P = {k: self.people(k, [o for o in ks if o != k], f) for k in ks}
-        P = {k: p for k, p in P.items() if p is not None}
+        """Everybody who walks, at frame f: (colour times cover, cover, nearness, motion, the part of the picture that these are) or None.
+        ks: {key frame: (its weight, its weight in the part of it that is rendered more often, how far each pixel of frame f lies there)}."""
+        P = [k for k in ks if self.key(k).men is not None and len(self.key(k).men.u)]
         if not P:
             return None
+        H, W = self.key(P[0]).w.shape
+        b = np.array([warp.extent(*self.goes(k, f), W, H) for k in P])
+        b = b[(b[:, 2] > b[:, 0]) & (b[:, 3] > b[:, 1])]
+        if not len(b):
+            return None
+        b = (*(int(v) for v in b[:, :2].min(0)), *(int(v) for v in b[:, 2:].max(0)))
+        at, bit = np.s_[b[1]:b[3], b[0]:b[2]], {k: i for i, k in enumerate(ks)}
+        P = {k: self.people(k, bit, f, b) for k in P}
         top = np.maximum.reduce([p.near for p in P.values()])
-        mine = {k: (p.near > 0) & (before(p.near, 0.05, 4 / camera(self.cams[f], top.shape[1])[2]) >= top) for k, p in P.items()}
+        mine = {k: (p.near > 0) & (before(p.near, 0.05, 4 / camera(self.cams[f], W)[2]) >= top) for k, p in P.items()}
         im, cover, tot, way, have = 0, 0, 0, None, False
         for k, (w, wc, own) in ks.items():
             p = P.get(k)
             on = p.near > 0 if p else np.zeros(top.shape, bool)
-            g = np.where(on, p.sure, 1.0) if p else 1.0
+            g = np.where(on, p.sure, np.float32(1)) if p else np.float32(1)
             if wc > 0 and own is not None:
-                w = w + wc * (np.where(on, p.own, own) if p and p.own is not None else own)
+                w = w + wc * (np.where(on, p.own, own[at]) if p and p.own is not None else own[at])
             g = g * w
             # where another has somebody and this one nobody, or somebody farther off: does it know better, or could it not see him?
             # (it knows better only if all who have him say that it could, there and right beside it; and then it has half a voice)
             lost = (top > 0) & ~mine[k] if p else top > 0
-            seen = np.minimum.reduce([np.where(mine[o], P[o].see[k], 1) for o in P if o != k] or [np.zeros(top.shape, np.float32)])
-            seen = cv2.erode(seen.astype(np.float32), square(3))
-            g = (g * np.where(lost, 0.5 * seen, 1.0) + least).astype(np.float32)
+            seen = np.ones(top.shape, np.uint8) if any(o != k for o in P) else np.zeros(top.shape, np.uint8)
+            for o in P:
+                if o != k:
+                    seen &= np.where(mine[o], P[o].see >> np.uint8(bit[k]) & 1, np.uint8(1))
+            g = (g * np.where(lost, np.float32(0.5) * cv2.erode(seen, square(3)), np.float32(1)) + least).astype(np.float32)
             tot = tot + g
             if p:
                 im, cover = im + p.im * g[..., None], cover + p.cover * g
@@ -428,7 +349,7 @@ class Between:
             on = P[k].near > 0
             way = P[k].way if way is None else np.where((on & ~have)[..., None], P[k].way, way)
             have = on | have
-        return im / tot[..., None], cover / tot, top, way
+        return im / tot[..., None], cover / tot, top, way, at
 
     def ground(self, ks, f, close=False):
         """The scene without the people at frame f, from the key frames of the list ks before and after it: (picture, nearness; with
@@ -439,7 +360,7 @@ class Between:
         # weights of a cubic B-spline: they add up to one, change smoothly, and let about the same amount of noise through at every moment
         wa, wb = (3 * t ** 3 - 6 * t * t + 4) / 6, (-3 * t ** 3 + 3 * t * t + 3 * t + 1) / 6
         A, B = self.carry(a, f, close), self.carry(b, f, close)
-        outer = [(self.carry(ks[j], f, close), p) for j, p in ((i - 1, (1 - t) ** 3 / 6), (i + 2, t ** 3 / 6)) if 0 <= j < len(ks) and p > 1e-3]
+        outer = [(self.carry(ks[j], f, close), p) for j, p in ((i - 1, (1 - t) ** 3 / 6 - 0.008), (i + 2, t ** 3 / 6 - 0.008)) if 0 <= j < len(ks) and p > 0]
         H, W = A[1].shape
         # where the two show different things in one place, the nearer is right if the other key frame could not see it (it lay outside
         # the picture, or behind something)
@@ -448,10 +369,7 @@ class Between:
         # hidden from both: from one of the farther two, or else from what lies round about, the farther things first
         for C, _ in outer:
             warp.borrow(*A[:3], *B[:3], *C[:3])
-        if not close:
-            lost = (A[1] < 0) & (B[1] < 0)
-            if lost.any():
-                mend(A, B, lost)
+        lost = None if close else (A[1] < 0) & (B[1] < 0)
         dif, ka, kb = warp.apart(A[0], A[1], B[0], B[1])
         dif = soft(dif, 1.5)
         pa, pb = (p * soft(cv2.erode(q, square(3)), 1.0) * P[2] + np.float32(1e-4) for p, P, q in ((np.float32(wa), A, ka), (np.float32(wb), B, kb)))
@@ -463,6 +381,8 @@ class Between:
         far += [np.zeros((1, 1, 3), np.float32), np.zeros((1, 1), np.float32)] * (2 - len(outer))
         im, near = warp.mix(A[0], A[1], pa, B[0], B[1], pb, dif, *far)
         if not close:
+            if lost.any():
+                mend(im, np.where(lost, np.float32(0), 1 / (near / max(float(near.max()), 1e-6) + np.float32(0.02)) ** 2), lost)
             return im, near
         s = t * t * (3 - 2 * t)
         know = soft(cv2.erode(ka | kb, square(3)), 1.0)
@@ -472,8 +392,6 @@ class Between:
         ks, cs = self.keyed, self.close
         i = max([j for j in range(len(ks) - 1) if ks[j] <= f], default=0)
         j = max([j for j in range(len(cs) - 1) if cs[j] <= f], default=0)
-        for k in [k for k in self.have if k not in ks[max(i - 1, 0):i + 3] and k not in cs[max(j - 1, 0):j + 3]]:
-            del self.have[k]
         a, b = ks[i], ks[i + 1]
         t = (f - a) / (b - a)
         im, near = self.ground(ks, f)
@@ -483,7 +401,10 @@ class Between:
         if cs and cs[j + 1] - cs[j] < b - a:
             p, q = cs[j], cs[j + 1]
             im2, _, m, op, oq = self.ground(cs, f, True)
-            im = im + (im2 - im) * m[..., None]
+            im2 -= im
+            im2 *= m[..., None]
+            im += im2
+            del im2, m
             s2 = (f - p) / (q - p)
             s2, few = s2 * s2 * (3 - 2 * s2), 1e-3
             who = {k: (few * w, 0, None) for k, (w, _, _) in who.items()}
@@ -493,20 +414,23 @@ class Between:
         if self.walks is not None:
             men = self.walkers(who, f, least)
             if men:
-                see = soft((near < 1.02 * men[2]).astype(np.float32), 0.5)
-                im = im * (1 - men[1] * see)[..., None] + men[0] * see[..., None]
+                at = men[4]
+                see = soft(near[at] < 1.02 * men[2], 0.5)[..., None]
+                cover = men[1][..., None] * see
+                im[at] = im[at] * (1 - cover) + men[0] * see
+                men = (men[3], cover, at)
         # carrying a picture over by fractions of a pixel softens it, and only the key frames themselves would be crisp: a pulse, three
         # times a second.  So every frame is brought to the same share of the sharpness that the key frames have
-        edge = lambda p: cv2.Laplacian(cv2.cvtColor(p.astype(np.float32), cv2.COLOR_BGR2GRAY), cv2.CV_32F).std()
         goal = SHARP * ((1 - t) * self.key(a).edge + t * self.key(b).edge)
-        im = im.astype(np.float32)
-        fine, k, e = im - soft(im, 0.8), 0.0, edge(im)
-        e1 = edge(im + 0.5 * fine)
+        fine, k, e = im - soft(im, 0.8), 0.0, warp.edges(im, im, np.float32(0))
+        e1 = warp.edges(im, fine, np.float32(0.5))
         if e1 > 1.01 * e:
-            k = float(np.clip(0.5 * (goal - e) / (e1 - e), -0.9, 1.2))
-        im = np.clip(im + k * fine, 0, 1)
-        im = self.blur(im, f, near, men and (men[3], men[1] * see)) if self.shutter else im
-        return np.clip(corners(im).on(im), 0, 1)
+            k = np.clip(0.5 * (goal - e) / (e1 - e), -0.9, 1.2)
+        fine *= np.float32(k)
+        im = np.clip(np.add(im, fine, out=im), 0, 1, out=im)
+        im = self.blur(im, f, near, men) if self.shutter else im
+        im = corners(im).on(im)
+        return np.clip(im, 0, 1, out=im)
 
     def blur(self, im, f, near, men):
         """The picture as the open shutter smears it."""
@@ -519,30 +443,17 @@ class Between:
         if far > 1:                                       # what is near sweeps over the edge of what is behind it
             m = warp.way(cv2.dilate(near, square(2 * int(min(far / 2, W / 80)) + 1)), *M, k)
         if men is not None:
-            m += (men[0] * np.float32(self.shutter) - m) * np.clip(men[1], 0, 1)[..., None]
+            way, cover, at = men
+            m[at] += (way * np.float32(self.shutter) - m[at]) * np.clip(cover, 0, 1)
         return warp.smear(im, m, np.float32(0.06 * W))
 
 
-def mend(A, B, lost):
-    """What no key frame has seen, from what lies round about it, the farther things first: gathered in ever coarser pictures, and laid
-    out again from the coarsest."""
-    na, nb = A[1], B[1]
-    n = np.maximum(np.where(na >= 0, na, nb), 0)
-    c = np.where(lost, 0, 1.0 / (n / max(float(n.max()), 1e-6) + 0.02) ** 2).astype(np.float32)
-    p = [np.dstack([np.where((na >= 0)[..., None], A[0], B[0]) * c[..., None], c])]
-    while min(p[-1].shape[:2]) > 8:
-        p.append(cv2.pyrDown(p[-1]))
-    q = p[-1][..., :3] / np.maximum(p[-1][..., 3:], 1e-6)
-    for a in p[-2::-1]:
-        q = cv2.pyrUp(q, dstsize=(a.shape[1], a.shape[0]))
-        k = np.minimum(a[..., 3:] / 0.5, 1)                  # (where this one knows enough, it is finer)
-        q = q * (1 - k) + a[..., :3] / np.maximum(a[..., 3:], 1e-6) * k
-    A[0][lost] = B[0][lost] = np.clip(q[lost], 0, 1)
+NOBODY = np.full((1, 1), -1, np.int32)
 
 
 def before(w, metres, share):
     """The nearness of what stands so much (metres, and a share of the distance) before things of nearness w."""
-    return w / np.maximum(1 - metres * w - share, 0.5)
+    return w / np.maximum(1 - np.float32(metres) * w - np.float32(share), np.float32(0.5))
 
 
 def smooth(a, lo, hi):
@@ -550,43 +461,51 @@ def smooth(a, lo, hi):
     return t * t * (3 - 2 * t)
 
 
-def work(job):
-    src, dst, name, first, length, frames, keyed, parts, cams, shutter = job
-    shot, n = Between(src, name, first, length, keyed, parts, cams, shutter), 0
-    for f in frames:
-        p = os.path.join(dst, f'f_{f:04d}.png')
-        if os.path.exists(p):
-            continue
-        im = shot.frame(f)
+class Pictures:
+    """Where finished frames go: one picture each."""
+
+    def __init__(self, folder):
+        self.folder = folder
+
+    def has(self, f):
+        return os.path.exists(os.path.join(self.folder, f'f_{f:04d}.png'))
+
+    def put(self, f, im):
         # (sixteen bits, so that the film grain added later has smooth night skies to lie on)
-        tmp = p[:-4] + f'.{os.getpid()}.png'
-        cv2.imwrite(tmp, (im * 65535 + 0.5).astype(np.uint16), [cv2.IMWRITE_PNG_COMPRESSION, 1])
-        os.replace(tmp, p)
-        n += 1
-    return n
+        p = os.path.join(self.folder, f'f_{f:04d}.png')
+        cv2.imwrite(p[:-4] + '.part.png', im, [cv2.IMWRITE_PNG_COMPRESSION, 1])
+        os.replace(p[:-4] + '.part.png', p)
+
+    def end(self):
+        pass
 
 
-def pack(folder, s, fps):
-    """All pictures of a finished shot as one all but lossless video, <shot>.mkv, and the pictures gone (at 4K a shot's would take
-    some 25 GB).  render/assemble.py takes either."""
-    at = os.path.join(folder, 'f_%04d.png')
-    span = range(s['first'], s['first'] + s['n'])
-    gone = [f for f in span if not os.path.exists(at % f)]
-    if gone:
-        print(s['name'], 'is not packed:', len(gone), 'frames are missing')
-        return
-    out = os.path.join(folder, s['name'] + '.mkv')
-    subprocess.run(['ffmpeg', '-y', '-v', 'error', '-framerate', str(fps), '-start_number', str(s['first']), '-i', at, '-frames:v', str(s['n']),
-                    '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv444p10le', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '5',
-                    '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', out[:-4] + '.part.mkv'], check=True)
-    n = subprocess.run(['ffprobe', '-v', 'error', '-count_packets', '-select_streams', 'v', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0',
-                        out[:-4] + '.part.mkv'], capture_output=True, text=True, check=True).stdout.strip(' ,\n')
-    if int(n) != s['n']:
-        raise SystemExit(f"{s['name']}: {n} of {s['n']} frames in the video, the pictures are kept")
-    os.replace(out[:-4] + '.part.mkv', out)
-    for f in span:
-        os.remove(at % f)
-    print(f"[between] {out}: {os.path.getsize(out) / 1e6:.0f} MB", flush=True)
+class Video:
+    """Or a shot as one all but lossless video, <shot>.mkv (as pictures, a shot at 4K takes some 25 GB).  render/assemble.py takes either."""
+
+    def __init__(self, folder, s, fps, W, H):
+        self.out, self.n, self.said = os.path.join(folder, s['name'] + '.mkv'), 0, s['n']
+        self.to = subprocess.Popen(['ffmpeg', '-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'bgr48le', '-s', f'{W}x{H}', '-framerate', str(fps), '-i', '-',
+                                    '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv444p10le', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '5',
+                                    '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', self.out[:-4] + '.part.mkv'], stdin=subprocess.PIPE)
+
+    def has(self, f):
+        return False
+
+    def put(self, f, im):
+        self.to.stdin.write(memoryview(im).cast('B'))
+        self.n += 1
+
+    def end(self):
+        self.to.stdin.close()
+        if self.to.wait():
+            raise SystemExit(f'{self.out}: ffmpeg has failed')
+        n = subprocess.run(['ffprobe', '-v', 'error', '-count_packets', '-select_streams', 'v', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0',
+                            self.out[:-4] + '.part.mkv'], capture_output=True, text=True, check=True).stdout.strip(' ,\n')
+        if int(n) != self.n or self.n != self.said:
+            raise SystemExit(f'{self.out}: {n} frames in the video, {self.n} made, {self.said} wanted')
+        os.replace(self.out[:-4] + '.part.mkv', self.out)
+        print(f"[between] {self.out}: {os.path.getsize(self.out) / 1e6:.0f} MB", flush=True)
 
 
 def main():
@@ -597,7 +516,7 @@ def main():
     ap.add_argument('--shots', default='')
     ap.add_argument('--frames', default='')
     ap.add_argument('--shutter', type=float, default=0.5, help='part of the time between two frames that the shutter is open (0: no blur)')
-    ap.add_argument('--pack', action='store_true', help='make each finished shot one all but lossless video and delete its pictures')
+    ap.add_argument('--pack', action='store_true', help='make each shot one all but lossless video instead of pictures')
     a = ap.parse_args()
     meta = json.load(open(os.path.join(a.keys, 'shots.json')))
     cams = {int(k): v for k, v in json.load(open(os.path.join(a.keys, 'camera.json'))).items()}
@@ -617,21 +536,32 @@ def main():
             print(s['name'], 'has', len(keyed), 'key frames: left out')
             continue
         fs = [f for f in span if keyed[0] <= f <= keyed[-1] and lo <= f <= hi]
-        if len(fs) < s['n'] and not a.frames:
-            print(s['name'], f'covered from {keyed[0]} to {keyed[-1]} of {span[0]}-{span[-1]}')
-        jobs.append((s, [(a.keys, a.out, s['name'], s['first'], s['n'], fs[k:k + 32], keyed, parts, cams, a.shutter) for k in range(0, len(fs), 32)]))
+        whole = len(fs) == s['n']
+        if not whole and not a.frames:
+            print(s['name'], f'covered from {keyed[0]} to {keyed[-1]} of {span[0]}-{span[-1]}' + (': no video of it' if a.pack else ''))
+        jobs.append((s, fs, keyed, parts, a.pack and whole))
     meta.update(step=1, keys=0)
     with open(os.path.join(a.out, 'shots.json'), 'w') as fh:
         json.dump(meta, fh, indent=1)
-    t0, n = time.time(), 0
-    total = sum(len(j[5]) for _, js in jobs for j in js)
-    with Pool(a.jobs) as pool:
-        for s, js in ([(s, js) for s, js in jobs] if a.pack else [(None, [j for _, js in jobs for j in js])]):
-            for k in pool.imap_unordered(work, js):
-                n += k
-                print(f'[between] {n} of {total} frames, {time.time() - t0:.0f}s', flush=True)
-            if s:
-                pack(a.out, s, meta['fps'])
+    t0, n, total = time.time(), 0, sum(len(j[1]) for j in jobs)
+    with ThreadPoolExecutor(a.jobs) as pool:
+        for s, fs, keyed, parts, video in jobs:
+            shot = Between(a.keys, s['name'], s['first'], s['n'], keyed, parts, cams, a.shutter)
+            H, W = nearness(a.keys, keyed[0]).shape
+            to = Video(a.out, s, meta['fps'], W, H) if video else Pictures(a.out)
+            fs, busy = deque(f for f in fs if not to.has(f)), deque()
+            made = lambda f: np.rint(shot.frame(f) * 65535).astype(np.uint16)
+            while fs or busy:
+                while fs and len(busy) <= a.jobs:            # (one more than are being made, so that nobody waits)
+                    f = fs.popleft()
+                    busy.append((f, pool.submit(made, f)))
+                shot.forget([f for f, _ in busy])
+                f, r = busy.popleft()
+                to.put(f, r.result())
+                n += 1
+                if n % 32 == 0 or not (fs or busy):
+                    print(f'[between] {n} of {total} frames, {time.time() - t0:.0f}s', flush=True)
+            to.end()
 
 
 if __name__ == '__main__':

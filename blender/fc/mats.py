@@ -1456,10 +1456,12 @@ def m_imperial_path(name):
     # polished by feet down the middle, some stones more than others; in the hollows a skin of ice, dark, that gives back the lanterns
     polish = M_('MULTIPLY', b.maprange(r2, 0.2, 1.0, 0.2, 0.8), b.maprange(n, 0.38, 0.62, 0.0, 1.0))
     rough = b.mixf(polish, 0.76, 0.52)
-    ice = M_('MULTIPLY', b.maprange(M_('ADD', b.noise(b.vmath('MULTIPLY', pos, (1.0, 0.55, 1.0)), 0.62, 4, 0.6), M_('MULTIPLY', M_('SUBTRACT', r3, 0.5), 0.09)), 0.57, 0.68, 0.0, 1.0, 'SMOOTHSTEP'),
-             b.maprange(ed, 0.0, 0.05, 0.35, 1.0))
+    # (in rags and islands, trodden dull again here and there: a whole smooth sheet gave back the lanterns far ahead as one pale beam)
+    rag = b.noise(b.vmath('MULTIPLY', pos, (1.0, 0.7, 1.0)), 5.2, 5, 0.72)
+    ice = M_('MULTIPLY', b.maprange(M_('ADD', M_('ADD', b.noise(b.vmath('MULTIPLY', pos, (1.0, 0.55, 1.0)), 0.62, 3, 0.55), M_('MULTIPLY', M_('SUBTRACT', rag, 0.5), 0.55)), M_('MULTIPLY', M_('SUBTRACT', r3, 0.5), 0.03)), 0.585, 0.655, 0.0, 1.0, 'SMOOTHSTEP'),
+             b.maprange(ed, 0.0, 0.05, 0.2, 1.0))
     c = b.mixc(M_('MULTIPLY', ice, 0.4), c, (0.13, 0.135, 0.145))
-    rough = b.mixf(ice, rough, 0.27)
+    rough = b.mixf(M_('MULTIPLY', ice, 0.8), rough, b.maprange(b.noise(pos, 13.0, 3, 0.6), 0.36, 0.66, 0.24, 0.46))
     # (arrises knocked off here and there, most at the corners)
     corner = b.maprange(M_('MAXIMUM', ex, ey), 0.0, 0.22, 1.0, 0.0)
     chip = M_('MULTIPLY', b.maprange(b.noise(pos, 5.5, 3, 0.6), 0.56, 0.7, 0.0, 1.0), M_('ADD', 0.022, M_('MULTIPLY', corner, 0.05)))
