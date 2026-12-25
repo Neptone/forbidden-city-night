@@ -339,6 +339,10 @@ def haze_group(fresh=False):
     out = b.maprange(b.math('MAXIMUM', b.math('SUBTRACT', ax, 376.0), b.math('SUBTRACT', ay, 480.0)), -30.0, 260.0, 0.0, 1.0, 'SMOOTHSTEP')
     south = b.math('MULTIPLY', b.math('LESS_THAN', pos[1], -470.0), b.math('GREATER_THAN', pos[1], -1950.0))
     out = b.math('MULTIPLY', out, b.mixf(south, 1.0, b.maprange(ax, 70.0, 300.0, 0.0, 1.0, 'SMOOTHSTEP')))
+    # (by the end of the night it has crept into the courts as well: seen from the hill to the north, before daybreak, it lies thinly
+    # between the halls and sets each off from the next)
+    yc = b.math('ADD', pos[1], b.math('MULTIPLY', b.sep(b.geom('Incoming'))[1], D))
+    out = b.math('MAXIMUM', out, b.maprange(yc, 540.0, 640.0, 0.0, 0.42))
     lie = b.maprange(b.noise(p2, 0.62, 5, 0.6, dims='2D'), 0.36, 0.66, 0.12, 1.9, 'SMOOTHSTEP')
     lie = b.math('MULTIPLY', b.math('MULTIPLY', lie, out), b.math('MULTIPLY', b.maprange(zc, 14.0, 45.0, 0.0, 1.0, 'SMOOTHSTEP'), b.maprange(D, 1500.0, 4500.0, 1.0, 0.25)))
     tm = b.math('MULTIPLY', b.math('MULTIPLY', D, 0.001), b.math('MULTIPLY', b.math('MULTIPLY', mist, layer(6.5)), lie))
@@ -443,7 +447,7 @@ SNOW_MOON, SNOW_FAINT, SNOW_LAMP = (0.76, 0.9, 1.18), (1.08, 0.97, 0.8), (1.0, 0
 SNOW_SHADE = (0.4, 0.8, 1.72)                                         # snow the moon does not reach, under the open sky: blue beside its silver
 SNOW_OWN = (0.03, 0.24, 0.7)                                          # an eye that looks at a lamp's pool sees less of the moonlight in it: by the last figure where the pool is strong
 SNOW_WARM = (0.04, 0.28)                                              # how much lamplight counts as weak, and as strong
-SNOW_RATIO = (0.5, 0.82)                                              # and where it outshines the moon by this share, it is seen as lamplight however weak
+SNOW_RATIO = (0.3, 0.92)                                              # and where it outshines the moon by this share, it is seen as lamplight however weak
 SNOW_DIM = (0.02, 0.15, 0.25)                                            # (but less so the weaker it is: a glimmer of orange in deep shade is brown, and snow turns to earth)
 SNOW_KNEE = (0.10, 0.09)                                               # above the first figure lamplight is held back in the same way: a pool is never as bright as its flame, and still falls off and carries shadows
 SNOW_TOE = (0.3, 0.0, 0.12)                                           # of the weakest only this share is seen, all of it from the last figure on

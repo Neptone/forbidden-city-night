@@ -915,6 +915,20 @@ def populate(root, Y):
     for (x, y, kind) in ((-19.6, -690.6, 10), (-24.4, -680.0, 13), (-8.9, -678.8, 3), (-14.8, -668.6, 12), (-24.0, -667.4, 4), (-9.4, -663.6, 2), (-30.6, -671.5, 6),
                          (13.4, -686.0, 11), (8.2, -676.4, 4), (20.0, -681.6, 12), (14.6, -669.8, 13), (26.4, -673.5, 0), (10.6, -662.6, 8), (29.0, -688.5, 6)):
         stand(x, y, kind)
+    # A few hundred people have been moving about here since dusk: between the groups, too, the snow is trodden over - thickest toward
+    # the mountain and along the lanes, whole only at the edges of the square.  (With a patch under every group and a line between
+    # them, the square was a diagram of dots and strokes on untouched snow.)
+    rm = rng(5150)
+    for _ in range(330):
+        x, y = rm.uniform(-41, 41), rm.uniform(-724, -636)
+        full = (1.0 - 0.75 * max(0.0, (abs(x) - 24.0) / 17.0)) * (0.62 + 0.38 * (y + 724.0) / 88.0)
+        if rm.random() < full and abs(x) > 4.6:
+            FOOTFALL.append(('spot', float(x), float(y), float(rm.uniform(1.3, 3.6)), float(rm.uniform(0.22, 0.52) * full)))
+    for _ in range(150):                                         # and on its other side, toward the gate
+        x, y = rm.choice([-1, 1]) * rm.uniform(5.5, 27.0), rm.uniform(-604, -509)
+        full = 1.0 - 0.7 * max(0.0, (abs(x) - 15.0) / 12.0)
+        if rm.random() < full:
+            FOOTFALL.append(('spot', float(x), float(y), float(rm.uniform(1.2, 3.2)), float(rm.uniform(0.2, 0.46) * full)))
     # The best places are close under the mountain: there they stand shoulder to shoulder in a crescent round its south side,
     # five or six deep before the middle, thinning out toward the wings, on snow that is trodden to a crust
     arc = lambda q, k: (18.0 * k * math.sin(q), -628.0 - (9.5 * k + 3.0) * math.cos(q))                              # noqa: E731
@@ -988,7 +1002,7 @@ def populate(root, Y):
     G += way
     Gy += [math.pi / 2 if x < 0 else 1.5 * math.pi for (x, _, _) in way]      # facing the imperial way
     # and before the 皇極殿: a pair at the foot of the great stair, a pair by the steps up to the porch
-    for (x, y, z, t) in ((-7.9, -156.4, 0.0, 0.1), (7.7, -156.0, 0.0, -0.15), (-5.6, -120.7, 8.13, -0.95), (5.4, -120.2, 8.13, 0.35)):          # (on the terrace with their faces half to the lamp)
+    for (x, y, z, t) in ((-7.9, -156.4, 0.0, 0.1), (7.7, -156.0, 0.0, -0.15), (-5.6, -120.7, 8.13, -0.95), (8.1, -121.3, 8.13, 0.35)):          # (on the terrace with their faces half to the lamp)
         G.append((x, y, z))
         Gy.append(t)
     guards(C, 'Guards', G, Gy)

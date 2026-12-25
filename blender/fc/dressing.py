@@ -240,8 +240,8 @@ LIGHT_COLORS = {'red': (1.0, 0.53, 0.145), 'yellow': (1.0, 0.58, 0.26), 'white':
 LIGHT_SCALE = 1.0  # global multiplier (set by build for engine/exposure)
 
 
-def light_rig(name, P, coll_, color=(1.0, 0.4, 0.18), power=120.0, radius=0.25):
-    """Point lights at P via vertex instancing (one light datablock, many instances)."""
+def light_rig(name, P, coll_, color=(1.0, 0.4, 0.18), power=120.0, radius=0.25, frame=0):
+    """Point lights at P via vertex instancing (one light datablock, many instances).  frame: the corners of the lantern about them."""
     P = np.asarray(P, float).reshape(-1, 3)
     if len(P) == 0 or power <= 0:
         return None
@@ -262,10 +262,50 @@ def light_rig(name, P, coll_, color=(1.0, 0.4, 0.18), power=120.0, radius=0.25):
         L.use_soft_falloff = True
     except Exception:
         pass
+    if frame:
+        framed(L, frame)
     lo = bpy.data.objects.new(name + '_L', L)
     coll_.objects.link(lo)
     lo.parent = par
     return par
+
+
+def framed(L, n=6, dark=0.5, under=0.72):
+    """The lantern's own shadow: the n posts of its frame stand between the candle and the world, and its floor under it.  (Drawn
+    into the light itself, by direction: the frame's mesh, a hand from a source as wide as the silk, threw nothing but blots.)"""
+    try:
+        L.use_nodes = True
+    except Exception:
+        pass
+    nt = L.node_tree
+    nt.nodes.clear()
+    N = nt.nodes
+
+    def m(op, a, b=0.0, c=0.0):
+        q = N.new('ShaderNodeMath')
+        q.operation = op
+        for i, v in enumerate((a, b, c)):
+            if hasattr(v, 'node'):
+                nt.links.new(v, q.inputs[i])
+            else:
+                q.inputs[i].default_value = v
+        return q.outputs[0]
+
+    def ramp(v, a, b, lo, hi):
+        q = N.new('ShaderNodeMapRange')
+        q.interpolation_type = 'SMOOTHSTEP'
+        nt.links.new(v, q.inputs['Value'])
+        for k, w in (('From Min', a), ('From Max', b), ('To Min', lo), ('To Max', hi)):
+            q.inputs[k].default_value = w
+        return q.outputs[0]
+    s = N.new('ShaderNodeSeparateXYZ')
+    nt.links.new(N.new('ShaderNodeTexCoord').outputs['Normal'], s.inputs[0])
+    turn = m('FRACT', m('ADD', m('MULTIPLY', m('ARCTAN2', s.outputs[1], s.outputs[0]), n / (2 * math.pi)), n + 0.25))
+    off = m('MULTIPLY', m('ABSOLUTE', m('SUBTRACT', turn, 0.5)), 360.0 / n)                 # degrees from the nearest post
+    post = ramp(off, 1.6, 5.6, 1.0 - dark, 1.0)
+    out, em = N.new('ShaderNodeOutputLight'), N.new('ShaderNodeEmission')
+    nt.links.new(m('MULTIPLY', post, ramp(s.outputs[2], -0.93, -0.8, under, 1.0)), em.inputs['Strength'])
+    nt.links.new(em.outputs[0], out.inputs[0])
 
 
 def unmet(L):
@@ -311,7 +351,8 @@ def hang(name, P, coll_, kind='gongdeng', color='red', scale=1.0, seed=0, yaw=No
     centre = P + np.array([0, 0, -0.68 if kind == 'gongdeng' else -0.5]) * scale
     pw = np.broadcast_to(np.asarray(power, float), (len(P),))          # (one candle for all, or each his own)
     for i, w in enumerate(np.unique(pw)):
-        light_rig(name if i == 0 else f'{name}_{i}', centre[pw == w], coll_, LIGHT_COLORS.get(color, (1, 0.4, 0.18)), float(w), 0.22 * scale)
+        light_rig(name if i == 0 else f'{name}_{i}', centre[pw == w], coll_, LIGHT_COLORS.get(color, (1, 0.4, 0.18)), float(w), 0.22 * scale,
+                  frame=6 if kind in ('gongdeng', 'huagai') else 0)
     return ob
 
 
@@ -320,9 +361,12 @@ def door_lanterns(name, P, coll_, scale=0.95, drop=1.6, seed=0, power=60.0, colo
     P = np.asarray(P, float).reshape(-1, 3)
     mb = MB()
     for (x, y, z) in P:
-        cyl(mb, (x, y, z - drop - 0.05), 0.014, drop + 0.05, n=5, mat=0)
-        cyl(mb, (x, y, z - 0.05), 0.07, 0.05, n=8, mat=0)
-    mb.obj(name + '_cords', [mats.mat('wood_dark')], coll_)
+        # (a gilt chain from a boss in the crown: a dark cord was lost against the leaves, and the lantern floated)
+        cyl(mb, (x, y, z - drop - 0.05), 0.026, drop + 0.05, n=6, mat=0)
+        for k in range(int(drop / 0.24)):
+            parts._ball(mb, (x, y, z - 0.18 - 0.24 * k), (0.05, 0.05, 0.075), 0, n=8, m=5)
+        cyl(mb, (x, y, z - 0.09), 0.17, 0.09, n=14, mat=0)
+    mb.obj(name + '_cords', [mats.mat('gold')], coll_)
     return hang(name, P - np.array([0, 0, drop + 1.4 * scale]), coll_, 'gongdeng', color, scale, seed, yaw=0.0, power=power, gain=gain)
 
 
@@ -553,10 +597,12 @@ def streamer(mb, x, y, z, w, L, yaw, r, col=(0.4, 0.235, 0.05), edge=(0.2, 0.024
                   0.2 * np.sin(2 * math.pi * (5.1 * U + 1.3 * V) + f[2])) * deep
     # the cloth keeps its width, so where it folds it draws in
     half = w / 2 * (1 - 1.35 * amp / 0.117 * 0.3)
-    way = 1.0 if math.sin(f[3]) > 0 else -1.0                # (never quite still: the foot of it drifts out and back on what wind there is)
-    sway = way * (0.38 + 0.3 * abs(math.sin(f[3]))) * V ** 1.8 + 0.2 * V * np.sin(4.6 * V + f[4])
-    swing = (0.2 + 0.28 * abs(math.cos(f[5]))) * V ** 1.6 * (1.0 if math.cos(f[5]) > 0 else -1.0) + 0.12 * V * np.sin(6.0 * V + f[2])
-    twist = 0.55 * V * np.sin(2.3 * V + f[1])
+    # never quite still: what wind there is comes from the north-west, bellies it out and carries its foot off to the south-east, as it
+    # does with the lanterns on the same mast; the foot turns a little on itself
+    along, out = 0.72 * c - 0.69 * s_, -0.72 * s_ - 0.69 * c
+    sway = out * (0.75 + 0.35 * abs(math.sin(f[3]))) * V ** 1.7 + 0.22 * V * np.sin(4.6 * V + f[4])
+    swing = along * (0.6 + 0.35 * abs(math.cos(f[5]))) * V ** 1.5 + 0.15 * V * np.sin(5.2 * V + f[2])
+    twist = 0.95 * V ** 1.3 * np.sin(2.3 * V + f[1])
     p, q = (U - 0.5) * 2 * half, fold
     P = W(p * np.cos(twist) - q * np.sin(twist) + swing, p * np.sin(twist) + q * np.cos(twist) + sway, -L * V)
     # three tails: the hem cut up between the points

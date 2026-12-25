@@ -100,6 +100,13 @@ if piece == 'bank':                           # the shovelled banks along a swep
     banks.bank(mb, 3.5, -648.0, -600.0, 0.0, 0, seed=int(kw.get('seed', 4)), lumps=L, close=[(-646.0, -615.0)])
     mb.obj('T_bank', [mats.mat('snow_bank')], C)
     banks.clods('T_clods', L, C)
+if piece == 'way':                            # the swept stone way on the axis, a lantern hung over it and a pair of posts beside it
+    from fc import site
+    mb = core.MB()
+    site.paving(mb, -3.6, -660.0, 3.6, -560.0, 0.03, 0)
+    mb.obj('T_way', [mats.mat('imperial_path')], C)
+    dressing.hang('Over', np.array([[0.0, -626.0, 6.2]]), C, 'gongdeng', 'red', 1.35, 3, power=120.0, cord=4.0)
+    dressing.lamp_posts('Lp', [(-5.6, -632.0, 0.0), (5.6, -616.0, 0.0)], 0.0, C, seed=3, scale=0.85, power=np.array([40.0, 40.0]))
 if piece == 'carving':                        # a lantern post, a length of balustrade with its spouts
     from fc import parts, site
     dressing.lamp_posts('Lp', [(-1.6, -628.0, 0.0)], [-math.pi / 2 - 0.5], C, seed=3, scale=0.85)

@@ -425,9 +425,14 @@ class Roof:
         cosy = float(np.clip((run - 1.6) / 3.4, 0.3, 1.0))           # (a low roof between walls: the wind hardly got at it, and what it bared is narrow)
         soft = rg.uniform(0.4, 0.75) * small * cosy                 # over how long a stretch the layer thins out
         q, whole, strip = rg.random(), False, 99.0                  # strip: how far beyond the edge the channels are still white (m)
-        if self.shelter > 0.4:
+        # (the short slopes at the ends are cut to a wedge by their hips: a bare corner above a ragged edge there does not look like
+        # wind at all but like a scrap of torn paper.  They keep their snow, up to the ridge tiles all round)
+        ends = face in (2, 3) and k not in ('xuanshan', 'yingshan') and uh < 24.0
+        if self.shelter > 0.4 and not ends:
             edge = run - self.shelter * (rg.uniform(0.3, 0.7) if lee > 0 else rg.uniform(0.12, 0.42)) + wave(0.04 * self.shelter, 12.0, 60.0) + steps(0.07 * small, 0.6, 3.0)
             strip = rg.uniform(0.15, 0.4) * small
+        elif ends:
+            edge, whole = np.full(len(U), run + 9.0), True
         elif q < (0.3 if lee > 0.3 else 0.14) + 0.5 * (1 - cosy) or run < 1.2:
             edge, whole = np.full(len(U), run + 9.0), True          # whole to the ridge
         elif q < 0.93:
@@ -442,7 +447,7 @@ class Roof:
             edge, whole = np.where(dip < 1.0, np.minimum(np.minimum(edge, run), low + (run - low) * dip * dip * (3 - 2 * dip) + 9.0 * (dip >= 1.0)), edge), False
         lo = np.zeros(len(U))
         # short lengths of the overhanging lip that broke away
-        for _ in range(rg.poisson(uh / 13.0)):
+        for _ in range(rg.poisson(uh / (40.0 if ends else 13.0))):
             wd, uc = rg.uniform(0.2, 0.9) * small, rg.uniform(-uh, uh)
             lo = np.where(np.abs(U - uc) < wd, np.maximum(lo, rg.uniform(0.1, 0.3) * small + steps(0.05 * small, 0.3, 0.8)), lo)
         # the hips: the snow runs in under the ridge tiles there
@@ -463,7 +468,7 @@ class Roof:
         # The layer creeps on the glaze.  Where it hangs from a line of nails higher up it has torn: long shallow crescents, a hand
         # or two wide in the middle, the tiles bare in them, most of them in the lower half of the slope.
         torn = []
-        if not self.lod and run > 2.6 and self.shelter <= 0.4:
+        if not self.lod and run > 2.6 and self.shelter <= 0.4 and not ends:
             for _ in range(min(4, rg.poisson(0.02 * uh * min(run, 9.0) ** 0.5 + 0.2))):
                 wd = rg.uniform(0.9, 3.4) * min(1.0, run / 5.0 + 0.3)
                 uc, dc = rg.uniform(-0.86, 0.86) * uh, run * float(rg.choice([rg.uniform(0.1, 0.4), rg.uniform(0.1, 0.4), rg.uniform(0.5, 0.82)]))

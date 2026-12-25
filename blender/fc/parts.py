@@ -740,9 +740,12 @@ def tread_snow(mb, cx, y_top, z0, z1, width, run=0.32, rise=0.15, direction=-1, 
             lay = (rnd[iy, ix] * (1 - fx) + rnd[iy, ix + 1] * fx) * (1 - fy) + (rnd[iy + 1, ix] * (1 - fx) + rnd[iy + 1, ix + 1] * fx) * fy
             lay = lay + 0.3 * (_noise1(r, x, 0.3) - 0.5)
             if lane is None:                                             # the feet that went up it, some in a line, others where they liked
-                c = mid + 0.17 * (xb - xa) * math.sin(wob[0]) + 0.12 * math.sin(0.9 * i + wob[1]) + (0.11 if i % 2 else -0.11)
-                k = k * (0.2 + 0.8 * smoothstep(0.1, 0.2, np.abs(x - c) + 0.05 * (_noise1(r, x, 0.2) - 0.5)))
-                k = k * (0.35 + 0.65 * smoothstep(0.2, 0.5, lay))
+                # (a way as wide as two people passing, trodden thin; beside it every tread keeps its whole, clean-lipped slab)
+                c = mid + 0.06 * (xb - xa) * math.sin(wob[0]) + 0.16 * math.sin(0.35 * i + wob[1])
+                off = np.abs(x - c) + 0.3 * (_noise1(r, x, 0.5) - 0.5) + edge[i, 0] * 0.5
+                foot = smoothstep(0.1, 0.17, np.abs(x - c - (0.24 if i % 2 else -0.24)) + 0.05 * (_noise1(r, x, 0.2) - 0.5))
+                k = k * (0.16 + 0.84 * smoothstep(0.55, 0.95, off)) * (0.45 + 0.55 * foot)
+                k = k * (0.8 + 0.2 * smoothstep(0.2, 0.5, lay))
             else:                                                        # swept to a ragged margin
                 room = (xb - xa) / 2 - lane
                 m = np.abs(x - mid) - lane + np.where(x < mid, edge[i, 0], edge[i, 1]) * min(1.0, room / 0.45) + 0.42 * (_noise1(r, x, 0.45) - 0.5)

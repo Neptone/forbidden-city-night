@@ -119,9 +119,9 @@ def m_lamp_smoke(name):
     fade = b.math('MULTIPLY', b.math('POWER', b.math('SUBTRACT', 1.0, t), 1.7), b.maprange(t, 0.0, 0.05, 0.4, 1.0, 'SMOOTHSTEP'))
     e = b.n('ShaderNodeEmission')
     b.link(b.mixc(b.maprange(t, 0.02, 0.42, 0.0, 1.0, 'SMOOTHSTEP'), (1.0, 0.63, 0.35), (0.38, 0.47, 0.62)), e.inputs['Color'])      # warm over the lamps, grey by moonlight above
-    b.link(b.math('ADD', 0.03, b.math('MULTIPLY', b.math('POWER', b.math('SUBTRACT', 1.0, t), 1.5), 0.3)), e.inputs['Strength'])
+    b.link(b.math('ADD', 0.03, b.math('MULTIPLY', b.math('POWER', b.math('SUBTRACT', 1.0, t), 2.2), 0.42)), e.inputs['Strength'])
     mx = b.n('ShaderNodeMixShader')
-    b.link(env.veil(b, b.math('MULTIPLY', b.math('MULTIPLY', core, torn), b.math('MULTIPLY', fade, 0.26))), mx.inputs[0])
+    b.link(env.veil(b, b.math('MULTIPLY', b.math('MULTIPLY', core, torn), b.math('MULTIPLY', fade, 0.36))), mx.inputs[0])
     b.link(b.n('ShaderNodeBsdfTransparent', Color=(1, 1, 1, 1)).outputs[0], mx.inputs[1])
     b.link(e.outputs[0], mx.inputs[2])
     b.out(mx.outputs[0])
@@ -633,14 +633,15 @@ def _lanterns(name, x, y, C, r):
     """Few and large, not a scatter of sparks: under the eave of every terrace the great lanterns, one between each two
     screens; at the ends two rows of ball, gourd and gauze ones; small lamps standing along the railings."""
     by, LP, LM, LF, n = {}, [], [], [], 0
-    hue = {'gongdeng': ('red',), 'huagai': ('red', 'white', 'red', 'yellow'), 'lotus': ('white', 'red', 'white')}
+    hue = {'gongdeng': ('red', 'red', 'yellow'), 'huagai': ('red', 'white', 'red', 'yellow'), 'lotus': ('white', 'red', 'white')}
     for k, (kind, s, X) in GREAT.items():
         z = STAGES[k][3] - 0.2 - 0.22 * s
         for sg in (-1, 1):
             for j, px in enumerate(X):
                 for sx in ((-1, 1) if px else (1,)):
                     q = (x + sx * px + r.normal(0, 0.04), y + sg * front(k, px, 0.42), z + r.normal(0, 0.03))
-                    s_ = round(s * (1.2 if (k == 2 and px == 0.0) else 1.0), 2)
+                    # (big and small by turns, the biggest in the middle: all of a size and evenly spaced they were rows of bulbs)
+                    s_ = round(s * ((1.42, 0.8, 1.18, 0.7)[j] if k != 2 else (1.5, 0.78, 1.2, 0.86)[j]), 2)
                     by.setdefault((kind, hue[kind][(j + (sx > 0)) % len(hue[kind])], s_), []).append((*q, _burn(r)))
                     LP.append((q[0], q[1] + sg * 0.32, q[2] - 0.8 * s))
         # the ends
@@ -672,7 +673,7 @@ def _lanterns(name, x, y, C, r):
                 LP.append((x + sx * px, y + sg * (b0 + 1.1), h0 - 1.9))
         for px in (4.1, 7.35, 9.45, 11.75, 13.6):
             for sx in (-1, 1):
-                by.setdefault(('tong' if px in (7.35, 9.45) else 'fish', 'red' if px != 11.75 else 'yellow', float(r.choice([0.5, 0.62, 0.84]))), []).append((x + sx * px, y + sg * (b0 + 0.7), h0 - 0.75, _burn(r)))
+                by.setdefault(('tong' if px in (7.35, 9.45) else 'fish', 'red' if px != 11.75 else 'yellow', float(r.choice([0.55, 0.8, 1.1]))), []).append((x + sx * px, y + sg * (b0 + 0.7), h0 - 0.75, _burn(r)))
                 n += 1
     n = 0
     for (kind, c, s), P in sorted(by.items()):
