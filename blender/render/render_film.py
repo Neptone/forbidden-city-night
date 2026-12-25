@@ -16,6 +16,8 @@ Options
                    the frames between from them, the paths of the camera and of everyone who walks being known
   --unseen X       with --keys: where one key frame shows more than this share of the picture that the one before could not see
                    (default 0.12; the camera passing close over a roof), render another half way, and so on down to every other frame
+  --men N          with --keys: where people walk near the camera, render between two key frames every Nth frame too, but only the part
+                   of the picture round them (part_####.json says which).  The camera's way changes little in a second, a stride much
   --format PNG|EXR 16-bit PNG (default) or half-float EXR
   --rebake         take the camera path, light and grade of every shot from fc/shots.py and fc/look.py as they are now, not as
                    they were when the .blend was built
@@ -33,6 +35,7 @@ A shots.json describing the edit is written next to the frames for render/assemb
 """
 import sys
 import os
+import glob
 import json
 import argparse
 import subprocess
@@ -61,6 +64,7 @@ def args_():
     ap.add_argument('--step', type=int, default=1)
     ap.add_argument('--keys', type=int, default=0)
     ap.add_argument('--unseen', type=float, default=0.12)
+    ap.add_argument('--men', type=int, default=0)
     ap.add_argument('--format', default='PNG')
     ap.add_argument('--stale', type=float, default=60.0)
     ap.add_argument('--whole', action='store_true')
@@ -72,6 +76,8 @@ def args_():
     a = ap.parse_args(argv)
     w, h = (int(v) for v in a.res.lower().split('x'))
     a.strips = a.strips or (-(-w * h // 3000000) if a.device == 'CPU' else 1)
+    if a.men and a.keys:
+        a.strips = max(a.strips, 2)                     # (a part is graded in the whole picture's place, which only the strips' way can)
     return a
 
 
@@ -212,6 +218,11 @@ def taken(a, f, ext):
     """Is frame f there already, or claimed (by an empty file) by someone who is rendering it?  What a run that was cut short
     has left unfinished is cleared away."""
     p = os.path.join(a.out, f'f_{f:04d}.{ext}')
+    if strips.part(a.out, f):                           # (a part of it only, from a run with other key frames)
+        for c in ('f', 'z', 'i', 'a', 'r', 'raw', 'part'):
+            for q in glob.glob(os.path.join(a.out, f'{c}_{f:04d}[._]*')):
+                os.remove(q)
+        return False
     data = not a.keys or all(os.path.exists(os.path.join(a.out, f'{c}_{f:04d}.exr')) for c in 'iz')
     if a.strips > 1 and data and strips.there(a.out, f, a.strips):          # (only its grade is missing)
         return True
@@ -227,13 +238,40 @@ def taken(a, f, ext):
 def to_grade(a, e, ext):
     """The frames of a shot that lie there in strips."""
     ps = {f: os.path.join(a.out, f'f_{f:04d}.{ext}') for f in range(e['first'], e['first'] + e['n'])}
-    return [f for f, p in ps.items() if a.strips > 1 and strips.there(a.out, f, a.strips) and not (os.path.exists(p) and os.path.getsize(p))]
+    fs = [f for f, p in ps.items() if a.strips > 1 and strips.there(a.out, f, a.strips) and not (os.path.exists(p) and os.path.getsize(p))]
+    return sorted(fs, key=lambda f: (strips.part(a.out, f) is None, f))        # (parts first: they need the whole ones beside them)
+
+
+def keyed(a, span):
+    """The whole key frames of a shot that are there."""
+    return [f for f in span if os.path.exists(os.path.join(a.out, f'z_{f:04d}.exr')) and not strips.part(a.out, f)]
+
+
+def parts_to_do(a, e, lo, hi, ext):
+    """[(frame, part of the picture, strips)] still to be rendered between the key frames, once these are there."""
+    done = keyed(a, range(e['first'], e['first'] + e['n'])) if a.men and a.keys else []
+    if len(done) < 2:
+        return []
+    from keyframes import near_people
+    with open(os.path.join(a.out, 'camera.json')) as fh:
+        cams, out = {int(k): v for k, v in json.load(fh).items()}, []
+    boxes = near_people(os.path.join(a.out, f"walk_{e['name'].split('_')[0]}.npz"), cams, e['first'], e['n'], *(int(v) for v in a.res.lower().split('x')))
+    for p, q in zip(done, done[1:]):
+        n = -(-(q - p) // a.men)
+        for f in (p + round((q - p) * k / n) for k in range(1, n)):
+            if f in boxes and lo <= f <= hi and p < f < q:
+                pic = os.path.join(a.out, f'f_{f:04d}.{ext}')
+                if not (strips.part(a.out, f) and os.path.exists(os.path.join(a.out, f'z_{f:04d}.exr'))
+                        and (strips.there(a.out, f, 1) or (os.path.exists(pic) and os.path.getsize(pic)))):
+                    b = boxes[f]
+                    out.append((f, b, max(1, -(-(b[2] - b[0]) * (b[3] - b[1]) // 3000000))))
+    return out
 
 
 def between_keys(a, span):
     """Frames half way between two key frames of a shot that have too little in common."""
     from keyframes import nearness, unseen
-    done = [f for f in span if os.path.exists(os.path.join(a.out, f'z_{f:04d}.exr'))]
+    done = keyed(a, span)
     if len(done) < 2:
         return []
     with open(os.path.join(a.out, 'camera.json')) as fh:
@@ -339,7 +377,7 @@ def one_by_one(a, blend, shots_, lo, hi, ext):
         bpy.ops.wm.read_factory_settings(use_empty=True)
     failed = []
     for e in shots_:
-        stages = [] if not to_do(a, e, lo, hi, ext) else ['frames'] if a.whole or is_cut(a, blend, e) else ['scene', 'frames']
+        stages = [] if not (to_do(a, e, lo, hi, ext) or parts_to_do(a, e, lo, hi, ext)) else ['frames'] if a.whole or is_cut(a, blend, e) else ['scene', 'frames']
         if a.strips > 1 and (stages or to_grade(a, e, ext)):
             stages.append('grade')
         if not stages:
@@ -349,7 +387,7 @@ def one_by_one(a, blend, shots_, lo, hi, ext):
                 failed.append(e['name'])
                 break
         else:
-            if not a.whole and not a.keep_scenes and not to_do(a, e, 1, 10 ** 9, ext):
+            if not a.whole and not a.keep_scenes and not to_do(a, e, 1, 10 ** 9, ext) and not parts_to_do(a, e, 1, 10 ** 9, ext):
                 for p in (scene_file(a, e), scene_file(a, e) + '.json', scene_file(a, e, '_grade')):
                     if os.path.exists(p):
                         os.remove(p)
@@ -407,7 +445,7 @@ def main():
         f0, f1 = max(lo, e['first']), min(hi, e['first'] + e['n'] - 1)
         f0 += 0 if a.keys else (1 - f0) % a.step
         todo = to_do(a, e, lo, hi, ext)
-        if not todo:
+        if not todo and not parts_to_do(a, e, lo, hi, ext):
             continue
         sc = load(blend if a.whole else scene_file(a, e), a)
         sc.frame_start, sc.frame_end = f0, f1
@@ -444,6 +482,14 @@ def main():
             todo = [f for f in between_keys(a, range(e['first'], e['first'] + e['n'])) if f0 <= f <= f1]
             if todo:
                 print(f'[render] {len(todo)} more where the camera sees much that is new: {todo}', flush=True)
+        parts = parts_to_do(a, e, lo, hi, ext)
+        if parts:
+            print(f'[render] {len(parts)} times the part round the people near the camera', flush=True)
+        for f, box, n in parts:
+            sc.frame_set(f)
+            t1 = time.time()
+            strips.render(sc, os.path.abspath(a.out), f, n, box)
+            print(f'[render] part {f} {box[2] - box[0]}x{box[3] - box[1]} at {box[0]},{box[1]} {time.time() - t1:.1f}s', flush=True)
     print(f'[render] done in {time.time() - t0:.0f}s')
 
 

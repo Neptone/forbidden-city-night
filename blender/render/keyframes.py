@@ -1,5 +1,6 @@
 """What render_film.py (inside Blender) and inbetween.py (outside it) both need to know about key frames: reading their depth,
 where a pixel of one camera is seen by another, and how much of one key frame the next has not seen.  Needs numpy only."""
+import json
 import os
 import struct
 import zlib
@@ -130,8 +131,48 @@ def write_exr(path, a, half=False, level=4):
     os.replace(tmp, path)
 
 
+def part(folder, f):
+    """((x0, y0, x1, y1), strips) if only that part of frame f has been rendered (pixels, from the upper left corner), or None."""
+    try:
+        with open(os.path.join(folder, f'part_{f:04d}.json')) as fh:
+            d = json.load(fh)
+        return tuple(d['box']), d['n']
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def near_people(walk, cams, first, n, W, H, tall=0.07, pad=0.045):
+    """For the frames of a shot the part of the picture in which people walk so near that they stand higher than `tall` of it:
+    {frame: (x0, y0, x1, y1)}, with a margin of `pad` of its width.  walk: the file that render_film.number_walkers wrote."""
+    if not os.path.exists(walk):
+        return {}
+    d = np.load(walk)
+    mat, mesh, out = d['mat'], d['mesh'], {}
+    if not len(mesh):
+        return out
+    ends = []
+    for i in range(int(mesh.max()) + 1):                    # (a stride takes a boot or a hem some way out of the mesh at rest)
+        p = d[f'rest{i}']
+        lo, hi = p.min(0) - (0.3, 0.3, 0.03), p.max(0) + (0.3, 0.3, 0.1)
+        ends.append(np.array([[(lo, hi)[k >> c & 1][c] for c in range(3)] for k in range(8)]))
+    ends = np.array(ends)[mesh]                             # (walkers, 8, 3)
+    for t in range(n):
+        R, C, fo = camera(cams[first + t], W)
+        q = (np.einsum('nab,nkb->nka', mat[:, t, :, :3], ends) + mat[:, t, None, :, 3] - C) @ R
+        far = -q[..., 2]
+        on = (far.mean(1) > 0.8) & (1.7 * fo / np.maximum(far.mean(1), 0.8) > tall * H)
+        far = np.maximum(far, 0.3)
+        x, y = q[..., 0] / far * fo + W / 2, H / 2 - q[..., 1] / far * fo
+        on &= (x.max(1) > 0) & (x.min(1) < W) & (y.max(1) > 0) & (y.min(1) < H)
+        if on.any():
+            g = pad * W
+            b = [max(0, x[on].min() - g), max(0, y[on].min() - g), min(W, x[on].max() + g), min(H, y[on].max() + g)]
+            out[first + t] = (int(b[0]) // 8 * 8, int(b[1]) // 8 * 8, min(W, -(-int(b[2]) // 8) * 8), min(H, -(-int(b[3]) // 8) * 8))
+    return out
+
+
 def nearness(folder, f):
-    """1 / depth of key frame f; 0 for the sky."""
+    """1 / depth of key frame f; 0 for the sky, 1000 outside the part of it that was rendered."""
     z = np.nan_to_num(read_exr(os.path.join(folder, f'z_{f:04d}.exr')), nan=1e10, posinf=1e10)
     return np.where(z < 1e6, 1.0 / np.maximum(z, 1e-3), 0.0).astype(np.float32)
 
@@ -156,31 +197,6 @@ def project(a, b, u, v, w, shift, W, H):
     s = -q[..., 2]
     d = np.where(s > 0.02, s, 1.0)
     return (fb * q[..., 0] / d + cx).astype(np.float32), (cy - fb * q[..., 1] / d).astype(np.float32), s
-
-
-def project_all(a, b, w):
-    """project() for all pixels of a picture of nearness w, in a third of the time: across a row and down a column the rays add up."""
-    Ra, Ca, fa = a
-    Rb, Cb, fb = b
-    H, W = w.shape
-    cx, cy = (W - 1) / 2.0, (H - 1) / 2.0
-    M, t = Rb.T @ Ra, Rb.T @ (Ca - Cb)
-    X, Y = (np.arange(W) - cx) / fa, (cy - np.arange(H)) / fa
-    w = w.astype(np.float32, copy=False)
-
-    def along(i, k):
-        q = np.multiply(w, np.float32(k * t[i]))
-        q += (k * M[i, 0] * X).astype(np.float32)[None, :]
-        q += (k * (M[i, 1] * Y - M[i, 2])).astype(np.float32)[:, None]
-        return q
-    s = along(2, -1.0)
-    d = np.reciprocal(np.where(s > 0.02, s, np.float32(1)))
-    x, y = along(0, fb), along(1, -fb)
-    x *= d
-    x += np.float32(cx)
-    y *= d
-    y += np.float32(cy)
-    return x, y, s
 
 
 def unseen(wa, ca, wb, cb):

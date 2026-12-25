@@ -1,11 +1,12 @@
 """How close render/inbetween.py comes to frames that were really rendered.
 
-  python t_between.py <outdir> [keys=8] [n=33] [res=480x270] [spp=48]        (bpy's Python; then, with OpenCV's:)
-  python t_between.py <outdir> check
+  python t_between.py <outdir> [keys=8] [n=33] [res=480x270] [spp=48] [lamp=1]        (bpy's Python; then, with OpenCV's:)
+  python t_between.py <outdir> check [men=4]
 
 The first call renders every frame of a small court - columns, a wall, a lamp, someone walking - and lays aside every
 eighth as a key frame.  The second makes the frames between and prints how far they are from the rendered ones, next to a
-plain cross-fade and to the nearest key frame.  Writes check.png: rendered, made, and their difference four times over."""
+plain cross-fade and to the nearest key frame.  Writes check.png: rendered, made, and their difference four times over.
+lamp=1: whoever walks carries a light.  men=4: as if the part round the walker had been rendered every fourth frame too."""
 import json
 import math
 import os
@@ -80,6 +81,17 @@ if 'check' not in sys.argv:
     for f in range(1, n + 1, 3):
         arm.rotation_euler.y = 0.6 * math.sin(f / 24 * 2 * math.pi * .95)
         arm.keyframe_insert('rotation_euler', index=1, frame=f)
+    if kw.get('lamp'):
+        lt = bpy.data.lights.new('carried', 'POINT')
+        lt.energy, lt.color, lt.shadow_soft_size = 45, (1, .55, .2), .1
+        o = bpy.data.objects.new('carried', lt)
+        C.objects.link(o)
+        for f in (1, n):
+            o.location = (-1.0 + 1.2 * (f - 1) / 24, 11.4, 1.2)
+            o.keyframe_insert('location', frame=f)
+        for c in _fcurves(o.animation_data.action):
+            for p in c.keyframe_points:
+                p.interpolation = 'LINEAR'
     for loc, e, c in (((-4, 6, 4), 260, (1, .6, .3)), ((8, 2, 9), 500, (.6, .7, 1))):
         lt = bpy.data.lights.new('l', 'POINT')
         lt.energy, lt.color, lt.shadow_soft_size = e, c, .3
@@ -127,11 +139,29 @@ if 'check' not in sys.argv:
 else:
     import cv2
     import numpy as np
+    sys.path.insert(0, os.path.join(ROOT, 'render'))
+    from keyframes import near_people, part, read_exr, write_exr
+    at = lambda d, c, f: os.path.join(d, f'{c}_{f:04d}.' + ('png' if c == 'f' else 'json' if c == 'part' else 'exr'))
+    for f in [int(q[5:9]) for q in os.listdir(KEYS) if q.startswith('part_')]:
+        for c in ('f', 'z', 'i', 'a', 'r', 'part'):
+            os.remove(at(KEYS, c, f))
+    ks, H, W = sorted(int(f[2:6]) for f in os.listdir(KEYS) if f.startswith('f_')), *read_exr(at(FULL, 'z', 1)).shape
+    near = near_people(os.path.join(KEYS, 'walk_T01.npz'), {int(k): v for k, v in json.load(open(os.path.join(KEYS, 'camera.json'))).items()}, 1, ks[-1], W, H)
+    if 'men' in kw:
+        for p, q in zip(ks, ks[1:]):
+            for f in [f for f in range(p + int(kw['men']), q, int(kw['men'])) if f in near]:
+                x0, y0, x1, y1 = near[f]
+                m = np.zeros((H, W), bool)
+                m[y0:y1, x0:x1] = True
+                cv2.imwrite(at(KEYS, 'f', f), cv2.imread(at(FULL, 'f', f), cv2.IMREAD_UNCHANGED)[:, :, :3] * m[..., None])
+                for c in 'ziar':
+                    a = read_exr(at(FULL, c, f))
+                    write_exr(at(KEYS, c, f), np.where(m if a.ndim == 2 else m[..., None], a, -1.0 if c == 'z' else 0.0), half=c in 'ar')
+                json.dump(dict(box=near[f], n=1), open(at(KEYS, 'part', f), 'w'))
     made = os.path.join(out, 'made')
     shutil.rmtree(made, ignore_errors=True)
     subprocess.run([sys.executable, os.path.join(ROOT, 'render', 'inbetween.py'), KEYS, made, '--jobs', kw.get('jobs', '2'), '--shutter', kw.get('shutter', '0')], check=True)
     rd = lambda p: cv2.imread(p, cv2.IMREAD_UNCHANGED)[:, :, :3].astype(np.float32) / 65535
-    ks = sorted(int(f[2:6]) for f in os.listdir(KEYS) if f.startswith('f_'))
     n = ks[-1]
     T = {f: rd(os.path.join(FULL, f'f_{f:04d}.png')) for f in range(1, n + 1)}
     psnr = lambda a, b: -10 * np.log10(np.mean((a - b) ** 2) + 1e-12)
@@ -145,6 +175,10 @@ else:
     R = np.array(rows)
     mid = ~np.isin(R[:, 0], ks)
     print('PSNR over the frames made: %.1f dB (worst %.1f); a cross-fade %.1f, the nearest key %.1f' % (R[mid, 1].mean(), R[mid, 1].min(), R[mid, 2].mean(), R[mid, 3].mean()))
+    box = lambda f: (slice(near[f][1], near[f][3]), slice(near[f][0], near[f][2]))
+    P = [psnr(rd(at(made, 'f', f))[box(f)], T[f][box(f)]) for f in range(1, n + 1) if f in near and f not in ks]
+    if P:
+        print('in the part of the picture round the walker: %.1f dB (worst %.1f)' % (np.mean(P), min(P)))
     print('on the key frames themselves: %.1f dB' % R[~mid, 1].mean())
     print('sharpness against the rendered frames: from %.2f to %.2f' % (R[:, 4].min(), R[:, 4].max()))
     f = int(kw.get('show', ks[1] + (ks[2] - ks[1]) // 2))

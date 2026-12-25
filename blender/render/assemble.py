@@ -10,7 +10,6 @@ makes of them.  Needs ffmpeg and, for the lettering, Pillow and the
 Noto Serif CJK fonts (without them the film is cut without it).
 """
 import os
-import sys
 import json
 import shutil
 import argparse

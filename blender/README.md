@@ -93,15 +93,15 @@ blender -b cache/fc_full.blend -P render/render_film.py -- --out frames_4k --res
 python render/soundtrack.py render/soundtrack.wav
 python render/assemble.py frames_4k film_4k.mp4 --codec libx265 --crf 16 --audio render/soundtrack.wav
 
-# without a GPU: render one frame in 8 to 16, make the others from them, shot by shot, and cut the film
-python render/make_film.py --blend cache/fc_full.blend --out film --res 3840x2160 --spp 4    # needs opencv-python-headless
+# without a GPU: render one frame a second, make the others from them, shot by shot, and cut the film
+python render/make_film.py --blend cache/fc_full.blend --out film --res 3840x2160 --spp 4    # needs opencv-python-headless and numba
 ```
 
 `make_film.py` can be stopped at any moment and started again with the same command. It runs these three in turn for every
 shot, which can also be used by themselves:
 
 ```bash
-python render/render_film.py --blend cache/fc_full.blend --out keys --res 1280x720 --spp 12 --keys 8
+python render/render_film.py --blend cache/fc_full.blend --out keys --res 1280x720 --spp 12 --keys 24 --men 8
 python render/inbetween.py keys frames --pack
 python render/assemble.py frames film.mp4 --audio render/soundtrack.wav
 ```
@@ -110,9 +110,12 @@ python render/assemble.py frames film.mp4 --audio render/soundtrack.wav
 camera, so every pixel can be put where it belongs at the moments between; what one key frame could not see comes from
 the next, and where the camera uncovers much at once `render_film.py` adds key frames by itself (`--unseen`). People who
 walk are cut out with soft edges; for each of their pixels it is known which point of the body it shows and how the
-stride moves it, so legs and hems swing as they would in a rendered frame. Last, everything is smeared along its way for
-as long as a film camera's shutter is open (`--shutter 0.5`; 0 for none). `tests/t_between.py` compares such frames with
-really rendered ones: 39.6 dB in its small court, where a plain cross-fade reaches 24.3.
+stride moves it, so legs and hems swing as they would in a rendered frame. In a second, though, a stride shows sides of a
+walker that neither key frame has seen, and the lantern in his hand lights other snow. So `--men 8` renders the part of the
+picture round people near the camera every eighth frame as well (they take up a third of it in the shot behind the
+procession, and next to nothing elsewhere), and they, with the light about them, are taken from there. Last, everything is
+smeared along its way for as long as a film camera's shutter is open (`--shutter 0.5`; 0 for none). `tests/t_between.py`
+compares such frames with really rendered ones: 39.6 dB in its small court, where a plain cross-fade reaches 24.3.
 
 `--shots S04,S05` renders single shots; `--frames 1200-1300` renders a range. A run that was cut short can be started
 again with the same command: finished frames are kept, and empty ones it left behind are rendered again after an hour

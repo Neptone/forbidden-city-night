@@ -10,9 +10,10 @@ Options
   --blend FILE     the built scene
   --out DIR        everything goes here: DIR/keys, DIR/frames (a video for each shot), DIR/sound.wav, DIR/film.mp4
   --res WxH, --spp N, --device D, --unseen X, --rebake      as for render_film.py
-  --keys N         a key frame every N frames (default: 8 in the shot that follows a procession, 12 to 16 in the others)
+  --keys N         a key frame every N frames (default 24: one for every second of the film)
+  --men N          where people walk near the camera, the part of the picture round them every N frames (default 8; 0: never)
   --shots LIST     only these (S04,S05); the cut is made once every shot is there
-  --cv PYTHON      a Python that has OpenCV, for inbetween.py (default: this one)
+  --cv PYTHON      a Python that has OpenCV and Numba, for inbetween.py (default: this one)
   --jobs N         how many frames inbetween.py makes at a time (default: one for every processor)
   --keep-keys      do not delete the key frames
   --cut-only       only the sound and the cut, of whatever shots are there
@@ -27,7 +28,7 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KEYS = {'S01': 16, 'S02': 8, 'S07': 16, 'S11': 16}                          # (12 where nothing is said: few walk near the camera there)
+KEYS = {}                                                                  # (spacing of the key frames, shot by shot, where it is not 24)
 
 
 def run(*argv):
@@ -36,7 +37,7 @@ def run(*argv):
 
 
 def spacing(a, shot):
-    return a.keys or KEYS.get(shot, 12)
+    return a.keys or KEYS.get(shot, 24)
 
 
 def one_shot(a, keys, frames, shot):
@@ -44,7 +45,7 @@ def one_shot(a, keys, frames, shot):
     done = glob.glob(os.path.join(frames, shot + '_*.mkv'))
     if [p for p in done if not p.endswith('.part.mkv')]:
         return True
-    more = (['--rebake'] if a.rebake else []) + (['--unseen', a.unseen] if a.unseen is not None else [])
+    more = ['--men', a.men] * (a.men > 0) + (['--rebake'] if a.rebake else []) + (['--unseen', a.unseen] if a.unseen is not None else [])
     if run(sys.executable, os.path.join(HERE, 'render_film.py'), '--blend', a.blend, '--out', keys, '--res', a.res, '--spp', a.spp, '--device', a.device,
            '--shots', shot, '--keys', spacing(a, shot), '--stale', 0, *more):
         return False
@@ -56,7 +57,7 @@ def one_shot(a, keys, frames, shot):
         return False
     if not a.keep_keys:
         for f in range(s['first'], s['first'] + s['n']):
-            for c in ('f', 'z', 'i', 'a', 'r'):
+            for c in ('f', 'z', 'i', 'a', 'r', 'part'):
                 for p in glob.glob(os.path.join(keys, f'{c}_{f:04d}.*')):
                     os.remove(p)
     return True
@@ -72,6 +73,7 @@ def main():
     ap.add_argument('--unseen', type=float, default=None)
     ap.add_argument('--rebake', action='store_true')
     ap.add_argument('--keys', type=int, default=0)
+    ap.add_argument('--men', type=int, default=8)
     ap.add_argument('--shots', default='')
     ap.add_argument('--cv', default=sys.executable)
     ap.add_argument('--jobs', type=int, default=os.cpu_count())

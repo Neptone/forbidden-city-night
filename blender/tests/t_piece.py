@@ -278,6 +278,7 @@ t0 = time.time()
 bpy.ops.render.render(write_still=True)
 print('RENDER_TIME', round(time.time() - t0, 1))
 if 'strips' in kw:                            # strips=3: the same picture as render_film.py --strips makes it, in strips graded by themselves
+    #                                           box=x0,y0,x1,y1: and that part of it alone, in two strips, as --men makes it
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'render'))
     import strips
     sc, n_, d_ = bpy.context.scene, int(kw['strips']), os.path.dirname(os.path.abspath(out))
@@ -286,8 +287,12 @@ if 'strips' in kw:                            # strips=3: the same picture as re
     bpy.ops.render.render(write_still=True)                 # (its vignette fitted to the size)
     fmt = {k: getattr(sc.render.image_settings, k) for k in ('file_format', 'color_mode', 'color_depth', 'compression')}
     strips.save_grade(sc, os.path.join(d_, 'strips_grade.blend'))
+    box_ = tuple(int(v) for v in kw['box'].split(',')) if 'box' in kw else None
     strips.drop(d_, 1, n_)
+    strips.drop(d_, 2, 2)
     strips.render(sc, d_, 1, n_)
+    if box_:
+        strips.render(sc, d_, 2, 2, box_)
     g = strips.open_grade(os.path.join(d_, 'strips_grade.blend'), W_, H_, env.fit)
     for k, v in fmt.items():
         setattr(g.render.image_settings, k, v)
@@ -298,3 +303,9 @@ if 'strips' in kw:                            # strips=3: the same picture as re
     D = np.abs(A - B).max(-1)
     print('STRIPS graded in', round(time.time() - t0, 1), 's; difference mean', round(D.mean(), 3), 'max', D.max(), 'over 3 of 255:', round((D > 3).mean(), 5),
           'rows of the seams', [round(D[r[2] - 6:r[2] + 6].mean(), 3) for r in strips.rows(H_, n_)[1:]])
+    if box_:
+        strips.grade(g, d_, 2, 2, out[:-4] + '_part.png')
+        x0, y0, x1, y1 = box_
+        D = np.abs(A - np.array(__import__('PIL.Image').Image.open(out[:-4] + '_part.png').convert('RGB'), float)).max(-1)[y0:y1, x0:x1]
+        print('PART difference mean', round(D.mean(), 3), 'max', D.max(), 'over 3 of 255:', round((D > 3).mean(), 5), 'at its seam', round(D[(y1 - y0) // 2 - 6:(y1 - y0) // 2 + 6].mean(), 3),
+              'along its border', round(np.concatenate([D[:8].ravel(), D[-8:].ravel(), D[:, :8].ravel(), D[:, -8:].ravel()]).mean(), 3))

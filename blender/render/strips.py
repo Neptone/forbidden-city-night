@@ -1,22 +1,26 @@
 """4K pictures in little memory: a frame is rendered in a few horizontal strips, their passes written down as they are, and in a
 second process, which knows nothing of the scene, joined and put through the very grade that the scene's own compositor holds.
 Used by render_film.py (--strips); the strips can be kept (--keep-raw) and graded anew when the look changes, without rendering."""
+import glob
 import json
 import os
 
 import numpy as np
 
 import bpy
-from keyframes import read_layers, write_exr
+from keyframes import part, read_layers, write_exr
 
 OVER = 40                                   # rows that two strips share (what the denoiser does near an edge it cannot see beyond is thrown away)
+LAST = {}                                   # the whole frame that was joined last for the parts beside it
 COLOURS = ('Combined', 'Diffuse Color', 'Emission', 'Environment', 'haze', 'dawn', 'mist')      # the passes that the grade reads
 
 
-def rows(H, n):
-    """[(first row, last row + 1, first of its own, last of its own + 1)] of every strip, from the top."""
-    cut = [round(H * k / n) for k in range(n + 1)]
-    return [(max(a - OVER, 0) if n > 1 else a, min(b + OVER, H) if n > 1 else b, a, b) for a, b in zip(cut, cut[1:])]
+def rows(H, n, box=None):
+    """[(first row, last row + 1, first of its own, last of its own + 1)] of every strip, from the top; of the whole picture or of the
+    part (x0, y0, x1, y1) of it."""
+    y0, y1 = (box[1], box[3]) if box else (0, H)
+    cut = [y0 + round((y1 - y0) * k / n) for k in range(n + 1)]
+    return [(max(a - OVER, y0) if n > 1 else a, min(b + OVER, y1) if n > 1 else b, a, b) for a, b in zip(cut, cut[1:])]
 
 
 def file(folder, f, k):
@@ -24,20 +28,25 @@ def file(folder, f, k):
 
 
 def there(folder, f, n):
+    n = (part(folder, f) or (None, n))[1]
     return all(os.path.exists(file(folder, f, k)) for k in range(n))
 
 
-def render(sc, folder, f, n):
+def render(sc, folder, f, n, box=None):
     """Render frame f of the scene in n strips, and write what the in-betweens need of it: z the depth, i the number of the walker
-    that is seen, a and r as in render_film.data_out."""
-    r, im, H = sc.render, sc.render.image_settings, sc.render.resolution_y
+    that is seen, a and r as in render_film.data_out.  box: only this part of it."""
+    r, im, W, H = sc.render, sc.render.image_settings, sc.render.resolution_x, sc.render.resolution_y
+    if box:
+        with open(os.path.join(folder, f'part_{f:04d}.json'), 'w') as fh:
+            json.dump(dict(box=[int(v) for v in box], n=n), fh)
+    x0, x1 = (box[0], box[2]) if box else (0, W)
     r.use_compositing = False
     r.use_border = r.use_crop_to_border = True
-    r.border_min_x, r.border_max_x = 0.0, 1.0
+    r.border_min_x, r.border_max_x = x0 and (x0 + 0.01) / W, 1.0 if x1 == W else (x1 + 0.01) / W
     r.use_overwrite, r.use_placeholder = True, False
     im.media_type = 'MULTI_LAYER_IMAGE'
     im.file_format, im.color_depth, im.exr_codec = 'OPEN_EXR_MULTILAYER', '16', 'ZIP'
-    for k, (a, b, _, _) in enumerate(rows(H, n)):
+    for k, (a, b, _, _) in enumerate(rows(H, n, box)):
         p = file(folder, f, k)
         if os.path.exists(p):
             continue
@@ -45,30 +54,55 @@ def render(sc, folder, f, n):
         r.filepath = os.path.join(folder, f'part_{f:04d}_{k}.exr')
         bpy.ops.render.render(write_still=True)
         os.replace(r.filepath, p)
-    data(folder, f, n, H)
+    data(folder, f, n, W, H, box)
 
 
-def data(folder, f, n, H):
-    """The passes that are numbers and not colours, joined: every row from the strip it belongs to."""
+def whole(x, W, H, box, without=0.0):
+    """A part of the picture laid into the whole of it, with nothing (or `without`) round it."""
+    if not box:
+        return x
+    out = np.full((H, W) + x.shape[2:], without, x.dtype)
+    out[box[1]:box[3], box[0]:box[2]] = x
+    return out
+
+
+def data(folder, f, n, W, H, box=None):
+    """The passes that are numbers and not colours, joined: every row from the strip it belongs to.  (Outside a part the depth is -1.)"""
     lay = [read_layers(file(folder, f, k), ('Depth', 'Object Index', 'fc_walk', 'fc_rest')) for k in range(n)]
     for nm, ps in (('a', 'fc_walk'), ('r', 'fc_rest'), ('i', 'Object Index'), ('z', 'Depth')):            # (z last: a frame that has it is complete)
         if ps in lay[0]:
-            x = np.concatenate([q[ps][c - a:d - a] for q, (a, b, c, d) in zip(lay, rows(H, n))])
+            x = whole(np.concatenate([q[ps][c - a:d - a] for q, (a, b, c, d) in zip(lay, rows(H, n, box))]), W, H, box, -1.0 if nm == 'z' else 0.0)
             write_exr(os.path.join(folder, f'{nm}_{f:04d}.exr'), x[..., :3] if nm == 'r' else x, half=nm in 'ar')
 
 
-def joined(folder, f, n, H):
-    """The passes of a whole frame that the grade reads.  Where two strips meet, the denoised picture goes over from the one to the other."""
-    lay, R = [read_layers(file(folder, f, k), COLOURS) for k in range(n)], rows(H, n)
+def joined(folder, f, n, W, H):
+    """The passes of a whole frame that the grade reads.  Where two strips meet, the denoised picture goes over from the one to the other.
+    Round a part of a frame lies what the nearest whole one shows there: the glow of its lamps reaches into the part too."""
+    box, n0 = part(folder, f) or (None, n)
+    around = {}
+    if box:
+        near = [k for k in (int(os.path.basename(p)[4:8]) for p in glob.glob(os.path.join(folder, 'raw_*_0.exr'))) if not part(folder, k) and there(folder, k, n)]
+        if near:
+            k = min(near, key=lambda k: abs(k - f))
+            if k not in LAST:
+                LAST.clear()
+                LAST[k] = joined(folder, k, n, W, H)
+            around = LAST[k]
+    n = n0
+    lay, R = [read_layers(file(folder, f, k), COLOURS) for k in range(n)], rows(H, n, box)
     out = {}
     for ps in lay[0]:
         x = np.concatenate([q[ps][c - a:d - a] for q, (a, b, c, d) in zip(lay, R)])
         if ps == 'Combined':
             for (p, (a, _, _, cut)), (q, (a1, *_)) in zip(zip(lay, R), list(zip(lay, R))[1:]):
-                m = OVER // 2
+                m, y = OVER // 2, cut - R[0][2]                # (y: its row in what is joined here)
                 t = np.linspace(0, 1, 2 * m + 2, dtype=np.float32)[1:-1, None, None]
-                x[cut - m:cut + m] = p[ps][cut - m - a:cut + m - a] * (1 - t) + q[ps][cut - m - a1:cut + m - a1] * t
-        out[ps] = x
+                x[y - m:y + m] = p[ps][cut - m - a:cut + m - a] * (1 - t) + q[ps][cut - m - a1:cut + m - a1] * t
+        if ps in around:
+            y = around[ps].copy()
+            y[box[1]:box[3], box[0]:box[2]] = x
+            x = y
+        out[ps] = x if ps in around else whole(x, W, H, box)
     return out
 
 
@@ -138,14 +172,14 @@ def open_grade(path, W, H, fit):
     fit(g.compositing_node_group, W)
     for n in g.compositing_node_group.nodes:
         if n.name.startswith('fc_') and n.bl_idname == 'CompositorNodeImage':
-            old, n.image = n.image, bpy.data.images.new(n.name + '_', W, H, alpha=True, float_buffer=True, is_data=True)
+            n.image = bpy.data.images.new(n.name + '_', W, H, alpha=True, float_buffer=True, is_data=True)
             n.image.alpha_mode = 'CHANNEL_PACKED' if n.name != 'fc_Combined' else 'PREMUL'
     return g
 
 
 def grade(g, folder, f, n, path):
     """Join frame f's strips and write the graded picture to `path` (in the format of the scene's image settings)."""
-    lay = joined(folder, f, n, g.render.resolution_y)
+    lay = joined(folder, f, n, g.render.resolution_x, g.render.resolution_y)
     H, W = lay['Combined'].shape[:2]
     buf = np.empty((H, W, 4), np.float32)
     for nd in g.compositing_node_group.nodes:
@@ -169,7 +203,7 @@ def grade(g, folder, f, n, path):
 
 
 def drop(folder, f, n):
-    for k in range(n):
+    for k in range((part(folder, f) or (None, n))[1]):
         if os.path.exists(file(folder, f, k)):
             os.remove(file(folder, f, k))
 
