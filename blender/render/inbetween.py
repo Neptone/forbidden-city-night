@@ -24,9 +24,11 @@ frame (--pack: one all but lossless video for every shot instead, which takes a 
 render/assemble.py.  --jobs frames are made at a time, from the same key frames; at 3840x2160 four of them take some 7 GB.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -498,30 +500,53 @@ class Pictures:
 
 
 class Video:
-    """Or a shot as one all but lossless video, <shot>.mkv (as pictures, a shot at 4K takes some 25 GB).  render/assemble.py takes either."""
+    """Or a shot as one all but lossless video, <shot>.mkv (as pictures, a shot at 4K takes some 25 GB).  render/assemble.py takes either.
+    It is made in pieces, from one key frame to the next, that are laid by in the folder <shot>.pieces under a name that says what they were
+    made from.  So after a break, or when a key frame has been added, only those are made that are missing.  keep: leave them there."""
 
-    def __init__(self, folder, s, fps, W, H):
-        self.out, self.n, self.said = os.path.join(folder, s['name'] + '.mkv'), 0, s['n']
-        self.to = subprocess.Popen(['ffmpeg', '-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'bgr48le', '-s', f'{W}x{H}', '-framerate', str(fps), '-i', '-',
-                                    '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv444p10le', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '5',
-                                    '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', self.out[:-4] + '.part.mkv'], stdin=subprocess.PIPE)
+    def __init__(self, folder, s, fps, W, H, shot, keep=False):
+        self.out, self.said, self.keep, self.to = os.path.join(folder, s['name'] + '.mkv'), s['n'], keep, None
+        self.dir = self.out[:-4] + '.pieces'
+        os.makedirs(self.dir, exist_ok=True)
+        self.cmd = ['ffmpeg', '-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'bgr48le', '-s', f'{W}x{H}', '-framerate', str(fps), '-i', '-',
+                    '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv444p10le', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '5', '-bf', '0',
+                    '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv']
+        self.at, self.pieces = {}, []                       # frame -> (its piece, the last frame of that)
+        for a, b in zip(shot.keyed, shot.keyed[1:]):
+            fs = range(a, b + (b == shot.keyed[-1]))
+            made = sorted(set().union(*(shot.needs(f) for f in fs)))
+            made = [(k, os.path.getmtime(os.path.join(shot.folder, f'f_{k:04d}.png')), [int(v) for v in shot.box.get(k) or ()]) for k in made]
+            p = os.path.join(self.dir, f'{a:04d}_{fs[-1]:04d}_{hashlib.md5(repr((made, shot.shutter, W, H)).encode()).hexdigest()[:12]}.mkv')
+            self.pieces.append(p)
+            self.at.update({f: (p, fs[-1]) for f in fs})
 
     def has(self, f):
-        return False
+        return os.path.exists(self.at[f][0])
 
     def put(self, f, im):
+        p, last = self.at[f]
+        if self.to is None:
+            self.to = subprocess.Popen(self.cmd + [p[:-4] + '.part.mkv'], stdin=subprocess.PIPE)
         self.to.stdin.write(memoryview(im).cast('B'))
-        self.n += 1
+        if f == last:
+            self.to.stdin.close()
+            if self.to.wait():
+                raise SystemExit(f'{p}: ffmpeg has failed')
+            os.replace(p[:-4] + '.part.mkv', p)
+            self.to = None
 
     def end(self):
-        self.to.stdin.close()
-        if self.to.wait():
-            raise SystemExit(f'{self.out}: ffmpeg has failed')
-        n = subprocess.run(['ffprobe', '-v', 'error', '-count_packets', '-select_streams', 'v', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0',
-                            self.out[:-4] + '.part.mkv'], capture_output=True, text=True, check=True).stdout.strip(' ,\n')
-        if int(n) != self.n or self.n != self.said:
-            raise SystemExit(f'{self.out}: {n} frames in the video, {self.n} made, {self.said} wanted')
-        os.replace(self.out[:-4] + '.part.mkv', self.out)
+        part = self.out[:-4] + '.part.mkv'
+        with open(os.path.join(self.dir, 'list.txt'), 'w') as fh:
+            fh.writelines(f"file '{os.path.basename(p)}'\n" for p in self.pieces)
+        subprocess.run(['ffmpeg', '-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', os.path.join(self.dir, 'list.txt'), '-c', 'copy', part], check=True)
+        n = subprocess.run(['ffprobe', '-v', 'error', '-count_packets', '-select_streams', 'v', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', part],
+                           capture_output=True, text=True, check=True).stdout.strip(' ,\n')
+        if int(n) != self.said:
+            raise SystemExit(f'{self.out}: {n} frames in the video, {self.said} wanted')
+        os.replace(part, self.out)
+        if not self.keep:
+            shutil.rmtree(self.dir)
         print(f"[between] {self.out}: {os.path.getsize(self.out) / 1e6:.0f} MB", flush=True)
 
 
@@ -534,6 +559,7 @@ def main():
     ap.add_argument('--frames', default='')
     ap.add_argument('--shutter', type=float, default=0.5, help='part of the time between two frames that the shutter is open (0: no blur)')
     ap.add_argument('--pack', action='store_true', help='make each shot one all but lossless video instead of pictures')
+    ap.add_argument('--keep-pieces', action='store_true', help='leave the pieces of that video, for when key frames are added')
     a = ap.parse_args()
     meta = json.load(open(os.path.join(a.keys, 'shots.json')))
     cams = {int(k): v for k, v in json.load(open(os.path.join(a.keys, 'camera.json'))).items()}
@@ -565,7 +591,7 @@ def main():
         for s, fs, keyed, parts, video in jobs:
             shot = Between(a.keys, s['name'], s['first'], s['n'], keyed, parts, cams, a.shutter)
             H, W = nearness(a.keys, keyed[0]).shape
-            to = Video(a.out, s, meta['fps'], W, H) if video else Pictures(a.out)
+            to = Video(a.out, s, meta['fps'], W, H, shot, a.keep_pieces) if video else Pictures(a.out)
             fs, busy = deque(f for f in fs if not to.has(f)), deque()
             made = lambda f: np.rint(shot.frame(f) * 65535).astype(np.uint16)
             while fs or busy:

@@ -6,7 +6,7 @@ sound and the cut.
 Each shot's video is looked over (check.py); where a patch jumps from one frame to the next, a key frame is put in the gap and the
 shot is filled in again.
 
-It can be stopped at any moment; the same command goes on from there.  What a shot needed is deleted once its video is made and
+It can be stopped at any moment; the same command goes on from there, and loses a key frame or a second of film at most.  What a shot needed is deleted once its video is made and
 counted (a shot at 4K takes some 15 GB while it is being worked on, 1 to 2 GB when it is done).
 
 Options
@@ -26,6 +26,7 @@ import argparse
 import glob
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -73,7 +74,7 @@ def one_shot(a, keys, frames, shot):
         if run(sys.executable, os.path.join(HERE, 'render_film.py'), '--blend', a.blend, '--out', keys, '--res', a.res, '--spp', a.spp, '--device', a.device,
                '--shots', shot, '--keys', spacing(a, shot), '--stale', 0, *more, *(['--also', ','.join(str(f) for f in sorted(also))] if also else [])):
             return False
-        if run(a.cv, os.path.join(HERE, 'inbetween.py'), keys, frames, '--shots', shot, '--jobs', a.jobs, '--pack'):
+        if run(a.cv, os.path.join(HERE, 'inbetween.py'), keys, frames, '--shots', shot, '--jobs', a.jobs, '--pack', '--keep-pieces'):
             return False
         with open(os.path.join(keys, 'shots.json')) as fh:
             s = next(s for s in json.load(fh)['shots'] if s['name'].split('_')[0] == shot)
@@ -86,6 +87,7 @@ def one_shot(a, keys, frames, shot):
         also |= new
         print(f'[film] {shot}: jumps; key frames at', *sorted(new), 'and once more', flush=True)
         os.remove(video)
+    shutil.rmtree(video[:-4] + '.pieces', ignore_errors=True)
     if not a.keep_keys:
         for f in range(s['first'], s['first'] + s['n']):
             for c in ('f', 'z', 'i', 'a', 'r', 'part'):

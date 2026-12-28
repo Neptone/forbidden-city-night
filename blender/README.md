@@ -134,8 +134,9 @@ again with the same command: finished frames are kept, and empty ones it left be
 (`--stale 0`: at once, when nobody else works in the folder). After a change to the camera, light or grade in
 `fc/shots.py` or `fc/look.py`, `--rebake` uses it without building the scene again.
 
-Every shot is rendered by a process of its own, from a copy of the scene stripped of what it cannot see (`fc/cull.py`):
-8 to 12 GB of memory instead of more than 14. `--whole` keeps everything. A 4K picture would still not fit beside the scene
+Every shot is rendered by a process of its own, from a copy of the scene stripped of what it cannot see (`fc/cull.py`: whole
+objects, single boot prints out of a quarter of a million, tiles and folds finer than a pixel): 7 to 10 GB of memory instead of
+more than 14. `--whole` keeps everything. A 4K picture would still not fit beside the scene
 in 16 GB, so without a GPU it is rendered in strips (`--strips`, three for 4K) whose raw layers go to disk; a last process,
 which knows nothing of the scene, joins and grades them (`render/strips.py`). `--keep-raw` keeps the layers, so that a changed
 grade costs seconds a frame and no rendering. `assemble.py` adds a title and an end card and, at

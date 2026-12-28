@@ -10,7 +10,8 @@ much of the time of each frame.  An object stays when
   - or it is within NEAR metres of the camera, or moves.
 
 Lamps stay as far from what is seen as their light carries (_reach), and roofs too far off for their tiles to show are given a light mesh.
-Whatever else is so far off that the camera cannot make out its detail is thinned to what it can (coarsen).
+Whatever else is so far off that the camera cannot make out its detail is thinned to what it can (coarsen), and of the clouds of small
+copies, a quarter of a million boot prints above all, only those stay that can be seen as such (sparse).
 
     from fc import cull
     cull.for_shot('S06_huangji_plaza')         # or cull.for_camera(az, el): the present camera, the moon in that direction
