@@ -65,14 +65,14 @@ def mend(a, keys, s, video):
 
 def one_shot(a, keys, frames, shot):
     """Render, fill in and pack one shot.  True when its video is there."""
-    done = glob.glob(os.path.join(frames, shot + '_*.mkv'))
-    if [p for p in done if not p.endswith('.part.mkv')]:
+    done = [p for p in glob.glob(os.path.join(frames, shot + '_*.mkv')) if not p.endswith('.part.mkv')]
+    if done and not glob.glob(os.path.join(keys, 'scenes', shot + '*')):                     # (as long as its scene is there it has not been looked over)
         return True
     more = ['--men', a.men] * (a.men > 0) + (['--rebake'] if a.rebake else []) + (['--unseen', a.unseen] if a.unseen is not None else [])
     also = set()
     while True:
         if run(sys.executable, os.path.join(HERE, 'render_film.py'), '--blend', a.blend, '--out', keys, '--res', a.res, '--spp', a.spp, '--device', a.device,
-               '--shots', shot, '--keys', spacing(a, shot), '--stale', 0, *more, *(['--also', ','.join(str(f) for f in sorted(also))] if also else [])):
+               '--shots', shot, '--keys', spacing(a, shot), '--stale', 0, '--keep-scenes', *more, *(['--also', ','.join(str(f) for f in sorted(also))] if also else [])):
             return False
         if run(a.cv, os.path.join(HERE, 'inbetween.py'), keys, frames, '--shots', shot, '--jobs', a.jobs, '--pack', '--keep-pieces'):
             return False
@@ -88,6 +88,8 @@ def one_shot(a, keys, frames, shot):
         print(f'[film] {shot}: jumps; key frames at', *sorted(new), 'and once more', flush=True)
         os.remove(video)
     shutil.rmtree(video[:-4] + '.pieces', ignore_errors=True)
+    for p in glob.glob(os.path.join(keys, 'scenes', shot + '*')):
+        os.remove(p)
     if not a.keep_keys:
         for f in range(s['first'], s['first'] + s['n']):
             for c in ('f', 'z', 'i', 'a', 'r', 'part'):

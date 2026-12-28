@@ -104,9 +104,12 @@ python render/assemble.py frames_4k film_4k.mp4 --codec libx265 --crf 16 --audio
 python render/make_film.py --blend cache/fc_full.blend --out film --res 3840x2160 --spp 4    # needs opencv-python-headless and numba
 ```
 
-`make_film.py` can be stopped at any moment and started again with the same command. It looks over every finished shot
-(`render/check.py`): where a patch of the picture jumps from one frame to the next, it renders one more key frame in that gap and
-fills the shot in again. It runs these three in turn for every shot, which can also be used by themselves:
+(One a second: in the first shot and the last, seen from far off, every 36 and 48 frames will do; `--keys N` sets the same for all.)
+
+`make_film.py` can be stopped at any moment and started again with the same command: at most one key frame or one second of
+film is lost. It looks over every finished shot (`render/check.py`): where a patch of the picture jumps from one frame to the
+next, it renders one more key frame in that gap (`render_film.py --also`) and makes the seconds round it again. It runs these
+three in turn for every shot, which can also be used by themselves:
 
 ```bash
 python render/render_film.py --blend cache/fc_full.blend --out keys --res 1280x720 --spp 12 --keys 24 --men 8
