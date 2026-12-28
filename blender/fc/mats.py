@@ -1410,6 +1410,7 @@ def m_stone_gray(name):
     pos = b.geom('Position')
     n = b.noise(pos, 1.2, 6, 0.6)
     c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.22, 0.22, 0.21), (0.15, 0.15, 0.145))
+    c = b.mixc(1.0, c, CLAY, 'MULTIPLY')                    # (without colour it went blue in the shade, like snow: the risers of the great hall's steps were enamel)
     c, rough, _ = _fresh(b, c, 0.7, up=(0.8, 0.94), holes=0.05, scale=0.3)
     b.out(b.principled(base=c, rough=rough, normal=b.bump(b.noise(pos, 12, 4), 0.15, 0.01)))
     return m
