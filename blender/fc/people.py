@@ -1288,8 +1288,9 @@ def populate(root, Y):
     procession(C, L, 'Bearers_qianbu_e', (6.05, Y['daming'] + 117.2, 0.0), 0.0, 1, (1, F['S03'][0]), speed=0.8, files=(0.0,), power=24.0, seed=37)
     procession(C, L, 'Walk_qianbu_e', (7.5, Y['daming'] + 120.5, 0.0), 0.0, 2, (1, F['S03'][0]), speed=0.8, spacing=1.9, files=(-0.5, 0.5), seed=38, who='official')
     # before the 承天門 (S03), people coming in from the 長安右門 and the 長安左門, a servant with a lantern ahead of each party, making for the side bridges
+    # (the first party far enough on to be seen whole: from farther back only its lantern came into the picture, carried by nobody)
     s3 = F['S03']
-    for (nm, x, y, tx, ty, n_, sd) in (('w', -41.0, -1190.5, -21.2, -1159.0, 2, 51), ('w2', -92.0, -1192.0, -34.0, -1171.0, 1, 52), ('e', 52.0, -1181.0, 21.5, -1160.0, 2, 53)):
+    for (nm, x, y, tx, ty, n_, sd) in (('w', -32.0, -1176.1, -21.2, -1159.0, 2, 51), ('w2', -92.0, -1192.0, -34.0, -1171.0, 1, 52), ('e', 52.0, -1181.0, 21.5, -1160.0, 2, 53)):
         hd = math.atan2(-(tx - x), ty - y)
         q = (x + 2.6 * math.sin(-hd), y + 2.6 * math.cos(hd), 0.0)
         procession(C, L, f'Lamp_ct_{nm}', q, hd, 1, s3, speed=0.85, files=(0.0,), power=24.0, seed=sd)
