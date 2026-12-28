@@ -30,8 +30,8 @@ _protos = {}
 # ─────────────────────────────────────────────────────────── materials
 def m_bough(name):
     """Fresh-cut pine and cypress, some days old: at night, with the lamps in front of it, next to black.  (Any greener, hung with lamps and red
-    silk, it was a Christmas tree.)"""
-    return mats.m_foliage(name, (0.011, 0.032, 0.016), (0.034, 0.064, 0.027))
+    silk, it was a Christmas tree; with as much red in it as a living pine shows by day, the lamplight turned it into a scorched brown crust.)"""
+    return mats.m_foliage(name, (0.006, 0.027, 0.0155), (0.018, 0.053, 0.0275))
 
 
 def m_twig(name):
@@ -535,7 +535,11 @@ def build(name, x, y, coll_, seed=11, wash=1.0):
             B.lay(np.c_[P, Z][keep], N[keep], down=0.8, out=(0.45, 1.05), scale=(0.95, 1.45))
         # a thick garland along the terrace's edge, holding the snow
         P, N = walk(outline(k, EAVE + 0.02), 0.27, r.random())
-        B.lay(np.c_[P, np.full(len(P), z1 - 0.02) + r.normal(0, 0.04, len(P))], N, down=0.35, out=(0.5, 0.9), scale=(0.6, 0.95))
+        B.lay(np.c_[P, np.full(len(P), z1 - 0.02) + r.normal(0, 0.04, len(P))], N, down=0.35, out=(0.5, 1.0), scale=(0.6, 1.05))
+        # and long sprays nobody trimmed, by twos and threes, standing out past it and hanging over the storey below: no terrace ends in a ruled line
+        P, N = walk(outline(k, EAVE - 0.02), 0.31, r.random())
+        i = np.flatnonzero(np.convolve(r.random(len(P)) < 0.13, np.ones(3), 'same') > 0)
+        B.lay(np.c_[P[i], np.full(len(i), z1 - 0.06) + r.normal(0, 0.06, len(i))], N[i], down=0.55, out=(0.7, 1.25), scale=(1.0, 1.6), side=0.6)
         _edge_snow(mb, k, r)
     # wreaths of pine round the passages
     for (cx, w, hs) in DOORS:

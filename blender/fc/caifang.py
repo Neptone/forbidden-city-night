@@ -165,7 +165,11 @@ def frame(bays, r):
             for sy in (-1, 1):
                 xs_ = np.arange(x0 - 0.35, x1 + 0.36, st) + r.normal(0, 0.05, len(np.arange(x0 - 0.35, x1 + 0.36, st)))
                 P = np.stack([xs_, np.full(len(xs_), sy * off), z + r.normal(0, 0.05, len(xs_))], 1)
-                boughs.append((P, np.c_[r.normal(0, 0.35, len(xs_)), np.full(len(xs_), sy)], sn, sg))
+                N_ = np.c_[r.normal(0, 0.35, len(xs_)), np.full(len(xs_), sy)]
+                if tall and sy < 0 and sg > 0.1:                  # (kept off the board: whoever hung it wanted it read)
+                    clear = np.abs(xs_ - mid) > 1.55
+                    P, N_ = P[clear], N_[clear]
+                boughs.append((P, N_, sn, sg))
         snow_roll(mb, x0 - 0.42, x1 + 0.42, 0.0, h + 0.27, 0.62, 0.17, r)
         # silk from knot to knot along the lower beam, front and back; a rosette at every knot
         m = max(2, int(round(w / 2.15)))
@@ -179,7 +183,7 @@ def frame(bays, r):
         if tall:
             # 與民同樂, "joy shared with the people": the one board, leaning out from between the beams
             W, H = 2.5, 0.84
-            M = Matrix.Translation((mid, -ry - 0.2, zl + gap / 2 + 0.02)) @ Matrix.Rotation(0.16, 4, 'X')
+            M = Matrix.Translation((mid, -ry - 0.3, zl + gap / 2 + 0.02)) @ Matrix.Rotation(0.16, 4, 'X')
             for (cx, cz, a, b) in ((0, H / 2 + 0.05, W + 0.24, 0.12), (0, -H / 2 - 0.05, W + 0.24, 0.12), (W / 2 + 0.06, 0, 0.12, H), (-W / 2 - 0.06, 0, 0.12, H)):
                 box(mb, (cx, 0.0, cz), (a, 0.11, b), mat=GOLD, M=M)
             box(mb, (0, 0.03, 0), (W, 0.05, H), mat=RED, M=M)

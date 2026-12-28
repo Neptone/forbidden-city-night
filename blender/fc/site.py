@@ -11,7 +11,7 @@ import bpy
 from mathutils import Matrix, Vector
 from mathutils.geometry import tessellate_polygon
 from .core import MB, box, boxz, cyl, lathe, sweep, prism, xform, coll, T, rng, instance, quat_z, grid
-from . import parts, hall, roof as roofm, mats, dressing, banks as bankm, sculpt
+from . import parts, hall, roof as roofm, mats, dressing, banks as bankm, sculpt, ornament
 from .hall import Hall
 
 # key y-coordinates
@@ -1094,17 +1094,13 @@ def tianyi(C):
                 ya, yb = sorted((sy * (st - 0.02), sy * (st + 0.09)))
                 boxz(mb, x0, ya, z0, x1, yb, z1, mat=YELLOW, M=M)
             zc = (0.72 + sh - 0.43) / 2
-            for rad, n, k, m_ in ((0.0, 1, 0.13, YELLOW), (0.2, 7, 0.12, YELLOW), (0.42, 11, 0.14, GREEN), (0.66, 15, 0.15, YELLOW), (0.88, 20, 0.14, GREEN)):
-                for i in range(n):
-                    q = 2 * math.pi * (i + 0.5 * (n % 2)) / n
-                    parts._ball(mb, (0, 0, 0), (1.0, 1.0, 1.0), mat=m_, n=8, m=5, M=M @ T(xc + 1.25 * rad * math.cos(q), sy * (st + 0.02), zc + rad * math.sin(q)) @ Matrix.Rotation(-q, 4, 'Y')
-                                @ Matrix.Diagonal((k * 1.25, 0.07, k * 0.8, 1.0)))
+            # (a bunch of peonies in relief and a spray of them in every corner; rows of round bosses here were daisies laid in pebbles)
+            face = Matrix(((-sy, 0, 0, xc), (0, 0, sy, sy * st), (0, 1, 0, zc), (0, 0, 0, 1)))
+            rf = rng(61 + 7 * sx + sy)
+            ornament.spray(mb, M @ face, 1.2, 0.98, (YELLOW, YELLOW, GREEN), rf)
             for ex in (-1, 1):
                 for ez in (-1, 1):
-                    for i in range(7):
-                        q = math.pi / 2 * (i + 0.5) / 7
-                        parts._ball(mb, (0, 0, 0), (1.0, 1.0, 1.0), mat=GREEN if i % 2 else YELLOW, n=8, m=5,
-                                    M=M @ T(xc + ex * (sw / 2 - 0.5 - 0.42 * math.cos(q)), sy * (st + 0.01), zc + ez * ((sh - 0.43 - 0.72) / 2 - 0.08 - 0.42 * math.sin(q))) @ Matrix.Diagonal((0.12, 0.05, 0.1, 1.0)))
+                    ornament.corner_spray(mb, M @ face @ T(ex * (sw / 2 - 0.43), ez * (sh - 0.43 - 0.72) / 2, 0) @ Matrix.Diagonal((-ex, -ez, 1.0, 1.0)), 0.74, (YELLOW, YELLOW, GREEN), rf)
     # the wall, two doors in its sides
     wb, cb = MB(), MB()
 

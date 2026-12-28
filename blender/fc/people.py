@@ -810,7 +810,7 @@ def guards(C, name, P, yaw, seed=21):
 def lamplighters(posts, r):
     """From the swept way out to every lamp mast, and to each guard who stands in the snow beside it: one line of steps, there and
     back, and a trodden place at the foot."""
-    from . import dressing
+    from . import dressing, tracks
     for (x, y), hw, w, rad in [(p, 0.34, 0.5, 1.15) for p in dressing.FEET] + [(p[:2], 0.28, 0.42, 0.0) for p in posts]:
         if not 5.5 < abs(x) < 60.0:
             continue
@@ -819,6 +819,13 @@ def lamplighters(posts, r):
         m = (s * (4.9 + 0.55 * far), 0.42 * a[1] + 0.58 * y + r.normal(0, 0.05) * far)
         FOOTFALL.append(('line', a[0], a[1], m[0], m[1], hw, w))
         FOOTFALL.append(('line', m[0], m[1], float(x), float(y), hw, w))
+        # boot by boot, out and back, a little beside one another, and a few steps to and fro where he has stood
+        for k in range(2):
+            q = tracks.along(np.array([a, m, (float(x), float(y))])[::1 - 2 * k], r.normal(0.0, 0.16) + 0.2 * (k - 0.5), r, step=r.uniform(0.52, 0.64), home=k == 0)
+            PRINTS.append(np.c_[q[:, :3], np.full(len(q), -1e6), np.maximum(q[:, 3], 0.6)])
+        n = 9 if rad else 14
+        t, d = r.uniform(0, 2 * math.pi, n), 0.35 + 0.75 * np.sqrt(r.random(n))
+        PRINTS.append(np.c_[x + d * np.cos(t), y + d * np.sin(t), r.uniform(0, 2 * math.pi, n), np.full(n, -1e6), r.uniform(0.6, 1.0, n)])
         if rad:
             FOOTFALL.append(('spot', float(x), float(y), rad, 0.8))
 
@@ -1204,7 +1211,7 @@ def populate(root, Y):
         G.append((x, y, z))
         Gy.append(t)
     guards(C, 'Guards', G, Gy)
-    lamplighters(way, rng(507))
+    lamplighters(way + [(-7.9, -156.4), (7.7, -156.0)], rng(507))
     # a few officials still on their way down from the 午門 to the lantern mountain, some of them walking
     from .shots import shot_frames
     F = {n[:3]: (f, f + k) for (n, f, k) in shot_frames()}

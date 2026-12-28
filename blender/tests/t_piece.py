@@ -266,6 +266,13 @@ if piece == 'hall':
     for x, y in ((-6, -640), (6, -640)) if 'porch' not in kw else ():
         lt = bpy.data.lights.new('l', 'POINT'); lt.energy = 400; lt.color = (1, 0.45, 0.2); lt.shadow_soft_size = 0.1
         o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (x, y, 3.0)
+if piece == 'tianyi':                         # the garden's brick gate with its glazed screens, at y 327
+    from fc import site
+    site.tianyi(C)
+    dressing.hang('T_side', [(sx * 2.35, site.TIANYI - 2.05, 2.35) for sx in (-1, 1)], C, 'gongdeng', 'red', 0.62, 50, yaw=0.0, power=[8.0, 10.5])
+    g_ = core.MB()
+    core.boxz(g_, -60, 280, -0.1, 60, 360, 0.0)
+    g_.obj('ground3', [mats.mat('pave')], C)
 if piece == 'gate':                           # a hall of the axis alone, with its own lanterns: which=qianqing_men|huangji_men|jianji|qianqing..., its name in site.build_halls
     from fc import site
     want, Real = kw.get('which', 'qianqing_men'), site.Hall

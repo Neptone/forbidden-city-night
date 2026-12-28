@@ -1089,10 +1089,11 @@ def m_wall_red(name):
         wide, high = b.mixf(q[2], 0.4, 1.7), b.mixf(q[4], 0.35, 1.1)
         away = b.math('SQRT', add(b.math('POWER', b.math('DIVIDE', b.math('ABSOLUTE', mul(sub(sub(u, i), b.mixf(q[1], 0.3, 0.7)), cell)), wide), 4.0),
                                   b.math('POWER', b.math('DIVIDE', b.math('ABSOLUTE', sub(y_, b.mixf(q[3], 0.8, 6.5))), high), 4.0)))
-        w = mul(b.maprange(away, 0.8, 1.1, 1.0, 0.0, 'SMOOTHSTEP'), mul(b.math('LESS_THAN', q[0], share), much))
+        w = mul(b.maprange(away, 0.5, 1.25, 1.0, 0.0, 'SMOOTHSTEP'), mul(b.math('LESS_THAN', q[0], share), much))
         return b.mixc(w, c, col), w
-    c, w1 = repair(6.1, 11.0, 0.34, (0.265, 0.078, 0.054), 0.45)
-    c, w2 = repair(7.7, 23.0, 0.3, (0.115, 0.032, 0.025), 0.5)
+    # (faint: beside a lamp, a repair that shows its outline is a paper sticker on the wall)
+    c, w1 = repair(6.1, 11.0, 0.22, (0.245, 0.07, 0.049), 0.24)
+    c, w2 = repair(7.7, 23.0, 0.24, (0.125, 0.034, 0.026), 0.3)
     # rain and thaw let down from the coping: broad dark tails, each its own length and width, and thin ones from between the tiles
     r_ = b.sep(b.attr('Col'))[0]
     under = b.math('GREATER_THAN', r_, 0.002)

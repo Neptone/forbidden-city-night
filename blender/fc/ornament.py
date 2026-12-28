@@ -10,9 +10,9 @@ Local axes: x along the ridge, z up, both in units of the ornament's height; y a
 Use wen(), beast(), and place()."""
 import math
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from mathutils.geometry import delaunay_2d_cdt
-from .core import xform
+from .core import T, grid, sweep, xform
 
 _CACHE = {}
 _SP = [0.016]                  # point spacing of the relief being modelled: finer lines are widened to it
@@ -323,3 +323,69 @@ def place(mb, O, pos, ax, H, mat, M=None, thick=1.0, joints=False):
     if joints:
         uv[:, 1] = (H * V[F.ravel(), 2]).astype(np.float32)
     mb.add(W if M is None else xform(W, M), F.astype(np.int32), UV=uv, mat=mat, smooth=True)
+
+
+# ─────────────────────────────────────────────────────────── glazed tile flowers
+def _blade(mb, M, L, W, rise, cup, mat, tip=0.75, nu=6, nv=5, wave=0.0):
+    """One petal or leaf in relief: from its foot at the origin along +x, face up +z.  rise: how high it stands at its highest; cup: its edges
+    bent up (> 0) or down; tip: the smaller, the more pointed; wave: a crimped edge."""
+    u, v = np.meshgrid(np.linspace(0, 1, nu), np.linspace(-1, 1, nv), indexing='ij')
+    w = W * np.sin(math.pi * (0.1 + 0.9 * u) ** 0.85) ** tip
+    w[-1] = 0.0 if tip > 0.9 else W * 0.18
+    P = np.stack([L * u * (1 - 0.05 * v ** 2), w * v, rise * np.sin(math.pi * (0.12 + 0.72 * u)) + cup * W * v ** 2 * u + wave * W * np.sin(5 * v + 4 * u) * np.abs(v)], -1)
+    grid(mb, xform(P.reshape(-1, 3), M).reshape(P.shape), mat=mat, smooth=True)
+
+
+def peony(mb, M, R, mat, heart, r):
+    """A glazed peony, face up +z, R across the half: three rings of petals, each standing higher and more upright than the last."""
+    turn = r.uniform(0, 6.28)
+    for k, (n, L, W, z, up, cup) in enumerate(((8, 1.0, 0.44, 0.02, 0.2, 0.25), (7, 0.74, 0.36, 0.16, 0.3, 0.5), (5, 0.47, 0.28, 0.32, 0.36, 0.8))):
+        for i in range(n):
+            a = turn + 0.4 * k + 2 * math.pi * (i + r.uniform(-0.12, 0.12)) / n
+            q = r.uniform(0.9, 1.1)
+            _blade(mb, M @ T(0, 0, z * R, a) @ Matrix.Rotation(-0.1 - 0.16 * k, 4, 'Y'), L * R * q, W * R, up * R, cup, mat, tip=0.6, wave=0.09)
+    from . import parts
+    parts._ball(mb, (0, 0, 0.42 * R), (0.17 * R, 0.17 * R, 0.13 * R), mat=heart, n=10, m=6, M=M)
+
+
+def spray(mb, M, w, h, mats_, r):
+    """盒子: the flowers in the middle of a glazed screen wall - an oval bunch of peonies among their leaves, 2w across and 2h high, facing +z.
+    mats_: (petals, hearts, leaves)."""
+    pet, heart, leaf_ = mats_
+    F = [(0.0, 0.03, 0.31), (-0.6, 0.36, 0.215), (0.61, 0.33, 0.225), (-0.57, -0.42, 0.22), (0.56, -0.44, 0.21), (0.02, 0.76, 0.165), (-0.03, -0.77, 0.17)]
+    # stems wind from the foot of the bunch to every flower
+    for i, (u, v, R) in enumerate(F):
+        t = np.linspace(0, 1, 9)
+        x = w * (u * t ** 1.3 + 0.16 * math.sin(2.1 * i) * np.sin(math.pi * t))
+        y = h * (-0.98 + (v + 0.98) * t)
+        sweep(mb, [(0.018 * math.cos(q), 0.018 * math.sin(q)) for q in np.linspace(0, 2 * math.pi, 7)[:-1]], np.stack([x, y, 0.02 + 0 * t], 1), up=(0, 0, 1), mat=leaf_, smooth=True, M=M)
+    # leaves by threes, filling whatever the flowers leave of the oval
+    put = [(w * u, h * v, 1.02 * R * h) for u, v, R in F]
+    n = 0
+    for _ in range(900):
+        a, q = r.uniform(0, 2 * math.pi), math.sqrt(r.random()) * 0.97
+        x, y = w * q * math.cos(a), h * q * math.sin(a)
+        if any(math.hypot(x - x_, y - y_) < R_ + 0.05 * h for x_, y_, R_ in put):
+            continue
+        put.append((x, y, 0.082 * h))
+        o = min(F, key=lambda f: (w * f[0] - x) ** 2 + (h * f[1] - y) ** 2)
+        b = math.atan2(y - h * o[1], x - w * o[0]) + r.normal(0, 0.35)
+        for da, k in ((0.0, 1.0), (0.75, 0.78), (-0.75, 0.78)):
+            _blade(mb, M @ T(x, y, 0.012, b + da), 0.25 * h * k * r.uniform(0.85, 1.15), 0.062 * h * k, 0.05 * h, -0.2, leaf_, tip=1.0, nv=3)
+        n += 1
+        if n > 80:
+            break
+    for u, v, R in F:
+        peony(mb, M @ T(w * u, h * v, 0.015), R * h, pet, heart, r)
+
+
+def corner_spray(mb, M, s, mats_, r):
+    """岔角: the same in a corner of the screen: a flower where the frame meets, its leaves running out along both sides (+x and +y)."""
+    pet, heart, leaf_ = mats_
+    for i in range(5):
+        for along in (0, 1):
+            q = s * (0.3 + 0.165 * i)
+            x, y = (q, s * (0.13 - 0.018 * i)) if along == 0 else (s * (0.13 - 0.018 * i), q)
+            for da in (-0.5, 0.35):
+                _blade(mb, M @ T(x, y, 0.01, (0.0 if along == 0 else math.pi / 2) + da), s * (0.27 - 0.03 * i), s * 0.06, 0.035, -0.2, leaf_, tip=1.0, nv=3)
+    peony(mb, M @ T(0.2 * s, 0.2 * s, 0.01), 0.23 * s, pet, heart, r)

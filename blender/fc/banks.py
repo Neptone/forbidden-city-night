@@ -94,9 +94,11 @@ def bank(mb, hw, y0, y1, z, mat, seed=0, skip=(), lumps=None, height=1.0, close=
             dug = smoothstep(0.32, 0.68, noise1(r, ys, 6.5))
             crest = crest * (0.55 + 0.75 * dug)
             # trodden down where people stepped over
+            open_ = np.ones(len(ys))
             for yc in np.arange(a + r.uniform(3, 12), b - 3, 21.0):
                 yc += r.uniform(-7, 7)
-                crest = crest * (1 - r.uniform(0.7, 0.92) * np.exp(-((ys - yc) / r.uniform(0.6, 1.1)) ** 2))
+                open_ *= 1 - r.uniform(0.82, 1.0) * np.exp(-((ys - yc) / r.uniform(0.6, 1.2)) ** 4)
+            crest = crest * open_
             # the cut: a wandering line, a few strokes of the spade run into one another and the next set in or out and askew (all of
             # one width they read as a kerb of dressed stones)
             edges = a - 0.4 + np.cumsum(np.clip(r.gamma(1.7, 0.4, int((b - a) / 0.3) + 6), 0.17, 2.2))
@@ -114,14 +116,37 @@ def bank(mb, hw, y0, y1, z, mat, seed=0, skip=(), lumps=None, height=1.0, close=
             d = D[None, :] - cut[:, None]
             up = smoothstep(0.0, 1.0, d / face[:, None])
             dn = 1.0 - smoothstep(0.0, 1.0, (d - face[:, None] - top[:, None]) / out[:, None])
-            h = crest[:, None] * up * dn
+            h = crest[:, None] * up * dn * (1 - 0.5 * dug)[:, None]
+            # where men dug it lies as it was thrown, shovel by shovel: heap beside heap, the later over the earlier, each let fall from its own
+            # height and slid out its own way, flat on top where the blade's load came down in one piece (one ridge of one width with a
+            # rough skin was a strip of torn foam)
+            yt = a + r.uniform(0.2, 0.8)
+            while yt < b - 0.4:
+                i = int(at(yt))
+                if r.random() < dug[i] and open_[i] > 0.5:
+                    big_ = r.random() ** 1.6
+                    ry, rd, H = 0.3 + 0.62 * big_, 0.34 + 0.6 * big_ * r.uniform(0.7, 1.3), crest[i] * r.uniform(0.62, 1.0) * (0.75 + 0.62 * big_)
+                    dc = cut[i] + face[i] * 0.55 + r.uniform(0.02, 0.85) * (0.5 + 0.7 * top[i] / 0.32) * rd
+                    i0, i1 = np.searchsorted(ys, (yt - 1.25 * ry, yt + 1.25 * ry))
+                    if i1 - i0 > 2:
+                        u_, w_ = (ys[i0:i1, None] - yt) / ry, (D[None, :] - dc) / rd
+                        an = np.arctan2(w_, u_)
+                        q_ = np.hypot(u_, w_) * (1 + 0.1 * np.sin(2 * an + 7 * yt) + 0.08 * np.sin(5 * an + 3 * yt))
+                        hh = H * (1 - np.clip(q_, 0, 1.0) ** r.uniform(1.15, 1.7))
+                        if r.random() < 0.5:                                         # (a load that kept the blade's shape: one slanting plane)
+                            t_ = r.uniform(0, 2 * math.pi)
+                            hh = np.minimum(hh, H * (r.uniform(0.45, 0.75) + r.uniform(0.15, 0.4) * (np.cos(t_) * u_ + np.sin(t_) * w_)))
+                        h[i0:i1] = np.log(np.exp(34 * h[i0:i1]) + np.exp(34 * np.maximum(hh, 0.0) * up[i0:i1]) - 1.0) / 34
+                yt += r.gamma(2.2, 0.17)
+            # and what flew past it lies about behind, thin and soft, a good pace wider here than there
+            h = h + (0.045 * noise1(r, ys, 2.2) * open_)[:, None] * up * np.exp(-(d / (0.7 + 1.5 * noise1(r, ys, 3.3))[:, None]) ** 2)
             # broken into slabs of every size, lying every way, crumbled between them (rolling waves of one length, lit from the side, were
             # piped icing)
             big = noise1(r, ys, 2.7)[:, None]
             plates = slabs(r, ys, D, 0.74) * (0.25 + 1.1 * big) + 0.62 * slabs(r, ys, D, 0.36) * (1.3 - 0.8 * big)
-            rough = (0.075 * plates + 0.05 * (noise2(r, ys, D, 0.37, 0.3) - 0.5) + 0.05 * (noise2(r, ys, D, 0.19, 0.17) - 0.5)) * \
+            rough = (0.05 * plates + 0.03 * (noise2(r, ys, D, 0.37, 0.3) - 0.5) + 0.022 * (noise2(r, ys, D, 0.19, 0.17) - 0.5)) * \
                 (np.minimum(1.0, crest / 0.14) * (0.18 + 1.1 * dug))[:, None]
-            h = np.maximum(h + rough * up * dn, 0.0)
+            h = np.maximum(h + rough * up * np.minimum(1.0, h / 0.09), 0.0)
             # heaps left for the carts, here and there: one side, then the other
             piles = []
             yh = a + r.uniform(9, 20) + (13.0 if sx > 0 else 0.0)
@@ -147,12 +172,12 @@ def bank(mb, hw, y0, y1, z, mat, seed=0, skip=(), lumps=None, height=1.0, close=
             if lumps is None:
                 continue
             # the clods the ridge is made of, thick on the crest and rolling off behind; crumbs on the stone
-            n = int((b - a) * 58.0)
+            n = int((b - a) * 40.0)
             yy = r.uniform(a + 1.0, b - 1.0, n)
             i = at(yy)
             kind = r.random(n)
             dd = np.where(kind < 0.3, cut[i] + r.normal(-0.05, 0.12, n), cut[i] + face[i] * r.uniform(0.3, 1.0, n) + r.random(n) ** 1.7 * (top[i] + out[i] * 1.25))
-            rr = np.where(kind < 0.3, r.uniform(0.01, 0.036, n), np.clip(0.046 * np.exp(r.normal(0, 0.66, n)), 0.014, 0.2) * (0.55 + 2.2 * crest[i]))
+            rr = np.where(kind < 0.3, r.uniform(0.01, 0.036, n), np.clip(0.036 * np.exp(r.normal(0, 0.82, n)), 0.012, 0.2) * (0.55 + 2.2 * crest[i]))
             use = r.random(n) < 0.14 + 0.86 * dug[i]                          # (few where the broom went)
             yy, dd, rr = yy[use], dd[use], rr[use]
             for (yh, dc, R, ry) in piles:                                    # and heaped on the heaps

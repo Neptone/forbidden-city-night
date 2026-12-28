@@ -633,6 +633,10 @@ def build(C, zones, lakes, seed=17, more=None):
     w = np.where((np.abs(q[:, 0]) < 1000) & (q[:, 1] < -850), 5.0, 1.0)
     q = q[r.choice(len(q), 420, replace=False, p=w / w.sum())]
     dressing.plumes('City_smoke', q + np.c_[r.uniform(-5, 5, len(q)), r.uniform(-3, 9, len(q)), r.uniform(4.4, 5.6, len(q))], C, scale=(0.4, 1.15), seed=12)
+    # (and thin threads of it from kitchens banked down for the night, just under us as the film opens)
+    q = P[(np.abs(P[:, 0]) < 720) & (P[:, 1] > -1990) & (P[:, 1] < -1150)]
+    q = q[r.choice(len(q), min(len(q), 54), replace=False)]
+    dressing.plumes('City_smoke_near', q + np.c_[r.uniform(-5, 5, len(q)), r.uniform(-3, 9, len(q)), r.uniform(4.4, 5.6, len(q))], C, scale=(0.22, 0.52), seed=14)
     dressing.plumes('Imperial_smoke', np.array(G['smoke']), C, scale=(0.6, 1.1), seed=13)
     # dark evergreens mark the temples
     te = P[K == len(protos) - 1]

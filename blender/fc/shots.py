@@ -83,7 +83,7 @@ SKY = {                                               # local mean time
     'S08_over_three_halls': (239.7, 41.8, 1.37, 2.4, -0.4, 0.5, 0.0, 3.8, 11.0),  # 03:00; crisp shadows between the halls, blue but not black
     'S09_qianqing': (249.5, 34.0, 0.8, 1.3, -0.05, 0.7, 0.0, 2.4, 7.0),    # 03:45
     'S10_garden': (257.9, 25.9, 0.85, 1.0, 0.0, 0.8, 0.0, 1.6),               # 04:30
-    'S11_wansui_finale': (272.3, 9.0, 2.8, 2.4, 0.2, 0.7, 60.0, 4.5, 7.0),    # 06:00, the sun nine degrees under the horizon: silver from the low moon on the western slopes, a breath of rose on the eastern ones
+    'S11_wansui_finale': (272.3, 9.0, 2.5, 2.4, 0.2, 0.7, 60.0, 4.5, 7.0),    # 06:00, the sun nine degrees under the horizon: silver from the low moon on the western slopes, a breath of rose on the eastern ones
 }
 
 
