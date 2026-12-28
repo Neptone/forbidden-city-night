@@ -770,9 +770,12 @@ def tread_snow(mb, cx, y_top, z0, z1, width, run=0.32, rise=0.15, direction=-1, 
                 k = k * (0.8 + 0.2 * smoothstep(0.2, 0.5, lay))
                 for g in gone:
                     left_, deep = g[1:3]
-                    foot = line(g, y0) + (0.1 if (i + left_) % 2 else -0.1) + r.normal(0, 0.03)
+                    foot = line(g, y0) + (0.1 if (i + left_) % 2 else -0.1) + r.normal(0, 0.045)
                     d = np.abs(x - foot)
-                    k = k * (1.0 - deep * 0.86 * smoothstep(0.1, 0.05, d)) + 0.012 * np.exp(-((d - 0.125) / 0.03) ** 2)
+                    # (now and then a step is missed; and few boots go through to the stone: when all did, from the court they were rows of black arrowheads)
+                    sunk = 0.0 if r.random() < 0.14 else deep * (0.9 if r.random() < 0.16 else r.uniform(0.25, 0.68))
+                    w = r.uniform(0.9, 1.25)
+                    k = k * (1.0 - sunk * smoothstep(0.105 * w, 0.045 * w, d)) + 0.013 * sunk * np.exp(-((d - 0.13 * w) / 0.032) ** 2)
             else:                                                        # swept to a ragged margin
                 room = (xb - xa) / 2 - lane
                 m = np.abs(x - mid) - lane + np.where(x < mid, edge[i, 0], edge[i, 1]) * min(1.0, room / 0.45) + 0.42 * (_noise1(r, x, 0.45) - 0.5)
