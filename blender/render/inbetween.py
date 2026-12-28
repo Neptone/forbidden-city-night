@@ -141,9 +141,9 @@ class Walks:
 class Men:
     """Everybody who walks in one key frame, cut out of it: colour (times cover) and cover, how far each pixel is to be trusted, and
     for each of their pixels where it is, how near, who it shows and which point of him.  All pictures given are the part of the key
-    frame that they are in; it begins at (x0, y0)."""
+    frame that they are in; it begins at (x0, y0).  frame: how far each pixel is to be trusted for being so near the edge of the picture."""
 
-    def __init__(self, im, back, w, who, a, rest, walks, x0, y0):
+    def __init__(self, im, back, w, who, a, rest, walks, x0, y0, frame):
         a = np.clip(a, 0, 1)
         pic = np.dstack([np.clip(im - (1 - a[..., None]) * back, 0, None) * (a > 0)[..., None], a])
         self.pic = np.rint(np.minimum(pic, 1) * 65535).astype(np.uint16)
@@ -164,7 +164,8 @@ class Men:
         # where something before him cuts him off, his cover falls away without his ending there
         cut = np.zeros(idx.shape, bool)
         cut[v, u] = cv2.dilate(np.where(a > 0.02, np.float32(0), w), square(3))[v, u] > 1.02 * self.w
-        self.sure = np.where(cut, 0.02, np.where(rim, 0.3, 1.0)).astype(np.float32)
+        # (and toward the frame of the picture, beyond which there is more of him, less and less, so that nobody sees where it ends)
+        self.sure = np.where(cut, 0.02, np.where(rim, 0.3, 1.0)).astype(np.float32) * frame
         self.own, self.at, self.seen = None, {}, {}
         self.lock = threading.Lock()
 
@@ -188,6 +189,8 @@ class Key:
         self.all = w = nearness(folder, f)
         H, W = w.shape
         self.own = inside(W, H, box, 0.04 * W) if box else None
+        u, v = (np.minimum(np.arange(k, dtype=np.float32), np.arange(k, dtype=np.float32)[::-1]) for k in (W, H))
+        frame = 0.02 + 0.98 * smooth(np.minimum(u[None, :], v[:, None]) / np.float32(0.06 * W), 0.0, 1.0)
         there = w < 999                                     # (what was rendered)
         self.free, self.men = there, None
         w = np.where(there, w, np.float32(0))
@@ -206,7 +209,7 @@ class Key:
                 y, x = np.flatnonzero(on.any(1)), np.flatnonzero(on.any(0))
                 x0, y0 = max(x[0] - 3, 0), max(y[0] - 3, 0)
                 c = np.s_[y0:y[-1] + 4, x0:x[-1] + 4]
-                self.men = Men(im[c], back[c], self.all[c], who[c], a[c], rest[c], walks, x0, y0)
+                self.men = Men(im[c], back[c], self.all[c], who[c], a[c], rest[c], walks, x0, y0, frame[c])
                 if self.own is not None:
                     self.men.own = self.own[c]
                 im, w = back, np.where(self.free, w, np.float32(0))
@@ -218,8 +221,7 @@ class Key:
         # be seen lying on the other
         self.sure = 1 - (edge | (w > 1.04 * cv2.erode(w, square(3)))).astype(np.float32)
         # (toward its own frame it is trusted less and less, so that nobody sees where it ends)
-        u, v = (np.minimum(np.arange(k, dtype=np.float32), np.arange(k, dtype=np.float32)[::-1]) for k in (W, H))
-        self.sure *= 0.02 + 0.98 * smooth(np.minimum(u[None, :], v[:, None]) / np.float32(0.06 * W), 0.0, 1.0)
+        self.sure *= frame
         self.w = np.where(edge & there, n, w)
         self.look = self.w if there.all() else np.where(there, self.w, np.float32(1e6))          # (where nothing was rendered it cannot say)
 
@@ -339,6 +341,8 @@ class Between:
         top = np.maximum.reduce([p.near for p in P.values()])
         mine = {k: (p.near > 0) & (before(p.near, 0.05, 4 / camera(self.cams[f], W)[2]) >= top) for k, p in P.items()}
         im, cover, tot, way, have = 0, 0, 0, None, False
+        im2, cover2, tot2 = 0, 0, np.float32(1e-9)           # (those who stand behind the nearest)
+        full = np.maximum.reduce([np.where(mine[k], p.cover, np.float32(0)) for k, p in P.items()])
         for k, (w, wc, own) in ks.items():
             p = P.get(k)
             on = p.near > 0 if p else np.zeros(top.shape, bool)
@@ -354,18 +358,25 @@ class Between:
                 if o != k:
                     seen &= np.where(mine[o], P[o].see >> np.uint8(bit[k]) & 1, np.uint8(1))
             g = (g * np.where(lost, np.float32(0.5) * cv2.erode(seen, square(3)), np.float32(1)) + least).astype(np.float32)
-            tot = tot + g
             if p:
+                h = np.where(on & ~mine[k], g, np.float32(0))
+                im2, cover2, tot2 = im2 + p.im * h[..., None], cover2 + p.cover * h, tot2 + h
+                # (the soft rim that he has in one of them says nothing where another shows him whole: it drew a dotted line inside his outline)
+                g = g * np.where(mine[k], ((p.cover + np.float32(0.02)) / (full + np.float32(0.02))) ** 4, np.float32(1))
                 im, cover = im + p.im * g[..., None], cover + p.cover * g
+            tot = tot + g
         for k in sorted(P, key=lambda k: -sum(ks[k][:2])):
             on = P[k].near > 0
             way = P[k].way if way is None else np.where((on & ~have)[..., None], P[k].way, way)
             have = on | have
-        return im / tot[..., None], cover / tot, top, way, at
+        # (and through his soft rim one sees who stands behind him, not the snow behind them both)
+        im, cover = im / tot[..., None], cover / tot
+        return im + (1 - cover[..., None]) * im2 / tot2[..., None], cover + (1 - cover) * cover2 / tot2, top, way, at
 
     def ground(self, ks, f, close=False):
-        """The scene without the people at frame f, from the key frames of the list ks before and after it: (picture, nearness; with
-        close=True, how far the picture is to be taken from here), only the part of them being used that is rendered more often)."""
+        """The scene without the people at frame f, from the key frames of the list ks before and after it: (picture, nearness, what neither
+        of them shows; with close=True, how far the picture is to be taken from here, only the part of them being used that is rendered
+        more often)."""
         i = max([j for j in range(len(ks) - 1) if ks[j] <= f], default=0)
         a, b = ks[i], ks[i + 1]
         t = (f - a) / (b - a)
@@ -395,10 +406,12 @@ class Between:
         if not close:
             if lost.any():
                 mend(im, np.where(lost, np.float32(0), 1 / (near / max(float(near.max()), 1e-6) + np.float32(0.02)) ** 2), lost)
-            return im, near
+            return im, near, lost
+        # (how deep a pixel lies in that part, by those of the two that show it: what only one of them has seen is as good as the rest)
         s = t * t * (3 - 2 * t)
-        know = soft(cv2.erode(ka | kb, square(3)), 1.0)
-        return im, near, ((1 - s) * A[3] + s * B[3]) * know, A[3], B[3]
+        sa, sb = np.float32(1.001 - s) * (A[1] >= 0), np.float32(0.001 + s) * (B[1] >= 0)
+        deep = (sa * A[3] + sb * B[3]) / np.maximum(sa + sb, np.float32(1e-6))
+        return im, near, deep * soft(cv2.erode(ka | kb, square(3)), 1.0), A[3], B[3]
 
     def frame(self, f):
         ks, cs = self.keyed, self.close
@@ -406,7 +419,7 @@ class Between:
         j = max([j for j in range(len(cs) - 1) if cs[j] <= f], default=0)
         a, b = ks[i], ks[i + 1]
         t = (f - a) / (b - a)
-        im, near = self.ground(ks, f)
+        im, near, lost = self.ground(ks, f)
         # (halfway between two key frames both have the same say; on one of them, it alone)
         s = t * t * (3 - 2 * t)
         men, who, least = None, {a: (1 - s, 0, None), b: (s, 0, None)}, 1e-5
@@ -416,6 +429,10 @@ class Between:
             im2 -= im
             im2 *= m[..., None]
             im += im2
+            # (what none of them has seen is made up from what lies round about now, by the light of now)
+            lost &= m < 0.5
+            if lost.any():
+                mend(im, np.where(lost, np.float32(0), 1 / (near / max(float(near.max()), 1e-6) + np.float32(0.02)) ** 2), lost)
             del im2, m
             s2 = (f - p) / (q - p)
             s2, few = s2 * s2 * (3 - 2 * s2), 1e-3

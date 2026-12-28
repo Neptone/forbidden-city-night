@@ -141,14 +141,16 @@ def part(folder, f):
         return None
 
 
-def near_people(walk, cams, first, n, W, H, tall=0.07, pad=0.045):
-    """For the frames of a shot the part of the picture in which people walk so near that they stand higher than `tall` of it:
-    {frame: (x0, y0, x1, y1)}, with a margin of `pad` of its width.  walk: the file that render_film.number_walkers wrote."""
+def near_people(walk, cams, first, n, W, H, tall=0.07, still=0.12, pad=0.045):
+    """For the frames of a shot the part of the picture in which people walk so near that they stand higher than `tall` of it, or stand
+    about so near that they are higher than `still` of it: {frame: (x0, y0, x1, y1)}, with a margin of `pad` of its width.
+    walk: the file that render_film.number_walkers wrote."""
     if not os.path.exists(walk):
         return {}
     d = np.load(walk)
     mat, mesh, out = d['mat'], d['mesh'], {}
-    go = ~d['still'] if 'still' in d else np.ones(len(mesh), bool)              # (whoever only sways where he stands is shown well enough by the key frames)
+    # (whoever only sways where he stands is shown well enough by the key frames, as long as the camera does not pass close by him)
+    tall = np.where(d['still'], still, tall) if 'still' in d else np.full(len(mesh), tall)
     if not len(mesh):
         return out
     ends = []
@@ -161,7 +163,7 @@ def near_people(walk, cams, first, n, W, H, tall=0.07, pad=0.045):
         R, C, fo = camera(cams[first + t], W)
         q = (np.einsum('nab,nkb->nka', mat[:, t, :, :3], ends) + mat[:, t, None, :, 3] - C) @ R
         far = -q[..., 2]
-        on = go & (far.mean(1) > 0.8) & (1.7 * fo / np.maximum(far.mean(1), 0.8) > tall * H)
+        on = (far.mean(1) > 0.8) & (1.7 * fo / np.maximum(far.mean(1), 0.8) > tall * H)
         far = np.maximum(far, 0.3)
         x, y = q[..., 0] / far * fo + W / 2, H / 2 - q[..., 1] / far * fo
         on &= (x.max(1) > 0) & (x.min(1) < W) & (y.max(1) > 0) & (y.min(1) < H)
