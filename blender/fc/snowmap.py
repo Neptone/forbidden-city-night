@@ -28,6 +28,7 @@ OCCLUDE_ONLY = ('_roof', '_roofsnow', '_pavroof', '_cross', '_dg1', '_dg2')
 TREES = ('pine', 'cypress', 'bare', 'trees')
 LOW = ('Lake_stones', 'Garden_kerbs')            # (things that shade the snow round them, but against which none is heaped)
 SKIP = ('MoonDisc', 'Distant_hills', 'Aoshan_haze')
+SHADED = ('_roofsnow', '_leaves')               # (the ground sees none of these: the tiles under the snow shade it as well, the doors stand under their eaves)
 
 
 def path():
@@ -194,6 +195,15 @@ def trample(w, h):
     return blur(acc, 0.35 / RES)
 
 
+def _near_map(ob, margin=70.0):
+    """Does any of it lie on the map, or near enough to shade it?"""
+    if ob.modifiers:                                         # (copies scattered by a modifier: the box may not know of them)
+        return True
+    P = [ob.matrix_world @ Vector(c) for c in ob.bound_box]
+    x, y = [p.x for p in P], [p.y for p in P]
+    return max(x) > X0 - margin and min(x) < X1 + margin and max(y) > Y0 - margin and min(y) < Y1 + margin
+
+
 def bake(spp=4, sun_el=30.0):
     sc = bpy.context.scene
     r = sc.render
@@ -224,6 +234,18 @@ def bake(spp=4, sun_el=30.0):
         elif ob.name.endswith(OCCLUDE_ONLY) or ob.name.startswith(LOW) or any(t in ob.name.lower() for t in TREES):
             vis[ob.name] = ('visible_camera', ob.visible_camera)
             ob.visible_camera = False
+    # The whole palace at once is more than any picture of the film has to hold: what cannot change the map stays out of it
+    left = 0
+    for ob in sc.objects:
+        if ob.type != 'MESH' or ob.name in vis and vis[ob.name][0] == 'hide_render' or ob.hide_render:
+            continue
+        if any(t in ob.name for t in SHADED) or not _near_map(ob):
+            if ob.name in vis:                               # (seen again by the camera when all is put back)
+                setattr(ob, *vis[ob.name])
+            vis[ob.name] = ('hide_render', ob.hide_render)
+            ob.hide_render = True
+            left += len(ob.data.vertices)
+    print(f'[snowmap] left out: {left / 1e6:.1f} million points')
     C = bpy.data.collections.new('ShadeBake')
     sc.collection.children.link(C)
     k = math.pi / (3 * math.sin(math.radians(sun_el)))         # flat open ground in full sun -> R = 1

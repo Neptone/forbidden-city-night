@@ -231,6 +231,7 @@ def hang(name, places, C, M):
             made[key] = ob
         # no leaf hangs quite true: a finger's breadth in or out, a hair turned on its pins
         want.setdefault(key, []).append((x0, y + r.uniform(-0.006, 0.006), z0, math.radians(r.normal(0, 0.45)), lit, r.random()))
+    print(f'[doors] {len(places)} leaves from {len(made)} patterns, {sum(len(o.data.loops) - 2 * len(o.data.polygons) for o in made.values()) / 1e6:.1f} million triangles')
     out = []
     rz = math.atan2(M[1][0], M[0][0])
     for i, (key, L) in enumerate(want.items()):
