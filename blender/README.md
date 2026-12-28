@@ -121,8 +121,9 @@ procession, and next to nothing elsewhere), and they, with the light about them,
 camera are not statues either: they sway, shift their weight and look about them (`fc/people.py`, `alive`), and are carried from
 key frame to key frame in the same way. A fire is another one in every frame, so key frames are rendered with the flames put out,
 and `render/fires.py` draws them into the finished frames, tube by tube along the same lines of sight as the material in the
-scene, and lets their light waver on what stands about them. Last, everything is smeared along its way for as long as a film camera's shutter is open (`--shutter 0.5`; 0 for none). `tests/t_between.py`
-compares such frames with really rendered ones: 39.6 dB in its small court, where a plain cross-fade reaches 24.3.
+scene, and lets their light waver on what stands about them. Last, everything is smeared along its way for as long as a film
+camera's shutter is open (`--shutter 0.5`; 0 for none). `tests/t_between.py` compares such frames with really rendered ones: 32.8 dB
+in its small court, where a plain cross-fade reaches 23.1. `tests/t_fire.py` does the same for a brazier and the men about it (34 to 38 dB).
 
 `--shots S04,S05` renders single shots; `--frames 1200-1300` renders a range. A run that was cut short can be started
 again with the same command: finished frames are kept, and empty ones it left behind are rendered again after an hour
@@ -181,4 +182,4 @@ The 4K master is therefore a GPU job. This repository includes everything needed
 | `fc/shots.py` | The 11-shot camera tour: paths, the moon and light of each shot, captions |
 | `fc/cull.py` | What a shot can see: strips the scene for it before rendering, and thins every mesh to the detail the shot can show (`FINE`: as for a picture that many pixels wide) |
 | `render/` | `make_film.py` the whole film on one machine, `render_film.py` the frames, `strips.py` 4K frames in little memory, `inbetween.py` the frames between key frames, `fires.py` the flames in them, `check.py` looks for jumps in a finished shot, `assemble.py` cut and encoding, `soundtrack.py` the sound |
-| `tests/` | `t_piece.py` one object (`aoshan`, `figures row=a`, `mast`, `lantern`, `carving` …), `t_cloth.py` a draped robe in clay, `t_site.py` part of the palace (`what=wumen,moat,people …`), `t_review.py` the eight review angles, each a moment of the film (`raw=1` saves the layers before the grade, `whole=view` keeps what the stripping would remove), `t_grade.py` tries grades on such layers in a second, `t_film.py` stills from the tour, `t_path.py` what the camera comes close to on its way, `t_between.py` made frames against rendered ones |
+| `tests/` | `t_piece.py` one object (`aoshan`, `figures row=a`, `mast`, `lantern`, `carving` …), `t_cloth.py` a draped robe in clay, `t_site.py` part of the palace (`what=wumen,moat,people …`), `t_review.py` the eight review angles, each a moment of the film (`raw=1` saves the layers before the grade, `whole=view` keeps what the stripping would remove), `t_grade.py` tries grades on such layers in a second, `t_film.py` stills from the tour, `t_path.py` what the camera comes close to on its way, `t_between.py` made frames against rendered ones, `t_fire.py` the same with a fire and three men |

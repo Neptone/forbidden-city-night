@@ -512,7 +512,7 @@ def alive(C, name, proto, P, turn, S, pc, when, r, stiff=False):
     ob = bpy.data.objects.new(name, proto.data.copy())
     C.objects.link(ob)
     ob.location, ob.scale, ob.rotation_euler = P, S, turn
-    ob['pcol'], ob['fc_alive'] = float(pc), 1.0
+    ob['pcol'] = float(pc)
     free = not any(proto.name.startswith(f'proto_official_{k}_') for k in HAND)
     if free:
         a = 0.17 if 'cloaked' in proto.name else 0.2 if stiff else 0.3
@@ -524,7 +524,13 @@ def alive(C, name, proto, P, turn, S, pc, when, r, stiff=False):
             kb = ob.shape_key_add(name=k, from_mix=False)
             kb.data.foreach_set('co', co)
             kb.value = 0.0                                  # (5.x adds keys switched on)
-    small = 0.45 if stiff else 1.0
+    _sway(ob, turn, when, r, 0.45 if stiff else 1.0, ((1.8, 6.5) if not stiff else (5.0, 12.0)) if free else None)
+    return ob
+
+
+def _sway(ob, turn, when, r, small=1.0, look=None):
+    """Let somebody who stands there move a little during the frames `when`, about his feet.  look: how long he keeps his head turned one way."""
+    ob['fc_alive'] = 1.0                                    # (render_film.py carries him from key frame to key frame like those who walk)
     for f0, f1 in when:
         fr = np.arange(f0, f1 + 6, 6)
         t = fr / 24.0
@@ -534,14 +540,13 @@ def alive(C, name, proto, P, turn, S, pc, when, r, stiff=False):
         for f, e in zip(fr, lean):
             ob.rotation_euler = e
             ob.keyframe_insert('rotation_euler', frame=int(f))
-        if free:
-            look = _shifts(t, r, (1.8, 6.5) if not stiff else (5.0, 12.0), 0.8, 0.6)
+        if look:
+            way = _shifts(t, r, look, 0.8, 0.6)
             for k, s in (('l', 1.0), ('r', -1.0)):
                 key = ob.data.shape_keys.key_blocks[k]
-                for f, v in zip(fr, np.maximum(s * look, 0.0)):
+                for f, v in zip(fr, np.maximum(s * way, 0.0)):
                     key.value = float(v)
                     key.keyframe_insert('value', frame=int(f))
-    return ob
 
 
 SUNK = 0.045          # how deep a man's boots stand in the snow (the courts are planes whose surface is the top of the snow)
@@ -929,6 +934,7 @@ def attendants(C, L, name, P, target, seed, power=9.0):
     P = np.asarray(P, float)
     yaw = _face(P, target) + r.normal(0, 0.5, len(P))
     _spots(P)
+    near = _close_ups(P)
     for i, (p, y) in enumerate(zip(P, yaw)):
         v = (i * 5 + int(r.integers(0, 2)) + 4) % len(figures.POLES)
         ob = bpy.data.objects.new(f'{name}_{i}', figures.bearer(v).data)
@@ -937,6 +943,8 @@ def attendants(C, L, name, P, target, seed, power=9.0):
         ob.scale = (r.choice([-1.0, 1.0]), 1.0, 1.0)
         ob.location = tuple(p)
         ob.rotation_euler = (0, 0, y)
+        if i in near:
+            _sway(ob, (0.0, 0.0, y), near[i], rng(seed * 100 + i), 0.8)
         lt = bpy.data.lights.new(ob.name + '_L', 'POINT')
         lt.energy = power * r.uniform(0.8, 1.2)
         lt.color = dressing.LIGHT_COLORS['red']
