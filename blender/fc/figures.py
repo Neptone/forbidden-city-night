@@ -991,7 +991,8 @@ def walker(look=0):
     key = ('walker', look)
     if key in _PROTOS:
         return _PROTOS[key]
-    ob = _walker(look, 'gong', None).obj(f'proto_walker_{look}', slots('robe'))
+    # (at rest: the moment of the stride when his feet pass each other.  A standing pose of another robe has other vertices)
+    ob = _walker(look, 'walk', 2).obj(f'proto_walker_{look}', slots('robe'))
     ob.shape_key_add(name='Basis')
     for k in range(cloth.PHASES):
         co = _walker(look, 'walk', k).co()

@@ -1762,7 +1762,7 @@ def _gilt_wear(b, scale=1.0):
     return b.maprange(b.math('ADD', b.math('MULTIPLY', a, 0.62), b.math('MULTIPLY', f, 0.55)), 0.58, 0.72, 0.0, 1.0)
 
 
-def _image_paint(name, img, gold_mask=None, rough=0.5, tile=False, tone=1.0):
+def _image_paint(name, img, gold_mask=None, rough=0.5, tile=False, tone=1.0, value=0.84, metal=0.9):
     m = new_mat(name)
     b = NB(m.node_tree)
     c = b.img(T(img))
@@ -1772,7 +1772,7 @@ def _image_paint(name, img, gold_mask=None, rough=0.5, tile=False, tone=1.0):
     # darker than the fresh pattern, sootier in patches, flaking to the grey ground coat here and there
     hs = b.n('ShaderNodeHueSaturation')
     hs.inputs['Saturation'].default_value = 0.8
-    hs.inputs['Value'].default_value = 0.84
+    hs.inputs['Value'].default_value = value
     b.link(c, hs.inputs['Color'])
     pos = b.geom('Position')
     k = b.maprange(b.noise(pos, 0.7, 4, 0.62), 0.3, 0.72, 0.66, 1.06)
@@ -1785,7 +1785,7 @@ def _image_paint(name, img, gold_mask=None, rough=0.5, tile=False, tone=1.0):
         c = b.mixc(b.math('MULTIPLY', g, b.math('MULTIPLY', wear, 0.8)), c, (0.13, 0.068, 0.026))
         gm = b.math('MULTIPLY', g, b.math('MULTIPLY', tone, b.math('SUBTRACT', 1.0, b.math('MULTIPLY', wear, 0.85))))
         # 瀝粉貼金: the gilt lines stand proud of the colour, laid over ridges of piped putty
-        bs = b.principled(base=c, metal=b.math('MULTIPLY', gm, 0.9), rough=b.mixf(gm, rough + 0.1, b.maprange(b.noise(pos, 5.0, 3, 0.6), 0.3, 0.7, 0.22, 0.42)),
+        bs = b.principled(base=c, metal=b.math('MULTIPLY', gm, metal), rough=b.mixf(gm, rough + 0.1, b.maprange(b.noise(pos, 5.0, 3, 0.6), 0.3, 0.7, 0.22, 0.42)),
                           normal=b.bump(b.math('SUBTRACT', g, b.math('MULTIPLY', flake, 0.4)), 0.85, 0.006))
     else:
         c = b.mixc(flake, c, (0.2, 0.185, 0.16))
@@ -1861,7 +1861,9 @@ def m_ceiling(name):
 
 
 def m_shanhua(name):
-    return _image_paint(name, 'shanhua.png', 'shanhua_gold.png', rough=0.6)
+    # (it hangs out under the roof's end with nothing to mirror but the night: brighter paint, the gold more a colour than a mirror,
+    # or every gable turned from the moon is a black hole)
+    return _image_paint(name, 'shanhua.png', 'shanhua_gold.png', rough=0.6, value=1.45, metal=0.45)
 
 
 def _leaf(name, kind):
@@ -2511,11 +2513,13 @@ def m_far_hills(name):
     the plain, its crest stands out, less so the farther off it is."""
     m = new_mat(name)
     b = NB(m.node_tree)
-    b.out(b.principled(base=(0.018, 0.03, 0.055), rough=1.0, spec=0.0))
     p = b.geom('Position')
+    # (snow on its spurs, bare rock and scrub in the gullies between: of one tone it was a strip cut out of paper)
+    spur = b.noise(b.vmath('MULTIPLY', p, (0.0011, 0.0011, 0.0024)), 1.0, 6, 0.66, dist=0.4)
+    b.out(b.principled(base=b.mixc(b.maprange(spur, 0.4, 0.62, 0.0, 1.0), (0.014, 0.024, 0.045), (0.095, 0.115, 0.15)), rough=1.0, spec=0.0))
     x, y, z = b.sep(p)
     d = b.math('SQRT', b.math('ADD', b.math('MULTIPLY', x, x), b.math('MULTIPLY', y, y)))
-    k = b.math('MULTIPLY', b.maprange(z, 0.0, 420.0, 0.0, 1.0, 'SMOOTHSTEP'), b.maprange(d, 20000.0, 45000.0, 0.34, 0.24))
+    k = b.math('MULTIPLY', b.maprange(z, 40.0, 520.0, 0.0, 1.0, 'SMOOTHSTEP'), b.maprange(d, 20000.0, 45000.0, 0.34, 0.24))
     q = b.math('SUBTRACT', 1.0, k)
     q.node.name = 'haze_own'
     return m

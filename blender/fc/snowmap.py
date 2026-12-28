@@ -124,6 +124,26 @@ def wander(P, turn=None):
     return np.c_[A, np.arctan2(-v[:, 0], v[:, 1])]
 
 
+def _blots(w, h):
+    """Three smooth random fields, 0..1, by which a trodden way changes as it goes: how far its strands part, how wide it is, how
+    much of it the wind has filled in again."""
+    from .core import rng
+    r = rng(97)
+    out = []
+    for cell in (11.0, 6.0, 4.5):
+        f = np.zeros((h, w), np.float32)
+        for k, amp in ((1.0, 0.68), (0.42, 0.32)):
+            c = cell * k / RES
+            g = r.random((int(h / c) + 3, int(w / c) + 3)).astype(np.float32)
+            v, u = np.arange(h) / c, np.arange(w) / c
+            i, j = v.astype(int), u.astype(int)
+            fv, fu = (v - i).astype(np.float32), (u - j).astype(np.float32)
+            fv, fu = (fv * fv * (3 - 2 * fv))[:, None], (fu * fu * (3 - 2 * fu))[None, :]
+            f += amp * ((g[i][:, j] * (1 - fu) + g[i][:, j + 1] * fu) * (1 - fv) + (g[i + 1][:, j] * (1 - fu) + g[i + 1][:, j + 1] * fu) * fv)
+        out.append(np.clip((f - 0.24) / 0.52, 0, 1))
+    return out
+
+
 def trample(w, h):
     """Rasterise fc.people.FOOTFALL onto the map grid: soft disks where people stand, capsules along the tracks they walked,
     the overlap churned hardest.  (A track of several lengths, each beginning where the last one ended, is one track: where
@@ -134,6 +154,7 @@ def trample(w, h):
     xs = X0 + (np.arange(w) + 0.5) * RES
     ys = Y0 + (np.arange(h) + 0.5) * RES
     wx, wy = _wander_maps()
+    apart, wide, kept = _blots(w, h)
     own = set(people.WALKED)                               # (the film's own walkers print their tracks themselves, under their feet)
     runs = []
     for f in people.FOOTFALL:
@@ -162,6 +183,13 @@ def trample(w, h):
             t = np.clip(((gx - a[0]) * v[0] + (gy - a[1]) * v[1]) / max(float(v @ v), 1e-6), 0, 1)
             box = near[m0 - j0:m1 - j0, k0 - i0:k1 - i0]
             np.minimum(box, np.hypot(gx - (a[0] + t * v[0]), gy - (a[1] + t * v[1])), out=box)
+        if run[0][0] == 'line' and wt < 0.7:
+            # (a way that a few have gone: its strands part and meet again, it narrows and spreads, and here and there is half blown over.  Of one
+            # width and one grey from end to end it was, from the air, a crack in the court)
+            box = (slice(j0, j1), slice(i0, i1))
+            near = np.abs(near - np.clip(apart[box] * 1.8 - 0.75, 0, 1) * min(0.8, 1.1 * rad))
+            wt = wt * (0.3 + 1.0 * kept[box])
+            rad = rad * (0.7 + 0.75 * wide[box])
         acc[j0:j1, i0:i1] = 1 - (1 - acc[j0:j1, i0:i1]) * (1 - np.clip(wt * np.clip(1.5 - near / rad, 0, 1), 0, 1))
     return blur(acc, 0.35 / RES)
 

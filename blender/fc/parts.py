@@ -709,6 +709,12 @@ def snow_lip(mb, poly, z, gaps=(), inner=0.25, h=(0.11, 0.21), over=0.09, mat=0,
             grid(mb, G, mat=mat, smooth=True, flip=True)
 
 
+def trodden(cx, y, wide):
+    """Where across a flight (middle at cx, `wide` across) the feet of those who climb it go, at y."""
+    ph = 1.7 * cx + 0.6
+    return cx + wide * (0.13 * math.sin(0.33 * y + ph) + 0.05 * math.sin(0.97 * y + 2.1 * ph) + 0.05 * math.sin(ph))
+
+
 def tread_snow(mb, cx, y_top, z0, z1, width, run=0.32, rise=0.15, direction=-1, yulu=0.0, lane=None, t=0.085, mat=0, seed=0):
     """Snow lying on the steps of a flight made by stairs() with the same measures: on each tread a soft slab as thick as a
     hand, banked against the riser behind it.  lane: half-width swept clear in the middle of each side of the flight (None:
@@ -745,7 +751,8 @@ def tread_snow(mb, cx, y_top, z0, z1, width, run=0.32, rise=0.15, direction=-1, 
             lay = lay + 0.3 * (_noise1(r, x, 0.3) - 0.5)
             if lane is None:                                             # the feet that went up it, some in a line, others where they liked
                 # (a way as wide as two people passing, trodden thin; beside it every tread keeps its whole, clean-lipped slab)
-                c = mid + 0.06 * (xb - xa) * math.sin(wob[0]) + 0.16 * math.sin(0.35 * i + wob[1])
+                # (nobody climbs along a ruler: the line bends as it goes up, and goes on where it left off beyond a landing)
+                c = trodden(cx, y0, xb - xa)
                 off = np.abs(x - c) + 0.3 * (_noise1(r, x, 0.5) - 0.5) + edge[i, 0] * 0.5
                 foot = smoothstep(0.1, 0.17, np.abs(x - c - (0.24 if i % 2 else -0.24)) + 0.05 * (_noise1(r, x, 0.2) - 0.5))
                 k = k * (0.16 + 0.84 * smoothstep(0.55, 0.95, off)) * (0.45 + 0.55 * foot)
@@ -760,7 +767,10 @@ def tread_snow(mb, cx, y_top, z0, z1, width, run=0.32, rise=0.15, direction=-1, 
             k = k * (1.0 + 0.5 * np.exp(-(e / 0.18) ** 2))                          # drifted into the corners
             up = np.minimum(k * 1.3, rh - 0.03)
             o = np.ones_like(x)
-            u = np.stack([0.004 * o, 0.09 * o, run * 0.7 * o, (run + 0.012) * o, run + 0.03 + 0.16 * k, run + 0.034 + 0.02 * k], 1)
+            # its lip has crumbled: here it hangs over the nosing, there it has dropped off and the stone's edge shows (rounded alike from
+            # end to end, the treads were a sheet of corrugated iron)
+            lip = 0.05 * (_noise1(r, x, 0.31) - 0.62) + 0.035 * (_noise1(r, x, 0.11) - 0.5) - 0.09 * smoothstep(0.72, 0.8, _noise1(r, x, 0.55))
+            u = np.stack([0.004 * o, 0.09 * o, run * 0.7 * o + 0.6 * np.minimum(lip, 0), (run + 0.012) * o + lip, run + 0.03 + 0.16 * k + lip, run + 0.034 + 0.02 * k + lip], 1)
             left = 0.045 * np.clip(1.9 * _noise1(r, x, 0.38) - 0.55, 0, 1) * (0.5 + 0.8 * _noise1(r, x, 0.1)) if lane is not None else 0.0 * o
             zz = np.stack([np.maximum(up, left), np.maximum(k * 1.06, 0.25 * left), k, k * 0.86, k * 0.42, -0.012 * o], 1) * end[:, None]
             zz[k < 0.004, 2:] = -0.02

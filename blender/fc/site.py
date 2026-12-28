@@ -1673,8 +1673,9 @@ def festival(C, H, gates):
     # and in the great court before the 皇極殿 four 天燈 - a tall mast each with one big palace
     # lantern hoisted to the crossbar and a silk streamer, as the court set up for the New Year -
     # so the festival carries on through the 皇極門 and the court is not a dark, empty field
-    # (the north-west one a little outside the flight of steps behind it, as the camera comes to rest: before it, mast, silk and steps were one tangle)
-    court = [(-31.0, -268.0, 0.0), (30.0, -271.0, 0.0), (-33.6, -175.0, 0.0), (31.5, -174.0, 0.0)]
+    # (the north-west one a little outside the flight of steps behind it, as the camera comes to rest, and far enough off that its foot is
+    # in the picture: before the steps, mast, silk and steps were one tangle)
+    court = [(-31.0, -268.0, 0.0), (30.0, -271.0, 0.0), (-36.0, -166.0, 0.0), (31.5, -174.0, 0.0)]
     dressing.tiandeng('Tiandeng', court, L, seed=76)
     rack_pts = []
     # a festival archway of three bays spans the avenue, square to it: the tall middle bay over the 御路, a lower one
@@ -1715,8 +1716,9 @@ def festival(C, H, gates):
     # in the garden: a pair of posts where the walk opens before the hall
     dressing.lamp_posts('Garden_lamp', [(-4.9, Y['qinan'] - 14.2, 0), (4.9, Y['qinan'] - 14.2, 0)], [math.pi / 2, -math.pi / 2], L, seed=48, scale=0.8)
     # and the gate before it: a lantern in the arch, one on either side of it
-    dressing.door_lanterns('Tianyi_door_lan', [(0.0, TIANYI - 0.5, 3.6)], L, 0.6, 0.3, seed=49, power=16.0)
-    dressing.hang('Tianyi_door_side', [(sx * 2.35, TIANYI - 2.05, 2.35) for sx in (-1, 1)], L, 'gongdeng', 'red', 0.62, 50, yaw=0.0, power=16.0)
+    # (three candles, no floodlight: the pale rubbed brick takes the light readily)
+    dressing.door_lanterns('Tianyi_door_lan', [(0.0, TIANYI - 0.5, 3.6)], L, 0.6, 0.3, seed=49, power=11.0)
+    dressing.hang('Tianyi_door_side', [(sx * 2.35, TIANYI - 2.05, 2.35) for sx in (-1, 1)], L, 'gongdeng', 'red', 0.62, 50, yaw=0.0, power=[8.0, 10.5])
     # the watch's lamp posts before the side and north gates
     dressing.lamp_posts('Xuanwu_door', [(-5.0, WALL_Y + 6.4, 0), (5.2, WALL_Y + 6.2, 0)], 0.0, L, seed=44, scale=0.8)
     dressing.lamp_posts('North_bridge', [(-11.0, 555.5, 0), (11.2, 555.8, 0), (-6.6, 583.0, 0), (6.8, 583.4, 0)], [math.pi, math.pi, 0.0, 0.0], L, seed=46, scale=0.8)

@@ -214,7 +214,8 @@ def m_skin(name):
                   b.math('GREATER_THAN', z, 1.64))
     hair = b.math('MULTIPLY', hair, head)
     dark = b.math('MINIMUM', b.math('MAXIMUM', b.math('MAXIMUM', eyes, brows), hair), 1.0)
-    skin = b.mixc(rnd, (0.29, 0.155, 0.088), (0.215, 0.11, 0.06))
+    # (deeper than skin measures by day: by a fire, against the night, anything lighter was porcelain)
+    skin = b.mixc(rnd, (0.205, 0.102, 0.056), (0.148, 0.073, 0.04))
     # the sockets of the eyes, the hollows under the cheekbones and the folds beside the mouth, a shaven chin: weather and years
     def soft(cx, cz, rx, rz, xx=ax):
         dx, dz = b.math('DIVIDE', b.math('SUBTRACT', xx, cx), rx), b.math('DIVIDE', b.math('SUBTRACT', z, cz), rz)
@@ -224,10 +225,10 @@ def m_skin(name):
     lined = b.math('ADD', lined, b.math('MULTIPLY', soft(b.math('ADD', 0.027, b.math('MULTIPLY', b.math('SUBTRACT', 1.575, z), 0.28)), 1.568, 0.0035, 0.015), 0.4))
     lined = b.math('ADD', lined, b.math('MULTIPLY', soft(0.0, 1.566, 0.012, 0.0045, x), 0.35))
     skin = b.mixc(b.math('MULTIPLY', b.math('MINIMUM', lined, 0.8), front), skin, (0.062, 0.028, 0.017))
-    skin = b.mixc(b.math('MULTIPLY', b.math('MULTIPLY', soft(0.0, 1.528, 0.05, 0.02), front), 0.3), skin, (0.085, 0.06, 0.05))
+    skin = b.mixc(b.math('MULTIPLY', b.math('MULTIPLY', soft(0.0, 1.528, 0.05, 0.02), front), 0.3), skin, (0.07, 0.048, 0.04))
     # colder and redder at the nose, ears and cheeks: it is a freezing night
     ruddy = b.math('MULTIPLY', b.math('ADD', b.math('MULTIPLY', ell(0.0, 1.584, 0.02, 0.024, x), 0.5), b.math('MULTIPLY', ell(0.046, 1.588, 0.026, 0.022), 0.4)), front)
-    skin = b.mixc(ruddy, skin, (0.27, 0.075, 0.045))
+    skin = b.mixc(b.math('MINIMUM', b.math('MULTIPLY', ruddy, 1.4), 0.85), skin, (0.215, 0.048, 0.03))
     col = b.mixc(b.math('MULTIPLY', mouth, 0.7), skin, (0.15, 0.05, 0.038))
     col = b.mixc(dark, col, (0.012, 0.01, 0.009))
     b.out(b.principled(base=col, rough=b.mixf(dark, 0.55, 0.45), sss=0.05))
@@ -1087,6 +1088,13 @@ def populate(root, Y):
         if len(groups):
             o = min(groups, key=lambda q: (q[0] - x) ** 2 + (q[1] - y) ** 2)
             came([(o[0] + 0.8 * sx, o[1] - 0.6), (0.5 * (o[0] + x) + rp.normal(0, 1.2), 0.5 * (o[1] + y) + rp.normal(0, 1.0))], [(x + rp.normal(0, 0.5), y + rp.normal(0, 0.4))], rp)
+    # those on duty at the great hall go up its side flights: across the court, up over the landings where the snow of the steps is
+    # trodden (parts.tread_snow), and along the terrace to the porch
+    from . import parts
+    for sx in (-1, 1):
+        cx = 31.0 * sx
+        up = [(parts.trodden(cx, y, 8.0), y) for y in np.arange(-158.0, -137.5, 1.0)]
+        came([(sx * 58.0, -236.0), (sx * 47.0, -205.0), (sx * 38.5, -180.0)] + up + [(cx - 1.4 * sx, -132.0), (cx - 6.0 * sx, -126.5)], [(cx - (11.0 + 0.7 * k) * sx, -122.3 - 0.5 * k) for k in range(3 if sx < 0 else 2)], rp, spread=0.5)
         groups.append((x, y))
     _place(C, 'Officials_forecourt', items2, r, snow=True)
     P2 = items2
