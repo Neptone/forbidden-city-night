@@ -1009,8 +1009,14 @@ def palace_fill(C):
     wall_loop(mb, [(-66, 290), (-66, 440)], h=6.0, closed=False)
     wall_loop(mb, [(66, 290), (66, 440)], h=6.0, closed=False)
     # 乾清門 courtyard walls connecting to galleries
-    wall_loop(mb, [(-118, Y['qianqing_men'] + 6), (-10, Y['qianqing_men'] + 6)], h=7.0, closed=False)
-    wall_loop(mb, [(10, Y['qianqing_men'] + 6), (118, Y['qianqing_men'] + 6)], h=7.0, closed=False)
+    cb = MB()
+    for sx in (-1, 1):
+        # (shot 9 climbs past these: tile by tile as far as the galleries)
+        a, b, c = ((sx * x, Y['qianqing_men'] + 6) for x in (10, 66, 118))
+        red_wall(mb, a, b, 7.0, 1.4, coping=False)
+        tiled_coping(cb, a, b, 7.0, 1.4)
+        red_wall(mb, b, c, 7.0, 1.4)
+    cb.obj('Inner_copings', roofm.roof_mats('y'), C)
     # 皇極門 line walls
     wall_loop(mb, [(-106.5, Y['huangji_men']), (-82, Y['huangji_men'])], h=7.0, closed=False)
     wall_loop(mb, [(82, Y['huangji_men']), (106.5, Y['huangji_men'])], h=7.0, closed=False)
