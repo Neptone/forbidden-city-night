@@ -938,12 +938,12 @@ def _rail_post(mb, x, y, z, s, snow_mat=None):
     mb.extend(_rail_piece('post', s, snow_mat), T(x, y, z))
 
 
-def stair_rail(mb, x, pts, mat=0, spacing=1.45, s=1.0, first_post=False, drum=True, snow_mat=None):
+def stair_rail(mb, x, pts, mat=0, spacing=1.45, s=1.0, first_post=False, drum=True, snow_mat=None, last_post=True):
     """Balustrade along a stair's 垂带 and its landings, at constant x.  pts = [(y, z), ...]
     are base points from the top down; spans between them are split at ~spacing with 望柱
     posts, the 栏板 panels are sheared to the pitch (posts and 净瓶 stay vertical), and the
     foot ends in a 抱鼓石 drum stone.  The first point is normally the end post of the deck
-    railing and is not repeated."""
+    railing and is not repeated; last_post=False: nor is the last one (two posts in one place shut the light out of each other's sides)."""
     P = [np.array(p, float) for p in pts]
     if first_post:
         _rail_post(mb, x, P[0][0], P[0][1], s, snow_mat)
@@ -960,7 +960,8 @@ def stair_rail(mb, x, pts, mat=0, spacing=1.45, s=1.0, first_post=False, drum=Tr
             # the level panel, laid along the pitch: its length runs down the slope, uprights stay upright
             M = Matrix(((0.0, -sg, 0.0, x), (pb - pa, 0.0, 0.0, (pa + pb) / 2), (qb - qa, 0.0, 1.0, (qa + qb) / 2), (0.0, 0.0, 0.0, 1.0)))
             mb.extend(_rail_piece('panel', s, snow_mat), M)
-            _rail_post(mb, x, yb, zb, s, snow_mat)
+            if last_post or j < k - 1 or b is not P[-1]:
+                _rail_post(mb, x, yb, zb, s, snow_mat)
     if drum:
         # 抱鼓石: slab with a drum and a small scroll beyond the foot post
         y_e, z_e = P[-1]

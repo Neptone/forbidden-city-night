@@ -458,7 +458,10 @@ class Roof:
         for _ in range(rg.poisson(uh / (40.0 if ends else 8.5 if lee > 0 else 14.0)) if run > 1.5 else 0):
             wd, uc, up_ = rg.uniform(0.35, 1.7) * small, rg.uniform(-uh, uh), min(rg.uniform(0.25, 1.15) * small, 0.3 * run)
             inside = np.abs(U - uc + wave(0.05, 0.4, 1.2)) < wd
-            lo = np.where(inside, np.maximum(lo, up_ * (1.0 + 0.16 * np.clip((U - uc) / wd, -1, 1) * rg.choice([-1, 1])) + steps(0.05 * small, 0.35, 1.1)), lo)
+            # (broken off in an uneven bow, higher in the middle than at its ends: ruled straight across it looked sawn out)
+            q_ = np.clip((U - uc) / wd, -1, 1)
+            line = up_ * (1.0 - 0.3 * np.abs(q_) ** 2.5 + 0.18 * q_ * rg.choice([-1, 1])) + wave(0.13 * up_, 0.7, 3.2) + steps(0.07 * small, 0.3, 0.9)
+            lo = np.where(inside, np.maximum(lo, np.maximum(line, 0.12 * up_)), lo)
         for _ in range(rg.poisson(self.slides * 2 * uh) if self.slides else 0):              # (from somewhere up the slope, now and then from the ridge)
             wd, uc = rg.uniform(0.2, 1.0) ** 1.4, rg.uniform(-uh, uh)
             lo = np.where(np.abs(U - uc + wave(0.05, 0.4, 1.2)) < wd, np.maximum(lo, rg.uniform(0.3, 1.15) * run + steps(0.05, 0.25, 0.8)), lo)

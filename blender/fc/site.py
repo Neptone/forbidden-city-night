@@ -429,7 +429,7 @@ def hall_platforms(C, H):
     flight_rails(0, 10, 258, 2.9, 1)
     flight_rails(0, 6, Y['qinan'] - 11, 1.6, -1)
     for sx in (-1, 1):            # 丹陛 ramp up to the 后三宫 platform
-        parts.stair_rail(rb, sx * 5.8, [(127.0, 1.5), (140.3, 2.9)], drum=False, snow_mat=1)
+        parts.stair_rail(rb, sx * 5.8, [(127.0, 1.5), (140.3, 2.9)], drum=False, snow_mat=1, last_post=False)
     rb.obj('Platform_stair_rails', [mats.mat('marble_rail'), mats.mat('snow')], C)
     sb.obj('Platform_snow', [mats.mat('snow')], C)
     mb.obj('Platforms', M_mat(['marble', 'pave', 'marble_riser', 'yulu']), C)

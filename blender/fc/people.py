@@ -929,7 +929,7 @@ def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, fi
                 for t, a_, b_ in zip(np.r_[q, 1.0], way[:-1], way[1:]):
                     FOOTFALL.append(('line', float(a_[0]), float(a_[1]), float(b_[0]), float(b_[1]), hw, 0.45))
                     WALKED.append(FOOTFALL[-1])
-                    if t < last_ and n * len(files) > 2:        # and behind the last of them the snow is broken up
+                    if t < last_ and n * len(files) > 3:        # and behind the last of them the snow is broken up (three men in a line leave their prints, no lane: from the air that was a crack across the court)
                         FOOTFALL.append(('line', float(a_[0]), float(a_[1]), float(b_[0]), float(b_[1]), max(0.55, hw - 0.55), min(0.8, 0.44 + 0.03 * n * len(files))))
                 if n * len(files) >= 10:                         # a long train of them breaks it up as they go, from under the last man to where the first one gets to
                     a_, b_ = c0 + d * last_, c0 + d * speed * (f1 - f0) / 24.0

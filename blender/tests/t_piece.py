@@ -117,13 +117,21 @@ if piece == 'way':                            # the swept stone way on the axis,
         dressing.hang('Over', np.array([[0.0, -626.0, 6.2]]), C, 'gongdeng', 'red', 1.35, 3, power=120.0, cord=4.0)
         dressing.lamp_posts('Lp', [(-5.6, -632.0, 0.0), (5.6, -616.0, 0.0)], 0.0, C, seed=3, scale=0.85, power=np.array([40.0, 40.0]))
     mb.obj('T_way', [mats.mat('imperial_path')], C)
-if piece == 'carving':                        # a lantern post, a length of balustrade with its spouts
+if piece == 'carving':                        # a lantern post, a length of balustrade with its spouts; gap=1: open at a stair, to see the end posts
     from fc import parts, site
     dressing.lamp_posts('Lp', [(-1.6, -628.0, 0.0)], [-math.pi / 2 - 0.5], C, seed=3, scale=0.85)
     mb2 = core.MB()
     site.simple_platform(mb2, 4.0, -624.5, 4.2, 3.0, 1.6, 0, 1)
     mb2.obj('plat', site.M_mat(['marble', 'pave']), C)
-    parts.railing('Rl', parts.offset_poly(parts.rect(4.0, -624.5, 4.2, 3.0), -0.3), 1.6, C)
+    parts.railing('Rl', parts.offset_poly(parts.rect(4.0, -624.5, 4.2, 3.0), -0.3), 1.6, C, gaps=[(2.4, 5.6, -640.0, -625.0)] if 'gap' in kw else ())
+if piece == 'end':                            # the end post of the balustrade before the 乾清宮, in its own place
+    from fc import parts, site
+    mb2 = core.MB()
+    poly_ = [(-32, 140), (32, 140), (32, 178), (-32, 178)]
+    parts.poly_profile(mb2, poly_, parts.XUMI, 0, 2.9, 0, scale_o=1.6)
+    parts.poly_cap(mb2, poly_, 2.9, 1)
+    mb2.obj('plat', site.M_mat(['marble', 'pave']), C)
+    parts.railing('Rl', parts.offset_poly(np.array(poly_, float), -0.3), 2.9, C, gaps=[(-5.8, 5.8, 100, 145)])
 if piece == 'lantern':                        # palace lanterns at arm's length, a red wall behind them; posts=1: on their posts, as before the gates
     wide = 14 if 'posts' in kw else 4
     core.boxz(mb2 := core.MB(), -wide, -625.6, 0, wide, -625, 12 if 'posts' in kw else 5)
@@ -332,7 +340,7 @@ if piece == 'roof':                           # a roof on its own, its eave at z
 cam = env.camera('Cam', float(kw.get('lens', 28)))
 env.moon(**({'az': float(kw['az']), 'el': float(kw['el'])} if 'az' in kw else {}))
 env.render_settings('CYCLES', tuple(int(v) for v in kw.get('res', '960x540').split('x')), samples=int(kw.get('spp', 16)))
-look.apply(**{k[5:]: v for k, v in kw.items() if k.startswith('look.')})
+look.apply(**({'moon_az': float(kw['az']), 'moon_el': float(kw['el'])} if 'az' in kw else {}), **{k[5:]: v for k, v in kw.items() if k.startswith('look.')})
 loc = Vector([float(v) for v in kw.get('cam', '-34,-705,7').split(',')])
 tgt = Vector([float(v) for v in kw.get('tgt', '0,-628,13').split(',')])
 cam.location = loc
@@ -343,6 +351,7 @@ if 'raw' in kw:                               # raw=1: the layers for tests/t_gr
 t0 = time.time()
 bpy.ops.render.render(write_still=True)
 print('RENDER_TIME', round(time.time() - t0, 1))
+print('MOON shines from', [round(v, 2) for v in bpy.data.objects['Moon'].matrix_world.col[2][:3]])
 if 'strips' in kw:                            # strips=3: the same picture as render_film.py --strips makes it, in strips graded by themselves
     #                                           box=x0,y0,x1,y1: and that part of it alone, in two strips, as --men makes it
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'render'))
