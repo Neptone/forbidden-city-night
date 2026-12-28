@@ -316,8 +316,10 @@ XUMI = [(0.00, 0.00), (0.00, 0.12), (-0.02, 0.12), (-0.02, 0.26), (-0.05, 0.27),
         (-0.14, 0.62), (-0.12, 0.63), (-0.09, 0.68), (-0.05, 0.75), (-0.02, 0.77), (0.0, 0.78), (0.0, 1.0)]
 
 
-def poly_profile(mb, poly, prof, z0, h, mat, scale_o=None, M=None, closed=True, uvscale=1.0):
-    """Extrude a vertical profile [(offset, zfrac)] along a CCW polygon with mitred corners."""
+def poly_profile(mb, poly, prof, z0, h, mat, scale_o=None, M=None, closed=True, uvscale=1.0, span=None):
+    """Extrude a vertical profile [(offset, zfrac)] along a CCW polygon with mitred corners.
+    span: for a carved base (mats.m_marble_base): u counts spans of about that length, a whole number of them to every side (as many as the
+    balustrade above it has), v runs from 0 at the foot to 1 at the top, the carving of every member on that member at any size."""
     P = np.asarray(poly, float)
     n = len(P)
     so = h if scale_o is None else scale_o
@@ -343,9 +345,15 @@ def poly_profile(mb, poly, prof, z0, h, mat, scale_o=None, M=None, closed=True, 
     edges = range(n) if closed else range(n - 1)
     seg = np.concatenate([[0], np.cumsum(np.hypot(np.diff(np.array([q[0] for q in prof])) * so, np.diff(np.array([q[1] for q in prof])) * h))])
     run = 0.0
+    if span:
+        q = np.array(prof)
+        seg = np.concatenate([[0], np.cumsum(np.hypot(np.diff(q[:, 0]) * 2.3, np.diff(q[:, 1]) * 2.71))])
+        seg /= seg[-1]
     for i in edges:
         j = (i + 1) % n
         L = np.linalg.norm(P[j] - P[i])
+        if span:
+            L = max(1.0, round(L / span))
         for k in range(npf - 1):
             a, b = i * npf + k, j * npf + k
             F.append((a, b, b + 1, a + 1))
@@ -558,7 +566,8 @@ def railing_protos(scale=1.0, snow=True):
         _loft(mb, [(0.02, 0.095, 0.11, 0.014), (0.42, 0.095, 0.1, 0.018), (0.62, 0.115, 0.06, 0.02), (0.78, 0.13, 0.03, 0.01)], 1, Matrix.Diagonal((s, -s, s, 1.0)), n=8)
         for (ix, iy, L_) in ((-0.03, -1.1, 0.26), (0.035, -1.08, 0.17), (0.0, -1.12, 0.11), (0.055, -0.95, 0.09)):
             lathe(mb, [(0.0, -L_ * s), (0.005 * s, -0.75 * L_ * s), (0.012 * s, -0.3 * L_ * s), (0.018 * s, 0.0), (0.0, 0.0)], n=6, mat=2, M=T(ix * s, iy * s, -0.11 * s))
-    chi = mb.obj('proto_chishou' + ('' if snow else '_dry'), [mats.mat('marble'), mats.mat('snow'), mats.mat('icicle')], proto_coll())
+    # (washed by the water it spouts, it is as pale as the rail over it: of one tone with the wall behind, the heads were lumps)
+    chi = mb.obj('proto_chishou' + ('' if snow else '_dry'), [mats.mat('marble_rail'), mats.mat('snow'), mats.mat('icicle')], proto_coll())
     _protos[key] = (post, panel, chi)
     return post, panel, chi
 

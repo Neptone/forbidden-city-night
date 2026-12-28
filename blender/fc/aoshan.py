@@ -654,14 +654,15 @@ def build(name, x, y, coll_, seed=11, wash=1.0):
         # Half of it comes from the middle of the upper tiers alone, and throws everybody's shadow away from the mountain.
         # (Three times as strong, the bare snow round it was the brightest thing in the picture, flat and cream as under floodlights,
         # and the mountain a dark mass on it.  It is the lanterns themselves that must be bright, look.LEVELS 'hill'.)
-        _wash(name + '_wash_s', C, (x, y - b0 - 1.7, 8.6), (math.radians(75), 0, math.pi), 25.0, 12.5, 2600.0 * wash, warm)
-        _wash(name + '_wash_key_s', C, (x, y - b0 - 1.7, 13.0), (math.radians(78), 0, math.pi), 3.0, 2.2, 2700.0 * wash, warm)
+        _wash(name + '_wash_s', C, (x, y - b0 - 1.7, 8.6), (math.radians(75), 0, math.pi), 25.0, 12.5, 3000.0 * wash, warm)
+        # (the upper storeys shine far over the heads of the crowd: long shadows come toward the lens, and the foot is not flooded for it)
+        _wash(name + '_wash_key_s', C, (x, y - b0 - 1.7, 15.5), (math.radians(80), 0, math.pi), 3.0, 2.2, 7000.0 * wash, warm, spread=115.0)
         # (to the north mostly on the snow: let run on level as far as the 午門 it made that whole wall a flat red board)
         _wash(name + '_wash_n', C, (x, y + b0 + 1.7, 8.6), (math.radians(40), 0, 0), 25.0, 12.5, 2400.0 * wash, warm, spread=120.0)
         _wash(name + '_wash_key_n', C, (x, y + b0 + 1.7, 13.0), (math.radians(58), 0, 0), 3.0, 2.2, 1500.0 * wash, warm, spread=130.0)
         for sx in (-1, 1):
-            _wash(name + f'_wash_{"we"[sx > 0]}', C, (x + sx * (a0 + 1.9), y, 7.5), (down, 0, -sx * math.pi / 2), 9.0, 10.0, 1100.0 * wash, warm)
-            _wash(name + f'_wash_key_{"we"[sx > 0]}', C, (x + sx * (a0 + 1.9), y - 1.5, 12.0), (down, 0, -sx * math.pi / 2), 2.4, 2.0, 950.0 * wash, warm)
+            _wash(name + f'_wash_{"we"[sx > 0]}', C, (x + sx * (a0 + 1.9), y, 7.5), (down, 0, -sx * math.pi / 2), 9.0, 10.0, 1300.0 * wash, warm)
+            _wash(name + f'_wash_key_{"we"[sx > 0]}', C, (x + sx * (a0 + 1.9), y - 1.5, 13.5), (down, 0, -sx * math.pi / 2), 2.4, 2.0, 2000.0 * wash, warm, spread=125.0)
     print(f'[aoshan] lanterns {n_l}, boughs {n_b}, frame {len(ob.data.vertices)} verts')
     return ob
 

@@ -263,7 +263,7 @@ def light_rig(name, P, coll_, color=(1.0, 0.4, 0.18), power=120.0, radius=0.25, 
     except Exception:
         pass
     if frame:
-        framed(L, frame)
+        framed(L, frame, *((0.22, 0.8) if 'Tiandeng' in name or 'Dengshu' in name else ()))            # (high on a mast: one soft pool under it, not yellow scraps between the shadows of its frame)
     lo = bpy.data.objects.new(name + '_L', L)
     coll_.objects.link(lo)
     lo.parent = par
@@ -417,6 +417,12 @@ def proto_lamp_post():
                     2, n=10)
         for (y, z, w) in ((0.17, 2.93, 0.05), (0.3, 3.1, 0.042), (0.1, 3.08, 0.04)):
             parts._ball(mb, (0, y, z), (0.034, w, w), 2, n=10, m=6)
+        # a gilt chain from its jaws, five links (a thin dark cord a metre long was lost against the doors, and the lantern hung from nothing)
+        for k in range(5):
+            q = np.linspace(0, 2 * math.pi, 11)
+            zc, turned = 3.375 - 0.028 - 0.052 * k, k % 2 == 1
+            ring = [(0.021 * math.cos(a) * (not turned), 1.0 + 0.021 * math.cos(a) * turned, zc + 0.036 * math.sin(a)) for a in q]
+            sweep(mb, [(0.008 * math.cos(a), 0.008 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 5, endpoint=False)], ring, up=(0, 1, 0) if not turned else (1, 0, 0), mat=2, caps=False, smooth=True)
         return mb.obj('proto_lamppost', [mats.mat('verm'), mats.mat('stone_gray'), mats.mat('gilt_bronze'), mats.mat('snow')], proto_coll())
     return _p('lamppost', make)
 
@@ -425,11 +431,10 @@ def lamp_posts(name, P, yaw, coll_, color='red', seed=3, scale=0.72, power=42.0,
     P = np.asarray(P, float).reshape(-1, 3)
     yaw = np.broadcast_to(np.asarray(yaw, float), (len(P),))
     instance(name + '_posts', proto_lamp_post(), P, quat_z(yaw), None, coll_)
-    # the lantern's cord (1.4 m x scale above its hook) ends at the arm
-    hz = 3.38 - 1.4 * scale
+    hz = 3.38 - 0.27                                          # (close under the arm, on the chain that belongs to it)
     hooks = P + np.stack([-np.sin(yaw) * 1.0, np.cos(yaw) * 1.0, np.full(len(P), hz)], 1)
     # (a candle's pool on the snow, not a floodlight: brighter, it turned the guards beside it pink)
-    return hang(name + '_lan', hooks, coll_, 'gongdeng', color, scale, seed, yaw=yaw, power=power, gain=gain, pale=pale)
+    return hang(name + '_lan', hooks, coll_, 'gongdeng', color, scale, seed, yaw=yaw, power=power, gain=gain, pale=pale, cord=0.03)
 
 
 def proto_lantern_stand():
@@ -1026,7 +1031,8 @@ def proto_pine(seed=0):
                 d = q[-1] - q[0]
                 d = d / max(1e-6, np.linalg.norm(d))
                 s_ = np.array((-d[1], d[0], 0.0))
-                off = r.normal(0, 0.12, len(g)) * (1.15 - 0.6 * g)
+                off = r.normal(0, 0.085, len(g)) * (1.15 - 0.6 * g)
+                sw(mb, [(0.013, 0.0), (-0.0065, 0.0112), (-0.0065, -0.0112)], q[::1 if len(q) < 5 else 2] if len(q) != 6 else q[[0, 2, 5]], up=(0, 0, 1), mat=1, smooth=True)
                 low = r.uniform(0, 1, len(g)) < 0.3                  # some hang below, in the dark
                 p = p + s_ * off[:, None] + np.c_[np.zeros((len(g), 2)), np.where(low, r.uniform(-0.2, -0.05, len(g)), r.uniform(-0.02, 0.07, len(g)))]
                 C.append(p)
@@ -1044,16 +1050,17 @@ def proto_pine(seed=0):
                     spines.append(q[k0] + (q[k0 + 1] - q[k0]) * (f - k0)[:, None] + (0, 0, 0.05))
                     wide.append(r.uniform(0.2, 0.38) * k * min(1.0, 0.55 + 0.45 * l))
         C, R, N, SN = np.concatenate(C), np.concatenate(R), np.concatenate(N), np.concatenate(SN)
-        _tufts(mb, C, R, N, SN, r.uniform(0, 1, len(C)), r, mat=0)
+        _tufts(mb, C, R, N, SN, r.uniform(0, 1, len(C)), r, mat=0, k=27, inner=(0.1, 0.2), brush=1.0)
         wide = np.array(wide)
         _loaves(mb, spines, wide, wide * r.uniform(0.34, 0.52, len(wide)), r)
         return mb.obj(f'proto_pine_{seed}', [mats.mat('pine'), mats.mat('bark'), mats.mat('snow')], proto_coll())
     return _p(('pine', seed), make)
 
 
-def _tufts(mb, C, R, N, snow, tone, r, mat=0, k=13, inner=(0.13, 0.24), droop=0.25):
+def _tufts(mb, C, R, N, snow, tone, r, mat=0, k=13, inner=(0.13, 0.24), droop=0.25, brush=0.0):
     """Needle tufts as spiky stars (alternating long / short radii) in the planes normal to N,
-    centres raised and tips drooping. Per-corner colour carries (snow exposure, tone, radial 0..1)."""
+    centres raised and tips drooping. Per-corner colour carries (snow exposure, tone, radial 0..1).
+    brush: 0..1, how far the needles stand out of that plane, each at its own angle: near the lens a flat one is a star, not a tuft."""
     C = np.asarray(C, float)
     m = len(C)
     if m == 0:
@@ -1072,6 +1079,10 @@ def _tufts(mb, C, R, N, snow, tone, r, mat=0, k=13, inner=(0.13, 0.24), droop=0.
     # tips droop, and alternate needles spring up or down out of the plane so a tuft is a bristle,
     # not a flat star
     jit = np.where((j % 4 == 0)[None, :], 1.0, np.where((j % 4 == 2)[None, :], -1.0, 0.0)) * r.uniform(0.1, 0.35, (m, 2 * k))
+    if brush:
+        up = np.where((j % 2 == 0)[None, :], r.uniform(-0.3, 1.15, (m, 2 * k)) * brush, 0.0)          # (its angle over the plane)
+        P = C[:, None, :] + (P - C[:, None, :]) * np.cos(up)[..., None] + N[:, None, :] * (np.sin(up) * rad)[..., None]
+        jit = 0.0
     P -= N[:, None, :] * (((rad / R[:, None]) ** 2 * droop - jit) * R[:, None])[..., None]
     ctr = C + N * (R * 0.12)[:, None]
     V = np.concatenate([ctr[:, None, :], P], 1).reshape(-1, 3)
@@ -1193,7 +1204,7 @@ def _clump(mb, c, s, r, mat=0, load=1.0):
     # (from above as from below a cypress stays a dark tree: snow on the crown of each clump, needles
     # standing through it and dark all round it)
     snow = np.clip((nz - 0.3) / 0.5, 0, 1) * (r.uniform(0, 1, n) > 0.35) * np.clip((shell - 0.55) / 0.3, 0, 1) * load
-    _tufts(mb, P, r.uniform(0.15, 0.3, n), N, snow, r.uniform(0, 1, n), r, mat=mat, k=15, inner=(0.18, 0.3), droop=0.16)
+    _tufts(mb, P, r.uniform(0.15, 0.3, n), N, snow, r.uniform(0, 1, n), r, mat=mat, k=20, inner=(0.2, 0.36), droop=0.16, brush=0.6)
     if r.random() < 0.85 * load + 0.1:
         _snow_sprays(mb, c, s, r, load)
 

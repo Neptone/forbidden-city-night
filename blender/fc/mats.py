@@ -343,25 +343,55 @@ def _packed(b):
     return b._pk
 
 
+TREAD = 5.12            # how wide the square of trodden snow is that tex.trodden_texture draws (m)
+DEEP = 0.06             # and how deep its prints are: one unit of its heights (m)
+
+
 def _footprints(b):
-    """Boot prints pressed into the trodden snow: oval dimples ~0.3 m long, each revealed only
-    once the trampling at that spot passes its own random threshold - so the edge of a trodden
-    patch is a scatter of single prints that crowd together toward the middle."""
+    """Boot prints pressed into the trodden snow, one over the other (tex.trodden_texture).  Each shows only once the trampling at
+    that spot passes its own threshold, so the edge of a trodden patch is a scatter of single prints that crowd together toward
+    the middle, where step lies on step.  Returns (how high the snow lies there, in the picture's own units; the pits, 1 = as deep as they go; how near)."""
     if hasattr(b, '_fp'):
         return b._fp
     pos = b.geom('Position')
     s = b.sep(pos)
-    vor = b.N.new('ShaderNodeTexVoronoi')
-    vor.feature = 'F1'
-    b.set(vor.inputs['Vector'], b.comb(s[0], b.math('MULTIPLY', s[1], 0.5), 0.0))
-    vor.inputs['Scale'].default_value = 2.5
-    vor.inputs['Randomness'].default_value = 1.0
-    # (boot-sized: smaller, the dimples read as bird tracks)
-    dent = b.maprange(vor.outputs['Distance'], 0.12, 0.27, 1.0, 0.0, 'SMOOTHSTEP')
-    cell = b.sep(vor.outputs['Color'])[0]
-    tr = _trample(b)
-    on = b.maprange(b.math('SUBTRACT', b.math('MULTIPLY', tr, 1.25), cell), -0.02, 0.06, 0.0, 1.0)
-    b._fp = b.math('MULTIPLY', dent, on)
+    # (two squares, the one turned against the other, by turns in patches a few strides wide: from above one would see the pattern come round.
+    # 500: the sockets of colours cut off what is below zero)
+    c, q = math.cos(0.61) / (TREAD * 1.07), math.sin(0.61) / (TREAD * 1.07)
+    turned = b.math('GREATER_THAN', b.noise(pos, 0.3, 2, 0.5), 0.5)
+    # (where a few have gone their steps are modelled one by one, tracks.footfall_prints: this is for where they lie on one another)
+    gone = b.maprange(_trample(b), 0.27, 0.68, -0.02, 1.02)
+
+    def square(x, y):
+        one = b.comb(b.math('MULTIPLY_ADD', x, 1 / TREAD, 500.0), b.math('MULTIPLY_ADD', y, 1 / TREAD, 500.0), 0.0)
+        two = b.comb(b.math('ADD', b.math('MULTIPLY', x, c), b.math('MULTIPLY_ADD', y, q, 500.37)),
+                     b.math('ADD', b.math('MULTIPLY', x, -q), b.math('MULTIPLY_ADD', y, c, 500.11)), 0.0)
+        return b.mixc(turned, one, two)
+
+    def there(uv):
+        pic = b.sep(b.img(T('tread.png'), uv, colorspace='Non-Color', interp='Linear'))
+        return pic, b.maprange(b.math('SUBTRACT', gone, pic[2]), -0.008, 0.012, 0.0, 1.0)
+    uv = square(s[0], s[1])
+    pic, on = there(uv)
+    # (far off they are smaller than a pixel, and nothing but noise)
+    near = b.maprange(b.n('ShaderNodeCameraData').outputs['View Distance'], 45.0, 110.0, 1.0, 0.0)
+    on = b.math('MULTIPLY', on, near)
+    h = b.math('MULTIPLY', b.math('SUBTRACT', b.sep(b.img(T('tread_hgt.png'), uv, colorspace='Non-Color'))[0], 0.75), on)
+    # the shadow that the walls and rims throw into them: is there anything toward the moon that stands higher than its rays?
+    from . import env
+    md = b.sep(b.n('ShaderNodeGroup', props={'node_tree': env.moon_group()}).outputs[0])
+    flat = b.math('SQRT', b.math('MAXIMUM', b.math('SUBTRACT', 1.0, b.math('MULTIPLY', md[2], md[2])), 0.01))
+    rise = b.math('DIVIDE', md[2], flat)
+    ex, ey = b.math('DIVIDE', md[0], flat), b.math('DIVIDE', md[1], flat)
+    dark = None
+    for d in (0.02, 0.04, 0.07):
+        uv2 = square(b.math('MULTIPLY_ADD', ex, d, s[0]), b.math('MULTIPLY_ADD', ey, d, s[1]))
+        _, on2 = there(uv2)
+        h2 = b.math('MULTIPLY', b.math('SUBTRACT', b.sep(b.img(T('tread_hgt.png'), uv2, colorspace='Non-Color', interp='Linear'))[0], 0.75), on2)
+        over = b.math('SUBTRACT', b.math('MULTIPLY', b.math('SUBTRACT', h2, h), DEEP), b.math('MULTIPLY', rise, d))       # (m above the ray that meets this point)
+        k = b.maprange(over, -0.002, 0.014, 0.0, 1.0, 'SMOOTHSTEP')
+        dark = k if dark is None else b.math('MAXIMUM', dark, k)
+    b._fp = h, b.math('MAXIMUM', b.math('MULTIPLY', pic[1], on), b.math('MULTIPLY', b.math('MULTIPLY', dark, near), 0.85)), near
     return b._fp
 
 
@@ -444,11 +474,10 @@ def _snow_normal(b, m, nrm=None, amp=1.0, joint=None, trample=False, base=None):
                                     b.math('MULTIPLY', ridge, b.maprange(b.noise(pos, 1.6, 4, 0.62), 0.3, 0.7, 0.05, 0.75))))
     sn = b.bump(h, 0.55 * amp, 0.16, **({} if base is None else {'normal': base}))
     if trample:
-        sn = b.bump(b.math('SUBTRACT', 1.0, _footprints(b)), 0.4, 0.03, normal=sn)
-        # where many have gone or stood, step on step has broken the crust: lumps a hand wide and a finger high, no print left whole
+        # where many have gone or stood it has also been pushed about, in low lumps a forearm wide
         many = b.maprange(_trample(b), 0.36, 0.72, 0.0, 1.0, 'SMOOTHSTEP')
-        lumps = b.math('ADD', b.maprange(b.noise(pos, 3.4, 3, 0.55, dist=0.12), 0.32, 0.68, 0.0, 1.0, 'SMOOTHSTEP'), b.math('MULTIPLY', b.noise(pos, 9.0, 3, 0.55), 0.3))
-        sn = b.bump(b.math('MULTIPLY', lumps, many), 0.45, 0.034, normal=sn)
+        sn = b.bump(b.math('MULTIPLY', b.noise(pos, 2.6, 2, 0.5, dist=0.12), many), 0.35, 0.03, normal=sn)
+        sn = b.bump(_footprints(b)[0], 1.0, DEEP, normal=sn)
         _packed(b)
         sn = b.bump(b.math('SUBTRACT', 1.0, b._pk_lie), 0.5, 0.055, normal=sn)              # (the slope down onto the packed snow)
     if nrm is None:
@@ -516,24 +545,23 @@ def _fresh(b, col, rough, up=(0.7, 0.9), holes=0.0, scale=0.3, joint=None, joint
         # carrying grit from the boots; where the crowd milled longest it is churned to slush,
         # dark and wet, with the paving showing through
         tr = _trample(b)
-        fp = _footprints(b)
+        _, fp, near = _footprints(b)
         churn = b.noise(pos, 1.3, 3, 0.62)
         trc = b.math('MULTIPLY', tr, b.maprange(churn, 0.3, 0.7, 0.72, 1.18))
         # (greyest where crowds stood a long while; a lane walked once only dulls the crust)
         # (packed snow stays snow: a dulled, dimpled white, greying only a little - never the dark
         # smudge of bare wet paving except in a few churned spots)
         # (where a few have gone it is their prints that show, not the snow between them: a grey band there was a crack in plaster)
-        k2 = b.maprange(b.math('POWER', trc, 1.3), 0.26, 0.85, 1.0, 0.7)
+        # (close by it is as bright as the snow beside it, and dark in the pits alone: greyed all over it was felt.  Where the prints are too
+        # small to be seen, what they take from it in all)
+        k2 = b.maprange(b.math('POWER', trc, 1.3), 0.26, 0.85, 1.0, b.mixf(near, 0.78, 0.93))
         sc = b.mixc(1.0, sc, b.comb(k2, k2, k2), 'MULTIPLY')
-        # packed down it greys and cools - a duller, bluer white than the fresh crust beside it
-        sc = b.mixc(b.maprange(trc, 0.36, 0.9, 0.0, 0.22), sc, (0.6, 0.63, 0.68))
-        sc = b.mixc(b.maprange(trc, 0.45, 1.0, 0.0, 0.2), sc, (0.46, 0.44, 0.41))                # (a little grit off the boots, where many stood)
-        # each print a shallow dimple of packed snow, only a little greyer than the crust round it -
-        # a lane of prints, not a dark band
-        sc = b.mixc(b.math('MULTIPLY', fp, b.maprange(trc, 0.2, 0.7, 0.42, 0.2)), sc, b.mixc(b.maprange(n2, 0.3, 0.7, 0.0, 1.0), (0.52, 0.54, 0.58), (0.62, 0.64, 0.68)))
-        # and packed hard by many it is a greyer, duller thing altogether, mottled with what fell from their boots
+        sc = b.mixc(b.maprange(trc, 0.45, 1.0, 0.0, 0.1), sc, (0.46, 0.44, 0.41))                # (a little grit off the boots, where many stood)
+        # in the pits less light arrives, and what does has gone through snow and is bluer
+        sc = b.mixc(b.math('MULTIPLY', fp, 0.75), sc, b.mixc(1.0, sc, (0.42, 0.47, 0.56), 'MULTIPLY'))
+        # and packed hard by many it is a duller white, mottled with what fell from their boots
         pk = _packed(b)
-        sc = b.mixc(b.math('MULTIPLY', pk, b.maprange(churn, 0.3, 0.7, 0.28, 0.54)), sc, b.mixc(1.0, sc, (0.63, 0.635, 0.645), 'MULTIPLY'))
+        sc = b.mixc(b.math('MULTIPLY', pk, b.maprange(churn, 0.3, 0.7, 0.1, 0.4)), sc, b.mixc(1.0, sc, (0.7, 0.7, 0.7), 'MULTIPLY'))
         m = b.math('MULTIPLY', m, b.math('SUBTRACT', 1.0, b.math('MULTIPLY', b.maprange(tr, 0.9, 1.0, 0.0, 0.3),
                                                                   b.maprange(n1, 0.45, 0.6, 0.9, 0.0))))
         wet = b.maprange(b.math('ADD', trc, b.math('MULTIPLY', b.math('SUBTRACT', n1, 0.5), 0.3)), 1.1, 1.25, 0.0, 1.0)
@@ -698,7 +726,8 @@ def _roof_snow(name, glaze):
     # it settles into the channels and the ribbing shows - never an even corrugation
     # (most toward the eave, where it has settled longest, and in some places hardly at all: the same lines from end to end were corduroy)
     show = b.noise(b.comb(b.math('MULTIPLY', uv[0], 0.021), b.math('MULTIPLY', uv[1], 0.13), b.math('MULTIPLY', b.sep(pos)[2], 0.03)), 1.0, 3, 0.5)
-    show = b.maprange(b.math('ADD', show, b.maprange(uv[1], 0.0, 5.0, 0.1, -0.03)), 0.4, 0.66, 0.0, 0.85)
+    # (but nowhere none at all: a slope without a row on it was a blank sheet)
+    show = b.maprange(b.math('ADD', show, b.maprange(uv[1], 0.0, 5.0, 0.1, -0.03)), 0.36, 0.66, 0.34, 0.92)
     ridge_s = b.math('MULTIPLY', ridge, show)
     bare = b.math('MULTIPLY', b.math('POWER', ridge, 3.0), b.maprange(b.math('ADD', along, b.math('MULTIPLY', b.math('SUBTRACT', n1, 0.5), 0.3)),
                                                                      0.68, 0.76, 0.0, 0.22))
@@ -1284,10 +1313,16 @@ def m_marble(name):
     return _marble(name, (0.68, 0.635, 0.545), (0.5, 0.463, 0.39), 0.72, blocks=True)
 
 
+def m_marble_base(name):
+    """須彌座, the base of a terrace: the same stone carved with lotus leaves above and below a drawn-in waist, knots of ribbons on the waist
+    (tex.xumi_texture; the UV of parts.poly_profile with a span), black in the ground of the carving, stained where the spouts drip."""
+    return _marble(name, (0.62, 0.575, 0.48), (0.47, 0.43, 0.35), 0.72, blocks=True, base=True)
+
+
 def m_marble_rail(name):
     """The balustrades of the same stone: cut new for the halls of 1627, and rubbed clean by hands and sleeves since -
     paler than the stained bases under them, but stone: what is white on them is the snow on rails and posts."""
-    return _marble(name, (0.6, 0.56, 0.475), (0.46, 0.425, 0.355), 0.5, heads='post_rel.png')
+    return _marble(name, (0.72, 0.67, 0.565), (0.56, 0.516, 0.43), 0.42, heads='post_rel.png')
 
 
 def m_marble_shaft(name):
@@ -1297,13 +1332,14 @@ def m_marble_shaft(name):
 
 # Two hundred years of dust and weather have yellowed the stone. The grade needs it as well: what is less blue than this counts as
 # stone there, not as snow, and the terrace stands out from the court before it instead of being cast in one piece with it.
-IVORY = (1.1, 0.985, 0.785)
+IVORY = (1.12, 0.96, 0.805)
 
 
-def _marble(name, hi, lo, grime, heads=None, reach=(9.0, 30.0), deep=0.034, blocks=False):
+def _marble(name, hi, lo, grime, heads=None, reach=(9.0, 30.0), deep=0.034, blocks=False, base=False):
     """heads: the relief (tex) of what is carved of it, laid on where u > 49.5: the posts' heads (parts._carved_post), the shafts
     of the 華表; reach: its fine lines are drawn to the first distance and gone at the second; deep: how deep they are cut.
-    blocks: upright faces are laid up of blocks, each of its own bed and tone, with open joints."""
+    blocks: upright faces are laid up of blocks, each of its own bed and tone, with open joints.
+    base: carved as the base of a terrace; its blocks are the members of the profile."""
     m = new_mat(name)
     b = NB(m.node_tree)
     pos = b.geom('Position')
@@ -1327,9 +1363,28 @@ def _marble(name, hi, lo, grime, heads=None, reach=(9.0, 30.0), deep=0.034, bloc
     st = b.noise(b.comb(b.math('MULTIPLY', b.math('ADD', s[0], s[1]), 3.4), b.math('MULTIPLY', s[2], 0.22), b.math('MULTIPLY', b.math('SUBTRACT', s[0], s[1]), 3.4)),
                  1.0, 4, 0.6)
     c = b.mixc(b.math('MULTIPLY', wall, b.maprange(st, 0.5, 0.74, 0.0, 0.72 * grime)), c, (0.17, 0.155, 0.13))
+    if base:
+        mu, mv = b.sep(b.coord('UV'))[:2]
+        cv = b.sep(b.img(T('xumi_rel.png'), b.comb(b.math('MULTIPLY', mu, 0.5), mv, 0.0), colorspace='Non-Color'))
+        c = b.mixc(b.maprange(cv[0], 0.3, 0.8, 0.0, 0.5), c, (0.74, 0.69, 0.585))                    # rubbed pale by wind and rain where it stands proud
+        c = b.mixc(b.math('MULTIPLY', cv[2], 0.88), c, (0.115, 0.102, 0.08))                         # soot and moss in the ground of the carving
+        # under every spout the wall is wet by day: a stain of its own length, or none; between them the drip of the ledge
+        post = b.math('FLOOR', b.math('ADD', mu, 0.5))
+        off = b.math('ABSOLUTE', b.math('SUBTRACT', b.math('SUBTRACT', mu, post), 0.0))
+        wob = b.math('MULTIPLY', b.math('SUBTRACT', b.noise(b.comb(b.math('MULTIPLY', mu, 9.0), b.math('MULTIPLY', mv, 2.2), 3.0), 1.0, 3, 0.6), 0.5), 0.12)
+        far = b.maprange(b.white(b.comb(post, b.math('FLOOR', b.math('MULTIPLY', s[2], 0.369)), 2.0)), 0.15, 1.0, 0.92, 0.0)       # how far down it comes
+        run = b.math('MULTIPLY', b.maprange(b.math('ADD', off, wob), 0.03, 0.1, 1.0, 0.0), b.maprange(b.math('SUBTRACT', mv, far), 0.0, 0.25, 0.0, 0.85))
+        drip = b.noise(b.comb(b.math('MULTIPLY', mu, 13.0), b.math('MULTIPLY', mv, 0.7), 7.0), 1.0, 3, 0.6)
+        run = b.math('MAXIMUM', run, b.math('MULTIPLY', b.maprange(drip, 0.54, 0.72, 0.0, 0.8), b.maprange(mv, 0.2, 0.95, 0.1, 1.0)))
+        c = b.mixc(run, c, (0.15, 0.134, 0.105))
     if blocks:
-        course = b.math('FLOOR', b.math('DIVIDE', s[2], 0.58))
-        u = b.math('ADD', b.math('DIVIDE', _along(b), 1.72), b.math('MULTIPLY', b.white(b.comb(course, 0.0, 4.0)), 5.0))
+        if base:
+            course = 0.0
+            for q in (0.116, 0.251, 0.41, 0.618, 0.792):
+                course = b.math('ADD', course, b.math('GREATER_THAN', mv, q))
+        else:
+            course = b.math('FLOOR', b.math('DIVIDE', s[2], 0.58))
+        u = b.math('ADD', b.math('MULTIPLY', mu, 0.83) if base else b.math('DIVIDE', _along(b), 1.72), b.math('MULTIPLY', b.white(b.comb(course, 0.0, 4.0)), 5.0))
         bed = b.mixf(b.white(b.comb(b.math('FLOOR', u), course, 2.0)), 0.86, 1.12)
         f = b.math('FRACT', u)
         open_ = b.maprange(b.math('MULTIPLY', b.math('MINIMUM', f, b.math('SUBTRACT', 1.0, f)), 1.72), 0.004, 0.014, 1.0, 0.0)
@@ -1352,8 +1407,11 @@ def _marble(name, hi, lo, grime, heads=None, reach=(9.0, 30.0), deep=0.034, bloc
         near = b.maprange(b.n('ShaderNodeCameraData').outputs['View Distance'], *reach, 1.0, 0.0)
         cut = b.bump(rel[1], 1.0, deep)
         b.set(cut.node.inputs['Strength'], b.math('MULTIPLY', on, near))
+    if base:
+        cut = b.bump(cv[1], 1.0, 0.016, normal=b.bump(cv[0], 1.0, 0.085))
     c = b.mixc(1.0, c, IVORY, 'MULTIPLY')
-    c, rough, sm = _fresh(b, c, b.maprange(n2, 0, 1, 0.5, 0.75), up=(0.72, 0.9), holes=0.04, scale=0.3, swept=_swept(b))
+    # (on a carved base none on its sloping ledges: a thread of snow in their shade was a ruled blue line)
+    c, rough, sm = _fresh(b, c, b.maprange(n2, 0, 1, 0.5, 0.75), up=(0.91, 0.98) if base else (0.72, 0.9), holes=0.04, scale=0.3, swept=_swept(b))
     cw, cn = _sparkle(b, sm)
     kw = {} if cn is None else {'Coat Normal': cn}
     h = b.math('SUBTRACT', b.math('ADD', n2, b.math('MULTIPLY', b.noise(pos, 2.2, 4, 0.6), 1.2)), b.math('MULTIPLY', pit, 0.6))

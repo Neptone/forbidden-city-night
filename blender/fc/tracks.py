@@ -38,7 +38,7 @@ def m_snow_print(name):
     # (and from the air, where no single print is made out, a trail is a duller white: as dark as its deepest dents it would be a crack.  It is
     # the many lines side by side, each its own way, that make it a trail there, not the darkness of any)
     dist = b.N.new('ShaderNodeCameraData').outputs['View Distance']
-    k = b.mixf(deep, 1.0, b.mixf(b.maprange(dist, 40.0, 140.0, 0.0, 1.0), b.mixf(b.maprange(dist, 8.0, 40.0, 0.0, 1.0), 0.6, 0.58), 0.62))
+    k = b.mixf(deep, 1.0, b.mixf(b.maprange(dist, 40.0, 105.0, 0.0, 1.0), b.mixf(b.maprange(dist, 8.0, 40.0, 0.0, 1.0), 0.6, 0.6), 0.8))
     # (on snow already packed grey by hundreds the prints are shallow, and their floors no bluer than the rest)
     pk = mats._packed(b)
     k = b.mixf(b.math('MULTIPLY', pk, 0.12), k, 1.0)

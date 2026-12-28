@@ -347,7 +347,7 @@ def picture_format(sc, a):
         im.file_format = 'PNG'
         im.color_mode = 'RGB'
         im.color_depth = '16'
-        im.compression = 15
+        im.compression = 0 if a.keys else 15              # (at 4K packing a key frame took as long as grading it, and it is gone once its shot is made)
 
 
 def scene_file(a, e, what=''):

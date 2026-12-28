@@ -452,11 +452,12 @@ class Roof:
         # At the eave most of the layer ends a hand behind the round tile ends, cut off steep, and the ends stand out in a row below it; what
         # reached farther has dropped.  Only for some metres at a time does it still curl over them.  (Hanging over them all along, in soft
         # scallops, it was the hem of a cloth laid on the house.)
-        lo = np.clip(0.11 * small + wave(0.05 * small, 2.5, 13.0) + steps(0.03 * small, 0.5, 2.8), 0.03 * small, 0.3 * small)
-        lo = np.where(wave(1.0, 7.0, 30.0) > (0.5 if lee > 0 else 0.75), 0.0, lo)
+        # (nor broken off from step to step all along: that was torn cardboard.  Nearly half of an eave carries its rounded lip)
+        lo = np.clip(0.1 * small + wave(0.04 * small, 2.5, 13.0) + steps(0.016 * small, 0.5, 2.8), 0.03 * small, 0.3 * small)
+        lo = np.where(wave(1.0, 7.0, 30.0) > (0.05 if lee > 0 else 0.22), 0.0, lo)
         # and here and there a slab has gone, over the warm rooms above all: broad, broken off straight across, with the rows bare below it
         # (none on the short slopes at the ends: one bare scrap beside the corner shone there like a splinter of brass)
-        for _ in range(rg.poisson(0.0 if ends else uh / (8.5 if lee > 0 else 14.0)) if run > 1.5 else 0):
+        for _ in range(rg.poisson(0.0 if ends else uh / (13.0 if lee > 0 else 22.0)) if run > 1.5 else 0):
             wd, uc, up_ = rg.uniform(0.35, 1.7) * small, rg.uniform(-uh, uh), min(rg.uniform(0.25, 1.15) * small, 0.3 * run)
             inside = np.abs(U - uc + wave(0.05, 0.4, 1.2)) < wd
             # (broken off in an uneven bow, higher in the middle than at its ends: ruled straight across it looked sawn out)
@@ -514,7 +515,7 @@ class Roof:
         dp = pl['depth']
         # (toward the ridge there is less of it and the rolls stand out; on the lower half the slope it has settled into a swell or two)
         thin = np.clip(D / max(run, 1.0), 0.0, 1.0)
-        thick = 1.55 * r + dp * (1 + wob) * (1.12 - 0.5 * thin ** 2) + np.where(chan, -0.16, 0.16)[:, None] * r * np.exp(-dp / 0.09) * (0.75 + 0.9 * thin ** 2)
+        thick = 1.55 * r + dp * (1 + wob) * (1.16 - 0.6 * thin ** 2) + np.where(chan, -0.24, 0.24)[:, None] * r * np.exp(-dp / 0.09) * (0.7 + 1.5 * thin ** 2)
         h = np.interp((edge[:, None] - D) / w, [0.0, 0.25, 0.6, 1.0, 1.6], [0.0, 0.42, 0.72, 0.91, 1.0])
         if not pl['whole']:
             # what the channels hold beyond the edge: never quite as high as the rolls beside them, here and there almost nothing

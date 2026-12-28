@@ -141,6 +141,11 @@ if piece == 'carving':                        # a lantern post, a length of balu
     site.simple_platform(mb2, 4.0, -624.5, 4.2, 3.0, 1.6, 0, 1)
     mb2.obj('plat', site.M_mat(['marble', 'pave']), C)
     parts.railing('Rl', parts.offset_poly(parts.rect(4.0, -624.5, 4.2, 3.0), -0.3), 1.6, C, gaps=[(2.4, 5.6, -640.0, -625.0)] if 'gap' in kw else ())
+if piece == 'terrace':                        # the three tiers of the 三台 in their own place, from the court
+    from fc import site
+    site.santai(C)
+    core.boxz(g_ := core.MB(), -140, -420, -0.1, 140, -139, 0.0)
+    g_.obj('ground3', [mats.mat('pave')], C)
 if piece == 'end':                            # the end post of the balustrade before the 乾清宮, in its own place
     from fc import parts, site
     mb2 = core.MB()

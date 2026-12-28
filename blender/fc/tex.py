@@ -1121,6 +1121,106 @@ def yulu_texture(W=960, H=1536, seed=4, short=False):
     return np.stack([h, np.clip(0.5 + 1.2 * (h - blur(h, 6.0)), 0, 1), np.zeros_like(h)], -1) * 255.0
 
 
+def xumi_texture(W=2048, H=1976):
+    """須彌座, the carving of a terrace's base: two spans of its balustrade (3.1 m) by the length of its profile (parts.XUMI at the size of the 三台,
+    2.99 m along its curves).  From below: 圭角 with scrolled feet, a plain 下枋, 下梟 with a row of lotus leaves turned down, 束腰 - the drawn-in
+    waist - with knots of flowers and ribbons (椀花結帶), 上梟 with the leaves turned up, a plain 上枋.  Red: the relief, 0 its ground .. 1;
+    green: the fine carving by itself, 0.5: none; blue: where soot and moss sit - the ground between the forms, the grooves, the joints."""
+    px = 3.1 / W
+    X, Y = np.meshgrid((np.arange(W) + 0.5) * px, (np.arange(H)[::-1] + 0.5) * px)
+    rel, fine = np.zeros((H, W)), np.zeros((H, W))
+
+    def blur(q, s):
+        """(round and round along the wall, held at the top and the foot)"""
+        f = np.fft.rfft2(np.pad(q, ((60, 60), (0, 0)), mode='edge'))
+        fy, fx = np.fft.fftfreq(H + 120)[:, None], np.fft.rfftfreq(W)[None]
+        return np.fft.irfft2(f * np.exp(-2 * (math.pi * s) ** 2 * (fx ** 2 + fy ** 2)), s=(H + 120, W))[60:60 + H]
+
+    def leaves(base, tip, n, shift, low):
+        """A row of n lotus leaves from their base to their tips, each with a rolled rim, two curls and a rib; (relief, fine lines, where they are)."""
+        w = 3.1 / n / 2
+        a = (((X / (2 * w) + shift) % 1.0) - 0.5) * 2                                # -1 .. 1 across a leaf
+        t = (Y - base) / (tip - base)
+        k = abs(tip - base) / w
+        q = np.clip((t - 0.46) / 0.54, 0, 1)
+        f = np.where(t < 0.46, 0.965, 0.965 * (1 - q ** 2.1) ** 0.62 + 0.05 * np.clip(1 - np.abs(q - 0.93) / 0.07, 0, 1))
+        on = (np.abs(a) < f) & (t > 0) & (t < 1)
+        s = np.minimum(f - np.abs(a), (1 - t) * k * 0.9)                              # how far in from the rim
+        body = 0.42 + 0.3 * np.sqrt(np.clip(1 - (a / np.maximum(f, 0.05)) ** 2, 0, 1)) + 0.28 * sstep(0.45, 0.98, t)
+        roll = 0.13 * np.exp(-((s - 0.055) / 0.045) ** 2) - 0.2 * np.exp(-((s - 0.16) / 0.035) ** 2)
+        ln = np.zeros_like(a)
+        for sx in (-1, 1):
+            dx, dy = a - sx * 0.43, (t - 0.36) * k
+            r, th = np.hypot(dx, dy), np.arctan2(dy, dx * sx)
+            ln += np.where(r < 0.36, (0.5 + 0.5 * np.cos(2 * math.pi * (r / 0.155 - th / (2 * math.pi)))) - 0.55, 0.0) * sstep(0.36, 0.28, r)
+        rib = np.exp(-(a / 0.05) ** 2) * sstep(0.1, 0.3, t) * sstep(0.9, 0.7, t)
+        return np.where(on, (body + roll + 0.1 * rib) * low, 0.0), np.where(on, 0.6 * ln - 0.5 * np.exp(-((np.abs(a) - 0.11) / 0.03) ** 2) * sstep(0.1, 0.3, t) * sstep(0.88, 0.7, t), 0.0), on
+
+    for base, tip in ((1.215, 0.762), (1.863, 2.338)):
+        for shift, low in ((0.5, 0.52), (0.0, 1.0)):                                 # a row behind, its tips between the tips before it
+            h, l, on = leaves(base, tip, 8, shift, low)
+            rel, fine = np.where(on, h, rel), np.where(on, l, fine)
+
+    def band(P, w0, w1, top, x0):
+        """A ribbon along the points P (metres from (x0, the middle of the waist)), folded lengthwise, lying at `top` of the relief."""
+        P = _catmull(P, 40)
+        lx, hx = P[:, 0].min() - w0 * 1.3, P[:, 0].max() + w0 * 1.3
+        i = np.arange(int(math.floor((x0 + lx) / px)), int(math.ceil((x0 + hx) / px)))
+        j = np.nonzero(np.abs(Y[:, 0] - 1.539) < 0.3)[0]
+        x, y = np.meshgrid((i + 0.5) * px - x0, Y[j, 0] - 1.539)
+        best, at = np.full(x.shape, 9.0), np.zeros(x.shape)
+        w = w0 + (w1 - w0) * np.linspace(0, 1, len(P))
+        for n, (p_, q_) in enumerate(zip(P[:-1], P[1:])):
+            d = q_ - p_
+            m = np.clip(((x - p_[0]) * d[0] + (y - p_[1]) * d[1]) / (d @ d + 1e-12), 0, 1)
+            r = np.hypot(x - p_[0] - m * d[0], y - p_[1] - m * d[1]) / w[n]
+            nearer = r < best
+            best, at = np.where(nearer, r, best), np.where(nearer, (n + m) / len(P), at)
+        on = best < 1
+        h = top * (0.62 + 0.38 * np.sqrt(np.clip(1 - best ** 2, 0, 1))) + 0.07 * np.sin(at * 2 * math.pi * 3.5) * top
+        l = np.where(on, -0.8 * np.exp(-((best - 0.42) / 0.1) ** 2), 0.0)
+        ii = i % W
+        J, I_ = np.meshgrid(j, ii, indexing='ij')
+        old = rel[J, I_]
+        up = on & (h > old)
+        rel[J, I_] = np.where(up, h, old)
+        fine[J, I_] = np.where(up, l, fine[J, I_])
+
+    for x0 in (0.775, 2.325):                                                        # one knot under every span
+        for sx in (-1, 1):
+            m = lambda P: np.array(P) * (sx, 1.0)  # noqa: B023, E731
+            band(m([(0.06, -0.03), (0.17, -0.15), (0.31, -0.13), (0.42, -0.03), (0.53, -0.08), (0.62, -0.19), (0.7, -0.16)]), 0.042, 0.018, 0.62, x0)
+            band(m([(0.07, 0.0), (0.24, 0.02), (0.37, 0.09), (0.47, 0.19), (0.58, 0.15), (0.66, 0.05)]), 0.034, 0.014, 0.5, x0)
+            band(m([(0.05, 0.02), (0.13, 0.15), (0.26, 0.2), (0.33, 0.13), (0.24, 0.05), (0.07, 0.01)]), 0.032, 0.03, 0.8, x0)
+        dx, dy = (X - x0 + 1.55) % 3.1 - 1.55, Y - 1.539
+        r, th = np.hypot(dx, dy), np.arctan2(dy, dx)
+        for R, n, rot, top in ((0.15, 8, 0.0, 0.86), (0.098, 8, math.pi / 8, 1.0)):    # a flower in two rows of petals
+            e = R * (0.8 + 0.2 * np.abs(np.cos(n / 2 * (th - rot))) ** 0.7)
+            on = r < e
+            h = top * (0.55 + 0.45 * np.sqrt(np.clip(1 - (r / e) ** 2, 0, 1)) ** 0.5) - 0.16 * np.exp(-(np.abs(np.sin(n / 2 * (th - rot))) - 1.0) ** 2 / 0.004)
+            rel, fine = np.where(on & (h > rel * 0.7), h, rel), np.where(on, -0.5 * np.exp(-(np.abs(np.cos(n / 2 * (th - rot))) - 1.0) ** 2 / 0.0008), fine)
+        rel = np.where(r < 0.036, 0.8 + 0.3 * np.sqrt(np.clip(1 - (r / 0.036) ** 2, 0, 1)), rel)
+    # the feet: scrolls set in pairs, a low arch between one pair and the next
+    c = 3.1 / 4
+    a = ((X / c) % 1.0 - 0.5) * c
+    for sx in (-1, 1):
+        dx, dy = a - sx * 0.125, Y - 0.17
+        r, th = np.hypot(dx, dy), np.arctan2(dy, dx * sx)
+        on = r < 0.115
+        rel = np.where(on, np.maximum(rel, 0.35 + 0.35 * np.sqrt(np.clip(1 - (r / 0.115) ** 2, 0, 1))), rel)
+        fine = np.where(on, (np.cos(2 * math.pi * (r / 0.052 + th / (2 * math.pi))) - 0.2) * 0.8 * sstep(0.115, 0.095, r), fine)
+    arch = (np.abs(np.abs(a) - c / 2) < 0.14 * np.sqrt(np.clip(1 - (Y / 0.15) ** 2, 0, 1))) & (Y < 0.15)
+    rel = np.where(arch, -0.35, rel)
+    # the plain bands: a drafted margin
+    for y0, y1 in ((0.371, 0.751), (2.396, 2.992)):
+        inside = np.minimum(Y - y0, y1 - Y)
+        fine += np.where(inside > 0, -0.8 * np.exp(-((inside - 0.045) / 0.007) ** 2), 0.0)
+    rel = np.clip(blur(rel, 1.6), -0.35, 1.2)
+    joints = sum(np.exp(-((Y - y) / 0.006) ** 2) for y in (0.348, 0.751, 1.228, 1.85, 2.37))
+    soot = np.clip(1.5 * (blur(rel, 16) - rel), 0, 1) + np.clip(2.2 * (blur(rel, 5) - rel), 0, 1) + 0.45 * np.clip(-fine, 0, 1) + joints
+    return np.stack([np.clip((rel + 0.35) / 1.55, 0, 1), np.clip(0.5 + 0.4 * blur(fine, 1.2), 0, 1), np.clip(blur(np.clip(soot, 0, 1), 1.0), 0, 1)], -1) * 255.0
+
+
 def _wound(W, H, seed, path, r0, head, clouds, copies=(2, 1, 0), up=(0, -1), legs=None):
     """A dragon wound about something round, among 如意 clouds, unrolled (once round it across, foot to crown up): it closes on
     itself from right to left.  path: its spine, in units of the height; clouds: [(u, v, size, which way it trails)].
@@ -1188,6 +1288,55 @@ def shaft_relief(W=1040, H=2140, seed=9):
     return _wound(W, H, seed, path, 0.0235, 1.12, cl, copies=(2, 1, 0, -1), legs=((0.27, -1, 0.1), (0.36, 1, 0.7), (0.66, 1, 0.15), (0.75, -1, 0.8)))
 
 
+def trodden_texture(S=2048, side=5.12, seed=6):
+    """Snow that many have walked on: a square of `side` metres that repeats, every print of a boot pressed into it one after the other - a flat
+    sole with a deeper heel, what it squeezed out standing round it as a low, broken rim.  Red: how high it lies (0.75: untouched, 0 the hardest
+    pressed); green: the pits alone, 1 at the bottom of the walls, where no light comes; blue: when a print appears.  The first ones were stamped
+    last, on top: at any degree of trampling w the prints with blue < w lie there whole, with nothing cut out of them by those that do not show."""
+    px = side / S
+    rg = np.random.default_rng(seed)
+    n1, n2 = fbm(S, S, seed, 4, 24), fbm(S, S, seed + 1, 4, 90)
+    n1, n2 = (n1 - n1.mean()) / n1.std(), (n2 - n2.mean()) / n2.std()
+    H, pit, when = 0.03 * n1 + 0.02 * n2, np.zeros((S, S)), np.ones((S, S))
+    steps = []
+    for _ in range(120):                                                             # people crossing it, most of them along the way
+        a = rg.normal(0.0, 0.3) + math.pi * rg.integers(0, 2) if rg.random() < 0.72 else rg.uniform(0, 2 * math.pi)
+        x, y, gait = rg.uniform(0, side), rg.uniform(0, side), rg.uniform(0.5, 0.68)
+        for k in range(int(side / gait) + 1):
+            f = 1 if k % 2 else -1
+            q = a + rg.normal(0, 0.05)
+            steps.append((x + math.sin(q) * k * gait + math.cos(q) * f * 0.1, y + math.cos(q) * k * gait - math.sin(q) * f * 0.1, q + f * rg.uniform(0.05, 0.25)))
+    steps += [(rg.uniform(0, side), rg.uniform(0, side), rg.uniform(0, 2 * math.pi)) for _ in range(420)]        # and some who stood about
+    rg.shuffle(steps)
+    R = int(0.24 / px)
+    j, i = np.mgrid[-R:R + 1, -R:R + 1]
+    for n, (x, y, a) in enumerate(steps):
+        size = rg.uniform(0.92, 1.08)
+        u, v = i * px / size, j * px / size
+        c, s = math.cos(a), math.sin(a)
+        w, l = u * c - v * s, u * s + v * c                                           # across the sole, along it (toe +)
+        J, I_ = (j + int(y / px)) % S, (i + int(x / px)) % S
+        rough = 0.006 * n2[J, I_]
+        half = np.interp(l, [-0.14, -0.1, -0.03, 0.05, 0.1, 0.145], [0.03, 0.037, 0.032, 0.047, 0.043, 0.018])
+        d = np.maximum(np.abs(w + 0.006 * np.sin(l * 14.0)) - half, np.abs(l) - 0.14)     # how far out of the sole (m)
+        d = np.maximum(d, np.hypot(np.maximum(np.abs(w) - half + 0.022, 0), np.maximum(np.abs(l) - 0.118, 0)) - 0.022) + rough
+        old = H[J, I_]
+        floor = max(float(old[d < 0].mean()) - rg.uniform(0.3, 0.55), -0.75)
+        sole = floor + 0.05 * np.cos(l * 95.0) * (np.abs(l) < 0.12) * 0.35 - 0.09 * (l < -0.045) + 0.12 * rg.uniform(-1, 1) * w / 0.05 + 0.03 * n2[J, I_]
+        k = sstep(0.004, -0.007, d)                                                    # (its walls: steep, half a finger's breadth)
+        rim = np.exp(-np.maximum(d, 0) / 0.011) * sstep(-0.004, 0.004, d) * np.clip(0.55 + 0.5 * n1[J, I_] + 0.4 * n2[J, I_], 0, 1.6) * rg.uniform(0.1, 0.24)
+        on = d < 0.034
+        H[J, I_] = np.where(on, np.where(d < 0.004, old * (1 - k) + sole * k, old) + rim, old)
+        foot = np.exp(-np.maximum(-d, 0) / 0.024) * sstep(0.004, -0.008, d)            # dark along the foot of its walls (a softer dark than a line: that was a drawing in ink)
+        pit[J, I_] = np.where(on, np.clip(pit[J, I_] * (1 - k) + (0.3 + 0.36 * foot) * k * min(1.0, 0.5 + 0.8 * abs(floor)), 0, 1), pit[J, I_])
+        t = 1.0 - (n + rg.uniform(0, 1)) / len(steps)
+        when[J, I_] = np.where(d < 0.022, t, when[J, I_])
+    # (snow is soft and light goes through it: with every edge as sharp as it was cut, beside a fire the ground was cracked mud)
+    f2 = np.fft.fftfreq(S)[:, None] ** 2 + np.fft.rfftfreq(S)[None, :] ** 2
+    soft = lambda a, m: np.fft.irfft2(np.fft.rfft2(a) * np.exp(-2 * (math.pi * m / px) ** 2 * f2), (S, S))
+    return np.stack([np.clip(0.75 + soft(H, 0.0065), 0, 1), np.clip(soft(pit, 0.009), 0, 1), np.clip(when, 0, 1)], -1) * 255.0
+
+
 def build_all(force=False):
     """Generate all textures (cached; all of them again once the code that draws them has changed)."""
     src = zlib.crc32(b''.join(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), f), 'rb').read() for f in ('tex.py', 'dragon.py')))
@@ -1234,6 +1383,12 @@ def build_all(force=False):
         save(post_relief(), 'post_rel.png')
     if need('shaft_rel.png'):
         save(shaft_relief(), 'shaft_rel.png')
+    if need('xumi_rel.png'):
+        save(xumi_texture(), 'xumi_rel.png')
+    if need('tread.png') or need('tread_hgt.png'):
+        t = trodden_texture()
+        save(t, 'tread.png')
+        Image.fromarray(np.round(t[..., 0] / 255.0 * 65535.0).astype(np.uint16)).save(p('tread_hgt.png'))        # (its slopes in 16 bits: in 8 the flat soles came out terraced)
     if need('yulu_hgt.png'):
         # two slabs side by side: for long flights, and for those about as long as the ramp is wide (parts.stairs takes its half)
         slabs = [yulu_texture(), yulu_texture(H=1120, seed=9, short=True)]
@@ -1259,7 +1414,7 @@ PLAQUES = {
     'wuying_men': '武英門', 'quezuo_men': '闕左門', 'queyou_men': '闕右門',
     'rack_yumin': '與民同樂', 'aoshan': '鰲山', 'aoshan_r': '皇圖鞏固', 'aoshan_l': '帝道遐昌',
 }
-PLAQUE_SIZE = {'rack_yumin': (1152, 400), 'aoshan': (1152, 428), 'aoshan_r': (300, 1790), 'aoshan_l': (300, 1790)}       # 橫匾 on the festival archways
+PLAQUE_SIZE = {'tianyi_men': (1640, 400), 'rack_yumin': (1152, 400), 'aoshan': (1152, 428), 'aoshan_r': (300, 1790), 'aoshan_l': (300, 1790)}       # 橫匾 on the festival archways
 
 
 def plaque(key):

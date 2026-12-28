@@ -458,10 +458,11 @@ FIGURES = {
     'ear': dict(OFF, pose=_p(handL=(0.12, -0.2, 1.42), handR=(-0.06, -0.24, 1.02), elbL=(0.9, -0.2, -0.8), elbR=(-1.0, 0.4, -0.4), side=0.17, lean=0.1, head=(0.5, 0.05, 0.12),
                              hip=(-0.04, 0.0, -0.01), footL=(0.13, 0.0, 0, 0), footR=(-0.1, 0.06, 0, 0))),
     # at a brazier: leaning over it with both hands spread to the coals, and one who gives it a hand at a time
-    'warm': dict(OFF, pose=_p(cuffL=-0.15, cuffR=-0.15, handL=(0.15, -0.58, 1.07), handR=(-0.11, -0.54, 1.13), elbL=(0.8, 0.5, -0.6), elbR=(-0.8, 0.5, -0.6), lean=0.33, shrug=0.036, side=0.03,
-                              hip=(0.02, 0.05, -0.02), head=(0.05, 0.12, 0.05), footL=(0.12, -0.16, 0, 0), footR=(-0.13, 0.06, 0, 0), turnL=0.3)),
-    'warm2': dict(OFF, pose=_p(cuffR=-0.15, handR=(-0.14, -0.55, 1.08), handL=(0.05, -0.27, 1.02), elbR=(-0.8, 0.4, -0.6), elbL=(1.0, 0.4, -0.4), lean=0.22, shrug=0.034, twist=0.16, side=0.05,
-                               head=(-0.42, 0.06, -0.06), hip=(0.04, 0.03, -0.015), footL=(0.1, 0.02, 0, 0), footR=(-0.14, -0.17, 0, 0), turnR=-0.4)),
+    # (both well bent, the seat pushed back and the shoulders up about the ears: upright, with an arm out, they were dolls set round a dish)
+    'warm': dict(OFF, pose=_p(cuffL=-0.15, cuffR=-0.15, handL=(0.13, -0.66, 1.02), handR=(-0.09, -0.6, 1.07), elbL=(0.8, 0.5, -0.6), elbR=(-0.8, 0.5, -0.6), lean=0.56, shrug=0.05, side=0.04,
+                              hip=(0.02, 0.12, -0.05), head=(0.05, -0.16, 0.05), footL=(0.12, -0.13, 0, 0), footR=(-0.13, 0.1, 0, 0), turnL=0.3)),
+    'warm2': dict(OFF, pose=_p(cuffR=-0.15, handR=(-0.13, -0.63, 1.03), handL=(0.06, -0.36, 0.97), elbR=(-0.8, 0.4, -0.6), elbL=(1.0, 0.4, -0.4), lean=0.44, shrug=0.05, twist=0.16, side=0.07,
+                               head=(-0.42, -0.1, -0.06), hip=(0.05, 0.09, -0.04), footL=(0.1, 0.05, 0, 0), footR=(-0.14, -0.17, 0, 0), turnR=-0.4)),
     # stout, sleeves folded over the belly
     'stout': dict(OFF, cut=dict(FULL, hem=0.66),
                   pose=_p(girth=1.34, handL=(0.05, -0.34, 1.05), handR=(-0.05, -0.33, 1.06), elbL=(1.0, 0.4, -0.4), elbR=(-1.0, 0.4, -0.4), lean=-0.05, head=(0.0, -0.18, 0.0),

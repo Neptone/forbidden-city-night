@@ -181,14 +181,20 @@ def swept_way(mb, x0, y0, x1, y1, z, mat=1, lie=0.014, slope=0.32):
     mb.add(V, F, UV=[(V[k][0], V[k][1]) for f in F for k in f], mat=mat)
 
 
-def simple_platform(mb, cx, cy, hx, hy, h, mat_side=0, mat_top=1, xumi=True):
+def simple_platform(mb, cx, cy, hx, hy, h, mat_side=0, mat_top=1, xumi=True, base=None):
+    """base: the slot of 'marble_base', where the sides are to be carved."""
     poly = parts.rect(cx, cy, hx, hy)
     if xumi and h > 0.6:
-        parts.poly_profile(mb, poly, parts.XUMI, 0, h, mat_side, scale_o=min(h, 2.0))
+        parts.poly_profile(mb, poly, parts.XUMI, 0, h, mat_side if base is None else base, scale_o=min(h, 2.0), span=None if base is None else _span(h))
     else:
         parts.poly_profile(mb, poly, [(0, 0), (0, 1)], 0, h, mat_side)
     parts.poly_cap(mb, poly, h, mat_top)
     return poly
+
+
+def _span(h):
+    """How long one knot of ribbons is on a carved base h high: under each span of the rail on the great terrace, shorter on lower ones."""
+    return max(0.62, 1.55 * h / 2.71)
 
 
 # ───────────────────────────────────────────────────────────── hall presets (Ming)
@@ -335,7 +341,7 @@ def santai(C):
     for k in range(3):
         poly = parts.offset_poly(poly0, -4.2 * k)
         z0 = th * k
-        parts.poly_profile(mb, poly, parts.XUMI, z0, th, 0, scale_o=2.3)     # deep enough to draw shadow lines
+        parts.poly_profile(mb, poly, parts.XUMI, z0, th, 4, scale_o=2.3, span=1.55)     # deep enough to draw shadow lines
         parts.poly_cap(mb, poly, z0 + th, 1)
         rp = parts.offset_poly(poly, -0.35)
         rails += parts.railing(f'Santai_rail_{k}', rp, z0 + th, C, spacing=1.55, gaps=gaps)
@@ -358,14 +364,14 @@ def santai(C):
                 # landing on tier k-1: from its edge out to 2.6 m beyond the foot of this flight
                 ya, yb = sorted((edges[k - 1] - dirn * 0.5, yland))
                 lp = parts.rect(cx, (ya + yb) / 2, ext, (yb - ya) / 2)
-                parts.poly_profile(mb, lp, parts.XUMI, th * (k - 1), th, 0, scale_o=1.2)
+                parts.poly_profile(mb, lp, parts.XUMI, th * (k - 1), th, 4, scale_o=1.2, span=1.55)
                 parts.poly_cap(mb, lp, zb, 1)
                 ystart = yland
         for sx in (-1, 1):
             parts.stair_rail(rb, cx + sx * (wd / 2 + 0.175), pts, snow_mat=1)
     rb.obj('Santai_stair_rails', [mats.mat('marble_rail'), mats.mat('snow')], C)
     sb.obj('Santai_snow', [mats.mat('snow')], C)
-    ob = mb.obj('Santai', M_mat(['marble', 'pave', 'marble_riser', 'yulu']), C)
+    ob = mb.obj('Santai', M_mat(['marble', 'pave', 'marble_riser', 'yulu', 'marble_base']), C)
     return ob
 
 
@@ -374,7 +380,7 @@ def hall_platforms(C, H):
     mb, sb = MB(), MB()
     st = dict(mat=0, yulu_mat=3, riser_mat=2)
     # 皇極門 须弥座 platform with stairs (3 south + 3 north)
-    simple_platform(mb, 0, Y['huangji_men'], 36, 16.5, 3.44, 0, 1)
+    simple_platform(mb, 0, Y['huangji_men'], 36, 16.5, 3.44, 0, 1, base=4)
     parts.railing('HJM_rail', parts.offset_poly(parts.rect(0, Y['huangji_men'], 36, 16.5), -0.3), 3.44, C, spacing=1.5,
                   gaps=[(-6.675, 6.675, -400, 400), (-21.675, -15.325, -400, 400), (15.325, 21.675, -400, 400)])
     for d, ye in ((-1, Y['huangji_men'] - 16.5), (1, Y['huangji_men'] + 16.5)):
@@ -383,17 +389,17 @@ def hall_platforms(C, H):
             parts.flight(mb, sb, sx * 18.5, ye, 0, 3.44, 6, direction=d, run=0.34, **st)
     # flank gates
     for sx in (1, -1):
-        simple_platform(mb, sx * 72, Y['huangji_men'], 10, 6.5, 1.5, 0, 1)
+        simple_platform(mb, sx * 72, Y['huangji_men'], 10, 6.5, 1.5, 0, 1, base=4)
         for d in (-1, 1):
             parts.flight(mb, sb, sx * 72, Y['huangji_men'] + d * 6.5, 0, 1.5, 6, direction=d, **st)
     # 乾清門 platform + stairs + 丹陛 raised walkway to 乾清宮
-    simple_platform(mb, 0, Y['qianqing_men'], 18, 9.5, 1.5, 0, 1)
+    simple_platform(mb, 0, Y['qianqing_men'], 18, 9.5, 1.5, 0, 1, base=4)
     parts.railing('QQM_rail', parts.offset_poly(parts.rect(0, Y['qianqing_men'], 18, 9.5), -0.3), 1.5, C,
                   gaps=[(-6.175, 6.175, -400, Y['qianqing_men']), (-5.8, 5.8, Y['qianqing_men'], 400)])
     parts.flight(mb, sb, 0, Y['qianqing_men'] - 9.5, 0, 1.5, 12, direction=-1, yulu=3.5, lane=1.3, **st)
     # 后三宫 shared platform (乾清宮 / 交泰殿 / 坤寧宮 sit on one I-shaped platform in the Ming layout)
     poly = [(-32, 140), (32, 140), (32, 178), (12, 178), (12, 222), (30, 222), (30, 258), (-30, 258), (-30, 222), (-12, 222), (-12, 178), (-32, 178)]
-    parts.poly_profile(mb, poly, parts.XUMI, 0, 2.9, 0, scale_o=1.6)
+    parts.poly_profile(mb, poly, parts.XUMI, 0, 2.9, 4, scale_o=1.6, span=_span(2.9))
     parts.poly_cap(mb, poly, 2.9, 1)
     parts.railing('HSG_rail', parts.offset_poly(np.array(poly, float), -0.3), 2.9, C, gaps=[(-5.8, 5.8, 100, 145), (-5.175, 5.175, 250, 300)])
     # 丹陛橋 from 乾清門 to the platform
@@ -406,12 +412,12 @@ def hall_platforms(C, H):
     # 坤寧門 platform
     simple_platform(mb, 0, Y['kunning_men'], 10, 6, 0.9, 0, 1, xumi=False)
     # 欽安殿 platform with railings
-    simple_platform(mb, 0, Y['qinan'], 17, 11, 1.6, 0, 1)
+    simple_platform(mb, 0, Y['qinan'], 17, 11, 1.6, 0, 1, base=4)
     parts.railing('QA_rail', parts.offset_poly(parts.rect(0, Y['qinan'], 17, 11), -0.3), 1.6, C, gaps=[(-3.175, 3.175, 0, 330)])
     parts.flight(mb, sb, 0, Y['qinan'] - 11, 0, 1.6, 6, direction=-1, **st)
     # 文樓 / 武樓 platforms
     for sx in (1, -1):
-        simple_platform(mb, sx * 112, -205, 10, 20, 1.5, 0, 1)
+        simple_platform(mb, sx * 112, -205, 10, 20, 1.5, 0, 1, base=4)
         simple_platform(mb, sx * 86, -392, 7, 9, 1.2, 0, 1, xumi=False)
         simple_platform(mb, sx * 118, Y['qianqing_men'] - 4, 6.5, 8, 1.0, 0, 1, xumi=False)
     # balustrades down the 垂带 of the main stairs, ending in 抱鼓石 drum stones
@@ -432,7 +438,7 @@ def hall_platforms(C, H):
         parts.stair_rail(rb, sx * 5.8, [(127.0, 1.5), (140.3, 2.9)], drum=False, snow_mat=1, last_post=False)
     rb.obj('Platform_stair_rails', [mats.mat('marble_rail'), mats.mat('snow')], C)
     sb.obj('Platform_snow', [mats.mat('snow')], C)
-    mb.obj('Platforms', M_mat(['marble', 'pave', 'marble_riser', 'yulu']), C)
+    mb.obj('Platforms', M_mat(['marble', 'pave', 'marble_riser', 'yulu', 'marble_base']), C)
 
 
 # ───────────────────────────────────────────────────────────── palace walls, gates, corner towers
@@ -931,14 +937,14 @@ def taimiao(C):
     poly = parts.rect(cx, cy, 44, 22)
     for k in range(3):
         p = parts.offset_poly(np.array(poly, float), -3.0 * k)
-        parts.poly_profile(mb, p, parts.XUMI, 1.1 * k, 1.1, 0, scale_o=1.0)
+        parts.poly_profile(mb, p, parts.XUMI, 1.1 * k, 1.1, 4, scale_o=1.0, span=_span(1.1))
         parts.poly_cap(mb, p, 1.1 * (k + 1), 1)
     for k in range(3):
         parts.flight(mb, sb, cx, cy - 22 + 3.0 * k, 1.1 * k, 1.1 * (k + 1), 10, direction=-1, yulu=3.0, mat=0, yulu_mat=3, riser_mat=2)
-    simple_platform(mb, cx, -740, 34, 14, 1.8, 0, 1)
-    simple_platform(mb, cx, -690, 34, 14, 1.8, 0, 1)
-    simple_platform(mb, cx, -878, 18, 8, 1.4, 0, 1)
-    mb.obj('Taimiao_plat', M_mat(['marble', 'pave', 'marble_riser', 'yulu']), C)
+    simple_platform(mb, cx, -740, 34, 14, 1.8, 0, 1, base=4)
+    simple_platform(mb, cx, -690, 34, 14, 1.8, 0, 1, base=4)
+    simple_platform(mb, cx, -878, 18, 8, 1.4, 0, 1, base=4)
+    mb.obj('Taimiao_plat', M_mat(['marble', 'pave', 'marble_riser', 'yulu', 'marble_base']), C)
     sb.obj('Taimiao_snow', [mats.mat('snow')], C)
     Hall('Taimiao_Qian', cx, cy, 3.3, bw=[4.6, 5.0, 5.4, 5.8, 7.2, 5.8, 5.4, 5.0, 4.6], bd=[4.6, 5.6, 6.0, 5.6, 4.6], ch=7.4, roof='wudian', double=True,
          gallery='around', dg=(2, 0.11), dg2=(3, 0.12), ove=2.2, ove2=2.6, plaque='taimiao', beasts=9, push=1.2, glow=0.05,
@@ -1066,18 +1072,18 @@ def tianyi(C):
     band = [(-r - 0.16, 0.82)] + [(-(r + 0.16) * math.cos(q), arch[2] + (r + 0.16) * math.sin(q)) for q in t] + [(r + 0.16, 0.82)]
     for sy in (-1, 1):
         sweep(mb, [(-0.1, -0.03), (0.1, -0.03), (0.1, 0.03), (-0.1, 0.03)], np.array([(x, sy * (hy + 0.02), z) for x, z in band]), up=(0, 1, 0), mat=BRICK, caps=True, M=M)
-    # the two leaves stand open against the walls of the passage
+    # the two leaves are thrown wide open, back against the north face of the gate.  (At a right angle to it one of them stood in the opening
+    # as one came up to it, a red plank)
     crown = arch[2] + r
     rim = [(0.0, 0.0), (1.0, 0.0), (1.0, arch[2])] + [(math.cos(q), arch[2] + r * math.sin(q)) for q in np.linspace(0, math.pi / 2, 9)[1:]]     # (u from the meeting edge to the hinge, z)
     tri = tessellate_polygon([[Vector((u, z, 0)) for u, z in rim]])
     for sx in (-1, 1):
         for side in (0, 1):
-            x_ = sx * (r - 0.1 - 0.09 * side)
-            V = np.array([(x_, 0.1 + (1 - u) * r, 0.09 + z * 0.97) for u, z in rim])
+            V = np.array([(sx * (r + 0.05 + (1 - u) * r), hy + 0.1 + 0.08 * side, 0.09 + z * 0.97) for u, z in rim])
             F = []
             for a_, b_, c_ in tri:
-                nx_ = np.cross(V[b_] - V[a_], V[c_] - V[a_])[0]
-                F.append((a_, b_, c_) if nx_ * (sx if side == 0 else -sx) > 0 else (a_, c_, b_))
+                ny_ = np.cross(V[b_] - V[a_], V[c_] - V[a_])[1]
+                F.append((a_, b_, c_) if ny_ * (1 if side else -1) > 0 else (a_, c_, b_))
             mb.add(xform(V, M), F, UV=[(1.0 - rim[k][0], rim[k][1] / crown) for f in F for k in f], mat=DOOR)
     # the cornice of glazed tile, the brackets on it, the roof
     dgs, dk = 2, 0.05
@@ -1640,6 +1646,8 @@ def eave_lanterns(h, L, back=False, kind='gongdeng', color='red', scale=None, ev
             # so that the light on the front falls away to the dark at its ends
             out = abs(i - (nb - 1) / 2)
             burn = ('a' if out < 0.6 else 'b' if out < 1.6 else str(rr.choice(['a', 'b', 'c', 'd'], p=[0.12, 0.33, 0.37, 0.18] if out < 2.6 else [0.08, 0.22, 0.4, 0.3])))
+            if every > 1 and burn == 'a':
+                burn = 'c'                                   # (one fresh candle among the few of a long dark gallery burnt a white hole in the snow before it)
             if centre:
                 key = ('gongdeng', color, round(sc * 1.18, 2), burn)
             else:
@@ -1699,8 +1707,10 @@ def festival(C, H, gates):
             eave_lanterns(H[k], L, back=k in ('zhongji', 'jianji', 'huangji_men', 'qianqing', 'jiaotai', 'kunning', 'kunning_men', 'qinan'),
                           level=lv, every=1 if lv > 0.4 else 2, inside={'qianqing': True, 'kunning': True, 'jianji': 'all', 'zhongji': 'all', 'huangji_men': 'all', 'qianqing_men': 'all'}.get(k, False))
     for k, g in gates.items():
-        lv = {'wumen': 0.45, 'chengtian': 0.5, 'duan': 0.4}.get(k, 0.22)      # 玄武 / 東華 / 西華: a few lamps for the guard
-        eave_lanterns(g, L, back=lv > 0.3, kind='shadeng', color='red', level=lv, every=1 if lv > 0.3 else 3)
+        lv = {'wumen': 0.62, 'chengtian': 0.68, 'duan': 0.5}.get(k, 0.22)      # 玄武 / 東華 / 西華: a few lamps for the guard
+        # (every other one in the depth of the gallery, and here and there a bay without: under one even row at the eave the whole front was a lit screen)
+        eave_lanterns(g, L, back=lv > 0.3, kind='shadeng', color='red', level=lv, every=1 if lv > 0.3 else 3, inside=lv > 0.3,
+                      own={'wumen': {1: None, 6: None}, 'chengtian': {2: None, 5: None}, 'duan': {1: None}}.get(k, {}))
     # the city's own front gate, open late on the festival's nights: the women of the town came out to touch the studs of its doors (帝京景物略 2)
     if 'front_gate' in _world:
         eave_lanterns(_world['front_gate'], L, back=True, color='red', scale=1.15, level=0.75)
@@ -1779,11 +1789,17 @@ def festival(C, H, gates):
     # each throws a small hot pool on the plaster at its own height and on the snow at its foot, dying half-way up the
     # wall, and no two burn alike.  The lantern itself is the brightest thing there, and of pale silk: a red one is lost on the red wall.
     # (Those of the 午門 are what lights its wall: strong about the middle door, gone half-way up and along the wings)
-    for nm, yw, w, posts in (('Wumen', -506.5, 92.0, ((-18.3, 0.9), (-6.1, 0.75), (5.9, 1.0), (17.7, 0.6))),
-                          ('Chengtian', Y['chengtian'] - 20.4, 100.0, ((-33.0, 0.55), (-20.4, 0.75), (-7.2, 1.0), (7.0, 0.75), (20.7, 0.9), (32.6, 0.45)))):      # (it is the far end of the avenue: it has to carry six hundred metres)
+    # (and none so strong that the foot of the wall burns out)
+    for nm, yw, w, posts in (('Wumen', -506.5, 66.0, ((-18.3, 0.9), (-6.1, 0.75), (5.9, 1.0), (17.7, 0.6))),
+                          ('Chengtian', Y['chengtian'] - 20.4, 66.0, ((-33.0, 0.55), (-20.4, 0.75), (-7.2, 1.0), (7.0, 0.75), (20.7, 0.9), (32.6, 0.45)))):      # (it is the far end of the avenue: it has to carry six hundred metres)
         k = np.array([q[1] for q in posts])
         off = 3.15 if nm == 'Wumen' else 3.1                 # (nearer, each burnt a disc into the plaster and left the wall dark between)
         dressing.lamp_posts(nm + '_door', [(x, yw - off - 0.12 * math.sin(3 * x), 0.0) for x, _ in posts], 0.0, L, seed=41, scale=0.8, power=w * k, gain=0.8 + 1.2 * k, pale=True)
+    # and by the doors in the two wings, where the court goes in and out.  The moon lies on the western wing, plum on the red plaster; it needs
+    # the stronger lamps, or the one wing is violet and the other orange
+    side = [(-1, -518.4, 1.0), (-1, -533.5, 0.7), (1, -518.2, 0.42), (1, -534.0, 0.22)]
+    k = np.array([q[2] for q in side])
+    dressing.lamp_posts('Wumen_side_door', [(sx * 34.75, y, 0.0) for sx, y, _ in side], [-sx * math.pi / 2 for sx, _, _ in side], L, seed=48, scale=0.8, power=84.0 * k, gain=0.8 + 1.2 * k, pale=True)
     # (no lanterns on the 午門 parapets: arms fixed to the wall read as modern sconces; the wall
     # is lit from the forecourt by the dragon-post lanterns and the 鳌山)
     # (the 長安左門 and 長安右門, at the ends of the 天街: without lamps their snowy roofs hung in the dark by themselves)

@@ -160,6 +160,59 @@ def save_grade(sc, path):
         bpy.data.images.remove(im)
 
 
+def _soft_mask(g, W, H, fit, small=640):
+    """The dark corners of the picture are a mask blurred over a sixth of its width: at 3840 that blur alone took half a minute for every
+    frame, and it is the same mask each time.  So it is made once, `small` pixels wide, enlarged, and handed to the grade as a picture."""
+    ng = g.compositing_node_group
+    bl = next((n for n in ng.nodes if n.bl_idname == 'CompositorNodeBlur' and n.get('at_1280')), None)
+    if bl is None or W <= small:
+        return
+    q = ng.copy()
+    b2 = q.nodes[bl.name]
+    out = next(n for n in q.nodes if n.bl_idname == 'NodeGroupOutput')
+    q.links.new(b2.outputs['Image'], out.inputs[0])
+    for n in [n for n in q.nodes if n not in (b2, out) and n != b2.inputs['Image'].links[0].from_node]:
+        q.nodes.remove(n)
+    s = bpy.data.scenes.new('fc_mask')
+    s.compositing_node_group = q
+    s.render.use_compositing = True
+    s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = small, round(small * H / W), 100
+    s.render.image_settings.file_format, s.render.image_settings.color_depth = 'OPEN_EXR', '32'
+    s.render.filepath = os.path.join(bpy.app.tempdir, 'fc_mask.exr')
+    fit(q, small)
+    s.camera = None
+    bpy.ops.render.render(write_still=True, scene=s.name)
+    im = bpy.data.images.load(s.render.filepath)
+    im.colorspace_settings.name = 'Non-Color'
+    w, h = im.size
+    a = np.empty(w * h * 4, np.float32)
+    im.pixels.foreach_get(a)
+    a = _larger(a.reshape(h, w, 4)[..., 0], W, H)
+    big = bpy.data.images.new('fc_mask', W, H, alpha=True, float_buffer=True, is_data=True)
+    big.pixels.foreach_set(np.repeat(a[..., None], 4, 2).ravel())
+    big.update()
+    p = ng.nodes.new('CompositorNodeImage')
+    p.name, p.image = 'soft mask', big
+    for ln in list(bl.outputs['Image'].links):
+        ng.links.new(p.outputs['Image'], ln.to_socket)
+    ng.nodes.remove(bl)
+    bpy.data.scenes.remove(s)
+    bpy.data.node_groups.remove(q)
+    bpy.data.images.remove(im)
+
+
+def _larger(a, W, H):
+    """A smooth picture (h, w) at W x H, by cubics through its pixels (Catmull and Rom's)."""
+    for ax, n in ((0, H), (1, W)):
+        m = a.shape[ax]
+        x = (np.arange(n) + 0.5) * m / n - 0.5
+        i = np.floor(x).astype(int)
+        t = (x - i).astype(np.float32).reshape((-1, 1) if ax == 0 else (1, -1))
+        p = [np.take(a, np.clip(i + k, 0, m - 1), ax) for k in (-1, 0, 1, 2)]
+        a = p[1] + 0.5 * t * (p[2] - p[0] + t * (2 * p[0] - 5 * p[1] + 4 * p[2] - p[3] + t * (3 * (p[1] - p[2]) + p[3] - p[0])))
+    return a.astype(np.float32)
+
+
 def open_grade(path, W, H, fit):
     """The scene that save_grade wrote, made the current one, for pictures of W x H.  fit(node tree, width): what depends on the size."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -170,6 +223,7 @@ def open_grade(path, W, H, fit):
         bpy.context.window.scene = g
     g.render.resolution_x, g.render.resolution_y, g.render.resolution_percentage = W, H, 100
     fit(g.compositing_node_group, W)
+    _soft_mask(g, W, H, fit)
     for n in g.compositing_node_group.nodes:
         if n.name.startswith('fc_') and n.bl_idname == 'CompositorNodeImage':
             n.image = bpy.data.images.new(n.name + '_', W, H, alpha=True, float_buffer=True, is_data=True)
