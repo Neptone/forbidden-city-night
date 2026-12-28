@@ -475,6 +475,9 @@ def _clustered(me, cell):
 
 # what one looks through: drawn together it changes its colour (the doors' red lattice went, and left the lit paper and the gilding: a hall of brass)
 PIERCED = r'cypress|juniper|pine|tree|twig|bough|hill|_(door|win|top)_\d+$'
+# (people carry the lantern's silk among their materials, whether they hold one or not: for its sake every one of them, a mile off too, was
+# kept to the last fold, a hundred thousand triangles each)
+FIGURES = r'proto_(official|towns|eunuch|guard|bearer|walker)'
 
 
 def coarsen(cams, width, px=0.4, least=1500):
@@ -521,7 +524,7 @@ def coarsen(cams, width, px=0.4, least=1500):
     n, before, after = 0, 0, 0
     for nm, cell in D.items():
         me = bpy.data.meshes[nm]
-        if len(me.polygons) < least or cell < 0.004 or re.search(PIERCED, nm, re.I) or any(_clear(t) for t in me.materials):
+        if len(me.polygons) < least or cell < 0.004 or re.search(PIERCED, nm, re.I) or not re.match(FIGURES, nm) and any(_clear(t) for t in me.materials):
             continue
         cell = 0.004 * 2 ** (math.floor(2 * math.log2(cell / 0.004)) / 2)                    # (in steps, so that men of one kind stay alike)
         got = _clustered(me, cell)
@@ -545,6 +548,62 @@ def coarsen(cams, width, px=0.4, least=1500):
     return n, before / 1e6, after / 1e6
 
 
+SMALL = r'^(Prints|Churned|Beaten|Marks|\w*Clods|\w*crumbs)(_|$)'                # clouds of copies of small, dull things
+
+
+def sparse(cams, width, near_seen=None, px=0.8, least=200):
+    """Take single copies out of the clouds of small things that lie about everywhere (boot prints, clods, ...): those outside the view all
+    through the shot, those on ground that no ray of the camera reaches (near_seen: see seen()), and those smaller than `px` pixels.
+    Nobody misses their shadows, which are as small.  Returns (copies there were, copies left)."""
+    f = width * max(l for _, l in cams) / 36.0
+    n0 = n1 = 0
+    r = bpy.context.scene.render
+    V = [_view(c, r.resolution_x / r.resolution_y) for c in cams]
+    for ob in _shown():
+        proto = _proto(ob) if ob.type == 'MESH' else None
+        if proto is None or len(ob.data.vertices) < least or not re.search(SMALL, ob.name, re.I) or _moves(ob):
+            continue
+        me, M = ob.data, np.array(ob.matrix_world)
+        P = _co(me) @ M[:3, :3].T + M[:3, 3]
+        s = np.ones(len(P))
+        if 'scl' in me.attributes:
+            q = np.empty(len(P) * 3, np.float32)
+            me.attributes['scl'].data.foreach_get('vector', q)
+            s = np.abs(q.reshape(-1, 3)).max(1)
+        B = np.array(proto.bound_box, float)
+        g, h = s * np.linalg.norm(B[:, :2], axis=1).max(), s * np.ptp(B[:, 2])
+        ok = np.zeros(len(P), bool)
+        for R, t, tx, ty in V:
+            q = (P - t) @ R
+            d = -q[:, 2]
+            far = np.maximum(np.linalg.norm(q, axis=1), 0.5)
+            m = 1.5 + g + h
+            on = (d > -m) & (np.abs(q[:, 0]) < tx * np.maximum(d, 0) * 1.03 + m) & (np.abs(q[:, 1]) < ty * np.maximum(d, 0) * 1.03 + m)
+            tall = (2 * g * np.abs(t[2] - P[:, 2]) + h * np.hypot(q[:, 0], q[:, 2])) / far              # (how high it stands in the picture, seen as aslant as it is)
+            ok |= on & ((np.minimum(2 * g, tall) * f / far > px) | (far < 12.0))
+        if near_seen is not None:
+            low = P[:, 2] < 1.0                                         # (the map is of the ground; what lies on a roof or a terrace is judged by its place in the view)
+            ok &= near_seen(P, P, 4.0) | ~low
+        n0, n1 = n0 + len(P), n1 + int(ok.sum())
+        if ok.all():
+            continue
+        if not ok.any():
+            ob.hide_render = True
+            continue
+        new = bpy.data.meshes.new(me.name)
+        new.vertices.add(int(ok.sum()))
+        new.vertices.foreach_set('co', _co(me)[ok].ravel())
+        for a in me.attributes:
+            if a.name == 'position' or a.domain != 'POINT' or a.data_type not in FIELD:
+                continue
+            fld, k = FIELD[a.data_type]
+            v = np.empty(len(P) * k, {'INT': np.int32, 'INT8': np.int32, 'BOOLEAN': bool}.get(a.data_type, np.float32))
+            a.data.foreach_get(fld, v)
+            new.attributes.new(a.name, a.data_type, 'POINT').data.foreach_set(fld, v.reshape(-1, k)[ok].ravel())
+        ob.data = new
+    return n0, n1
+
+
 def _fit(cams, az, el):
     t = time.time()
     r = bpy.context.scene.render
@@ -556,10 +615,11 @@ def _fit(cams, az, el):
     width = min(r.resolution_x * r.resolution_percentage / 100, FINE)
     far = lighten(cams, width)
     strip(T, keep, near_seen, lit)
+    c0, c1 = sparse(cams, width, near_seen) if THIN else (0, 0)
     n1, t0, t1 = coarsen(cams, width) if THIN else (0, 0, 0)
     lamps = sum(len(o.parent.data.vertices) if o.parent and o.parent.instance_type == 'VERTS' else 1 for o in bpy.data.objects if o.type == 'LIGHT')
     print(f'[cull] {n0} objects -> {len(bpy.data.objects)}, {v0 / 1e6:.1f} M vertices -> {sum(len(m.vertices) for m in bpy.data.meshes) / 1e6:.1f} M '
-          f'({int(sight.sum())} in sight, {int(keep.sum() - sight.sum())} for their shadow or light, {far} roofs by their light mesh, {n1} meshes thinned from {t0:.1f} to {t1:.1f} M triangles; {lamps} lamps) in {time.time() - t:.0f}s', flush=True)
+          f'({int(sight.sum())} in sight, {int(keep.sum() - sight.sum())} for their shadow or light, {far} roofs by their light mesh, {n1} meshes thinned from {t0:.1f} to {t1:.1f} M triangles; {c1} of {c0} small copies; {lamps} lamps) in {time.time() - t:.0f}s', flush=True)
 
 
 def for_shot(name, step=12):
