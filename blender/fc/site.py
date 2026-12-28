@@ -777,11 +777,11 @@ def south_axis(C):
                            dict(bw=[4.6, 5.4, 5.8, 6.2, 8.0, 6.2, 5.8, 5.4, 4.6], bd=[4.4, 5.2, 5.6, 5.2, 4.4], ch=6.8, roof='xieshan', double=True,
                                 gallery='around', dg=(2, 0.1), dg2=(3, 0.11), ove=2.0, ove2=2.5, beasts=9, glow=0.1, doors=5),
                            [(0, 6.0, 7.0), (-14, 5.0, 6.0), (14, 5.0, 6.0), (-27, 4.2, 5.0), (27, 4.2, 5.0)], plaque='duan_men', door_at=0.25)
-    # 承天門 as rebuilt by 蒯祥 in 1465 (burnt 1644; the nine-bay 天安門 is the Qing rebuild of 1651):
-    # 面闊五間、進深三間, 重檐歇山, on a 13 m platform with 5 arches
+    # 承天門 as rebuilt in 1465, after the fire of 1457 (it burnt again in 1644; what stands is the 天安門 of 1651):
+    # 面闊九間、進深五間, 重檐歇山, on a 13 m platform with 5 arches
     H['chengtian'] = gate_tower(C, 'Chengtian_Men', 0, Y['chengtian'], 0.0, (60, 20, 13.0),
-                                dict(bw=[7.4, 8.2, 9.4, 8.2, 7.4], bd=[6.2, 7.6, 6.2], ch=7.8, roof='xieshan',
-                                     double=True, gallery='around', dg=(2, 0.11), dg2=(3, 0.12), ove=2.2, ove2=2.7, beasts=9, glow=0.12, doors=5),
+                                dict(bw=[4.8, 5.8, 6.2, 6.4, 8.5, 6.4, 6.2, 5.8, 4.8], bd=[4.8, 5.4, 5.8, 5.4, 4.8], ch=7.0, roof='xieshan',
+                                     double=True, gallery='around', dg=(2, 0.1), dg2=(3, 0.11), ove=2.1, ove2=2.6, beasts=9, glow=0.12, doors=5),
                                 [(0, 6.5, 7.5), (-14, 5.5, 6.5), (14, 5.5, 6.5), (-27, 4.5, 5.5), (27, 4.5, 5.5)], plaque='chengtian_men', door_at=0.2)
     # 大明門: single-storey three-arch gate, 单檐歇山 (brick, red)
     mb = MB()

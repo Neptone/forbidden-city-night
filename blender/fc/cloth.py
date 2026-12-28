@@ -416,7 +416,8 @@ def _girdle(p, mw, md, z, tilt=0.0):
 
 # officials: a full robe down to the instep, of a heavy but limp silk that falls in deep folds from under a loose stiff belt
 # (cut narrow and stopping at the shin it was a smooth cone on two boots)
-FULL = dict(hem=0.6, z0=0.05, line=0.84, nx=40, nz=56)
+# (and a hand's breadth clear of the snow, so that the boots are seen: touching it, the men were set down on it like chessmen)
+FULL = dict(hem=0.58, z0=0.115, line=0.84, nx=40, nz=56)
 OFF = dict(kind='robe', cut=FULL, cloth=dict(bend=0.5), hold=58, belt=(0.045, 0.04, 0.985, 0.03))
 # 貼裏 of the palace eunuchs: wide sleeves, a skirt of twenty-seven deep pleats, the top pulled up through a broad woven band and
 # falling over it, so that the hem swings "eight or nine inches" clear of the snow

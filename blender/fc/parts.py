@@ -727,7 +727,14 @@ def tread_snow(mb, cx, y_top, z0, z1, width, run=0.32, rise=0.15, direction=-1, 
     spans = [(cx - width / 2, cx - yulu / 2), (cx + yulu / 2, cx + width / 2)] if yulu > 0 else [(cx - width / 2, cx + width / 2)]
     for (xa, xb) in spans:
         # (closed and rounded at both ends: beside the ramp one looks straight at them)
-        x = np.r_[xa + 0.01, xa + 0.013, xa + 0.035, np.linspace(xa + 0.08, xb - 0.08, int((xb - xa) / 0.12) + 2), xb - 0.035, xb - 0.013, xb - 0.01]
+        x = np.linspace(xa + 0.08, xb - 0.08, int((xb - xa) / 0.12) + 2)
+        # the feet that have gone up a flight nobody has swept: a handful of people, each in a line of his own, a boot to a step
+        gone = [(r.uniform(-0.5, 0.5), int(r.integers(0, 2)), r.uniform(0.7, 1.0)) for _ in range(5)] if lane is None else []
+        if gone and xb - xa > 2.5:
+            c = [trodden(cx, y_top + direction * i * run, xb - xa) for i in range(n)]
+            x = np.unique(np.r_[x, np.arange(max(min(c) - 0.75, xa + 0.1), min(max(c) + 0.75, xb - 0.1), 0.045)])
+            x = x[np.r_[True, np.diff(x) > 0.012]]
+        x = np.r_[xa + 0.01, xa + 0.013, xa + 0.035, x, xb - 0.035, xb - 0.013, xb - 0.01]
         end = np.ones(len(x))
         end[[1, 2, -3, -2]] = 0.55, 0.88, 0.88, 0.55
         mid, wob = (xa + xb) / 2, r.uniform(0, 6, 2)
@@ -750,13 +757,14 @@ def tread_snow(mb, cx, y_top, z0, z1, width, run=0.32, rise=0.15, direction=-1, 
             lay = (rnd[iy, ix] * (1 - fx) + rnd[iy, ix + 1] * fx) * (1 - fy) + (rnd[iy + 1, ix] * (1 - fx) + rnd[iy + 1, ix + 1] * fx) * fy
             lay = lay + 0.3 * (_noise1(r, x, 0.3) - 0.5)
             if lane is None:                                             # the feet that went up it, some in a line, others where they liked
-                # (a way as wide as two people passing, trodden thin; beside it every tread keeps its whole, clean-lipped slab)
-                # (nobody climbs along a ruler: the line bends as it goes up, and goes on where it left off beyond a landing)
+                # (nobody climbs along a ruler: the line bends as it goes up, and goes on where it left off beyond a landing.  Each boot
+                # is a dent of its own in its own tread: a way trodden bare across all of them was a dark smear down the flight, like damp)
                 c = trodden(cx, y0, xb - xa)
-                off = np.abs(x - c) + 0.3 * (_noise1(r, x, 0.5) - 0.5) + edge[i, 0] * 0.5
-                foot = smoothstep(0.1, 0.17, np.abs(x - c - (0.24 if i % 2 else -0.24)) + 0.05 * (_noise1(r, x, 0.2) - 0.5))
-                k = k * (0.16 + 0.84 * smoothstep(0.55, 0.95, off)) * (0.45 + 0.55 * foot)
                 k = k * (0.8 + 0.2 * smoothstep(0.2, 0.5, lay))
+                for (at, left_, deep) in gone:
+                    foot = c + at * min(1.0, (xb - xa) / 3.0) + (0.1 if (i + left_) % 2 else -0.1) + r.normal(0, 0.03)
+                    d = np.abs(x - foot)
+                    k = k * (1.0 - deep * 0.86 * smoothstep(0.1, 0.05, d)) + 0.012 * np.exp(-((d - 0.125) / 0.03) ** 2)
             else:                                                        # swept to a ragged margin
                 room = (xb - xa) / 2 - lane
                 m = np.abs(x - mid) - lane + np.where(x < mid, edge[i, 0], edge[i, 1]) * min(1.0, room / 0.45) + 0.42 * (_noise1(r, x, 0.45) - 0.5)

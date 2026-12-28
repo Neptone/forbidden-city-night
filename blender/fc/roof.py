@@ -430,27 +430,35 @@ class Roof:
         # wind at all but like a scrap of torn paper.  They keep their snow, up to the ridge tiles all round)
         ends = face in (2, 3) and k not in ('xuanshan', 'yingshan') and uh < 24.0
         if self.shelter > 0.4 and not ends:
-            edge = run - self.shelter * (rg.uniform(0.3, 0.7) if lee > 0 else rg.uniform(0.12, 0.42)) + wave(0.04 * self.shelter, 12.0, 60.0) + steps(0.07 * small, 0.6, 3.0)
+            # (behind the building the snow drifted in under the upper eave; the wind that blew against its front kept a gutter clear there)
+            edge = run - self.shelter * (rg.uniform(0.08, 0.3) if lee > 0 else rg.uniform(0.25, 0.6)) + wave(0.09 * self.shelter, 5.0, 26.0) + steps(0.05 * small, 0.8, 4.0)
             strip = rg.uniform(0.15, 0.4) * small
         elif ends:
             edge, whole = np.full(len(U), run + 9.0), True
-        elif q < (0.3 if lee > 0.3 else 0.14) + 0.5 * (1 - cosy) or run < 1.2:
-            edge, whole = np.full(len(U), run + 9.0), True          # whole to the ridge
+        elif q < (0.88 if lee > 0.3 else 0.08) + 0.5 * (1 - cosy) or run < 1.2:
+            # whole to the ridge: that is how it lies on every slope turned away from the wind.  (When most of the others were scoured too,
+            # one saw the same comb of bare rolls under each ridge of the palace)
+            edge, whole = np.full(len(U), run + 9.0), True
         elif q < 0.93:
-            edge = run * (1 - rg.uniform(0.04, 0.11)) + wave(min(0.02 * run, 0.2), 14.0, 70.0) + steps(0.1 * small, 0.7, 3.2) + steps(0.02 * run, 2.0, 9.0)
+            edge = run * (1 - rg.uniform(0.04, 0.11)) + wave(min(0.045 * run, 0.45), 6.0, 45.0) + steps(0.08 * small, 0.6, 2.6) + steps(0.009 * run, 3.0, 11.0)
         else:                                                       # scoured from a broad band under the ridge
-            edge = run * (1 - rg.uniform(0.12, 0.24) * (0.4 + 0.6 * cosy)) + wave(min(0.03 * run, 0.3), 14.0, 80.0) + steps(0.12 * small, 0.6, 3.0) + steps(0.035 * run, 2.0, 10.0)
+            edge = run * (1 - rg.uniform(0.12, 0.24) * (0.4 + 0.6 * cosy)) + wave(min(0.06 * run, 0.7), 6.0, 50.0) + steps(0.1 * small, 0.6, 3.0) + steps(0.014 * run, 2.5, 12.0)
         if own.random() < 0.09 and 1.5 < run < 9.0 and self.shelter <= 0.4 and self.sc < 0.7:
             # a room with a fire in it (never a gate or a great hall): over that room, and no farther along the roof, little is left but in the channels
             uc, wd = own.uniform(-0.75, 0.75) * uh, own.uniform(2.0, 5.0)
             dip = np.clip((np.abs(U - uc) + wave(0.35, 1.5, 6.0) - wd) / 1.6, 0.0, 1.0)
             low = run * own.uniform(0.25, 0.6) + steps(0.16 * small, 0.6, 2.4)
             edge, whole = np.where(dip < 1.0, np.minimum(np.minimum(edge, run), low + (run - low) * dip * dip * (3 - 2 * dip) + 9.0 * (dip >= 1.0)), edge), False
-        lo = np.zeros(len(U))
-        # short lengths of the overhanging lip that broke away
-        for _ in range(rg.poisson(uh / (40.0 if ends else 13.0))):
-            wd, uc = rg.uniform(0.2, 0.9) * small, rg.uniform(-uh, uh)
-            lo = np.where(np.abs(U - uc) < wd, np.maximum(lo, rg.uniform(0.1, 0.3) * small + steps(0.05 * small, 0.3, 0.8)), lo)
+        # At the eave most of the layer ends a hand behind the round tile ends, cut off steep, and the ends stand out in a row below it; what
+        # reached farther has dropped.  Only for some metres at a time does it still curl over them.  (Hanging over them all along, in soft
+        # scallops, it was the hem of a cloth laid on the house.)
+        lo = np.clip(0.11 * small + wave(0.05 * small, 2.5, 13.0) + steps(0.03 * small, 0.5, 2.8), 0.03 * small, 0.3 * small)
+        lo = np.where(wave(1.0, 7.0, 30.0) > (0.5 if lee > 0 else 0.75), 0.0, lo)
+        # and here and there a slab has gone, over the warm rooms above all: broad, broken off straight across, with the rows bare below it
+        for _ in range(rg.poisson(uh / (40.0 if ends else 8.5 if lee > 0 else 14.0)) if run > 1.5 else 0):
+            wd, uc, up_ = rg.uniform(0.35, 1.7) * small, rg.uniform(-uh, uh), min(rg.uniform(0.25, 1.15) * small, 0.3 * run)
+            inside = np.abs(U - uc + wave(0.05, 0.4, 1.2)) < wd
+            lo = np.where(inside, np.maximum(lo, up_ * (1.0 + 0.16 * np.clip((U - uc) / wd, -1, 1) * rg.choice([-1, 1])) + steps(0.05 * small, 0.35, 1.1)), lo)
         for _ in range(rg.poisson(self.slides * 2 * uh) if self.slides else 0):              # (from somewhere up the slope, now and then from the ridge)
             wd, uc = rg.uniform(0.2, 1.0) ** 1.4, rg.uniform(-uh, uh)
             lo = np.where(np.abs(U - uc + wave(0.05, 0.4, 1.2)) < wd, np.maximum(lo, rg.uniform(0.3, 1.15) * run + steps(0.05, 0.25, 0.8)), lo)

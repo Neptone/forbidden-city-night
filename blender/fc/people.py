@@ -400,6 +400,7 @@ FOOTFALL = []
 WALKED = []           # those of them whose prints are laid man by man (see PRINTS), not scattered by fc.tracks
 GROWING = []          # ways beaten during the film: x0, y0, x1, y1, half-width, frames on which the first man passes either end, frames until the last has passed
 PRINTS = []           # (n, 4) arrays: x, y, yaw, frame on which the print is made; or with a fifth column, its depth
+MELTED = []           # x, y, how far out: bare wet stone round the fires (dressing.braziers)
 
 
 def _spots(P, rad=0.75, w=1.0):
@@ -408,6 +409,29 @@ def _spots(P, rad=0.75, w=1.0):
 
 
 GAIT_RATE = 2.0                       # steps a second (a cycle of fc.cloth.CYCLE frames is two of them)
+
+
+def _look_aside(me, a, nod):
+    """Turn the head on one walker's own mesh by a (radians, to his left) and bow it by nod, in every pose of his stride."""
+    n = len(me.vertices)
+    rest = np.zeros(3 * n, np.float32)
+    me.attributes['rest'].data.foreach_get('vector', rest)
+    z = rest[2::3]
+    head = (z > 1.45) & (z < 3.0)                              # (skull, hat and its strip; the hands are marked 9)
+    if not head.any():
+        return
+    w = np.where(z > 1.9, 1.0, np.clip((z - 1.47) / 0.06, 0.0, 1.0))[head][:, None]
+    c, s = math.cos(a), math.sin(a)
+    R = np.array([(c, -s, 0.0), (s, c, 0.0), (0.0, 0.0, 1.0)]) @ np.array([(1.0, 0.0, 0.0), (0.0, math.cos(nod), -math.sin(nod)), (0.0, math.sin(nod), math.cos(nod))])
+    for block in [me.vertices] + [k.data for k in me.shape_keys.key_blocks]:
+        co = np.zeros(3 * n, np.float32)
+        block.foreach_get('co', co)
+        V = co.reshape(-1, 3)
+        H = V[head]
+        o = np.array([H[:, 0].mean(), H[:, 1].mean() + 0.02, H[:, 2].min()])
+        V[head] = H + w * ((H - o) @ R.T + o - H)
+        block.foreach_set('co', V.ravel())
+    me.update()
 
 
 def _gait(ob, f0, f1, period, fl):
@@ -704,7 +728,7 @@ def press(x, y, target, n, r, wide=2.2, deep=1.25):
 # three men at the fire nearest the way, as chance has set them and not as for a picture: a blue robe bent over the coals with
 # his back half to whoever comes up the way, a red one across from him holding out one hand, and an old man in cloak and hood who
 # stays a step behind and has something to say to the second.  Between the two the flames stand clear against the snow
-WARMING = (('warm', 3.5, 1.3, 0.0, 0, 1), ('warm2', 0.4, 1.4, 0.1, 1, 0), ('cloaked2', -0.42, 2.15, -0.75, 2, 1))
+WARMING = (('warm', 3.72, 1.3, 0.0, 0, 1), ('warm2', -0.3, 1.36, 0.06, 1, 0), ('cloaked2', 2.05, 1.72, 0.4, 2, 1))        # (seen from the south-west: one from behind, one from the side, one across the fire)
 
 
 def round_fire(x, y, r, who, gap=None):
@@ -845,10 +869,12 @@ def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, fi
                 ob['livery'] = 0.65
             ob.rotation_euler = (0, 0, yaw + r.normal(0, 0.05))
             mir = fx > 0 or (fx == 0 and r.random() < 0.5)
-            hs = r.uniform(0.95, 1.05)
+            hs = r.uniform(0.95, 1.05) if not drill else r.uniform(0.92, 1.065)
+            if who == 'bearer':                                    # one looks at his feet, one at his lantern, one at the gate they are coming to
+                _look_aside(ob.data, float(np.clip(r.normal(0, 0.24), -0.5, 0.5)), float(r.uniform(-0.04, 0.2)))
             ob.scale = (-hs if mir else hs, hs, hs * r.uniform(0.98, 1.02))        # each file carries its poles out to its own side
             # not drilled soldiers: the gaps close and open, a man walks a little out of his file
-            loose = 0.3 if drill else 1.0                          # (drilled or not, nobody walks along a ruler)
+            loose = 0.55 if drill else 1.0                          # (drilled or not, nobody walks along a ruler)
             p0 = np.array(start, float) + d * (-i * spacing + loose * r.normal(0, 0.2 * spacing) + (0.5 * spacing if fx > 0 and not drill else 0.0)) + side * (fx + loose * r.normal(0, 0.2))
             p0[2] = z - (0.6 * SUNK if z == 0 and abs(start[0]) > 5.2 else 0.0)          # (walking, they tread it down a little less)
             sp = speed
@@ -1017,7 +1043,7 @@ def populate(root, Y):
     # 1. officials watching the 鳌山 (0,-628): flanking blocks and a block to the south, axis kept clear
     # in knots (bunched toward the 鳌山), one zone pair before the 朝房 fronts at x ±49, one pair
     # south of the 鳌山 outside the lamp posts at x ±9
-    for q in (FOOTFALL, WALKED, PRINTS, GROWING):
+    for q in (FOOTFALL, WALKED, PRINTS, GROWING, MELTED):
         q.clear()
     # everyone has walked round the lantern mountain to see it: a trodden ring about its foot
     ring = [(20.0 * math.cos(t), -628 + 10.5 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 41)]
@@ -1054,7 +1080,7 @@ def populate(root, Y):
         items.extend(own)
         n_ = len(PARTIES[kind])
         spots.append((x, y))
-        FOOTFALL.append(('spot', x, y, 1.1 + 0.45 * n_, 0.75))
+        FOOTFALL.append(('spot', x, y, 1.7 + 0.5 * n_, 0.86))
         # and the way they came: from the galleries on either side, or up one of the two lanes trodden from the 端門,
         # leaving it wherever they saw their friends
         sx = 1.0 if x > 0 else -1.0
@@ -1086,12 +1112,12 @@ def populate(root, Y):
         x, y = rm.uniform(-41, 41), rm.uniform(-724, -636)
         full = (1.0 - 0.75 * max(0.0, (abs(x) - 24.0) / 17.0)) * (0.62 + 0.38 * (y + 724.0) / 88.0)
         if rm.random() < full and abs(x) > 4.6:
-            FOOTFALL.append(('spot', float(x), float(y), float(rm.uniform(1.3, 3.6)), float(rm.uniform(0.22, 0.52) * full)))
+            FOOTFALL.append(('spot', float(x), float(y), float(rm.uniform(1.6, 4.2)), float(rm.uniform(0.4, 0.8) * full)))
     for _ in range(150):                                         # and on its other side, toward the gate
         x, y = rm.choice([-1, 1]) * rm.uniform(5.5, 27.0), rm.uniform(-604, -509)
         full = 1.0 - 0.7 * max(0.0, (abs(x) - 15.0) / 12.0)
         if rm.random() < full:
-            FOOTFALL.append(('spot', float(x), float(y), float(rm.uniform(1.2, 3.2)), float(rm.uniform(0.2, 0.46) * full)))
+            FOOTFALL.append(('spot', float(x), float(y), float(rm.uniform(1.4, 3.6)), float(rm.uniform(0.34, 0.68) * full)))
     # The best places are close under the mountain: there they press together in knots, five or six deep, wherever there is something
     # to be seen, with bare trodden snow between one knot and the next (spread evenly along the curve they were ninepins set out in rows)
     arc = lambda q, k: (18.0 * k * math.sin(q), -628.0 - (9.5 * k + 3.0) * math.cos(q))                              # noqa: E731

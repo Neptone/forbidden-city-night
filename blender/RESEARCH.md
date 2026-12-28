@@ -9,7 +9,7 @@ was the last Lantern Festival before the palace burned.
 | Date | Event | What it means for the model |
 |---|---|---|
 | 1420 | Yongle completes the palace. | Overall plan, axis and wall circuit. |
-| 1465 | 承天門, burned in 1457, is rebuilt as a double-eave 歇山 gate tower. | 承天門 form. Accounts differ on whether the Ming tower had five bays or nine; the model uses five. It burned in 1644, and the Qing rebuilt it in 1651 as today's nine-bay 天安門. |
+| 1465 | 承天門, burned in 1457, is rebuilt as a double-eave 歇山 gate tower. | 承天門 form. Accounts differ on whether the Ming tower had five bays or nine. A [newspaper history of the gate](https://news.ifeng.com/c/7fcGIZ6LeTf) says nine, and the model follows it; its depth of five bays and its roof are taken from today's gate. It burned in 1644, and the Qing rebuilt it in 1651 as 天安門. |
 | 1557 / 1562 | The three great halls burn and are rebuilt; renamed 皇極殿 / 中極殿 / 建極殿 in 1562. | Ming hall names used throughout (plaques too). |
 | 1597 | The three great halls burn again. | — |
 | 1627 | Tianqi completes the rebuilding of the three halls. | State of the outer court in 1644. |

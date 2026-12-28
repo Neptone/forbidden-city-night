@@ -10,6 +10,8 @@ kw = dict(a.split('=') for a in args[2:])
 addon_utils.enable('cycles', default_set=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 addon_utils.enable('cycles', default_set=True)
+if piece == 'brazier':                       # (it paints a snow map of its own: not over the one of the last build)
+    os.environ['FC_MAP'] = 'shade_piece'
 from fc import tex, mats, env, core, dressing, look, city
 from mathutils import Vector
 tex.build_all()
@@ -174,12 +176,14 @@ if piece == 'lion':                           # the guardian lions: mat=stone_li
 if piece == 'vat':
     dressing.vats('Vats', [(-1.6, -628, 0), (2.2, -626.5, 0)], C)
 if piece == 'brazier':
+    from fc import snowmap as sm
     dressing.braziers('Bz', [(-1.5, -630), (2.5, -627.5)], C, power=float(kw.get('power', 24)))
     if 'men' in kw:                           # men=1: some who warm themselves at it, as at the first of those before the lantern mountain
         from fc import people
         r_ = np.random.default_rng(int(kw['men']))
         people._place(C, 'Men', people.round_fire(-1.5, -630, r_, people.WARMING), r_)
-        people.treads('Tr', [(q[1], q[2], 0.0) for q in people.round_fire(-1.5, -630, np.random.default_rng(int(kw['men'])), people.WARMING)], C)
+        sh = (int((sm.Y1 - sm.Y0) / sm.RES), int((sm.X1 - sm.X0) / sm.RES))
+        sm.store(*sm.melted(np.full(sh, 0.6, np.float32), np.ones(sh, np.float32)), sm.trample(sh[1], sh[0]))
     if 'racks' in kw:
         dressing.racks('R', [(-6.5, -621, 0)], [0.0], C, w=7.0, h=6.0, n=4)
 if piece == 'plume':                          # chimney smoke over a few dark houses in the snow, as the film sees it from the air

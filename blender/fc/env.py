@@ -444,13 +444,13 @@ LAMP_GREY = (1.3, 1.02, 0.72)                                         # and that
 LAMP_PALE = (1.35, 0.95, 0.5)                                          # what its colour goes over to where the lamplight is strong
 LAMP_GOLD = (1.36, 0.82, 0.19)                                         # gilding and yellow glaze: these stay what they are, close to a lamp too
 LAMP_KNEE = (0.12, 0.12)                                               # and from the first brightness on it is held back as an eye or a film does it: every doubling adds the same step (the second figure x 0.7), so near a flame stays brighter than a little way off
-SNOW_MOON, SNOW_FAINT, SNOW_LAMP = (0.76, 0.9, 1.18), (1.08, 0.97, 0.8), (1.0, 0.6, 0.21)       # and snow under them: moon, weak lamp, strong lamp
+SNOW_MOON, SNOW_FAINT, SNOW_LAMP = (0.76, 0.9, 1.18), (1.02, 0.98, 0.88), (1.0, 0.72, 0.39)       # and snow under them: moon, weak lamp, strong lamp
 SNOW_SHADE = (0.4, 0.8, 1.72)                                         # snow the moon does not reach, under the open sky: blue beside its silver
 SNOW_OWN = (0.03, 0.24, 0.7)                                          # an eye that looks at a lamp's pool sees less of the moonlight in it: by the last figure where the pool is strong
-SNOW_WARM = (0.04, 0.28)                                              # how much lamplight counts as weak, and as strong
+SNOW_WARM = (0.05, 0.34)                                              # how much lamplight counts as weak, and as strong
 SNOW_RATIO = (0.3, 0.92)                                              # and where it outshines the moon by this share, it is seen as lamplight however weak
 SNOW_DIM = (0.02, 0.15, 0.25)                                            # (but less so the weaker it is: a glimmer of orange in deep shade is brown, and snow turns to earth)
-SNOW_KNEE = (0.10, 0.09)                                               # above the first figure lamplight is held back in the same way: a pool is never as bright as its flame, and still falls off and carries shadows
+SNOW_KNEE = (0.19, 0.27)                                               # above the first figure lamplight is held back in the same way: a pool is never as bright as its flame, and still falls off and carries shadows
 SNOW_TOE = (0.3, 0.0, 0.12)                                           # of the weakest only this share is seen, all of it from the last figure on
 SNOW_DROWN = (0.0, 0.9, 0.3)                                          # and next to nothing of what is weak beside the moonlight on the same snow (this much of it, or as strong as it: shares of the moonlight; seen at the first)
 

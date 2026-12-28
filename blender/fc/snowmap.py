@@ -195,6 +195,44 @@ def trample(w, h):
     return blur(acc, 0.35 / RES)
 
 
+def melted(R, G):
+    """Round every fire (people.MELTED) the snow has gone, to a ragged line: no longer open sky in G, but in full sun in R - which
+    is nowhere so under a roof, and tells the paving (mats.m_pave) that it is wet and strewn with ash there."""
+    from . import people
+    from .core import smoothstep
+    h, w = G.shape
+    for x, y, rad in people.MELTED:
+        i, j = int((x - X0) / RES), int((y - Y0) / RES)
+        k = int((rad + 1.5) / RES) + 1
+        if not (k < i < w - k and k < j < h - k):
+            continue
+        box = (slice(j - k, j + k + 1), slice(i - k, i + k + 1))
+        gx, gy = np.meshgrid(X0 + (np.arange(i - k, i + k + 1) + 0.5) * RES - x, Y0 + (np.arange(j - k, j + k + 1) + 0.5) * RES - y)
+        a = np.arctan2(gy, gx)
+        d = np.hypot(gx, gy) + 0.16 * np.sin(2 * a + x) + 0.12 * np.sin(5 * a + y)
+        s = smoothstep(rad - 0.95, rad + 0.55, d).astype(np.float32)
+        G[box] = np.minimum(G[box], s)
+        R[box] = np.maximum(R[box], 1 - s)
+    return R, G
+
+
+def store(R, G, B):
+    """Write the map where the materials look for it, and have them read it again."""
+    h, w = G.shape
+    out = np.stack([R, G, B, np.ones_like(R)], -1).astype(np.float32)
+    p = path()
+    old = bpy.data.images.get(NAME)
+    tmp = bpy.data.images.new('shade_map_out', w, h, alpha=False)
+    tmp.pixels.foreach_set(out.ravel())
+    tmp.filepath_raw = p
+    tmp.file_format = 'PNG'
+    tmp.save()
+    bpy.data.images.remove(tmp)
+    if old is not None:
+        old.reload()
+    return p
+
+
 def _near_map(ob, margin=70.0):
     """Does any of it lie on the map, or near enough to shade it?"""
     if ob.modifiers:                                         # (copies scattered by a modifier: the box may not know of them)
@@ -368,22 +406,12 @@ def bake(spp=4, sun_el=30.0):
         print('[snowmap] drifts failed:', e)
     try:
         from . import tracks
-        tracks.place(a[..., 2] * 100.0 - 50.0, blur(np.clip(a[..., 1], 0, 1), 0.2 / RES))
+        tracks.place(a[..., 2] * 100.0 - 50.0, melted(R.copy(), blur(np.clip(a[..., 1], 0, 1), 0.2 / RES))[1])
     except Exception as e:
         import traceback
         traceback.print_exc()
         print('[snowmap] boot prints failed:', e)
-    out = np.stack([R, G, B, np.ones_like(R)], -1).astype(np.float32)
-    p = path()
-    old = bpy.data.images.get(NAME)
-    tmp = bpy.data.images.new('shade_map_out', w, h, alpha=False)
-    tmp.pixels.foreach_set(out.ravel())
-    tmp.filepath_raw = p
-    tmp.file_format = 'PNG'
-    tmp.save()
-    bpy.data.images.remove(tmp)
-    if old is not None:
-        old.reload()
+    p = store(*melted(R, G), B)
     try:
         os.remove(raw)
     except OSError:

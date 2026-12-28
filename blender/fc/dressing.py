@@ -1657,6 +1657,7 @@ def braziers(name, XY, coll_, power=52.0):
             C.objects.link(lo)
             lo.location = (x + 0.03, y - 0.04, z)
         people.FOOTFALL.append(('spot', float(x), float(y), 2.3, 0.95))
+        people.MELTED.append((float(x), float(y), 1.9))
     return C
 
 

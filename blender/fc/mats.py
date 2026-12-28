@@ -397,15 +397,23 @@ def _snow_normal(b, m, nrm=None, amp=1.0, joint=None, trample=False, base=None):
     pos = b.geom('Position')
     h = b.math('ADD', b.math('MULTIPLY', b.noise(pos, 0.3, 2, 0.5), 0.6), b.math('MULTIPLY', b.noise(pos, 5.0, 3, 0.55), 0.1))
     h = b.math('ADD', h, b.math('MULTIPLY', b.noise(b.vmath('MULTIPLY', pos, (1.0, 0.45, 1.0)), 0.07, 3, 0.5), 2.6))
-    # wind-combed ripples and low dunes (the night wind is from the north-west): long, soft crests
-    # a metre or two apart that the low moon picks out in light and shade
-    rip = b.noise(b.vmath('MULTIPLY', pos, (0.55, 1.0, 1.0)), 0.42, 3, 0.55, dist=0.35)
-    # (kept faint: a courtyard swept by a night's light wind, not a desert of dunes)
-    h = b.math('ADD', h, b.math('MULTIPLY', b.maprange(rip, 0.33, 0.67, 0.0, 1.0, 'SMOOTHSTEP'), 0.34))
-    # and on them, in patches, the small ripple the wind combs into the last dry powder: crests a hand or two apart across the wind,
-    # finger-high at most, that fork and die out; lost to the eye thirty paces off
+    # low drifts that the night's north-west wind has laid: long, soft crests across it, some strides apart, that the moon in the
+    # south-east picks out in light and shade
+    # (al: metres downwind, ac: across)
     s_ = b.sep(pos)
     al, ac = b.math('MULTIPLY', b.math('SUBTRACT', s_[0], s_[1]), 0.707), b.math('MULTIPLY', b.math('ADD', s_[0], s_[1]), 0.707)
+    rip = b.noise(b.comb(al, b.math('MULTIPLY', ac, 0.5), 0.0), 0.42, 3, 0.55, dist=0.35)
+    # (kept faint: a courtyard swept by a night's light wind, not a desert of dunes)
+    h = b.math('ADD', h, b.math('MULTIPLY', b.maprange(rip, 0.33, 0.67, 0.0, 1.0, 'SMOOTHSTEP'), 0.3))
+    # and in places the crests have an edge: a long back toward the wind and a short, steep front away from it, a couple of fingers high,
+    # curved, broken off, never two alike
+    ph = b.math('FRACT', b.math('ADD', b.math('MULTIPLY', al, 0.27), b.math('MULTIPLY', b.noise(b.comb(b.math('MULTIPLY', al, 0.6), ac, 3.0), 0.07, 2, 0.3), 5.0)))
+    # (the front no steeper than loose snow lies, and the crests in slow curves: sharp and wriggling they were white hairs strewn over the court)
+    tooth = b.math('MINIMUM', b.math('DIVIDE', ph, 0.66), b.math('DIVIDE', b.math('SUBTRACT', 1.0, ph), 0.34))
+    crest = b.maprange(b.noise(b.comb(b.math('MULTIPLY', al, 1.4), b.math('MULTIPLY', ac, 0.55), 7.0), 0.13, 3, 0.55), 0.43, 0.62, 0.0, 1.0, 'SMOOTHSTEP')
+    h = b.math('ADD', h, b.math('MULTIPLY', b.math('MULTIPLY', b.maprange(tooth, 0.0, 1.0, 0.0, 1.0, 'SMOOTHSTEP'), crest), 0.5))
+    # and on them, in patches, the small ripple the wind combs into the last dry powder: crests a hand or two apart across the wind,
+    # finger-high at most, that fork and die out; lost to the eye thirty paces off
     small = b.noise(b.comb(b.math('ADD', b.math('MULTIPLY', al, 5.4), b.math('MULTIPLY', b.noise(pos, 0.5, 2, 0.5), 5.0)), b.math('MULTIPLY', ac, 1.5), 0.0), 1.0, 2, 0.45, dist=0.5)
     where = b.math('MULTIPLY', b.maprange(b.noise(pos, 0.22, 3, 0.55), 0.4, 0.62, 0.12, 1.0, 'SMOOTHSTEP'), b.maprange(b.n('ShaderNodeCameraData').outputs['View Distance'], 14.0, 48.0, 1.0, 0.0))
     h = b.math('ADD', h, b.math('MULTIPLY', b.math('MULTIPLY', b.maprange(small, 0.3, 0.7, 0.0, 1.0, 'SMOOTHSTEP'), where), 0.085))
@@ -463,8 +471,13 @@ def _fresh(b, col, rough, up=(0.7, 0.9), holes=0.0, scale=0.3, joint=None, joint
     if swept is not None:
         m = b.math('MULTIPLY', m, b.math('SUBTRACT', 1.0, swept))
     # the layer's brightness: broad drifts and a fine crust
+    # (the wind has drawn it out in long streaks from the north-west, loose powder beside packed crust: even all over, a court was a
+    # sheet of grey card)
     big = b.noise(pos, 0.04, 3, 0.5)
-    k = b.math('MULTIPLY', b.maprange(big, 0.3, 0.7, 0.84, 1.0), b.maprange(n2, 0.2, 0.8, 0.93, 1.0))
+    xy = b.sep(pos)
+    wind = b.noise(b.comb(b.math('MULTIPLY', b.math('SUBTRACT', xy[0], xy[1]), 0.026), b.math('MULTIPLY', b.math('ADD', xy[0], xy[1]), 0.17), 0.0), 1.0, 4, 0.55, dist=0.4)
+    k = b.math('MULTIPLY', b.maprange(big, 0.3, 0.7, 0.88, 1.0), b.maprange(n2, 0.2, 0.8, 0.93, 1.0))
+    k = b.math('MULTIPLY', k, b.maprange(wind, 0.36, 0.64, 0.86, 1.0, 'SMOOTHSTEP'))
     k = b.math('MULTIPLY', k, gain)
     if lip is not None:
         k = b.math('MULTIPLY', k, lip)
@@ -487,14 +500,15 @@ def _fresh(b, col, rough, up=(0.7, 0.9), holes=0.0, scale=0.3, joint=None, joint
         # (greyest where crowds stood a long while; a lane walked once only dulls the crust)
         # (packed snow stays snow: a dulled, dimpled white, greying only a little - never the dark
         # smudge of bare wet paving except in a few churned spots)
-        k2 = b.maprange(b.math('POWER', trc, 1.3), 0.02, 0.85, 1.0, 0.68)
+        # (where a few have gone it is their prints that show, not the snow between them: a grey band there was a crack in plaster)
+        k2 = b.maprange(b.math('POWER', trc, 1.3), 0.26, 0.85, 1.0, 0.7)
         sc = b.mixc(1.0, sc, b.comb(k2, k2, k2), 'MULTIPLY')
         # packed down it greys and cools - a duller, bluer white than the fresh crust beside it
-        sc = b.mixc(b.maprange(trc, 0.2, 0.9, 0.0, 0.22), sc, (0.6, 0.63, 0.68))
+        sc = b.mixc(b.maprange(trc, 0.36, 0.9, 0.0, 0.22), sc, (0.6, 0.63, 0.68))
         sc = b.mixc(b.maprange(trc, 0.45, 1.0, 0.0, 0.2), sc, (0.46, 0.44, 0.41))                # (a little grit off the boots, where many stood)
         # each print a shallow dimple of packed snow, only a little greyer than the crust round it -
         # a lane of prints, not a dark band
-        sc = b.mixc(b.math('MULTIPLY', fp, 0.2), sc, b.mixc(b.maprange(n2, 0.3, 0.7, 0.0, 1.0), (0.52, 0.54, 0.58), (0.62, 0.64, 0.68)))
+        sc = b.mixc(b.math('MULTIPLY', fp, b.maprange(trc, 0.2, 0.7, 0.42, 0.2)), sc, b.mixc(b.maprange(n2, 0.3, 0.7, 0.0, 1.0), (0.52, 0.54, 0.58), (0.62, 0.64, 0.68)))
         m = b.math('MULTIPLY', m, b.math('SUBTRACT', 1.0, b.math('MULTIPLY', b.maprange(tr, 0.8, 1.0, 0.0, 0.6),
                                                                   b.maprange(n1, 0.45, 0.6, 0.9, 0.0))))
         wet = b.maprange(b.math('ADD', trc, b.math('MULTIPLY', b.math('SUBTRACT', n1, 0.5), 0.3)), 1.0, 1.15, 0.0, 1.0)
@@ -645,13 +659,17 @@ def _roof_snow(name, glaze):
     du = b.math('SUBTRACT', b.math('FRACT', b.math('ADD', uv[0], 0.5)), 0.5)
     ridge = b.maprange(b.math('ABSOLUTE', du), 0.0, 0.4, 1.0, 0.0, 'SMOOTHSTEP')
     rib_id = b.math('FLOOR', b.math('ADD', uv[0], 0.5))
-    n1 = b.noise(pos, 0.3, 3, 0.55)
+    # (long low swells that lie along the slope, three times as wide as they are high.  Round ones all over a great roof, dark and light by
+    # turns, were a camouflage net)
+    n1 = b.noise(b.comb(b.math('MULTIPLY', uv[0], 0.034), b.math('MULTIPLY', uv[1], 0.3), b.math('MULTIPLY', b.sep(pos)[2], 0.05)), 1.0, 2, 0.5)
     n2 = b.noise(pos, 4.0, 3, 0.55)
     # each roll's crest bared in short runs where the layer is thinnest
     along = b.noise(b.comb(b.math('MULTIPLY', rib_id, 0.731), b.math('MULTIPLY', uv[1], 0.42), 0.0), 1.0, 2, 0.5)
     # how much the rolls show through: in broad patches the layer lies deep and smooth, in others
     # it settles into the channels and the ribbing shows - never an even corrugation
-    show = b.maprange(b.noise(pos, 0.12, 2, 0.5), 0.35, 0.65, 0.2, 0.8)
+    # (most toward the eave, where it has settled longest, and in some places hardly at all: the same lines from end to end were corduroy)
+    show = b.noise(b.comb(b.math('MULTIPLY', uv[0], 0.021), b.math('MULTIPLY', uv[1], 0.13), b.math('MULTIPLY', b.sep(pos)[2], 0.03)), 1.0, 3, 0.5)
+    show = b.maprange(b.math('ADD', show, b.maprange(uv[1], 0.0, 5.0, 0.1, -0.03)), 0.4, 0.66, 0.0, 0.85)
     ridge_s = b.math('MULTIPLY', ridge, show)
     bare = b.math('MULTIPLY', b.math('POWER', ridge, 3.0), b.maprange(b.math('ADD', along, b.math('MULTIPLY', b.math('SUBTRACT', n1, 0.5), 0.3)),
                                                                      0.68, 0.76, 0.0, 0.22))
@@ -660,11 +678,11 @@ def _roof_snow(name, glaze):
     # crest, greying it, while the channels between stay full and white
     # (from close by, single lines a hand apart would make it corrugated sheeting: there they only show in places)
     far = b.maprange(b.n('ShaderNodeCameraData').outputs['View Distance'], 22.0, 85.0, 0.0, 1.0)
-    crest = b.math('MULTIPLY', b.math('POWER', ridge, 3.5), b.mixf(far, b.maprange(show, 0.3, 0.8, 0.1, 0.7), b.maprange(show, 0.2, 0.8, 0.5, 1.0)))
+    crest = b.math('MULTIPLY', b.math('POWER', ridge, 3.5), b.mixf(far, b.maprange(show, 0.3, 0.8, 0.06, 0.7), b.maprange(show, 0.1, 0.8, 0.16, 0.95)))
     n3 = b.noise(pos, 17.0, 4, 0.62)                              # (the crust the wind left: without it the blanket is a sheet of plastic)
     # (and a great white slope is no sheet of paper: the wind has polished it in long smears, duller than the loose snow between)
-    smear = b.maprange(b.noise(b.comb(b.math('MULTIPLY', b.math('ADD', uv[0], b.math('MULTIPLY', uv[1], 1.4)), 0.09), b.math('MULTIPLY', uv[1], 0.55), 0.0), 1.0, 4, 0.6), 0.42, 0.66, 1.0, 0.84)
-    k = b.math('MULTIPLY', b.math('MULTIPLY', b.math('MULTIPLY', b.maprange(n1, 0.3, 0.7, 0.86, 1.0), b.maprange(n3, 0.3, 0.7, 0.93, 1.0)), smear), b.maprange(crest, 0.0, 1.0, 1.0, 0.7))
+    smear = b.maprange(b.noise(b.comb(b.math('MULTIPLY', b.math('ADD', uv[0], b.math('MULTIPLY', uv[1], 1.4)), 0.09), b.math('MULTIPLY', uv[1], 0.55), 0.0), 1.0, 4, 0.6), 0.42, 0.66, 1.0, 0.92)
+    k = b.math('MULTIPLY', b.math('MULTIPLY', b.math('MULTIPLY', b.maprange(n1, 0.3, 0.7, 0.94, 1.0), b.maprange(n3, 0.3, 0.7, 0.93, 1.0)), smear), b.maprange(crest, 0.0, 1.0, 1.0, 0.7))
     sc = b.mixc(1.0, SNOW['col'], b.comb(k, k, k), 'MULTIPLY')
     c = b.mixc(bare, sc, glaze)
     h = b.math('ADD', b.math('MULTIPLY', ridge_s, 0.85), b.math('ADD', b.math('MULTIPLY', n1, 1.2), b.math('ADD', b.math('MULTIPLY', n2, 0.16), b.math('MULTIPLY', n3, 0.09))))
@@ -1008,7 +1026,12 @@ def m_verm(name):
     # what is left of the polish: a sheen in upright streaks, that breaks a lamp's reflection into a long ragged line
     streak = b.noise(b.vmath('MULTIPLY', obj, (13.0, 13.0, 0.35)), 1.0, 3, 0.6)
     polish = b.math('MULTIPLY', b.maprange(streak, 0.4, 0.6, 0.08, 0.62), b.math('SUBTRACT', 1.0, b.math('MAXIMUM', b.maprange(fade, 0.45, 0.68, 0.0, 1.0), b.math('MAXIMUM', chip, foot))))
-    b.out(b.principled(base=c, rough=rough, sheen=0.05, normal=nrm, coat=polish, coat_rough=b.maprange(streak, 0.4, 0.7, 0.3, 0.16)))
+    # (the polish lies on ground laid by hand, here and there a finger's breadth out of true, and a lamp's line of light wanders and
+    # breaks on it.  With a normal of its own, that knew nothing of all this, every column shone like a plastic pipe)
+    out = b.noise(b.vmath('MULTIPLY', obj, (1.0, 1.0, 0.34)), 3.1, 3, 0.55)
+    cn = b.bump(b.math('ADD', out, b.math('MULTIPLY', streak, 0.16)), 0.55, 0.035, normal=nrm)
+    b.out(b.principled(base=c, rough=rough, sheen=0.05, normal=b.bump(out, 0.4, 0.03, normal=nrm), coat=b.math('MULTIPLY', polish, 0.8), coat_rough=b.maprange(streak, 0.4, 0.7, 0.36, 0.2),
+                       **{'Coat Normal': cn}))
     return m
 
 
@@ -1099,6 +1122,11 @@ def m_wall_red(name):
     return m
 
 
+# Burnt clay, however grey, is a little brown.  Without it the grade counts a wall with the snow (env.PALE) and paints it with the
+# snow's blue shade: thirty feet of city wall read as washed denim.
+CLAY = (1.12, 0.985, 0.7)
+
+
 def m_city_brick(name):
     """The palace city wall: large grey bricks (澄漿磚, 48 cm by 24 by 12) laid close on a batter, headers among the stretchers.
     Weathered as a wall is and not as a sky: bricks of many firings, some gone hollow; squares and whole lengths refaced in later
@@ -1158,6 +1186,7 @@ def m_city_brick(name):
     rise = add(b.maprange(line(0.3, 1.0, 4, 0.6), 0.3, 0.7, 0.6, 2.0), mul(sub(fire, 0.5), 0.5))
     c = b.mixc(b.maprange(sub(rise, z), 0.0, 0.5, 0.0, 0.5), c, (0.055, 0.056, 0.058))
     c = b.mixc(mul(b.maprange(b.math('ABSOLUTE', sub(z, rise)), 0.0, 0.3, 1.0, 0.0, 'SMOOTHSTEP'), b.maprange(line(0.9, 4.0, 4, 0.65), 0.45, 0.7, 0.0, 0.45)), c, (0.36, 0.355, 0.345))
+    c = b.mixc(1.0, c, CLAY, 'MULTIPLY')
     # snow on the ledges of the courses (thickest where the wind packed it) and against the foot
     pack = b.maprange(b.noise(b.comb(mul(h, 0.5), mul(z, 0.7), 2.0), 1.0, 5, 0.68), 0.5, 0.72, 0.0, 0.85)
     ledge = b.maprange(v, 0.0, 0.3, 1.0, 0.0)
@@ -1199,6 +1228,11 @@ def m_marble_rail(name):
 def m_marble_shaft(name):
     """The 華表: two hundred winters out of doors, soot in the ground of the carving, what stands proud rubbed pale by the wind."""
     return _marble(name, (0.8, 0.775, 0.72), (0.66, 0.635, 0.58), 0.6, heads='shaft_rel.png', reach=(35.0, 90.0), deep=0.075)
+
+
+# Two hundred years of dust and weather have yellowed the stone. The grade needs it as well: what is less blue than this counts as
+# stone there, not as snow, and the terrace stands out from the court before it instead of being cast in one piece with it.
+IVORY = (1.1, 0.985, 0.785)
 
 
 def _marble(name, hi, lo, grime, heads=None, reach=(9.0, 30.0), deep=0.034, blocks=False):
@@ -1253,6 +1287,7 @@ def _marble(name, hi, lo, grime, heads=None, reach=(9.0, 30.0), deep=0.034, bloc
         near = b.maprange(b.n('ShaderNodeCameraData').outputs['View Distance'], *reach, 1.0, 0.0)
         cut = b.bump(rel[1], 1.0, deep)
         b.set(cut.node.inputs['Strength'], b.math('MULTIPLY', on, near))
+    c = b.mixc(1.0, c, IVORY, 'MULTIPLY')
     c, rough, sm = _fresh(b, c, b.maprange(n2, 0, 1, 0.5, 0.75), up=(0.72, 0.9), holes=0.04, scale=0.3, swept=_swept(b))
     cw, cn = _sparkle(b, sm)
     kw = {} if cn is None else {'Coat Normal': cn}
@@ -1275,6 +1310,7 @@ def m_marble_riser(name):
     s = b.sep(pos)
     streak = b.noise(b.comb(b.math('MULTIPLY', s[0], 3.0), b.math('MULTIPLY', s[1], 3.0), b.math('MULTIPLY', s[2], 0.4)), 4.0, 3, 0.5)
     c = b.mixc(b.maprange(streak, 0.45, 0.75, 0, 0.5), c, (0.12, 0.115, 0.11))
+    c = b.mixc(1.0, c, IVORY, 'MULTIPLY')
     b.out(b.principled(base=c, rough=b.maprange(n2, 0, 1, 0.55, 0.75), normal=b.bump(n2, 0.15, 0.01)))
     return m
 
@@ -1340,6 +1376,7 @@ def m_bank_stone(name, foot=0.0):
     k = b.maprange(n, 0.3, 0.7, 0.65, 1.2)
     c = b.mixc(1.0, br.outputs['Color'], b.comb(k, k, k), 'MULTIPLY')
     c = b.mixc(b.maprange(b.math('ADD', z, b.math('MULTIPLY', n, 0.8)), -3.1, -2.2, 0.6, 0.0), c, (0.05, 0.052, 0.05))
+    c = b.mixc(1.0, c, CLAY, 'MULTIPLY')
     v = b.math('FRACT', b.math('DIVIDE', z, 0.42))
     pack = b.maprange(b.noise(b.comb(b.math('MULTIPLY', h, 0.6), b.math('MULTIPLY', z, 1.3), 2.0), 1.0, 4, 0.66), 0.5, 0.66, 0.0, 0.9)
     sm = b.math('MAXIMUM', b.math('MULTIPLY', b.maprange(v, 0.0, 0.16, 1.0, 0.0), pack),
@@ -1355,8 +1392,9 @@ def m_stone_plinth(name):
     b = NB(m.node_tree)
     pos = b.geom('Position')
     n = b.noise(pos, 2.5, 6, 0.6)
-    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.24, 0.235, 0.22), (0.14, 0.14, 0.135))
-    b.out(b.principled(base=c, rough=0.62, normal=b.bump(b.noise(pos, 18, 4), 0.2, 0.006)))
+    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.36, 0.315, 0.226), (0.23, 0.2, 0.145))
+    c = b.mixc(b.math('MULTIPLY', b.maprange(b.noise(pos, 9.0, 4, 0.65), 0.5, 0.68, 0.0, 1.0), 0.45), c, (0.13, 0.12, 0.1))          # (a century of mops)
+    b.out(b.principled(base=c, rough=0.55, normal=b.bump(b.noise(pos, 18, 4), 0.2, 0.006)))
     return m
 
 
@@ -1397,6 +1435,15 @@ def m_pave(name):
     # courts (from the air a wide court under an even sheet was a blank)
     al, ac = b.math('SUBTRACT', b.math('MULTIPLY', s[0], 0.011), b.math('MULTIPLY', s[1], 0.011)), b.math('ADD', b.math('MULTIPLY', s[0], 0.05), b.math('MULTIPLY', s[1], 0.05))
     worn = b.math('ADD', b.noise(b.comb(al, ac, 0.0), 1.0, 6, 0.62), b.math('MULTIPLY', b.math('SUBTRACT', b.noise(pos, 0.8, 4, 0.65), 0.5), 0.2))
+    # where a fire has melted it off (snowmap.melted) the stone is black with wet and mirrors the flames in its hollows, and ash has drifted
+    sun, opn = _snow_field(b)
+    fire = M_('MULTIPLY', M_('MULTIPLY', M_('SUBTRACT', 1.0, opn), b.maprange(sun, 0.75, 0.95, 0.0, 1.0)), b.maprange(b._foot, 0.35, 0.6, 0.0, 1.0))
+    wet = b.maprange(fire, 0.12, 0.4, 0.0, 1.0)
+    c = b.mixc(M_('MULTIPLY', wet, 0.6), c, (0.014, 0.0135, 0.013))
+    rough = b.mixf(wet, rough, b.maprange(b.noise(pos, 2.1, 4, 0.6), 0.4, 0.62, 0.14, 0.62))
+    ash = M_('MULTIPLY', b.maprange(fire, 0.55, 1.0, 0.0, 1.0), b.maprange(b.noise(pos, 3.3, 5, 0.7), 0.44, 0.66, 0.0, 0.75))
+    c = b.mixc(ash, c, (0.2, 0.19, 0.178))
+    rough = b.mixf(ash, rough, 0.92)
     c, rough, sm = _fresh(b, c, rough, up=(0.7, 0.9), scale=0.06, trample=True, swept=_swept(b), dust=0.92, extra=b.maprange(worn, 0.55, 0.78, 1.0, 0.84, 'SMOOTHSTEP'))
     if sm is not None:
         sw = _swept(b)
@@ -1564,6 +1611,7 @@ def m_brick_gray(name):
     pos = b.geom('Position')
     n = b.noise(pos, 0.3, 5, 0.65)
     c = b.mixc(b.maprange(n, 0.3, 0.7, 0.7, 1.15), br.outputs['Color'], (1, 1, 1), 'MULTIPLY')
+    c = b.mixc(1.0, c, CLAY, 'MULTIPLY')
     b.out(b.principled(base=c, rough=0.85, normal=b.bump(b.math('SUBTRACT', 1, br.outputs['Factor']), 0.4, 0.01)))
     return m
 
@@ -1671,6 +1719,11 @@ def m_bronze(name):
     return m
 
 
+# What finds its way up under the eaves after many turns between snow, floor and red walls.  The renderer follows light over two
+# turns only: the undersides of the arms, lit straight from below, hung as loose chevrons in the dark.  (A share of its own colour.)
+EAVES = 0.027
+
+
 def m_dougong(name):
     """Painted brackets: colour from per-corner attribute 'Col' (blue/green/gold)."""
     m = new_mat(name)
@@ -1708,7 +1761,7 @@ def m_dougong(name):
     col = b.mixc(b.math('MULTIPLY', band, 0.8), col, pale)
     col = b.mixc(line, col, (0.6, 0.61, 0.55))
     col = b.mixc(b.math('MULTIPLY', edge, b.maprange(worn, 0.0, 1.0, 1.0, 0.6)), col, (0.78, 0.54, 0.17))
-    b.out(b.principled(base=col, rough=b.mixf(edge, 0.6, 0.34), metal=b.mixf(edge, 0.0, 0.45)))
+    b.out(b.principled(base=col, rough=b.mixf(edge, 0.6, 0.34), metal=b.mixf(edge, 0.0, 0.45), emit=b.mixc(edge, col, (0.3, 0.2, 0.07)), emit_s=EAVES))
     return m
 
 
@@ -1740,7 +1793,7 @@ def m_dg_board(name):
     gold = b.math('MULTIPLY', gold, b.maprange(worn, 0.0, 1.0, 1.0, 0.45))
     c = b.mixc(gold, c, (0.68, 0.46, 0.13))
     c = b.mixc(core, c, (0.1, 0.3, 0.24))
-    b.out(b.principled(base=c, rough=b.mixf(gold, 0.55, 0.32), metal=b.math('MULTIPLY', gold, 0.5)))
+    b.out(b.principled(base=c, rough=b.mixf(gold, 0.55, 0.32), metal=b.math('MULTIPLY', gold, 0.5), emit=c, emit_s=0.6 * EAVES))
     return m
 
 

@@ -168,6 +168,27 @@ class Hall:
             me.transform(S)
         ob['far'] = me
 
+    def _shaft(self, mb, cx, cy, z0, r, z1):
+        """A column: a fir trunk trued with the adze and clad in hemp and lime, a little slimmer at its head than at its foot and
+        nowhere quite round.  (Drawn as a cylinder it was a length of plastic pipe.)"""
+        if self.s['lod']:
+            cyl(mb, (cx, cy, z0), r, z1 - z0, n=12, mat=B_VERM, r2=r * 0.94, caps=False)
+            return
+        rs = np.random.default_rng(int(abs(cx * 97.0 + cy * 13.0 + self.x * 7.1 + self.y * 3.3) * 10) % (2 ** 31))
+        n, nz = 28, max(4, int((z1 - z0) / 0.7))
+        a, z = np.linspace(0, 2 * math.pi, n, endpoint=False), np.linspace(0.0, 1.0, nz + 1)[:, None]
+        p, q = rs.uniform(0, 6.28, 4), rs.uniform(0.6, 1.4, 4)
+        k = 1.0 - 0.06 * z ** 1.3 + 0.006 * np.sin(2 * a + p[0] + 1.7 * q[0] * z) + 0.004 * np.sin(3 * a + p[1] - 6.0 * q[1] * z) + 0.0035 * np.sin(5 * a + p[2] + 9.0 * q[2] * z)
+        k = k * (1.0 + 0.004 * np.sin(p[3] + 11.0 * q[3] * z))
+        V = np.stack([cx + r * k * np.cos(a), cy + r * k * np.sin(a), np.broadcast_to(z0 + (z1 - z0) * z, k.shape)], -1).reshape(-1, 3)
+        i, j = np.arange(n), np.arange(nz)[:, None] * n
+        F = np.stack([j + i, j + (i + 1) % n, j + n + (i + 1) % n, j + n + i], -1).reshape(-1, 4)
+        u = np.arange(n + 1) * (2 * math.pi * r / n)
+        U0, U1, W = np.broadcast_to(u[:-1], (nz, n)), np.broadcast_to(u[1:], (nz, n)), z[:, 0] * (z1 - z0)
+        w0, w1 = np.broadcast_to(W[:-1, None], (nz, n)), np.broadcast_to(W[1:, None], (nz, n))
+        UV = np.stack([U0, w0, U1, w0, U1, w1, U0, w1], -1).reshape(-1, 2)
+        mb.add(V, F, UV=UV, mat=B_VERM, smooth=True)
+
     def _roof_snow(self):
         """The snow on the roofs, this hall's own even where the tiles are shared."""
         sb = MB()
@@ -177,9 +198,9 @@ class Hall:
         rs = np.random.default_rng(int(abs(self.x * 13.7 + self.y * 3.1)) % 100003)
         for (turn, ed, th, at, w) in self.info.get('steps', ()):
             used = not at and self.name in ('Huangji_Dian', 'Zhongji_Dian', 'Jianji_Dian', 'Qianqing_Gong', 'Qianqing_Men', 'Huangji_Men')      # (hundreds went up these today)
-            lane = w * rs.uniform(0.26, 0.32) if used else None if (self.s['glow'] <= 0 or at) and rs.random() < 0.7 else w * rs.uniform(0.2, 0.3)
+            lane = w * rs.uniform(0.38, 0.42) if used else None if (self.s['glow'] <= 0 or at) and rs.random() < 0.7 else w * rs.uniform(0.2, 0.3)
             one = MB()
-            parts.tread_snow(one, at, -ed, -th, 0.0, w, run=0.34, rise=0.15, direction=-1, lane=lane, t=rs.uniform(0.045, 0.08), mat=roofm.S_SNOW, seed=int(rs.integers(0, 9999)))
+            parts.tread_snow(one, at, -ed, -th, 0.0, w, run=0.34, rise=0.15, direction=-1, lane=lane, t=rs.uniform(0.03, 0.045) if used else rs.uniform(0.045, 0.08), mat=roofm.S_SNOW, seed=int(rs.integers(0, 9999)))
             sb.extend(one, T(0, 0, 0, turn))
         o = sb.obj(self.name + '_roofsnow', roofm.roof_mats(self.s['tile']), self.C)
         if o is None:
@@ -248,14 +269,13 @@ class Hall:
             cols += [(x_, ym) for x_ in xs]
         hcol = ch
         for (cx, cy) in cols:
-            cyl(mb, (cx, cy, 0.0), cr, hcol, n=16, mat=B_VERM)
-            # 柱础: square stone plinth flush with the floor and a raised 古镜 drum
-            # (grey stone, a step proud of the floor: in marble under the lanterns it took the
-            # columns' red and the columns seemed to stand straight on the boards)
-            k_ = cr / 0.5
-            boxz(mb, cx - cr * 1.6, cy - cr * 1.6, -0.02, cx + cr * 1.6, cy + cr * 1.6, 0.06 * k_, mat=B_PLINTH)
-            lathe(mb, [(cr * 1.5, 0.06 * k_), (cr * 1.5, 0.11 * k_), (cr * 1.4, 0.2 * k_), (cr * 1.22, 0.27 * k_), (cr * 1.02, 0.3 * k_),
-                       (0.0, 0.3 * k_)], n=20, mat=B_PLINTH)
+            # 柱础: a square stone twice as wide as the column, all but level with the floor, and on it the raised 古镜, hollowed in its
+            # flank like the foot of a goblet
+            # (grey stone: in marble under the lanterns it took the columns' red and the columns seemed to stand straight on the boards)
+            boxz(mb, cx - cr * 2.0, cy - cr * 2.0, -0.02, cx + cr * 2.0, cy + cr * 2.0, 0.03 * cr, mat=B_PLINTH)
+            lathe(mb, [(cr * 1.62, 0.03 * cr), (cr * 1.62, 0.1 * cr), (cr * 1.53, 0.16 * cr), (cr * 1.38, 0.23 * cr), (cr * 1.27, 0.33 * cr), (cr * 1.22, 0.44 * cr),
+                       (cr * 1.2, 0.5 * cr), (cr * 1.13, 0.54 * cr), (cr * 0.9, 0.55 * cr)], n=24 if s['lod'] == 0 else 12, c=(cx, cy, 0.0), mat=B_PLINTH)
+            self._shaft(mb, cx, cy, 0.52 * cr, cr, hcol)
         # ------------------------------------------------ beam band on the outer ring
         dep = cr * 1.6
         for (a, b) in parts.ring_edges(xs, ys):
