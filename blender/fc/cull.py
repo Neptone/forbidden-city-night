@@ -93,7 +93,7 @@ def _shared(fn, items):
 
 def _moves(ob):
     while ob:
-        if ob.animation_data and ob.animation_data.action:
+        if ob.animation_data and ob.animation_data.action and 'fc_alive' not in ob:          # (fc.people.alive: they only sway where they stand)
             return True
         ob = ob.parent
     return False

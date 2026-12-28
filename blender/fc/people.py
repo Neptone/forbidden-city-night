@@ -453,6 +453,97 @@ def _face(P, target):
     return np.arctan2(d[:, 1], d[:, 0]) + math.pi / 2
 
 
+NEAR = 0.1            # of the picture's height: whoever stands taller than this somewhere in the film is not left standing like a statue
+HAND = ('shade', 'beard', 'stoop')          # (poses with a hand to the face: the head is kept still)
+_FILM = []
+
+
+def _close_ups(P, tall=1.75):
+    """Which of the points P (n, 3) the film comes so near that a man standing there is seen taller than NEAR, and in which frames he is
+    near enough for his movements to be seen: {index: [(first, last), ...]}."""
+    from . import shots
+    if not _FILM:                                          # the camera of every sixth frame: frames, its axes, its place, the size of a metre at a metre's distance
+        path = shots.camera_path()
+        for _, f, n in shots.shot_frames():
+            fr = np.arange(f, f + n, 6)
+            M = np.array([path[k][:3] for k in fr], float)
+            _FILM.append((fr, M[:, :, :3], M[:, :, 3], np.array([path[k][3] for k in fr]) / 36.0 * 16 / 9))
+    P, big, when = np.asarray(P, float) + (0.0, 0.0, 0.55 * tall), np.zeros(len(P)), {}
+    for fr, R, at, size in _FILM:
+        q = np.einsum('fpa,fab->fpb', P[None] - at[:, None], R)
+        far = np.maximum(-q[..., 2], 0.5)
+        high = tall * size[:, None] / far
+        edge = 0.5 / size[:, None]                         # (half the picture's height at a metre's distance)
+        on = (-q[..., 2] > 0.8) & (np.abs(q[..., 0]) / far < 16 / 9 * edge + 0.05) & (np.abs(q[..., 1]) / far < edge * (1 + 1.2 * high))
+        high = np.where(on, high, 0.0)
+        big = np.maximum(big, high.max(0))
+        for i in np.nonzero(high.max(0) > 0.045)[0]:
+            k = np.nonzero(high[:, i] > 0.045)[0]
+            when.setdefault(int(i), []).append((int(fr[k[0]]) - 6, int(fr[k[-1]]) + 6))
+    return {i: v for i, v in when.items() if big[i] > NEAR}
+
+
+def _drift(t, r, period):
+    """A slow swaying about nought, never quite the same twice."""
+    a, b = period * r.uniform(0.85, 1.2, 2) * (1.0, 0.53)
+    return 0.62 * np.sin(2 * math.pi * t / a + r.uniform(0, 6.3)) + 0.38 * np.sin(2 * math.pi * t / b + r.uniform(0, 6.3))
+
+
+def _shifts(t, r, hold, move, home=0.45):
+    """One position kept for a while (hold: seconds, from - to), then another within `move` seconds: -1..1, now and then back to nought."""
+    q, v = [t[0] - r.uniform(0, hold[1])], [0.0]
+    while q[-1] < t[-1]:
+        q += [q[-1] + r.uniform(*hold)]
+        v += [v[-1]]
+        q += [q[-1] + move * r.uniform(0.8, 1.3)]
+        v += [0.0 if v[-1] and r.random() < home else r.uniform(0.35, 1.0) * r.choice([-1.0, 1.0])]
+    i = np.clip(np.searchsorted(q, t) - 1, 0, len(q) - 2)
+    q, v = np.array(q), np.array(v)
+    k = np.clip((t - q[i]) / (q[i + 1] - q[i]), 0, 1)
+    return v[i] + (v[i + 1] - v[i]) * k * k * (3 - 2 * k)
+
+
+_TURNED = {}
+
+
+def alive(C, name, proto, P, turn, S, pc, when, r, stiff=False):
+    """Somebody who stands near the lens, as an object of his own: he sways a little, as everyone does, now and then shifts his weight,
+    and looks about him.  turn: his lean and his yaw; when: the frames in which he is near; stiff: a guard on his post."""
+    ob = bpy.data.objects.new(name, proto.data.copy())
+    C.objects.link(ob)
+    ob.location, ob.scale, ob.rotation_euler = P, S, turn
+    ob['pcol'], ob['fc_alive'] = float(pc), 1.0
+    free = not any(proto.name.startswith(f'proto_official_{k}_') for k in HAND)
+    if free:
+        a = 0.17 if 'cloaked' in proto.name else 0.2 if stiff else 0.3
+        if proto.name not in _TURNED:
+            _TURNED[proto.name] = [figures.turned(proto, q).astype(np.float32).ravel() for q in (a, -a)]
+        ob.shape_key_add(name='Basis')
+        for k, co in zip('lr', _TURNED[proto.name]):
+            assert len(co) == 3 * len(ob.data.vertices), (proto.name, len(co) // 3, len(ob.data.vertices))
+            kb = ob.shape_key_add(name=k, from_mix=False)
+            kb.data.foreach_set('co', co)
+            kb.value = 0.0                                  # (5.x adds keys switched on)
+    small = 0.45 if stiff else 1.0
+    for f0, f1 in when:
+        fr = np.arange(f0, f1 + 6, 6)
+        t = fr / 24.0
+        lean = np.stack([turn[0] + small * 0.006 * _drift(t, r, 5.0),
+                         turn[1] + small * (0.004 * _drift(t, r, 6.5) + 0.016 * _shifts(t, r, (4.0, 11.0), 1.5)),
+                         turn[2] + small * (0.018 * _drift(t, r, 9.0) + 0.05 * _shifts(t, r, (5.0, 13.0), 1.3))], 1)
+        for f, e in zip(fr, lean):
+            ob.rotation_euler = e
+            ob.keyframe_insert('rotation_euler', frame=int(f))
+        if free:
+            look = _shifts(t, r, (1.8, 6.5) if not stiff else (5.0, 12.0), 0.8, 0.6)
+            for k, s in (('l', 1.0), ('r', -1.0)):
+                key = ob.data.shape_keys.key_blocks[k]
+                for f, v in zip(fr, np.maximum(s * look, 0.0)):
+                    key.value = float(v)
+                    key.keyframe_insert('value', frame=int(f))
+    return ob
+
+
 SUNK = 0.045          # how deep a man's boots stand in the snow (the courts are planes whose surface is the top of the snow)
 RANKS = ((0.1, 0.24), (0.55, 0.46), (0.85, 0.3))          # pcol of red, blue and green robes, and how many wear each
 
@@ -474,7 +565,8 @@ def _place(C, name, items, r, snow=False):
         n = len(A)
         g, hgt = r.normal(1.0, 0.05, n).clip(0.89, 1.13), r.normal(1.0, 0.042, n).clip(0.9, 1.09)
         S = np.c_[g * np.where(A[:, 4] > 0, -1.0, 1.0), g, hgt]
-        Q = _tilted(A[:, 3], r.normal(0, 0.012, n), r.normal(0, 0.012, n))
+        tx, ty = r.normal(0, 0.012, n), r.normal(0, 0.012, n)
+        Q = _tilted(A[:, 3], tx, ty)
         pc = np.array([RANKS[k][0] for k in r.choice(3, n, p=[w for _, w in RANKS])]) + r.uniform(-0.05, 0.05, n)
         if 'eunuch' in proto.name:
             pc = np.full(n, 0.8 if proto.name.endswith('_1') else 0.2)
@@ -485,7 +577,13 @@ def _place(C, name, items, r, snow=False):
         elif 'townsman' in proto.name:
             pc = r.uniform(0.21, 1.0, n)
         pc = np.array([q[5] if len(q) > 5 else c for q, c in zip(L, pc)])
-        instance(f'{name}_{proto.name[6:]}', proto, A[:, :3], Q, S, C, attrs={'pcol': pc})
+        near = _close_ups(A[:, :3])
+        for i, when in near.items():
+            alive(C, f'{name}_{proto.name[6:]}_{i}', proto, A[i, :3], (tx[i], ty[i], A[i, 3]), S[i], pc[i], when,
+                  rng(int(977 * abs(A[i, 0]) + 131 * abs(A[i, 1])) % 100003), stiff='guard' in proto.name)
+        k = [i for i in range(n) if i not in near]
+        if k:
+            instance(f'{name}_{proto.name[6:]}', proto, A[k, :3], Q[k], S[k], C, attrs={'pcol': pc[k]})
 
 
 def treads(name, P, C, seed=5):

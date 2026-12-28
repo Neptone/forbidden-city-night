@@ -37,6 +37,26 @@ def _M(R, t, s=1.0):
     return M
 
 
+TURN = [0.0]                                            # how far heads are turned on their necks, radians to the man's left (see turned)
+
+
+def _skull(J, up=0.0, s=1.0):
+    """Where the head sits on a posed body, and how it is held."""
+    c, q = math.cos(TURN[0]), math.sin(TURN[0])
+    return _M(np.array([[c, -q, 0.0], [q, c, 0.0], [0.0, 0.0, 1.0]]) @ np.asarray(J['Rh'], float), np.asarray(J['head'], float) + (0.0, 0.0, up), s)
+
+
+def turned(ob, a):
+    """The points of the figure ob, one of these prototypes, with the head turned by a and all the rest as it was: (n, 3)."""
+    global _PROTOS
+    kind, *args = next(k for k, o in _PROTOS.items() if o is ob)
+    kept, _PROTOS, TURN[0] = _PROTOS, {}, a
+    try:
+        return {'off': official, 'guard': guard, 'boy': boy, 'eun': eunuch}[kind](*args)
+    finally:
+        _PROTOS, TURN[0] = kept, 0.0
+
+
 def _frame(u, up):
     """Rotation whose z axis is u and whose x axis lies toward `up`."""
     u = cloth._unit(u)
@@ -65,6 +85,8 @@ class Fig:
 
     def obj(self, name, ms):
         self.mark()
+        if TURN[0]:                                     # (only the points are wanted)
+            return self.co()
         ob = self.mb.obj(name, ms, proto_coll())
         a = ob.data.attributes.new('rest', 'FLOAT_VECTOR', 'POINT')
         a.data.foreach_set('vector', np.concatenate(self.rest).astype(np.float32).ravel())
@@ -587,7 +609,7 @@ def official(name, look=0):
     f = Fig()
     gown(f, V, F, pat)
     J = cloth.joints(p)
-    M = _M(J['Rh'], J['head'])
+    M = _skull(J)
     head(f, M, seed=sd, gaunt=1.0 if white else 0.2 * (sd % 4), jowl=1.0 if name == 'stout' else 0.0)
     if bd:
         beard(f, M, bd, seed=sd, white=white)
@@ -625,7 +647,7 @@ def townsman(v=0, woman=False):
     f = Fig()
     gown(f, V, F, pat)
     J = cloth.joints(p)
-    M = _M(J['Rh'], J['head'])
+    M = _skull(J)
     head(f, M, seed=200 + v)
     if woman:
         _shell(f.mb, [(0.03, 0.082, -0.1, 0.108), (0.06, 0.084, -0.1, 0.112), (0.095, 0.07, -0.08, 0.1), (0.12, 0.045, -0.035, 0.075), (0.135, 0.04, 0.0, 0.07), (0.17, 0.034, 0.005, 0.06), (0.185, 0.01, 0.02, 0.045)], S_HAT, M, square=2.05)
@@ -650,7 +672,7 @@ def eunuch(name='eunuch', rank=0):
     f = Fig()
     gown(f, V, F, pat)
     J = cloth.joints(p)
-    M = _M(J['Rh'], J['head'])
+    M = _skull(J)
     head(f, M, seed=70 + len(name) + 9 * rank)
     (guanmao if rank else yuanmao if name == 'reach' else pingjin)(f, M)
     collar(f, J, 'wrap')
@@ -685,7 +707,7 @@ def boy(v=0):
     f = Fig()
     gown(f, V, F, pat)
     J = cloth.joints(p)
-    M = _M(J['Rh'], J['head'] + np.array([0.0, 0.0, 0.015]), 1.17)                       # (a child's head is large for his body)
+    M = _skull(J, 0.015, 1.17)                       # (a child's head is large for his body)
     head(f, M, seed=90 + v)
     (yuanmao if v else pingjin)(f, M)
     collar(f, J, 'wrap')
@@ -694,6 +716,8 @@ def boy(v=0):
     if not v:
         hand(f, J['wrL'], J['wrL'] - J['elL'], (0.0, -0.3, 1.0), 'point', 1.0)
     ob = f.obj(f'proto_eunuch_boy_{v * 2}', slots('robe_dark'))
+    if TURN[0]:
+        return 0.765 * ob
     ob.data.transform(Matrix.Scale(0.765, 4))
     _PROTOS[key] = ob
     return ob
@@ -780,7 +804,7 @@ def guard(v=0):
         lathe(b, [(0.095, -0.222), (0.092, -0.1), (0.086, 0.0)], n=22, mat=S_SASH)
         lathe(b, [(0.097, -0.232), (0.105, -0.23), (0.108, -0.222), (0.104, -0.214), (0.097, -0.214)], n=22, mat=S_SASH, M=Matrix.Diagonal((1.0, 1.1, 1.0, 1.0)))
         rest_of(b, _M(R, J['sh' + s] + np.array([0, 0, 0.012])))
-    M = _M(J['Rh'], J['head'])
+    M = _skull(J)
     head(f, M, seed=33)
     beard(f, M, 1, seed=33)
     b = MB()
@@ -897,7 +921,7 @@ def _bearer(v, rank, name, phase):
     f = Fig()
     gown(f, V, F, pat)
     J = cloth.joints(p)
-    M = _M(J['Rh'], J['head'])
+    M = _skull(J)
     head(f, M, seed=40 + v)
     ph = 0.0 if phase is None else 2 * math.pi * phase / cloth.PHASES
     if rank:
@@ -976,7 +1000,7 @@ def _walker(look, name, phase):
     f = Fig()
     gown(f, V, F, pat)
     J = cloth.joints(p)
-    M = _M(J['Rh'], J['head'])
+    M = _skull(J)
     head(f, M, seed=60 + look, gaunt=0.3 * look)
     beard(f, M, (1, 2, 3)[look], seed=60 + look)
     wusha(f, M, (2, 1, 2)[look])
@@ -1016,7 +1040,7 @@ def immortal(v=0, halo=False):
     f = Fig()
     gown(f, V, F, pat)
     J = cloth.joints(p)
-    M = _M(J['Rh'], J['head'])
+    M = _skull(J)
     head(f, M, seed=300 + v, gaunt=0.6 if white else 0.0, jowl=float(v == 7))
     if bd:
         beard(f, M, bd, seed=300 + v, white=white)

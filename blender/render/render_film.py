@@ -126,12 +126,15 @@ def number_walkers(sc, path, first, n):
     each pose takes them.  Two more passes tell in which pixels walkers are seen, and which point of the mesh at rest it is that
     is seen there: with these render/inbetween.py knows where that point is at any other moment."""
     from mathutils import Euler, Matrix, Vector
+    from fc.cull import _proto
     from fc.shots import _fcurves
-    frames, mats, wts, which, meshes, names = range(first, first + n), [], [], [], [], {}
+    from keyframes import VEIL
+    frames, mats, wts, which, meshes, names, still = range(first, first + n), [], [], [], [], {}, []
     for ob in list(sc.objects):
         act = ob.animation_data and ob.animation_data.action
         cs = {(c.data_path, c.array_index): [c.evaluate(f) for f in frames] for c in _fcurves(act)} if act and ob.type == 'MESH' else {}
-        if not any(np.ptp(v) > 0.02 for (p, _), v in cs.items() if p == 'location'):
+        go = any(np.ptp(v) > 0.02 for (p, _), v in cs.items() if p == 'location')
+        if not go and not ('fc_alive' in ob and any(np.ptp(v) > 1e-4 for v in cs.values())):         # (fc.people.alive: they only sway where they stand)
             continue
         at = lambda p, now: np.array([cs.get((p, a), [now[a]] * n) for a in range(3)]).T
         L, R, S = at('location', ob.location), at('rotation_euler', ob.rotation_euler), at('scale', ob.scale)
@@ -150,7 +153,7 @@ def number_walkers(sc, path, first, n):
                 co = np.empty_like(rest)
                 k.data.foreach_get('co', co)
                 P.append((co - rest).reshape(-1, 3))
-            meshes.append(closer(me, rest.reshape(-1, 3), np.array(P, np.float32).reshape(-1, len(rest) // 3, 3)))
+            meshes.append(closer(me, rest.reshape(-1, 3), np.array(P, np.float32).reshape(-1, len(rest) // 3, 3), 0.012 if go else 0.04))
         which.append(names[kind])
         w = np.zeros((n, 8), np.float32)
         act = len(kb) and me.shape_keys.animation_data and me.shape_keys.animation_data.action
@@ -159,6 +162,7 @@ def number_walkers(sc, path, first, n):
             c = curves.get(f'key_blocks["{k.name}"].value')
             w[:, j] = [c.evaluate(f) for f in frames] if c else k.value
         wts.append(w)
+        still.append(not go)
         ob.pass_index = len(mats)
         ob['fc_walk'] = 1.0
         for m in {s.material for s in ob.material_slots if s.material}:
@@ -169,9 +173,31 @@ def number_walkers(sc, path, first, n):
             if nm not in vl.aovs:
                 a = vl.aovs.add()
                 a.name, a.type = nm, ty
+    for ob in bpy.data.objects:                             # smoke: see keyframes.nearness()
+        if ob.type == 'MESH' and any(o is not None and _thin(o) for o in (ob, _proto(ob))):
+            ob.pass_index = VEIL
+    at, flames = fires(sc)
     np.savez_compressed(path, mat=np.array(mats, np.float64).reshape(-1, n, 3, 4), weight=np.array(wts, np.float32).reshape(-1, n, 8), mesh=np.array(which, np.int32),
+                        still=np.array(still, bool), fire=at, flames=flames,
                         **{f'rest{i}': r for i, (r, _) in enumerate(meshes)}, **{f'pose{i}': q.astype(np.float16) for i, (_, q) in enumerate(meshes)})
     return len(mats)
+
+
+def _thin(ob):
+    """Smoke, or air that is lit (fc.env.veil has marked their materials)."""
+    return any(m and m.node_tree and any(n.name.startswith('veil') and n.label == 'smoke' for n in m.node_tree.nodes) for m in ob.data.materials)
+
+
+def fires(sc):
+    """Put out the flames in the braziers, but not their light: render/fires.py draws them into the finished frames.  Returns where
+    the braziers of this shot stand (x, y, z, turn) and the flames of each (x, y, foot, radius, height)."""
+    from fc.dressing import FLAMES
+    m = bpy.data.materials.get('brazier_flame')
+    at = []
+    if m is not None and 'flames_on' in m.node_tree.nodes:                # (a scene built before this was thought of keeps its painted flames)
+        m.node_tree.nodes['flames_on'].outputs[0].default_value = 0.0
+        at = [v for ob in sc.objects if 'fc_fires' in ob for v in ob['fc_fires']]
+    return np.array(at, float).reshape(-1, 4), np.array(FLAMES)
 
 
 def closer(me, rest, pose, step=0.012):

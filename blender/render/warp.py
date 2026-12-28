@@ -339,33 +339,49 @@ def _at(t, x):
 
 
 @fast
+def _open(r0, r1, r2, most):
+    """The light behind three linear display values (Khronos PBR Neutral, undone)."""
+    p1 = min(max(max(r0, r1, r2), F(1e-6)), most)
+    if p1 > F(0.76):
+        p = F(0.0576) / (F(1.0) - p1) + F(0.52)
+        w = F(1.0) - F(1.0) / (F(0.15) * (p - p1) + F(1.0))
+        # what is that bright has gone as pale as w; where a pixel is purer than that, sharpening has pushed it up there, and its light is less
+        x = max(min(r0, r1, r2), F(0.0)) / p1
+        if x < w:
+            w, p = x, p1 + x / (F(1.0) - x) / F(0.15)
+        q = p / p1 / (F(1.0) - w)
+        r0, r1, r2 = max(r0 - p1 * w, F(0.0)) * q, max(r1 - p1 * w, F(0.0)) * q, max(r2 - p1 * w, F(0.0)) * q
+    x = min(r0, r1, r2)
+    d = (F(sqrt(max(x, F(0.0)) / F(6.25))) if x < F(0.04) else x + F(0.04)) - x
+    return r0 + d, r1 + d, r2 + d
+
+
+@fast
+def _close(r0, r1, r2):
+    """Khronos PBR Neutral: light to linear display values."""
+    x = min(r0, r1, r2)
+    d = x - F(6.25) * x * x if x < F(0.08) else F(0.04)
+    r0, r1, r2 = r0 - d, r1 - d, r2 - d
+    p = max(r0, r1, r2)
+    if p > F(0.76):
+        p1 = F(1.0) - F(0.0576) / (p - F(0.52))
+        w = F(1.0) - F(1.0) / (F(0.15) * (p - p1) + F(1.0))
+        q, w = p1 / p * (F(1.0) - w), p1 * w
+        r0, r1, r2 = r0 * q + w, r1 * q + w, r2 * q + w
+    return r0, r1, r2
+
+
+@fast
 def shade(im, k, most, linear, srgb):
-    """The light behind the display values im (Khronos PBR Neutral, sRGB) times k, in place, wherever k is not one."""
+    """The light behind the display values im (sRGB) times k, in place, wherever k is not one."""
     H, W = k.shape
     for v in range(H):
         for u in range(W):
             g = k[v, u]
             if abs(g - F(1.0)) < F(0.0015):
                 continue
-            r0, r1, r2 = _at(linear, im[v, u, 0]), _at(linear, im[v, u, 1]), _at(linear, im[v, u, 2])
-            p1 = min(max(max(r0, r1, r2), F(1e-6)), most)
-            if p1 > F(0.76):
-                p = F(0.0576) / (F(1.0) - p1) + F(0.52)
-                w = F(1.0) - F(1.0) / (F(0.15) * (p - p1) + F(1.0))
-                q = p / p1 / (F(1.0) - w)
-                r0, r1, r2 = max(r0 - p1 * w, F(0.0)) * q, max(r1 - p1 * w, F(0.0)) * q, max(r2 - p1 * w, F(0.0)) * q
-            x = min(r0, r1, r2)
-            d = (F(sqrt(max(x, F(0.0)) / F(6.25))) if x < F(0.04) else x + F(0.04)) - x
-            r0, r1, r2 = (r0 + d) * g, (r1 + d) * g, (r2 + d) * g
-            x = min(r0, r1, r2)
-            d = x - F(6.25) * x * x if x < F(0.08) else F(0.04)
-            r0, r1, r2 = r0 - d, r1 - d, r2 - d
-            p = max(r0, r1, r2)
-            if p > F(0.76):
-                p1 = F(1.0) - F(0.0576) / (p - F(0.52))
-                w = F(1.0) - F(1.0) / (F(0.15) * (p - p1) + F(1.0))
-                q, w = p1 / p * (F(1.0) - w), p1 * w
-                r0, r1, r2 = r0 * q + w, r1 * q + w, r2 * q + w
+            r0, r1, r2 = _open(_at(linear, im[v, u, 0]), _at(linear, im[v, u, 1]), _at(linear, im[v, u, 2]), most)
+            r0, r1, r2 = _close(r0 * g, r1 * g, r2 * g)
             im[v, u, 0] = _at(srgb, F(sqrt(max(r0, F(0.0)))))
             im[v, u, 1] = _at(srgb, F(sqrt(max(r1, F(0.0)))))
             im[v, u, 2] = _at(srgb, F(sqrt(max(r2, F(0.0)))))

@@ -148,6 +148,7 @@ def near_people(walk, cams, first, n, W, H, tall=0.07, pad=0.045):
         return {}
     d = np.load(walk)
     mat, mesh, out = d['mat'], d['mesh'], {}
+    go = ~d['still'] if 'still' in d else np.ones(len(mesh), bool)              # (whoever only sways where he stands is shown well enough by the key frames)
     if not len(mesh):
         return out
     ends = []
@@ -160,7 +161,7 @@ def near_people(walk, cams, first, n, W, H, tall=0.07, pad=0.045):
         R, C, fo = camera(cams[first + t], W)
         q = (np.einsum('nab,nkb->nka', mat[:, t, :, :3], ends) + mat[:, t, None, :, 3] - C) @ R
         far = -q[..., 2]
-        on = (far.mean(1) > 0.8) & (1.7 * fo / np.maximum(far.mean(1), 0.8) > tall * H)
+        on = go & (far.mean(1) > 0.8) & (1.7 * fo / np.maximum(far.mean(1), 0.8) > tall * H)
         far = np.maximum(far, 0.3)
         x, y = q[..., 0] / far * fo + W / 2, H / 2 - q[..., 1] / far * fo
         on &= (x.max(1) > 0) & (x.min(1) < W) & (y.max(1) > 0) & (y.min(1) < H)
@@ -171,10 +172,36 @@ def near_people(walk, cams, first, n, W, H, tall=0.07, pad=0.045):
     return out
 
 
+VEIL = 30000            # the number of smoke and lit air in the pass that numbers the walkers
+
+
 def nearness(folder, f):
     """1 / depth of key frame f; 0 for the sky, 1000 outside the part of it that was rendered."""
     z = np.nan_to_num(read_exr(os.path.join(folder, f'z_{f:04d}.exr')), nan=1e10, posinf=1e10)
-    return np.where(z < 1e6, 1.0 / np.maximum(z, 1e-3), 0.0).astype(np.float32)
+    w = np.where(z < 1e6, 1.0 / np.maximum(z, 1e-3), 0.0).astype(np.float32)
+    i = os.path.join(folder, f'i_{f:04d}.exr')
+    if os.path.exists(i):
+        _behind(w, read_exr(i) > VEIL - 100)
+    return w
+
+
+def _behind(w, thin):
+    """Cycles writes the depth of smoke into some of the pixels that see it, at random, however thin it is.  Smoke has no edges to be
+    kept: put what lies beside them into the pixels `thin` of w, from their rim inward."""
+    H, W = w.shape
+    y, x = np.nonzero(thin)
+    while len(y):
+        val, ok = np.zeros(len(y), np.float32), np.zeros(len(y), bool)
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (-1, -1), (1, -1), (-1, 1)):
+            v, u = np.clip(y + dy, 0, H - 1), np.clip(x + dx, 0, W - 1)
+            m = ~ok & ~thin[v, u]
+            val[m] = w[v[m], u[m]]
+            ok |= m
+        if not ok.any():
+            break
+        w[y[ok], x[ok]] = val[ok]
+        thin[y[ok], x[ok]] = False
+        y, x = y[~ok], x[~ok]
 
 
 def camera(c, W):

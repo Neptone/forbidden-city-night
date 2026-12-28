@@ -1516,6 +1516,10 @@ def proto_incense():
 
 
 BRAZIER_LOW = 0.72                    # how much lower the brazier stands than the numbers of its parts
+# the flames over the coals (heaped to 0.79 m): place, foot, radius and height of each
+FLAMES = [(x, y, 1.1 * BRAZIER_LOW - 0.1 - 0.13 * math.hypot(x, y), R, H) for x, y, R, H in
+          ((0.02, -0.02, 0.3, 0.66), (-0.2, 0.1, 0.2, 0.4), (0.21, -0.13, 0.2, 0.46), (0.06, 0.25, 0.17, 0.32), (-0.1, -0.28, 0.17, 0.33), (0.36, 0.16, 0.1, 0.17),
+           (-0.38, -0.08, 0.1, 0.16), (0.25, -0.35, 0.09, 0.15), (-0.29, 0.29, 0.09, 0.14))]
 
 
 def proto_brazier():
@@ -1579,9 +1583,7 @@ def proto_brazier():
         # in it is drawn by its material along the line of sight (see m_brazier_flame).  UV: a number of its own, 0..1 up it
         n = 22
         th = np.linspace(0, 2 * math.pi, n, endpoint=False)
-        for k, (x, y, R, H) in enumerate(((0.02, -0.02, 0.3, 0.66), (-0.2, 0.1, 0.2, 0.4), (0.21, -0.13, 0.2, 0.46), (0.06, 0.25, 0.17, 0.32), (-0.1, -0.28, 0.17, 0.33), (0.36, 0.16, 0.1, 0.17),
-                                          (-0.38, -0.08, 0.1, 0.16), (0.25, -0.35, 0.09, 0.15), (-0.29, 0.29, 0.09, 0.14))):
-            z0 = top - 0.1 - 0.13 * math.hypot(x, y)
+        for k, (x, y, z0, R, H) in enumerate(FLAMES):
             V = np.concatenate([np.stack([x + R * np.cos(th), y + R * np.sin(th), np.full(n, z0 + q * H)], 1) for q in (0.0, 1.0)])
             F = [(q, (q + 1) % n, n + (q + 1) % n, n + q) for q in range(n)]
             mb.add(V, F, UV=[(k + 0.5, float(v >= n)) for f_ in F for v in f_], mat=2, smooth=True)
@@ -1632,7 +1634,9 @@ def braziers(name, XY, coll_, power=52.0):
     r = rng(78)
     P = np.c_[XY, np.zeros(len(XY))]
     power = np.broadcast_to(np.asarray(power, float), (len(XY),))
-    instance(name + '_set', proto_brazier(), P, quat_z(r.uniform(0, 2 * math.pi, len(P))), None, C)
+    yaw = r.uniform(0, 2 * math.pi, len(P))
+    fires = instance(name + '_set', proto_brazier(), P, quat_z(yaw), None, C)
+    fires['fc_fires'] = [float(v) for q in np.c_[P, yaw] for v in q]                # (for whoever draws the flames)
     sm = instance(name + '_smoke', proto_brazier_smoke(), P, None, r.uniform(0.85, 1.15, len(P)), C)
     camera_only(sm)
     camera_only(proto_brazier_smoke())
@@ -1870,7 +1874,12 @@ def m_brazier_flame(name):
     b.link(b.maprange(heat, 0.0, 0.9, 0.42, 1.25), e.inputs['Strength'])
     tr = b.n('ShaderNodeBsdfTransparent', Color=(1, 1, 1))
     lp = b.n('ShaderNodeLightPath')
-    fac = b.math('MULTIPLY', b.math('SUBTRACT', 1.0, lp.outputs['Is Shadow Ray']), b.math('MULTIPLY', dens, 0.62))
+    # (render_film.py puts them out, and render/fires.py draws them: a fire is another one in every frame, and most frames are made from
+    # key frames a second apart)
+    lit = b.n('ShaderNodeValue')
+    lit.name = 'flames_on'
+    lit.outputs[0].default_value = 1.0
+    fac = b.math('MULTIPLY', b.math('MULTIPLY', b.math('SUBTRACT', 1.0, lp.outputs['Is Shadow Ray']), lit.outputs[0]), b.math('MULTIPLY', dens, 0.62))
     mix = b.n('ShaderNodeMixShader')
     b.link(env.veil(b, fac, smoke=False), mix.inputs[0])
     b.link(tr.outputs[0], mix.inputs[1])
@@ -1895,6 +1904,9 @@ def _smoke_line(b, u, t, tear=(0.12, 0.4, 0.48, 0.72), grow=0.16, die=1.15, most
     b.link(b.attr('fc_axis', out='Vector'), way.inputs[0])
     side = b.vmath('NORMALIZE', b.vmath('CROSS_PRODUCT', way.outputs[0], b.geom('Incoming')))
     s = b.vmath('DOT_PRODUCT', b.geom('Normal'), side, out=1)
+    # it climbs and drifts away, by a third of its own radius in a second: what is seen of it wanders along the plume, its shape stays.  (No
+    # faster: from one key frame of the film to the next a billow must not have got farther than it is long)
+    at, u = u, b.math('SUBTRACT', u, mats.frame_value(b, 0.015))
     # it swings from side to side as it goes, and each edge swells and thins in rolls of its own
     swing = b.math('MULTIPLY', b.math('SUBTRACT', b.noise(b.comb(b.math('MULTIPLY', u, 0.34), 0.0, seed), 1.0, 2, 0.5), 0.5), b.maprange(t, 0.0, 0.3, 0.3, 1.1))
     q = b.math('ADD', s, swing)
@@ -1902,7 +1914,8 @@ def _smoke_line(b, u, t, tear=(0.12, 0.4, 0.48, 0.72), grow=0.16, die=1.15, most
     width = b.maprange(lump, 0.3, 0.7, 0.42, 0.98)
     body = b.maprange(b.math('DIVIDE', b.math('ABSOLUTE', q), width), 0.25, 1.05, 1.0, 0.0, 'SMOOTHSTEP')
     # billows: about as long as wide near the flue, drawn out along the drift
-    long = b.math('MULTIPLY', u, b.maprange(t, 0.1, 0.8, 1.0, 0.42))
+    # (drawn out about the place where it is, not about its beginning: u runs on for as long as the film)
+    long = b.math('ADD', b.math('MULTIPLY', at, b.maprange(t, 0.1, 0.8, 1.0, 0.42)), b.math('SUBTRACT', u, at))
     roll = b.noise(b.comb(long, b.math('MULTIPLY', q, 1.15), seed), 1.45, 5, 0.6, dist=0.55)
     torn = b.maprange(roll, b.maprange(t, 0.0, 0.8, tear[0], tear[1]), b.maprange(t, 0.0, 0.8, tear[2], tear[3]), 0.0, 1.0, 'SMOOTHSTEP')
     rim = b.math('SUBTRACT', 1.0, b.math('POWER', b.math('ABSOLUTE', s), 5.0))

@@ -10,14 +10,16 @@ it is seen from there.  What one key frame could not see (behind a column, say) 
 are mixed for each frame of the film, with weights that change smoothly, which also evens out the grain of a render
 with few samples.  People who walk are cut out of the key frames first, soft edges and all.  Of each of their pixels it
 is known which point of whose body it shows, and so where that point is at any other moment of his stride: they are
-carried there by themselves and laid over the rest again, behind whatever stands before them.  Last, everything is blurred
-along its way across the picture for as long as the shutter of a film camera is open: half of the time.
+carried there by themselves and laid over the rest again, behind whatever stands before them.  So are the people near the camera
+who only stand there, sway a little and look about them.  The flames in the braziers are missing from the key frames; they are
+drawn here (fires.py), new for every frame.  Last, everything is blurred along its way across the picture for as long as the
+shutter of a film camera is open: half of the time.
 
 Where people walk near the camera, render_film.py --men has rendered the part of the picture round them more often than the whole
 of it.  They, and the lamplight that goes with them, are then taken from the nearest two of these, and all the rest as before.
 
 Needs numpy, OpenCV and Numba (pip install opencv-python-headless numba).  Reads what render_film.py --keys has written: f_####.png,
-z_####.exr (depth), i_####, a_####, r_####.exr (the walkers), walk_S##.npz, shots.json and camera.json; writes f_####.png for every
+z_####.exr (depth), i_####, a_####, r_####.exr (the walkers), walk_S##.npz (they and the fires), shots.json and camera.json; writes f_####.png for every
 frame (--pack: one all but lossless video for every shot instead, which takes a tenth of the room), and a shots.json for
 render/assemble.py.  --jobs frames are made at a time, from the same key frames; at 3840x2160 four of them take some 7 GB.
 """
@@ -36,7 +38,8 @@ import cv2
 import numpy as np
 
 import warp
-from keyframes import camera, near_people, nearness, part, read_exr
+from fires import Fires
+from keyframes import VEIL, camera, near_people, nearness, part, read_exr
 
 SHARP = 0.92                        # sharpness of every frame, of that of a key frame
 cv2.setNumThreads(1)
@@ -126,7 +129,9 @@ class Walks:
 
     def __init__(self, path, first):
         d = np.load(path)
+        self.fires = Fires(d['fire'], d['flames']) if 'fire' in d and len(d['fire']) else None
         self.first, self.mesh = first, d['mesh']
+        self.still = d['still'] if 'still' in d else np.zeros(len(self.mesh), bool)
         self.mat, self.weight = d['mat'].astype(np.float64), d['weight'].astype(np.float64)       # (walker, frame, ...)
         self.stride = [Stride(d[f'rest{i}'], d[f'pose{i}']) for i in range(int(self.mesh.max()) + 1)] if len(self.mesh) else []
 
@@ -187,9 +192,13 @@ class Key:
         if walks is not None:
             a, rest, who = (read_exr(os.path.join(folder, f'{c}_{f:04d}.exr')) for c in 'ari')
             who = np.rint(who).astype(np.int32)
+            who[who > VEIL - 100] = 0
             on = (a > 0.01) | (who > 0)
             if on.any():
-                self.free = there & (cv2.dilate(on.astype(np.uint8), square(3)) == 0)
+                # beside those who walk one pixel more is left out: the denoiser smears them as far as that.  (The shade at the feet of
+                # those who only stand there belongs to them wherever they are seen)
+                go = on & ~np.append(False, walks.still)[np.rint(cv2.dilate(who.astype(np.float32), square(3))).astype(np.int32)]
+                self.free = there & ~on & (cv2.dilate(go.astype(np.uint8), square(3)) == 0)
                 back = im.copy()
                 mend(back, self.free.astype(np.float32), ~self.free & there)
                 y, x = np.flatnonzero(on.any(1)), np.flatnonzero(on.any(0))
@@ -222,6 +231,7 @@ class Between:
         self.lock = threading.Lock()
         p = os.path.join(folder, f'walk_{name.split("_")[0]}.npz')
         self.walks = Walks(p, first) if os.path.exists(p) else None
+        self.fires = self.walks.fires if self.walks is not None else None
         if self.walks is not None and not len(self.walks.mesh):
             self.walks = None
         # the part of every key frame that is rendered more often: of a whole one, only while it is so both before and after
@@ -418,6 +428,10 @@ class Between:
                 see = soft(near[at] < 1.02 * men[2], 0.5)[..., None]
                 cover = men[1][..., None] * see
                 im[at] = im[at] * (1 - cover) + men[0] * see
+                front = near
+                if self.fires is not None:
+                    front = near.copy()
+                    front[at] = np.where(cover[..., 0] > 0.5, np.maximum(men[2], near[at]), near[at])
                 men = (men[3], cover, at)
         # carrying a picture over by fractions of a pixel softens it, and only the key frames themselves would be crisp: a pulse, three
         # times a second.  So every frame is brought to the same share of the sharpness that the key frames have
@@ -428,6 +442,9 @@ class Between:
             k = np.clip(0.5 * (goal - e) / (e1 - e), -0.9, 1.2)
         fine *= np.float32(k)
         im = np.clip(np.add(im, fine, out=im), 0, 1, out=im)
+        if self.fires is not None:
+            fire = self.fires(im, front if men is not None else near, self.cams[f], f)
+            near = np.maximum(near, fire)                    # (what the flames cover moves with them)
         im = self.blur(im, f, near, men) if self.shutter else im
         im = corners(im).on(im)
         return np.clip(im, 0, 1, out=im)
