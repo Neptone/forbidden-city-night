@@ -81,6 +81,7 @@ class Roof:
         self.ridge_h = ridge_h if ridge_h is not None else float(np.clip(0.08 * B, 0.32, 1.75))
         self.turn, self.spot = 0.0, None
         self.shelter = 0.0              # how far (m, in plan) an upper eave covers this roof, measured down from its top edge
+        self.slides = 0.0               # how often (per metre) the snow has slid off for a stride or two (the copings of walls)
 
     def far(self):
         """The same roof for a shot in which its rolls of tile are less than two pixels wide."""
@@ -450,6 +451,9 @@ class Roof:
         for _ in range(rg.poisson(uh / (40.0 if ends else 13.0))):
             wd, uc = rg.uniform(0.2, 0.9) * small, rg.uniform(-uh, uh)
             lo = np.where(np.abs(U - uc) < wd, np.maximum(lo, rg.uniform(0.1, 0.3) * small + steps(0.05 * small, 0.3, 0.8)), lo)
+        for _ in range(rg.poisson(self.slides * 2 * uh) if self.slides else 0):              # (from somewhere up the slope, now and then from the ridge)
+            wd, uc = rg.uniform(0.2, 1.0) ** 1.4, rg.uniform(-uh, uh)
+            lo = np.where(np.abs(U - uc + wave(0.05, 0.4, 1.2)) < wd, np.maximum(lo, rg.uniform(0.3, 1.15) * run + steps(0.05, 0.25, 0.8)), lo)
         # the hips: the snow runs in under the ridge tiles there
         if face in (0, 1):
             th = np.full(len(U), run)

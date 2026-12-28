@@ -118,7 +118,7 @@ def m_robe(name):
     m = new_mat(name)
     b = NB(m.node_tree)
     rnd = b.attr('pcol', 'INSTANCER', 'Fac')
-    col = b.ramp(rnd, [(0.0, (0.165, 0.0105, 0.0125)), (0.3, (0.12, 0.0085, 0.0115)), (0.45, (0.005, 0.043, 0.108)), (0.7, (0.004, 0.031, 0.076)),        # (with more red in it a fire close by bleaches it white)
+    col = b.ramp(rnd, [(0.0, (0.105, 0.0122, 0.0095)), (0.3, (0.078, 0.0095, 0.0082)), (0.45, (0.005, 0.043, 0.108)), (0.7, (0.004, 0.031, 0.076)),        # (with more red in it a fire close by bleaches it white)
                        (0.78, (0.026, 0.058, 0.036)), (0.9, (0.019, 0.042, 0.03)), (0.93, (0.02, 0.02, 0.026))])
     _gown(b, col, 0)
     return m
@@ -327,11 +327,11 @@ def m_hat_black(name):
     dusted with the evening's snow."""
     m = new_mat(name)
     b = NB(m.node_tree)
-    dusted, rough = _dust(b, (0.012, 0.012, 0.014), 0.46, thr=0.55, cover=0.6, scale=30.0)
+    dusted, rough = _dust(b, (0.0045, 0.0045, 0.0055), 0.6, thr=0.55, cover=0.42, scale=30.0)         # (woven: with the sheen of a lacquered box it was brass beside a fire)
     # (hats only: on the boots, which share this black, the flecks looked like a cow's hide)
     hat = b.math('GREATER_THAN', b.sep(b.attr('rest', 'GEOMETRY', 'Vector'))[2], 1.0)
     col = b.mixc(hat, (0.012, 0.012, 0.014), dusted)
-    b.out(b.principled(base=col, rough=b.mixf(hat, 0.78, rough)))           # (boots of black felt and greased hide, not lacquer)
+    b.out(b.principled(base=col, rough=b.mixf(hat, 0.78, rough), spec=b.mixf(hat, 0.25, 0.12)))           # (boots of black felt and greased hide, not lacquer)
     return m
 
 

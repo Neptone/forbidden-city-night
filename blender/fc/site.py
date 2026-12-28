@@ -10,7 +10,7 @@ import numpy as np
 import bpy
 from mathutils import Matrix, Vector
 from mathutils.geometry import tessellate_polygon
-from .core import MB, box, boxz, cyl, lathe, sweep, prism, xform, coll, T, rng, instance, quat_z
+from .core import MB, box, boxz, cyl, lathe, sweep, prism, xform, coll, T, rng, instance, quat_z, grid
 from . import parts, hall, roof as roofm, mats, dressing, banks as bankm, sculpt
 from .hall import Hall
 
@@ -102,6 +102,40 @@ def _coping_snow(mb, a, b, u, n, w, zt):
     f_[:, 0], f_[:, 1], f_[:, 2], f_[:, 3], f_[:, 4], f_[:, 5], f_[:, 6] = e[0], e[0] * 0.8, 0.2, 0.0, -0.2, -e[1] * 0.8, -e[1]
     uv = np.stack([np.repeat(s[:, None], 7, 1) + 0.26 * (seed % 9973), f_], -1).reshape(-1, 2)
     mb.add(V, F, UV=uv[np.array(F).ravel()], mat=SNOW_SLOT, smooth=True)
+
+
+def tiled_coping(mb, p0, p1, h, t):
+    """The little roof on a wall that the camera comes close to (slots: roof.roof_mats): rolls and eave tiles one by one on two courses
+    of moulded brick, a ridge of three courses, and tonight's snow as a slab that has slid off here and there."""
+    p0, p1 = np.array(p0, float), np.array(p1, float)
+    L = float(np.linalg.norm(p1 - p0))
+    M = T(*((p0 + p1) / 2), 0.0, math.atan2(p1[1] - p0[1], p1[0] - p0[0]))
+    for z0, z1, p in ((h - 0.15, h - 0.05, 0.09), (h - 0.05, h + 0.07, 0.2)):
+        boxz(mb, -L / 2 - p / 2, -t / 2 - p, z0, L / 2 + p / 2, t / 2 + p, z1, mat=roofm.S_RIDGE, M=M)
+    R = roofm.Roof('yingshan', L / 2 + 0.12, t / 2 + 0.42, h + 0.1, 0.3, s0=0.7, slopes=(0.78, 0.86, 0.95), scale=0.72, beasts=0)
+    R.at(M).slides = 0.09
+    R._surface(mb, M)
+    R._ribs(mb, M)
+    R.snow(mb, M)
+    z, e = float(R.ztop) - 0.09, L / 2 + 0.14
+    half = [(0.15, 0.0), (0.15, 0.08), (0.1, 0.1), (0.1, 0.2), (0.135, 0.215), (0.135, 0.255), (0.08, 0.27), (0.062, 0.315), (0.0, 0.34)]
+    sweep(mb, half + [(-s, u) for s, u in half[-2::-1]], [(-e, 0.0, z), (e, 0.0, z)], mat=roofm.S_RIDGE, caps=True, M=M)
+    # the ridge carries its own white back, blown off in places
+    r = rng(int(abs(p0[0]) * 71 + abs(p0[1]) * 13 + L * 37) % 99991)
+    x = np.linspace(-e, e, max(8, int(2 * e / 0.09)))
+
+    def wave(lo, hi):
+        return sum(np.sin(x * 2 * math.pi / r.uniform(lo, hi) + r.uniform(0, 6.3)) for _ in range(3)) / 3
+    k = 0.055 + 0.022 * wave(0.5, 2.0) + 0.02 * wave(2.0, 8.0)
+    for _ in range(r.poisson(2 * e / 7.0)):
+        k = k * np.clip((np.abs(x - r.uniform(-e, e)) - r.uniform(0.1, 0.55)) / 0.14, 0.0, 1.0)
+    k[0] = k[-1] = 0.0
+    q = np.linspace(0, math.pi, 9)
+    P = np.empty((len(x), 9, 3))
+    P[..., 0] = x[:, None]
+    P[..., 1] = (0.1 + 0.02 * wave(0.4, 1.6))[:, None] * np.clip(k / 0.03, 0.3, 1.0)[:, None] * np.cos(q)[None]
+    P[..., 2] = z + 0.318 + (k[:, None] + 0.02) * np.sin(q)[None] ** 0.6 - 0.03 * (k < 0.008)[:, None]
+    grid(mb, xform(P.reshape(-1, 3), M).reshape(P.shape), mat=roofm.S_BLANKET, UV=np.broadcast_to((0.5, 0.4), P.shape[:2] + (2,)), smooth=True)
 
 
 # the snow on the copings has its own slot in every mesh that holds walls (see wall_mats)
@@ -1072,18 +1106,23 @@ def tianyi(C):
                         parts._ball(mb, (0, 0, 0), (1.0, 1.0, 1.0), mat=GREEN if i % 2 else YELLOW, n=8, m=5,
                                     M=M @ T(xc + ex * (sw / 2 - 0.5 - 0.42 * math.cos(q)), sy * (st + 0.01), zc + ez * ((sh - 0.43 - 0.72) / 2 - 0.08 - 0.42 * math.sin(q))) @ Matrix.Diagonal((0.12, 0.05, 0.1, 1.0)))
     # the wall, two doors in its sides
-    wb = MB()
+    wb, cb = MB(), MB()
+
+    def wall(p, q, h, t, base=0.75):
+        red_wall(wb, p, q, h=h, t=t, base=base, coping=False)
+        tiled_coping(cb, p, q, h, t)
     for sx in (-1, 1):
-        red_wall(wb, (sx * (hx + 0.3), y), (sx * (hx + sw), y), h=sh, t=0.94, base=0.02)
-        red_wall(wb, (sx * (hx + sw), y), (sx * wx, y), h=3.1, t=0.8, base=0.75)
+        wall((sx * (hx + 0.3), y), (sx * (hx + sw), y), sh, 0.94, 0.02)
+        wall((sx * (hx + sw), y), (sx * wx, y), 3.1, 0.8)
         for a, b in ((y, 349.0), (351.4, y1)):
-            red_wall(wb, (sx * wx, a), (sx * wx, b), h=3.1, t=0.8, base=0.75)
+            wall((sx * wx, a), (sx * wx, b), 3.1, 0.8)
         boxz(wb, sx * wx - 0.4, 349.0, 2.35, sx * wx + 0.4, 351.4, 3.12, mat=0)
         for u in (349.0, 351.2):
             boxz(mb, sx * wx - 0.46, u, 0, sx * wx + 0.46, u + 0.2, 2.35, mat=WOOD)
         boxz(mb, sx * wx - 0.05, 349.2, 0.06, sx * wx + 0.05, 351.2, 2.35, mat=WOOD)
-    red_wall(wb, (-wx, y1), (wx, y1), h=3.1, t=0.8, base=0.75)
+    wall((-wx, y1), (wx, y1), 3.1, 0.8)
     wb.obj('Tianyi_walls', wall_mats(), C)
+    cb.obj('Tianyi_copings', roofm.roof_mats('y'), C)
     mb.obj('Tianyi_gate', M_mat(['brick_rubbed', 'marble', 'ridge_green', 'ridge_y', 'wall_red', 'gate_door', 'verm', 'snow']), C)
 
 

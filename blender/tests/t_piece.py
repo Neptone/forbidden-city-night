@@ -138,7 +138,14 @@ if piece == 'lantern':                        # palace lanterns at arm's length,
 if piece == 'wall':                           # courtyard walls under their snow: one across the picture, one running away from the camera
     from fc import site
     mb = core.MB()
-    site.red_wall(mb, (-26, -628), (14, -628), h=3.75, t=0.94)
+    if kw.get('fine'):                        # (the coping of walls that the camera comes close to)
+        site.red_wall(mb, (-26, -628), (14, -628), h=3.1, t=0.8, coping=False)
+        cb = core.MB()
+        site.tiled_coping(cb, (-26, -628), (14, -628), 3.1, 0.8)
+        cb.obj('coping', site.roofm.roof_mats('y'), C)
+        print('coping:', len(cb.V), 'parts')
+    else:
+        site.red_wall(mb, (-26, -628), (14, -628), h=3.75, t=0.94)
     site.red_wall(mb, (14, -640), (14, -560), h=5.0, t=1.4)
     mb.obj('wall', site.wall_mats(tile=kw.get('tile', 'y')), C)
 if piece == 'citywall':                       # eighty metres of the palace wall, its battlements to the north
