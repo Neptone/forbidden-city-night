@@ -374,8 +374,10 @@ def _footprints(b):
     uv = square(s[0], s[1])
     pic, on = there(uv)
     # (far off they are smaller than a pixel, and nothing but noise)
-    near = b.maprange(b.n('ShaderNodeCameraData').outputs['View Distance'], 45.0, 110.0, 1.0, 0.0)
+    near = b.maprange(b.n('ShaderNodeCameraData').outputs['View Distance'], 34.0, 90.0, 1.0, 0.0)
     on = b.math('MULTIPLY', on, near)
+    # (on a road beaten hard a boot goes in only half as far)
+    on = b.math('MULTIPLY', on, b.math('SUBTRACT', 1.0, b.math('MULTIPLY', _packed(b), 0.42)))
     h = b.math('MULTIPLY', b.math('SUBTRACT', b.sep(b.img(T('tread_hgt.png'), uv, colorspace='Non-Color'))[0], 0.75), on)
     # the shadow that the walls and rims throw into them: is there anything toward the moon that stands higher than its rays?
     from . import env

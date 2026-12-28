@@ -123,14 +123,15 @@ the next, and where the camera uncovers much at once `render_film.py` adds key f
 walk are cut out with soft edges; for each of their pixels it is known which point of the body it shows and how the
 stride moves it, so legs and hems swing as they would in a rendered frame. In a second, though, a stride shows sides of a
 walker that neither key frame has seen, and the lantern in his hand lights other snow. So `--men 8` renders the part of the
-picture round people near the camera every eighth frame as well (they take up a third of it in the shot behind the
-procession, and next to nothing elsewhere), and they, with the light about them, are taken from there. Those who stand near the
+picture round people near the camera every eighth frame as well - those who walk, and those who stand so near that they take up a
+good part of its height (a third of the picture in the shot behind the procession, and next to nothing elsewhere) - and they,
+with the light about them, are taken from there. Those who stand near the
 camera are not statues either: they sway, shift their weight and look about them (`fc/people.py`, `alive`), and are carried from
 key frame to key frame in the same way. A fire is another one in every frame, so key frames are rendered with the flames put out,
 and `render/fires.py` draws them into the finished frames, tube by tube along the same lines of sight as the material in the
 scene, and lets their light waver on what stands about them. Last, everything is smeared along its way for as long as a film
-camera's shutter is open (`--shutter 0.5`; 0 for none). `tests/t_between.py` compares such frames with really rendered ones: 32.8 dB
-in its small court, where a plain cross-fade reaches 23.1. `tests/t_fire.py` does the same for a brazier and the men about it (34 to 38 dB).
+camera's shutter is open (`--shutter 0.5`; 0 for none). `tests/t_between.py` compares such frames with really rendered ones: 33.3 dB
+in its small court, where a plain cross-fade reaches 23.1. `tests/t_fire.py` does the same for a brazier and the men about it (32.6 to 37 dB).
 
 `--shots S04,S05` renders single shots; `--frames 1200-1300` renders a range. A run that was cut short can be started
 again with the same command: finished frames are kept, and empty ones it left behind are rendered again after an hour
@@ -141,7 +142,8 @@ Every shot is rendered by a process of its own, from a copy of the scene strippe
 objects, single boot prints out of a quarter of a million, tiles and folds finer than a pixel): 7 to 10 GB of memory instead of
 more than 14. `--whole` keeps everything. A 4K picture would still not fit beside the scene
 in 16 GB, so without a GPU it is rendered in strips (`--strips`, three for 4K) whose raw layers go to disk; a last process,
-which knows nothing of the scene, joins and grades them (`render/strips.py`). `--keep-raw` keeps the layers, so that a changed
+which knows nothing of the scene, joins and grades them (`render/strips.py`; ten seconds for a 4K frame, the dark corners of the
+picture being blurred once and not for each). `--keep-raw` keeps the layers, so that a changed
 grade costs seconds a frame and no rendering. `assemble.py` adds a title and an end card and, at
 the start of each shot, a small caption with the place and the hour; `--no-titles` and `--no-captions` leave
 them out. `--grain 2.2` sets the film grain, `--size 3840x2160` scales the cut.

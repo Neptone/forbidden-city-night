@@ -205,7 +205,11 @@ def m_awning(name):
     pos = b.geom('Position')
     n = b.noise(pos, 2.2, 4, 0.65)
     col = b.mixc(1.0, b.attr('Col'), b.mixc(n, (0.55, 0.55, 0.55), (1.25, 1.2, 1.15)), 'MULTIPLY')
-    keep = b.maprange(b.math('ADD', b.noise(pos, 0.55, 4, 0.62), b.math('MULTIPLY', b.math('SUBTRACT', n, 0.5), 0.35)), 0.55, 0.68, 0.0, 1.0)
+    keep = b.maprange(b.math('ADD', b.noise(pos, 0.55, 4, 0.62), b.math('MULTIPLY', b.math('SUBTRACT', n, 0.5), 0.35)), 0.44, 0.55, 0.0, 1.0)
+    # (nearly half of each roof has snow on it again, and over the poles beneath the mats lie in dark folds: all bare and lit through
+    # alike the stalls were flat orange cards)
+    x_ = b.sep(b.coord('Object'))[0]
+    fold = b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', b.math('FRACT', b.math('MULTIPLY_ADD', x_, 1 / 1.05, 0.5)), 0.5)), 0.0, 0.16, 0.45, 1.0, 'SMOOTHSTEP')
     cloth = col
     col, rough, _ = mats._fresh(b, col, 0.85, up=(0.55, 0.8), scale=0.06, sheltered=False, extra=keep)
     # light through the weave: strongest over the lamp at the front, none in the back wall or through what snow is left
@@ -213,13 +217,14 @@ def m_awning(name):
     rnd = b.n('ShaderNodeObjectInfo').outputs['Random']
     near = b.math('MULTIPLY', b.maprange(obj[1], -2.0, 1.4, 1.0, 0.22), b.maprange(b.sep(b.geom('Normal'))[2], 0.3, 0.7, 0.12, 1.0))
     # (no two alike: here three lamps under it, there one, burning low)
-    near = b.math('MULTIPLY', b.math('MULTIPLY', near, b.maprange(b.math('POWER', rnd, 1.7), 0.0, 1.0, 0.16, 1.4)), b.maprange(obj[2], 1.75, 1.95, 0.0, 1.0))
+    near = b.math('MULTIPLY', b.math('MULTIPLY', near, b.maprange(b.math('POWER', rnd, 1.7), 0.0, 1.0, 0.1, 1.4)), b.maprange(obj[2], 1.75, 1.95, 0.0, 1.0))
+    near = b.math('MULTIPLY', near, fold)
     thin = b.mixc(1.0, b.mixc(0.35, cloth, (0.2, 0.15, 0.09)), (1.0, 0.46, 0.15), 'MULTIPLY')
     b.out(b.principled(base=col, rough=rough, emit=thin, emit_s=b.math('MULTIPLY', b.math('MULTIPLY', near, b.math('SUBTRACT', 1.0, b.math('MULTIPLY', keep, 0.85))), AWNING_GLOW)))
     return m
 
 
-AWNING_GLOW = 4.2
+AWNING_GLOW = 3.4
 
 
 mats.m_awning = m_awning
