@@ -443,7 +443,7 @@ class Roof:
             edge = run * (1 - rg.uniform(0.04, 0.11)) + wave(min(0.045 * run, 0.45), 6.0, 45.0) + steps(0.08 * small, 0.6, 2.6) + steps(0.009 * run, 3.0, 11.0)
         else:                                                       # scoured from a broad band under the ridge
             edge = run * (1 - rg.uniform(0.12, 0.24) * (0.4 + 0.6 * cosy)) + wave(min(0.06 * run, 0.7), 6.0, 50.0) + steps(0.1 * small, 0.6, 3.0) + steps(0.014 * run, 2.5, 12.0)
-        if own.random() < 0.09 and 1.5 < run < 9.0 and self.shelter <= 0.4 and self.sc < 0.7:
+        if own.random() < 0.2 and 1.5 < run < 9.0 and self.shelter <= 0.4 and self.sc < 0.7:
             # a room with a fire in it (never a gate or a great hall): over that room, and no farther along the roof, little is left but in the channels
             uc, wd = own.uniform(-0.75, 0.75) * uh, own.uniform(2.0, 5.0)
             dip = np.clip((np.abs(U - uc) + wave(0.35, 1.5, 6.0) - wd) / 1.6, 0.0, 1.0)
@@ -455,7 +455,8 @@ class Roof:
         lo = np.clip(0.11 * small + wave(0.05 * small, 2.5, 13.0) + steps(0.03 * small, 0.5, 2.8), 0.03 * small, 0.3 * small)
         lo = np.where(wave(1.0, 7.0, 30.0) > (0.5 if lee > 0 else 0.75), 0.0, lo)
         # and here and there a slab has gone, over the warm rooms above all: broad, broken off straight across, with the rows bare below it
-        for _ in range(rg.poisson(uh / (40.0 if ends else 8.5 if lee > 0 else 14.0)) if run > 1.5 else 0):
+        # (none on the short slopes at the ends: one bare scrap beside the corner shone there like a splinter of brass)
+        for _ in range(rg.poisson(0.0 if ends else uh / (8.5 if lee > 0 else 14.0)) if run > 1.5 else 0):
             wd, uc, up_ = rg.uniform(0.35, 1.7) * small, rg.uniform(-uh, uh), min(rg.uniform(0.25, 1.15) * small, 0.3 * run)
             inside = np.abs(U - uc + wave(0.05, 0.4, 1.2)) < wd
             # (broken off in an uneven bow, higher in the middle than at its ends: ruled straight across it looked sawn out)

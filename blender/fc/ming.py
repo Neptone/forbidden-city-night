@@ -206,7 +206,7 @@ def guard_huts(C):
              lod=1).build(C)
     # a lantern by each door
     L = np.array([(x + 1.9 * math.cos(rz) + 2.9 * math.sin(rz), y + 1.9 * math.sin(rz) - 2.9 * math.cos(rz), 2.9) for (x, y, rz) in P])
-    dressing.hang('Hongpu_lan', L, C, 'shadeng', 'red', 0.7, seed=37, power=26.0)
+    dressing.hang('Hongpu_lan', L, C, 'shadeng', 'red', 0.7, seed=37, power=12.0, gain=-0.35)
     return P
 
 
@@ -257,9 +257,10 @@ def footpaths():
         way([(sx * 218, -1198), (sx * 120, -1176), (sx * 74.5, -1160), (sx * 74.0, -1141), (sx * 66, -1132), (sx * 30, -1132.5)], 0.8, 0.42, 0.6)
         way([(sx * 9.0, -1205), (sx * 40, -1192), (sx * 78, -1188)], 0.7, 0.36, 0.8)
         # 午門 side openings - side bridges - 皇極門 flank gates; and across to 會極門 / 歸極門
-        way([(sx * 13, -469), (sx * 16, -430), (sx * 21, -388), (sx * 23.6, -370), (sx * 23.6, -354), (sx * 21, -322)], 1.0, 0.5)
-        way([(sx * 16, -432), (sx * 48, -402), (sx * 79, -392)], 0.8, 0.45)
-        way([(sx * 22, -345), (sx * 50, -322), (sx * 72, -309)], 0.8, 0.45)
+        # (broad and loose, a score of men each in a line of his own: beaten to one even band, from over the gate these were two cracks in a plate)
+        way([(sx * 13, -469), (sx * 16, -430), (sx * 21, -388), (sx * 23.6, -370), (sx * 23.6, -354), (sx * 21, -322)], 1.75, 0.43)
+        way([(sx * 16, -432), (sx * 48, -402), (sx * 79, -392)], 1.5, 0.36)
+        way([(sx * 22, -345), (sx * 50, -322), (sx * 72, -309)], 1.4, 0.36)
         # 會極門 - 文華門 - 東華門, and the mirror in the west
         way([(sx * 93, -392), (sx * 112, -388), (sx * 128, -368), (sx * 150, -342), (sx * 190, -340), (sx * 222, -339), (sx * 300, -337), (sx * 362, -335)], 1.1, 0.5)
         way([(sx * 222, -339), (sx * 222, -331)], 1.0, 0.45)
@@ -275,11 +276,15 @@ def footpaths():
         # galleries (a crossing square to the axis would read as a ruled line from the gate)
         if sx > 0:
             # (few and plain: seen from the air a court full of wandering lines is a cracked plate)
-            way([(18.5, -273), (22.5, -240), (27.0, -196), (31.6, -155)], 1.15, 0.43, 0.6, loose=1.5)
-            way([(27, -190), (56, -152), (90, -106)], 0.7, 0.36, 0.7, loose=2.0)
+            way([(18.5, -273), (22.5, -240), (27.0, -196), (31.6, -155)], 1.9, 0.42, 0.6, loose=1.5)
+            way([(27, -190), (56, -152), (90, -106)], 1.2, 0.33, 0.7, loose=2.0)
         else:
-            way([(-18.5, -273), (-20, -240), (-27.5, -200), (-30.4, -155)], 1.15, 0.43, 0.7, loose=1.5)
-            way([(-25, -213), (-58, -164), (-92, -106)], 0.7, 0.36, 0.8, loose=2.0)
+            way([(-18.5, -273), (-20, -240), (-27.5, -200), (-30.4, -155)], 1.9, 0.43, 0.7, loose=1.5)
+            way([(-25, -213), (-58, -164), (-92, -106)], 1.2, 0.33, 0.8, loose=2.0)
+            # (the watch on its round: from the foot of the west stairs along the terrace to the men by the great steps, and slantwise back to the way)
+            way([(-61, -158.5), (-44, -157.6), (-30.8, -156.2), (-20, -157.8), (-9.2, -157.4)], 0.8, 0.4, 0.5)
+            way([(-30.6, -156.0), (-22, -165.0), (-12.5, -181.0), (-6.6, -201.0)], 1.0, 0.38, 0.6, loose=1.0)
+            way([(-36, -166.0), (-33.4, -160.5), (-30.6, -156.0)], 0.6, 0.4, 0.4)
         # round the great halls on the terrace: from the porch down the side of each and off by the north stairs
         way([(sx * 24, -114), (sx * 38, -108), (sx * 37.5, -72), (sx * 28, -54), (sx * 27.5, -8), (sx * 31, 16), (sx * 9, 21.5)], 0.7, 0.42, 0.5)
         # along the front of the porch, from the head of the side stairs to the swept apron, and the guards' beat

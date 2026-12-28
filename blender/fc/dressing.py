@@ -270,7 +270,7 @@ def light_rig(name, P, coll_, color=(1.0, 0.4, 0.18), power=120.0, radius=0.25, 
     return par
 
 
-def framed(L, n=6, dark=0.5, under=0.72):
+def framed(L, n=6, dark=0.62, under=0.4):
     """The lantern's own shadow: the n posts of its frame stand between the candle and the world, and its floor under it.  (Drawn
     into the light itself, by direction: the frame's mesh, a hand from a source as wide as the silk, threw nothing but blots.)"""
     try:
@@ -304,7 +304,7 @@ def framed(L, n=6, dark=0.5, under=0.72):
     off = m('MULTIPLY', m('ABSOLUTE', m('SUBTRACT', turn, 0.5)), 360.0 / n)                 # degrees from the nearest post
     post = ramp(off, 1.6, 5.6, 1.0 - dark, 1.0)
     out, em = N.new('ShaderNodeOutputLight'), N.new('ShaderNodeEmission')
-    nt.links.new(m('MULTIPLY', post, ramp(s.outputs[2], -0.93, -0.8, under, 1.0)), em.inputs['Strength'])
+    nt.links.new(m('MULTIPLY', post, ramp(s.outputs[2], -0.94, -0.76, under, 1.0)), em.inputs['Strength'])
     nt.links.new(em.outputs[0], out.inputs[0])
 
 

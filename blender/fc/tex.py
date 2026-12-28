@@ -581,13 +581,26 @@ def gate_door_texture(W=1024, H=2048, rows=9, cols=9):
             col[s] = mix(GOLD_D, GOLD, hh[s])
             hgt[s] = 0.5 + 0.5 * hh[s]
     # 铺首 (knocker) near the inner edge at mid height
-    cx, cy = W * 0.86, H * 0.53
-    r = np.hypot(x - cx, y - cy)
-    k = r < W * 0.075
-    col[k] = GOLD
-    hgt[k] = 0.9
-    ring = np.abs(np.hypot(x - cx, y - (cy + W * 0.1)) - W * 0.06) < W * 0.008
-    col[ring] = GOLD
+    # - the mask of a beast, a foot across, its curls round the edge, a ring hanging from its teeth: bronze, the gilding left on what stands out
+    cx, cy, R = W * 0.86, H * 0.548, W * 0.058
+    X, Y_ = (x - cx) / R, (y - cy) / R
+    th, rr, ax = np.arctan2(Y_, X), np.hypot(X, Y_ * 0.93), np.abs(X)
+    curls = np.cos(11 * th + math.pi / 2)
+    edge = 1.0 + 0.085 * curls
+    bump = lambda dx, dy, s: np.exp(-(dx * dx + dy * dy) / (s * s))
+    f = 0.42 * np.sqrt(np.clip(1 - (rr / edge) ** 2, 0, 1)) + 0.1 * np.clip(rr - 0.7, 0, 1) * (1 + curls) * 3
+    f += 0.4 * bump(ax - 0.36, Y_ + 0.17, 0.12) + 0.34 * bump(X / 1.5, Y_ - 0.17, 0.17)                          # eyes, nose,
+    f += 0.32 * np.exp(-((np.hypot(ax - 0.36, Y_ + 0.05) - 0.36) / 0.085) ** 2) * (Y_ < -0.16)                      # brows,
+    f -= 0.42 * np.exp(-((np.hypot(ax - 0.36, Y_ + 0.17) - 0.21) / 0.05) ** 2) * (Y_ > -0.36)                       # the hollows round the eyes,
+    f -= 0.55 * np.exp(-((Y_ - 0.52 + 0.3 * X * X) / 0.1) ** 2) * (ax < 0.58)                                       # the mouth
+    f -= 0.2 * np.exp(-((rr - 0.72) / 0.045) ** 2)
+    k = rr < edge
+    f = np.clip(f, 0.0, 1.0)
+    col[k] = mix(GOLD_D * 0.22, GOLD * 0.92, np.clip(1.5 * f - 0.12, 0, 1))[k]
+    hgt[k] = 0.55 + 0.45 * f[k]
+    q = (np.hypot(x - cx, y - (cy + 1.42 * R)) - 0.86 * R) / (0.13 * R)
+    ring = np.abs(q) < 1
+    col[ring] = mix(GOLD_D * 0.45, GOLD, np.sqrt(np.clip(1 - q ** 2, 0, 1)))[ring]
     hgt[ring] = 1.0
     col *= (0.85 + 0.3 * fbm(H, W, 11, 5, 4))[..., None]
     return col, hgt * 255

@@ -184,12 +184,13 @@ def trample(w, h):
             t = np.clip(((gx - a[0]) * v[0] + (gy - a[1]) * v[1]) / max(float(v @ v), 1e-6), 0, 1)
             box = near[m0 - j0:m1 - j0, k0 - i0:k1 - i0]
             np.minimum(box, np.hypot(gx - (a[0] + t * v[0]), gy - (a[1] + t * v[1])), out=box)
-        if run[0][0] == 'line' and wt < 0.7:
+        if run[0][0] == 'line' and wt < 0.66:
             # (a way that a few have gone: its strands part and meet again, it narrows and spreads, and here and there is half blown over.  Of one
             # width and one grey from end to end it was, from the air, a crack in the court)
             box = (slice(j0, j1), slice(i0, i1))
             near = np.abs(near - np.clip(apart[box] * 1.8 - 0.75, 0, 1) * min(0.8, 1.1 * rad))
-            wt = wt * (0.3 + 1.0 * kept[box])
+            # (it is their boot prints that show it, fc.tracks, a dozen lines of them side by side; the snow between those is hardly dulled)
+            wt = wt * (0.38 + 0.36 * kept[box])
             rad = rad * (0.7 + 0.75 * wide[box])
         acc[j0:j1, i0:i1] = 1 - (1 - acc[j0:j1, i0:i1]) * (1 - np.clip(wt * np.clip(1.5 - near / rad, 0, 1), 0, 1))
     return blur(acc, 0.35 / RES)

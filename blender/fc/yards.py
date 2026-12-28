@@ -1114,7 +1114,7 @@ def live(K):
     buildings to the gate, and from each gate to the lane.  Where the ways of several join, the path is broader and
     beaten down; before a hall nobody uses the snow lies clean.  Some windows that were dark have a lamp in them."""
     from . import ming
-    r = rng(211)
+    r, rs = rng(211), rng(212)
     ends = []                                                     # (outside the gate, how much used)
     for Y in K.Y:
         x0, y0, x1, y1 = Y.x0, Y.y0, Y.x1, Y.y1
@@ -1219,6 +1219,12 @@ def live(K):
             K.way([p, q], hw=hw_)
         for i_, (p, q, hw_) in enumerate(clean):
             K.ridges(p, q, hw_, E, [e for j_, e in enumerate(clean + front) if j_ != i_])
+        # and in one yard of three somebody still has a fire: a stove pipe out under the eave, a thread of smoke over the roof
+        if tot > 0.8 and rs.random() < 0.36:
+            h = solid[int(rs.integers(0, len(solid)))]
+            if h['kind'] in ('room', 'row', 'hall', 'rear', 'side', 'shed'):
+                e = rs.uniform(-0.36, 0.36) * h['w']
+                K.smoke.append((h['x'] + e * math.cos(h['rz']), h['y'] + e * math.sin(h['rz']), 5.2))
         # a lantern left burning at the door most used
         if tot > 0.8 and r.random() < 0.6:
             k = 1 + int(np.argmax(np.where(np.isfinite(far[1:nd]), use[1:nd], -1.0)))
@@ -1226,9 +1232,10 @@ def live(K):
             v = h['d'] / 2 + 0.75
             K.lamps.append((h['x'] + v * math.sin(h['rz']) + r.uniform(-1.5, 1.5) * math.cos(h['rz']), h['y'] - v * math.cos(h['rz']) + r.uniform(-1.5, 1.5) * math.sin(h['rz']), 3.05))
         for (a, b), t in T_.items():
-            K.walk([N[a], N[b]], hw=min(1.05, 0.32 + 0.3 * t ** 0.6), w=min(0.9, 0.3 + 0.32 * t ** 0.6), wander=0.3, step=4.0)
+            # (above two thirds it is trodden hard, fc.snowmap.trample: the way of a household, between doors and gate many times a day)
+            K.walk([N[a], N[b]], hw=min(1.05, 0.32 + 0.3 * t ** 0.6), w=min(0.92, 0.52 + 0.28 * t ** 0.6), wander=0.3, step=4.0)
         if Y.gate and tot > 0:
-            K.walk([Y.pt(Y.gu, 2.8), Y.pt(Y.gu, -3.2)], hw=min(1.2, 0.4 + 0.3 * tot ** 0.5), w=min(0.92, 0.38 + 0.3 * tot ** 0.5), wander=0.1, step=3.0)
+            K.walk([Y.pt(Y.gu, 2.8), Y.pt(Y.gu, -3.2)], hw=min(1.2, 0.4 + 0.3 * tot ** 0.5), w=min(0.94, 0.56 + 0.24 * tot ** 0.5), wander=0.1, step=3.0)
             ends.append((*Y.pt(Y.gu, -3.2), tot))
         # odds and ends: snow shovelled into a heap or two by the gate, a pair of water vats before a chief hall
         u_ = Y.gu + float(r.choice([-1, 1])) * r.uniform(3.2, 5.0)
@@ -1284,7 +1291,7 @@ def live(K):
         free = c[~_blocked(np.repeat(Q[k][None], len(c), 0), L[c], R)]
         if len(free):
             t = ends[k][2]
-            K.walk([Q[k], L[free[0]]], hw=min(1.1, 0.4 + 0.25 * t ** 0.5), w=min(0.85, 0.36 + 0.24 * t ** 0.5), wander=0.4, step=5.0)
+            K.walk([Q[k], L[free[0]]], hw=min(1.1, 0.4 + 0.25 * t ** 0.5), w=min(0.9, 0.52 + 0.22 * t ** 0.5), wander=0.4, step=5.0)
             L = np.vstack([L, Q[k]])
             joined += 1
     print(f'[yards] {len(K.Y)} yards lived in, {joined} of {len(ends)} gates joined to the lanes, {len(K.foot)} lengths of path')
@@ -1303,11 +1310,14 @@ def build(C):
     doors_along_the_wall(K)
     east(K)
     west(K)
-    # late fires: the great kitchen, the dowagers' and the heir's cooks, the guards along the west wall
-    dressing.plumes('Palace_smoke', K.smoke + [(-318, 30, 7.0), (206, -186, 6.5), (-352, 148, 5.6), (-352, -62, 5.6), (176, 344, 6.0)], C, seed=8)
     K.foot0 = [f for f in K.foot if min(max(Y.x0 - f[1], f[1] - Y.x1, Y.y0 - f[2], f[2] - Y.y1) for Y in K.Y) > 0]       # (paths laid outside the yards)
+    late = list(K.smoke)
+    K.smoke = []
     live(K)
     K.finish()
+    # late fires: the great kitchen, the dowagers' and the heir's cooks, the guards along the west wall; and the stoves of the rooms
+    dressing.plumes('Palace_smoke', late + [(-318, 30, 7.0), (206, -186, 6.5), (-352, 148, 5.6), (-352, -62, 5.6), (176, 344, 6.0)], C, seed=8)
+    dressing.plumes('Stove_smoke', K.smoke, C, scale=(0.34, 0.6), seed=9)
     FOOT[:] = K.foot
     print(f'[yards] halls {K.n}, trees {sum(len(v) for v in K.T.values())}, lamps {len(K.lamps)}')
     return K

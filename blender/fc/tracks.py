@@ -35,10 +35,15 @@ def m_snow_print(name):
     lie = b.vmath('NORMALIZE', b.mixc(level, b.geom('Normal'), (0.0, 0.0, 1.0)))
     # (a hole some 10 cm deep in truth: less sky reaches its floor, and what does has gone through snow and is bluer.  Any
     # darker than this and a track across a white court is a smear of soot)
-    # (and from the air, where no single print is made out, a trail is only a duller white: as dark as its deepest dents it would be a crack)
+    # (and from the air, where no single print is made out, a trail is a duller white: as dark as its deepest dents it would be a crack.  It is
+    # the many lines side by side, each its own way, that make it a trail there, not the darkness of any)
     dist = b.N.new('ShaderNodeCameraData').outputs['View Distance']
-    k = b.mixf(deep, 1.0, b.mixf(b.maprange(dist, 30.0, 110.0, 0.0, 1.0), b.mixf(b.maprange(dist, 8.0, 30.0, 0.0, 1.0), 0.7, 0.8), 0.93))
-    c = b.mixc(1.0, c, b.comb(b.math('MULTIPLY', k, b.mixf(deep, 1.0, 0.94)), k, b.math('MULTIPLY', k, b.mixf(deep, 1.0, 1.07))), 'MULTIPLY')
+    k = b.mixf(deep, 1.0, b.mixf(b.maprange(dist, 40.0, 140.0, 0.0, 1.0), b.mixf(b.maprange(dist, 8.0, 40.0, 0.0, 1.0), 0.6, 0.58), 0.62))
+    # (on snow already packed grey by hundreds the prints are shallow, and their floors no bluer than the rest)
+    pk = mats._packed(b)
+    k = b.mixf(b.math('MULTIPLY', pk, 0.45), k, 1.0)
+    dp = b.math('MULTIPLY', deep, b.math('SUBTRACT', 1.0, pk))
+    c = b.mixc(1.0, c, b.comb(b.math('MULTIPLY', k, b.mixf(dp, 1.0, 0.94)), k, b.math('MULTIPLY', k, b.mixf(dp, 1.0, 1.07))), 'MULTIPLY')
     rough = b.mixf(deep, rough, 0.8)
     cw, cn = mats._sparkle(b, sm)
     kw = {} if cn is None else {'Coat Normal': cn}
@@ -370,6 +375,59 @@ def along(P, off, r, step=STEP, amp=0.1, home=False, back=False):
     return Q
 
 
+NMARK = 6
+
+
+def _mark(k):
+    """What a boot that comes out of the snow leaves on swept stone: a sole of trodden snow a few millimetres thick, whole at the first
+    step (k = 0) and only a scrap or two of it by the sixth."""
+    name = f'P_mark_{k}'
+    ob = bpy.data.objects.get(name)
+    if ob is not None:
+        return ob
+    r = rng(910 + k)
+    nx, ny = 23, 45
+    x, y = np.meshgrid(np.linspace(-0.075, 0.075, nx), np.linspace(-0.16, 0.17, ny), indexing='ij')
+    d = _sole(x, y, 0.0, 0.0, 0.0) + 0.005 * _value_noise(x + 3, y + 3, r, 0.04)
+    n = 0.62 * _value_noise(x + 7, y + 7, r, 0.055) + 0.38 * _value_noise(x + 11, y + 5, r, 0.02)
+    # (it stays longest under the edge of the sole and the heel, where the weight pressed it)
+    on = n + 0.35 * np.exp(-((d + 0.014) / 0.012) ** 2) - (-0.75, -0.35, -0.12, 0.06, 0.2, 0.34)[k]
+    z = 0.0015 + 0.006 * _soft(on * 1.8) * _soft(-d / 0.02) * (1 + 0.5 * n)
+    keep = (d < 0.004) & (on > 0)
+    f = keep[:-1, :-1] & keep[1:, :-1] & keep[1:, 1:] & keep[:-1, 1:]
+    i, j = np.nonzero(f)
+    V = np.stack([x, y, z], -1).reshape(-1, 3)
+    F = np.stack([i * ny + j, (i + 1) * ny + j, (i + 1) * ny + j + 1, i * ny + j + 1], 1)
+    used, F = np.unique(F, return_inverse=True)
+    mb = MB()
+    mb.add([tuple(v) for v in V[used]], [tuple(int(a) for a in q) for q in F.reshape(-1, 4)], mat=0, smooth=True)
+    return mb.obj(name, [mats.mat('snow_drift')], proto_coll())
+
+
+def marks(name, ways, C, seed=31, z=0.034):
+    """Boot marks of snow on a swept way, for everybody who has crossed it: ways = [(points across, how many went)].  Every line starts
+    whole at its first point and is gone a dozen steps on."""
+    from .core import instance
+    r = rng(seed)
+    by = [[] for _ in range(NMARK)]
+    for P, n in ways:
+        for _ in range(n):
+            q = along(np.asarray(P, float), r.normal(0, 0.7), r, step=r.uniform(0.5, 0.62), back=bool(r.random() < 0.4))
+            wet = r.uniform(0.7, 1.5)                               # (how much of it had balled under his heels)
+            for i, (x, y, a, _) in enumerate(q):
+                k = int(i / (2.1 * wet) + r.uniform(0, 0.9))
+                if k < NMARK:
+                    by[k].append((x, y, z, a))
+    n = 0
+    for k, Q in enumerate(by):
+        if Q:
+            Q = np.array(Q)
+            S = np.c_[r.choice([-1.0, 1.0], len(Q)) * r.uniform(0.94, 1.08, len(Q)), r.uniform(0.94, 1.08, len(Q)), r.uniform(0.7, 1.3, len(Q))]
+            instance(f'{name}_{k}', _mark(k), Q[:, :3], quat_z(Q[:, 3]), S, C)
+            n += len(Q)
+    return n
+
+
 def footfall_prints(r):
     """Prints for everything in FOOTFALL that is not already printed man by man."""
     from . import people
@@ -377,10 +435,11 @@ def footfall_prints(r):
     for P, hw, w in runs():
         # (every walker keeps his own line from one end to the other: laid length by length, the prints were a grey smear)
         beaten = w >= BEATEN and hw >= 0.5
-        n = int(np.clip(round((3.2 if beaten else 6.5) * w * hw + r.uniform(-0.3, 0.3)), 1, 8))
+        n = int(np.clip(round((5.0 if beaten else 24.0) * w * hw + r.uniform(-0.5, 0.5)), 1, 26))
         t = np.r_[0.0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]
         for _ in range(n):
-            off = r.normal(0, (0.62 if n > 1 else 0.2) * hw)
+            # (most of them within the way, but every third where the snow was still whole beside it)
+            off = r.normal(0, (0.55 if n > 1 else 0.2) * hw) if beaten or r.random() < 0.7 else r.normal(0, 1.5 * hw)
             Q = P
             if n > 2 and t[-1] > 25 and r.random() < 0.35:              # one who joined the others or left them on the way
                 a, b_ = sorted(r.uniform(0, t[-1], 2))

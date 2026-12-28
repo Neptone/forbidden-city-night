@@ -327,6 +327,19 @@ def _trample(b):
     return b._tr
 
 
+def _packed(b):
+    """Where so many have gone that the layer is trodden down hard: packed snow, a hand lower than the loose snow beside it, with a ragged
+    edge between them.  (Fading out softly to either side, a road trodden from a gate was only a shadow on the court.)"""
+    if not hasattr(b, '_pk'):
+        _snow_field(b)
+        pos = b.geom('Position')
+        v = b.math('ADD', b._foot, b.math('MULTIPLY', b.math('SUBTRACT', b.noise(pos, 0.7, 4, 0.62), 0.5), 0.5))
+        v = b.math('ADD', v, b.math('MULTIPLY', b.math('SUBTRACT', b.noise(pos, 4.5, 3, 0.6), 0.5), 0.2))
+        # (only on a road, or where groups have stood: where a few had passed it left single dark flakes lying about the court)
+        b._pk = b.math('MULTIPLY', b.maprange(v, 0.5, 0.57, 0.0, 1.0, 'SMOOTHSTEP'), b.maprange(b._foot, 0.42, 0.47, 0.0, 1.0))
+    return b._pk
+
+
 def _footprints(b):
     """Boot prints pressed into the trodden snow: oval dimples ~0.3 m long, each revealed only
     once the trampling at that spot passes its own random threshold - so the edge of a trodden
@@ -411,8 +424,8 @@ def _snow_normal(b, m, nrm=None, amp=1.0, joint=None, trample=False, base=None):
     # (the front no steeper than loose snow lies, and the crests in slow curves: sharp and wriggling they were white hairs strewn over the court)
     tooth = b.math('MINIMUM', b.math('DIVIDE', ph, 0.66), b.math('DIVIDE', b.math('SUBTRACT', 1.0, ph), 0.34))
     crest = b.maprange(b.noise(b.comb(b.math('MULTIPLY', al, 1.4), b.math('MULTIPLY', ac, 0.55), 7.0), 0.13, 3, 0.55), 0.38, 0.6, 0.0, 1.0, 'SMOOTHSTEP')
-    # (from the air, all at once, they are the strokes of a brush: there half of them will do)
-    crest = b.math('MULTIPLY', crest, b.maprange(b.n('ShaderNodeCameraData').outputs['View Distance'], 70.0, 260.0, 0.85, 0.36))
+    # (from the air, all at once, they are the strokes of a brush, or the grain of a plank: there only a trace of them)
+    crest = b.math('MULTIPLY', crest, b.maprange(b.n('ShaderNodeCameraData').outputs['View Distance'], 25.0, 110.0, 0.85, 0.16))
     h = b.math('ADD', h, b.math('MULTIPLY', b.maprange(tooth, 0.0, 1.0, 0.0, 1.0, 'SMOOTHSTEP'), crest))
     # and on them, in patches, the small ripple the wind combs into the last dry powder: crests a hand or two apart across the wind,
     # finger-high at most, that fork and die out; lost to the eye thirty paces off
@@ -433,6 +446,7 @@ def _snow_normal(b, m, nrm=None, amp=1.0, joint=None, trample=False, base=None):
         many = b.maprange(_trample(b), 0.36, 0.72, 0.0, 1.0, 'SMOOTHSTEP')
         lumps = b.math('ADD', b.maprange(b.noise(pos, 3.4, 3, 0.55, dist=0.12), 0.32, 0.68, 0.0, 1.0, 'SMOOTHSTEP'), b.math('MULTIPLY', b.noise(pos, 9.0, 3, 0.55), 0.3))
         sn = b.bump(b.math('MULTIPLY', lumps, many), 0.45, 0.034, normal=sn)
+        sn = b.bump(b.math('SUBTRACT', 1.0, _packed(b)), 0.6, 0.07, normal=sn)              # (the step down onto the packed snow)
     if nrm is None:
         nrm = b.geom('Normal') if base is None else base
     return b.vmath('NORMALIZE', b.mixc(m, nrm, sn))
@@ -477,9 +491,11 @@ def _fresh(b, col, rough, up=(0.7, 0.9), holes=0.0, scale=0.3, joint=None, joint
     # sheet of grey card)
     big = b.noise(pos, 0.04, 3, 0.5)
     xy = b.sep(pos)
-    wind = b.noise(b.comb(b.math('MULTIPLY', b.math('SUBTRACT', xy[0], xy[1]), 0.026), b.math('MULTIPLY', b.math('ADD', xy[0], xy[1]), 0.17), 0.0), 1.0, 4, 0.55, dist=0.4)
+    # (in slow bends, as it goes round the halls: dead parallel over a whole court they were the marks of a brush)
+    bend = b.math('MULTIPLY', b.math('SUBTRACT', b.noise(pos, 0.0105, 2, 0.45), 0.5), 13.0)
+    wind = b.noise(b.comb(b.math('MULTIPLY', b.math('SUBTRACT', xy[0], xy[1]), 0.026), b.math('ADD', b.math('MULTIPLY', b.math('ADD', xy[0], xy[1]), 0.17), bend), 0.0), 1.0, 4, 0.55, dist=0.4)
     k = b.math('MULTIPLY', b.maprange(big, 0.3, 0.7, 0.88, 1.0), b.maprange(n2, 0.2, 0.8, 0.93, 1.0))
-    k = b.math('MULTIPLY', k, b.maprange(wind, 0.36, 0.64, 0.86, 1.0, 'SMOOTHSTEP'))
+    k = b.math('MULTIPLY', k, b.maprange(wind, 0.36, 0.64, 0.89, 1.0, 'SMOOTHSTEP'))
     k = b.math('MULTIPLY', k, gain)
     if lip is not None:
         k = b.math('MULTIPLY', k, lip)
@@ -511,9 +527,12 @@ def _fresh(b, col, rough, up=(0.7, 0.9), holes=0.0, scale=0.3, joint=None, joint
         # each print a shallow dimple of packed snow, only a little greyer than the crust round it -
         # a lane of prints, not a dark band
         sc = b.mixc(b.math('MULTIPLY', fp, b.maprange(trc, 0.2, 0.7, 0.42, 0.2)), sc, b.mixc(b.maprange(n2, 0.3, 0.7, 0.0, 1.0), (0.52, 0.54, 0.58), (0.62, 0.64, 0.68)))
-        m = b.math('MULTIPLY', m, b.math('SUBTRACT', 1.0, b.math('MULTIPLY', b.maprange(tr, 0.8, 1.0, 0.0, 0.6),
+        # and packed hard by many it is a greyer, duller thing altogether, mottled with what fell from their boots
+        pk = _packed(b)
+        sc = b.mixc(b.math('MULTIPLY', pk, b.maprange(churn, 0.3, 0.7, 0.28, 0.54)), sc, b.mixc(1.0, sc, (0.63, 0.635, 0.645), 'MULTIPLY'))
+        m = b.math('MULTIPLY', m, b.math('SUBTRACT', 1.0, b.math('MULTIPLY', b.maprange(tr, 0.9, 1.0, 0.0, 0.3),
                                                                   b.maprange(n1, 0.45, 0.6, 0.9, 0.0))))
-        wet = b.maprange(b.math('ADD', trc, b.math('MULTIPLY', b.math('SUBTRACT', n1, 0.5), 0.3)), 1.0, 1.15, 0.0, 1.0)
+        wet = b.maprange(b.math('ADD', trc, b.math('MULTIPLY', b.math('SUBTRACT', n1, 0.5), 0.3)), 1.1, 1.25, 0.0, 1.0)
         sc = b.mixc(wet, sc, (0.3, 0.29, 0.28))                                              # slush
     # (snow is matt: smoother than this, a lantern standing over it drew a bright streak down the snow toward the eye, as on a wet
     # street, and a trodden track glittered like cobbles in the rain)
@@ -1555,7 +1574,10 @@ def m_imperial_path(name):
     r1, r2, r3 = (b.white(b.comb(row, cell, k)) for k in (1.0, 2.0, 3.0))
     n, n2 = b.noise(pos, 0.5, 5, 0.6), b.noise(pos, 9.0, 4, 0.65)
     tone = M_('MULTIPLY', b.maprange(r1, 0.0, 1.0, 0.68, 1.2), M_('MULTIPLY', b.maprange(n, 0.3, 0.7, 0.86, 1.1), b.maprange(n2, 0.3, 0.7, 0.88, 1.1)))
-    c = b.mixc(r2, (0.31, 0.305, 0.29), (0.275, 0.28, 0.285))
+    # (yellower than it looks by day: in moonlight a neutral grey went the blue of the snow's shadows, clean and flat as enamel, and the
+    # light of the lanterns that turned the snow beside it to gold stopped dead at its kerb)
+    # (blue less than two thirds of its red: above that env.compositor takes it for snow and gives it the snow's blue shade)
+    c = b.mixc(r2, (0.385, 0.335, 0.24), (0.335, 0.295, 0.215))
     c = b.mixc(1.0, c, b.comb(tone, tone, tone), 'MULTIPLY')
     # what lies on it is a dust of grains and no paint: every edge of frost, film and fringe breaks up in them (drawn with soft
     # noise alone they were washes of a brush)
@@ -1566,7 +1588,7 @@ def m_imperial_path(name):
     bloom = b.noise(pos, 1.15, 7, 0.7)
     # (more on one stone, less on the next: spread over them all in soft clouds it was a wash of blue and grey ink)
     frost = b.maprange(M_('ADD', M_('ADD', M_('MULTIPLY', M_('SUBTRACT', bloom, 0.5), 0.8), M_('MULTIPLY', grain, 0.42)), M_('ADD', M_('MULTIPLY', M_('SUBTRACT', r3, 0.5), 0.34), M_('MULTIPLY', dish, -0.1))), -0.12, 0.2, 0.2, 0.45)
-    c = b.mixc(frost, c, (0.47, 0.485, 0.515))
+    c = b.mixc(frost, c, (0.51, 0.455, 0.345))
     # polished by feet down the middle, some stones more than others; in the hollows a skin of ice, dark, that gives back the lanterns
     polish = M_('MULTIPLY', M_('MULTIPLY', b.maprange(r2, 0.2, 1.0, 0.1, 0.6), b.maprange(n, 0.38, 0.62, 0.35, 1.0)), M_('SUBTRACT', 1.0, frost))
     rough = b.mixf(polish, 0.78, 0.5)
@@ -1574,7 +1596,7 @@ def m_imperial_path(name):
     rag = b.noise(b.vmath('MULTIPLY', pos, (1.0, 0.7, 1.0)), 5.2, 5, 0.72)
     ice = M_('MULTIPLY', b.maprange(M_('ADD', M_('ADD', b.noise(b.vmath('MULTIPLY', pos, (1.0, 0.55, 1.0)), 1.1, 3, 0.55), M_('MULTIPLY', M_('SUBTRACT', rag, 0.5), 0.5)), M_('ADD', M_('MULTIPLY', M_('SUBTRACT', r3, 0.5), -0.2), M_('MULTIPLY', grain, 0.12))), 0.64, 0.68, 0.0, 1.0),
              b.maprange(ed, 0.03, 0.12, 0.0, 1.0))
-    c = b.mixc(M_('MULTIPLY', ice, 0.26), c, (0.15, 0.155, 0.165))
+    c = b.mixc(M_('MULTIPLY', ice, 0.26), c, (0.17, 0.15, 0.108))
     rough = b.mixf(M_('MULTIPLY', ice, 0.65), rough, b.maprange(b.noise(pos, 13.0, 3, 0.6), 0.36, 0.66, 0.28, 0.5))
     # (arrises knocked off here and there, most at the corners)
     corner = b.maprange(M_('MAXIMUM', ex, ey), 0.0, 0.26, 1.0, 0.0)

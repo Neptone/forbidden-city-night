@@ -10,7 +10,7 @@ kw = dict(a.split('=') for a in args[2:])
 addon_utils.enable('cycles', default_set=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 addon_utils.enable('cycles', default_set=True)
-if piece == 'brazier':                       # (it paints a snow map of its own: not over the one of the last build)
+if piece in ('brazier', 'ways'):              # (they paint a snow map of their own: not over the one of the last build)
     os.environ['FC_MAP'] = 'shade_piece'
 from fc import tex, mats, env, core, dressing, look, city
 from mathutils import Vector
@@ -99,6 +99,18 @@ if piece == 'prints':                         # a walking party and the boot pri
         o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (64.0, -492.0, 7.0)
     if 'frame' in kw:
         bpy.context.scene.frame_set(int(kw['frame']))
+if piece == 'ways':                           # all the ways trodden across the courts, on bare ground; men=1: with the groups before the 午門 for scale
+    from fc import people, tracks, ming, snowmap as sm
+    for q in (people.FOOTFALL, people.WALKED, people.PRINTS, people.GROWING, people.MELTED):
+        q.clear()
+    people.gate_ways()
+    if 'men' in kw:
+        r_ = np.random.default_rng(3)
+        people._place(C, 'Men', [q for (x_, y_, k_) in ((-14.4, -575.5, 13), (-15.5, -536.5, 7), (14.8, -541.0, 5)) for q in people.party(x_, y_, (0, -628), k_, r_)], r_)
+    people.FOOTFALL += ming.footpaths()
+    sh = (int((sm.Y1 - sm.Y0) / sm.RES), int((sm.X1 - sm.X0) / sm.RES))
+    sm.store(np.full(sh, 0.6, np.float32), np.ones(sh, np.float32), sm.trample(sh[1], sh[0]))
+    tracks.place(np.zeros(sh, np.float32), np.ones(sh, np.float32))
 if piece == 'bank':                           # the shovelled banks along a swept way
     from fc import banks
     mb, L = core.MB(), []
@@ -110,6 +122,11 @@ if piece == 'way':                            # the swept stone way on the axis,
     mb = core.MB()
     if 'arch' in kw:                          # arch=1: the avenue as shot 2 ends on it, with the three great lanterns of the festival archway ahead
         site.paving(mb, -3.6, -1720.0, 3.6, -1630.0, 0.03, 0)
+        if 'men' in kw:                       # men=1: the carriers beside it, and the boot marks of those who have crossed
+            from fc import people, tracks
+            people.procession(C, C, 'Bearers_qianbu', (-7.3, -1708.0, 0.0), 0.0, 9, (300, 760), files=(-1.2, 1.2), spacing=3.4, power=22.0, seed=7, drill=True, poles=(2, 5, 0))
+            print(tracks.marks('Marks', [([(s_ * 3.5, y_), (0.0, y_ + 0.8), (-s_ * 3.5, y_ + 1.5)], n_) for (y_, s_, n_) in ((-1708.5, -1, 3), (-1702.0, 1, 2), (-1689.0, 1, 4), (-1674.0, -1, 3))], C, z=0.0315), 'boot marks')
+            bpy.context.scene.frame_set(int(kw.get('frame', 440)))
         for j_, (x_, z_, k_) in enumerate(((-2.7, 5.83, 0.8), (0.0, 5.31, 1.35), (2.7, 5.92, 0.8))):
             dressing.hang(f'Racks_{j_}', np.array([[x_, -1688.0, z_]]), C, 'gongdeng', 'red', k_, 3 + j_, power=20.0 * k_ ** 1.5)
     else:

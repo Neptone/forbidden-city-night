@@ -13,13 +13,13 @@ from .core import MB, box, cyl, grid, sweep, rng
 from . import mats, dressing
 from .aoshan import swag, rosette, Boughs
 
-RED, POLE, ROPE, STONE, SNOW, SILK, GOLD, BOARD = range(8)
+RED, POLE, ROPE, STONE, SNOW, SILK, GOLD, BOARD, SCREEN = range(9)
 MADDER, OCHRE, INDIGO, GREEN = (0.3, 0.026, 0.018), (0.4, 0.21, 0.05), (0.03, 0.055, 0.15), (0.045, 0.11, 0.06)
 
 
 def _slots():
     return [mats.mat('verm'), mats.mat('fir_pole'), mats.mat('rope'), mats.mat('stone_gray'), mats.mat('snow'), mats.mat('streamer_silk'), mats.mat('gold'),
-            mats.plaque_mat('rack_yumin')]
+            mats.plaque_mat('rack_yumin'), mats.mat('gate_silk')]
 
 
 def _round(r, n=9, sx=1.0):
@@ -253,16 +253,35 @@ def canopy(mb, boughs, x0, x1, z, r, wide=0.62, high=0.5):
         snow_roll(mb, x0 - 0.4, x1 + 0.4, sy * wide * 0.5, z + 0.12 + high * 0.5, 0.34, 0.07, r)
 
 
+def lamp_box(mb, x, z, w, h, band, i, r, deep=0.17, dim=0.12):
+    """A lantern as wide as its bay: a box of laths, painted silk (tex.arch_silks: band 0 dragons, 1 lotus scroll, 2 cranes, 3 magpies)
+    stretched over it before and behind, lamps burning inside; in a lacquered frame with a gilt line."""
+    a, c = w / 2, h / 2
+    u0, u1, v0, v1 = (i + 0.02) / 5, (i + 0.98) / 5, 1 - (band + 0.98) / 4, 1 - (band + 0.02) / 4
+    m = 0.5 * (v0 + v1)                                  # (a low box shows a strip out of the middle of the painting: never squashed)
+    k = min(1.0, (h / w) / 0.82)
+    m += (0.5 * (1 - k) * (v1 - v0)) * {0: 0.1, 2: 0.95}.get(band, 0.0)          # (the cranes fly in the upper half of theirs)
+    v0, v1 = m - 0.5 * k * (v1 - v0), m + 0.5 * k * (v1 - v0)
+    for sg in (-1, 1):
+        V = [(x + a * sg, sg * deep, z - c), (x - a * sg, sg * deep, z - c), (x - a * sg, sg * deep, z + c), (x + a * sg, sg * deep, z + c)]
+        mb.add(V, [(0, 1, 2, 3)], UV=[(u0, v0), (u1, v0), (u1, v1), (u0, v1)], mat=SCREEN, col=(float(r.uniform(0.3, 0.92)), float(r.random()), dim, 1))
+    for (dx, dz, wx, wz) in ((0, c + 0.05, w + 0.18, 0.1), (0, -c - 0.05, w + 0.18, 0.1), (a + 0.045, 0, 0.09, h), (-a - 0.045, 0, 0.09, h)):
+        box(mb, (x + dx, 0, z + dz), (wx, 2 * deep + 0.07, wz), mat=RED)
+        for sg in (-1, 1):
+            box(mb, (x + dx, sg * (deep + 0.042), z + dz), (max(wx - 0.05, 0.03), 0.015, max(wz - 0.05, 0.03)), mat=GOLD)
+
+
 def stand(name, x, y, z, C, seed=77):
     """七層牌坊燈: "in the days before 上元, a lantern archway of seven storeys was set up on the red steps of the 乾清宮".
     An archway of three bays on four masts wound with cut pine and silk, seven storeys in the middle and four at the sides, each under a
-    small roof of boughs; in every storey a few great lanterns of painted silk, the kinds changing from storey to storey, silk looped between
-    them.  It is open to the night: the palace behind is seen through it."""
+    small roof of boughs.  By turns one storey is a row of lantern boxes, painted silk with the lamps inside, and the next is open with a great
+    lantern in the middle of it and lesser ones beside, silk looped between them: the palace behind is seen through it.  (With a row of
+    lanterns of one size in every storey it was a shelf of pumpkins.)"""
     r = rng(seed)
     mb = MB()
     inner, outer = 2.7, 5.5                                  # (the raised walkway is 12 m wide)
     z1 = 4.35                                                # the first rail, clear of the lanterns carried through underneath
-    Z = z1 + np.r_[0.0, np.cumsum((1.55, 1.46, 1.38, 1.26, 1.16, 1.08))]        # the storeys draw closer as they rise
+    Z = z1 + np.r_[0.0, np.cumsum((1.3, 1.62, 1.12, 1.34, 0.92, 1.24))]         # the storeys draw closer as they rise, the boxes lower than the open ones
     H = {inner: Z[6] + 0.3, outer: Z[3] + 0.3}
     boughs, L = [], []
     for i, px in enumerate((-outer, -inner, inner, outer)):
@@ -278,9 +297,16 @@ def stand(name, x, y, z, C, seed=77):
             dressing._snow_load(mb, (px, sy * 2.0, 0.0), 0.22, 0.2, 0.08, r, mat=SNOW, flat=True, lift=0.04)
         lash(mb, (px, 0, 0.5 * h - 0.05), 0.17, 'z', r, 6, 0.2)
         garland(mb, boughs, px, 0.75, h - 0.1, 0.13, r, (MADDER, OCHRE, OCHRE, MADDER)[i])
-    # every storey has its kind of lantern, hung by turns high and low, and a candle of its own in each: few burn full, the paper shows
-    G, S, O, U = ('gongdeng', 'red'), ('shadeng', 'red'), ('lotus', 'red'), ('huagai', 'yellow')
-    TIER = [(G, 0.98), (S, 1.0), (O, 1.22), (U, 0.98), (G, 0.8), (S, 0.8), (O, 0.95)]
+    # every storey has its kind of lantern, and a candle of its own in each: few burn full, the paper shows.  Across from the middle of its
+    # bay: (x, kind, colour, size, how much brighter than the rest)
+    G, S, O, U, K = ('gongdeng', 'red'), ('shadeng', 'red'), ('lotus', 'red'), ('huagai', 'yellow'), ('tong', 'yellow')
+    MID = {0: [(-1.72, S, 0.86, 0.0), (1.72, S, 0.86, 0.0)], 2: [(0.0, U, 1.12, 0.5), (-1.72, S, 0.7, -0.2), (1.72, S, 0.7, 0.1)],
+           4: [(-0.08, O, 1.42, 0.45), (-1.62, O, 0.84, -0.1), (1.66, O, 0.84, -0.4)], 6: [(0.0, G, 0.84, 0.4), (-1.45, K, 0.62, 0.0), (1.45, K, 0.62, -0.2)]}
+    SIDE = {0: [(-0.5, S, 1.0, 0.2), (0.62, ('ball', 'red'), 0.72, -0.1)], 2: [(0.0, G, 0.98, 0.3)]}
+    # (the paintings on the boxes: x, width, which band of the silks, which of its five pieces)
+    BOX = {1: [(-1.7, 1.42, 0, 0), (0.0, 1.62, 0, 1), (1.7, 1.42, 0, 2)], 3: [(-1.62, 1.3, 2, 1), (0.0, 1.56, 2, 2), (1.62, 1.3, 2, 3)],
+           5: [(-1.86, 0.96, 1, 0), (-0.62, 0.96, 1, 1), (0.62, 0.96, 1, 2), (1.86, 0.96, 1, 3)]}
+    SBOX = {1: [(0.0, 1.95, 3, 2)], 3: [(-0.6, 0.88, 1, 4), (0.6, 0.88, 1, 2)]}
     rows = {}
     for (a, b, n) in ((-inner, inner, 7), (-outer, -inner, 4), (inner, outer, 4)):
         mid, half = (a + b) / 2, (b - a) / 2
@@ -289,18 +315,21 @@ def stand(name, x, y, z, C, seed=77):
             pole(mb, (a, 0.0, zr), (b, 0.0, zr + r.normal(0, 0.012)), 0.06, 0.055, r, mat=RED, sag=0.02)
             for e in (a, b):
                 lash(mb, (e, 0, zr), 0.135, 'z', r, 3, 0.07)
-            kd, sz = TIER[(k + (0 if a == -inner else 1)) % 7]
-            at = (-0.62, 0.0, 0.62) if n == 7 else (-0.42, 0.42)
-            for i, f in enumerate(at):
-                if k == 0 and n == 7 and i == 1:
-                    continue                               # (the great one hangs here)
-                hot = float(r.choice([-1.0, -0.65, -0.3, 0.05, 0.35], p=[0.08, 0.2, 0.32, 0.27, 0.13])) + (0.4 if kd[0] == 'gongdeng' else 0.45)
-                rows.setdefault((*kd, sz), []).append((x + mid + f * half + r.normal(0, 0.04), y + r.normal(0, 0.03), z + zr - 0.08 - 0.12 * ((i + k) % 2) - 0.05 * r.random(), hot))
-            L.append((x + mid + 0.25 * half * (1 if k % 2 else -1), y + (-0.45 if k % 2 else 0.45), z + zr - 0.75))
+            sd = -1.0 if mid < 0 else 1.0                         # (one side bay is the other's mirror image, or nearly)
+            here, box_ = (MID if n == 7 else SIDE).get(k, []), (BOX if n == 7 else SBOX).get(k, [])
+            for (f, kd, sz, hot) in here:
+                hot = hot + float(r.choice([-0.5, -0.2, 0.05, 0.25], p=[0.2, 0.35, 0.3, 0.15])) + 0.2
+                rows.setdefault((*kd, sz), []).append((x + mid + (f if n == 7 else sd * f) + r.normal(0, 0.03), y + r.normal(0, 0.03), z + zr - 0.08 - 0.06 * r.random(), hot))
+            for (f, w, band, i) in box_:
+                lamp_box(mb, mid + (f if n == 7 else sd * f), 0.5 * (Z[k - 1] + zr) - 0.02, w, zr - Z[k - 1] - 0.36, band, i if n == 7 or sd > 0 else (i + 2) % 5, r)
+            if box_:
+                L += [(x + mid + 0.3 * half * s_, y + 0.62 * s_, z + 0.5 * (Z[k - 1] + zr)) for s_ in (-1, 1)]
+            else:
+                L.append((x + mid + 0.2 * half * (1 if k % 4 else -1), y + (-0.45 if k % 4 else 0.45), z + zr - 0.75))
             # silk looped along the rail from lantern to lantern, both sides; pine and a little snow on top of it
-            kn = np.r_[a + 0.14, mid + np.array(at) * half, b - 0.14]
+            kn = np.r_[a + 0.14, mid + np.array((-0.62, 0.0, 0.62) if n == 7 else (0.0,)) * half, b - 0.14]
             for sy in (-1, 1):
-                for i in range(len(kn) - 1):
+                for i in range(len(kn) - 1 if not box_ else 0):
                     swag(mb, (kn[i], sy * 0.09, zr - 0.03), (kn[i + 1], sy * 0.09, zr - 0.03), (0.3 if k else 0.36) * r.uniform(0.85, 1.15) * min(1.0, (kn[i + 1] - kn[i]) / 1.2), 0.075,
                          (MADDER, OCHRE, MADDER, INDIGO)[(i + k + (sy > 0)) % 4], r, SILK)
                 for i in (0, len(kn) - 1):
@@ -319,5 +348,5 @@ def stand(name, x, y, z, C, seed=77):
     for i, ((kind, col, s), P) in enumerate(sorted(rows.items())):
         P = np.array(P)
         dressing.hang(f'{name}_lan_{i}', P[:, :3], C, kind, col, s, seed + i, yaw=None, power=0.0, gain=P[:, 3], cord=0.04)
-    dressing.light_rig(name + '_lights', np.array(L), C, dressing.LIGHT_COLORS['red'], 19.0)
+    dressing.light_rig(name + '_lights', np.array(L), C, dressing.LIGHT_COLORS['red'], 13.0)
     dressing.hang(name + '_lan_big', [(x, y, z + z1 - 0.12)], C, 'gongdeng', 'red', 1.3, seed + 9, yaw=0.0, power=26.0, gain=-0.15, cord=0.1)

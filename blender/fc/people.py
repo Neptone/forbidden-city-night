@@ -592,7 +592,7 @@ def _place(C, name, items, r, snow=False):
     for proto, L in by.items():
         A = np.array([q[:5] for q in L], float)
         n = len(A)
-        g, hgt = r.normal(1.0, 0.05, n).clip(0.89, 1.13), r.normal(1.0, 0.042, n).clip(0.9, 1.09)
+        g, hgt = r.normal(1.0, 0.055, n).clip(0.88, 1.15), r.normal(0.995, 0.052, n).clip(0.875, 1.1)
         S = np.c_[g * np.where(A[:, 4] > 0, -1.0, 1.0), g, hgt]
         tx, ty = r.normal(0, 0.012, n), r.normal(0, 0.012, n)
         Q = _tilted(A[:, 3], tx, ty)
@@ -728,7 +728,7 @@ def press(x, y, target, n, r, wide=2.2, deep=1.25):
 # three men at the fire nearest the way, as chance has set them and not as for a picture: a blue robe bent over the coals with
 # his back half to whoever comes up the way, a red one across from him holding out one hand, and an old man in cloak and hood who
 # stays a step behind and has something to say to the second.  Between the two the flames stand clear against the snow
-WARMING = (('warm', 3.72, 1.3, 0.0, 0, 1), ('warm2', -0.3, 1.36, 0.06, 1, 0), ('cloaked2', 2.05, 1.72, 0.4, 2, 1))        # (seen from the south-west: one from behind, one from the side, one across the fire)
+WARMING = (('warm', 3.72, 1.3, 0.0, 0, 1), ('warm2', -0.3, 1.36, 0.06, 0, 0), ('cloaked2', 2.05, 1.72, 0.4, 2, 1))        # (seen from the south-west: one from behind, one from the side, one across the fire)
 
 
 def round_fire(x, y, r, who, gap=None):
@@ -758,8 +758,8 @@ def came(P, places, r, spread=0.42):
         WALKED.append(FOOTFALL[-1])
 
 
-def party(x, y, target, kind, r, z=0.0, turn=0.0):
-    """The people of PARTIES[kind] standing at (x, y) and looking toward target."""
+def party(x, y, target, kind, r, z=0.0, turn=0.0, loose=1.0):
+    """The people of PARTIES[kind] standing at (x, y) and looking toward target.  loose: how much wider apart than written there."""
     a = float(_face(np.array([(x, y)]), target)[0]) + turn
     f = np.array([math.sin(a), -math.cos(a)])               # the way they face
     rt = np.array([f[1], -f[0]])
@@ -768,7 +768,7 @@ def party(x, y, target, kind, r, z=0.0, turn=0.0):
     for (nm, dx, dy, da) in PARTIES[kind]:
         if mir:
             dx, da = -dx, -da
-        q = np.array([x, y]) + rt * (dx + r.normal(0, 0.05)) + f * (dy + r.normal(0, 0.06))
+        q = np.array([x, y]) + rt * (loose * dx + r.normal(0, 0.05)) + f * (loose * dy + r.normal(0, 0.06))
         out.append((_who(nm, r), float(q[0]), float(q[1]), z, a + da + r.normal(0, 0.08), 1 if mir else 0))
     return out
 
@@ -959,13 +959,13 @@ def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, fi
     return out
 
 
-def attendants(C, L, name, P, target, seed, power=9.0):
+def attendants(C, L, name, P, target, seed, power=9.0, sd=0.5):
     """Static eunuch attendants standing among the crowd with hand lanterns (real objects, each
     with its lantern light), so the knots of officials are lit warm from within."""
     from . import dressing
     r = rng(seed)
     P = np.asarray(P, float)
-    yaw = _face(P, target) + r.normal(0, 0.5, len(P))
+    yaw = _face(P, target) + r.normal(0, sd, len(P))
     _spots(P)
     near = _close_ups(P)
     for i, (p, y) in enumerate(zip(P, yaw)):
@@ -1042,6 +1042,34 @@ def _fcurves(action):
         return fcs
 
 
+# the lane trodden up from the side openings of the 端門 toward the lantern mountain, on the east side (the west's is its mirror image)
+UP = [(14.0, -849.0), (13.4, -826.0), (11.4, -801.0), (12.6, -776.0), (10.8, -750.0), (12.2, -724.0), (10.4, -700.0), (11.6, -680.0), (9.8, -660.0), (8.4, -646.0)]
+
+
+def gate_ways():
+    """The snow round the lantern mountain, trodden since dusk by all who have come to see it (into FOOTFALL)."""
+    def way(P, hw, w):
+        for (xa, ya), (xb, yb) in zip(P[:-1], P[1:]):
+            FOOTFALL.append(('line', xa, ya, xb, yb, hw, w))
+    # everyone has walked round it: a trodden ring about its foot
+    way([(20.0 * math.cos(t), -628 + 10.5 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 41)], 2.4, 0.5)
+    # and they came out through the side openings of the 午門: a road trodden down to it on either hand, others bending off to those who
+    # stand farther out, and from the corner doors a way to join them
+    for sx in (-1, 1):
+        way([(sx * 13.0, -507.5), (sx * 12.4, -530.0), (sx * (13.6 + 0.8 * sx), -556.0), (sx * 12.3, -583.0), (sx * 10.6, -603.0), (sx * 12.0, -615.0)], 2.1, 0.86)
+        way([(sx * 13.4, -512.0), (sx * (17.0 + sx), -531.0), (sx * 21.5, -557.0), (sx * (20.0 - 2 * sx), -588.0), (sx * 19.0, -613.0)], 1.15, 0.72)
+        way([(sx * 39.0, -511.0), (sx * 35.5, -526.0), (sx * (26.0 - sx), -549.0), (sx * 15.4, -574.0), (sx * 11.5, -596.0)], 1.0, 0.7)
+        way([(sx * 13.0, -510.0), (sx * 24.0, -512.6), (sx * 40.0, -512.0)], 0.9, 0.68)                    # (along the foot of the wall)
+        way([(sx * 13.6, -533.0), (sx * 9.0, -556.0), (sx * 5.8, -574.0), (sx * 5.6, -606.0)], 0.7, 0.5)
+        way([(sx * 13.0, -530.0), (sx * 22.0, -566.0), (sx * 30.0, -600.0)], 0.8, 0.5)
+    # the lanes trodden up from the side openings of the 端門, thinning as people leave them
+    # (beaten all the way to the crescent under the mountain: a track that gives out half way was a row of patches)
+    for sx in (-1, 1):
+        for i, ((xa, ya), (xb, yb)) in enumerate(zip(UP[:-1], UP[1:])):
+            FOOTFALL.append(('line', sx * xa, ya, sx * xb, yb, 1.75 - 0.08 * i, 0.82 - 0.012 * i))
+        FOOTFALL.append(('line', sx * 14.0, -852.0, sx * 5.0, -842.0, 0.8, 0.4))
+
+
 def populate(root, Y):
     """All people in the scene."""
     C = coll('People', root)
@@ -1052,25 +1080,7 @@ def populate(root, Y):
     # south of the 鳌山 outside the lamp posts at x ±9
     for q in (FOOTFALL, WALKED, PRINTS, GROWING, MELTED):
         q.clear()
-    # everyone has walked round the lantern mountain to see it: a trodden ring about its foot
-    ring = [(20.0 * math.cos(t), -628 + 10.5 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 41)]
-    for (xa, ya), (xb, yb) in zip(ring[:-1], ring[1:]):
-        FOOTFALL.append(('line', xa, ya, xb, yb, 2.4, 0.5))
-    # and they came out through the side openings of the 午門: two trodden lanes down to it,
-    # wandering a little, with fainter strays off them
-    for sx in (-1, 1):
-        lane = [(sx * 13.0, -508.0), (sx * 12.0, -540.0), (sx * 14.5, -572.0), (sx * 12.0, -598.0), (sx * 10.0, -614.0)]
-        for (xa, ya), (xb, yb) in zip(lane[:-1], lane[1:]):
-            FOOTFALL.append(('line', xa, ya, xb, yb, 1.5, 0.66))
-        for (xa, ya, xb, yb) in ((sx * 13.0, -530.0, sx * 30.0, -600.0), (sx * 14.0, -560.0, sx * 6.0, -604.0)):
-            FOOTFALL.append(('line', xa, ya, xb, yb, 0.7, 0.3))
-    # the lanes trodden up from the side openings of the 端門, thinning as people leave them
-    # (beaten all the way to the crescent under the mountain: a track that gives out half way was a row of patches)
-    UP = [(14.0, -849.0), (13.4, -826.0), (11.4, -801.0), (12.6, -776.0), (10.8, -750.0), (12.2, -724.0), (10.4, -700.0), (11.6, -680.0), (9.8, -660.0), (8.4, -646.0)]
-    for sx in (-1, 1):
-        for i, ((xa, ya), (xb, yb)) in enumerate(zip(UP[:-1], UP[1:])):
-            FOOTFALL.append(('line', sx * xa, ya, sx * xb, yb, 1.35 - 0.07 * i, 0.74 - 0.01 * i))
-        FOOTFALL.append(('line', sx * 14.0, -852.0, sx * 5.0, -842.0, 0.8, 0.4))
+    gate_ways()
     # the court come to view the 鳌山: not drawn up in ranks but standing about in twos, threes and fours, thick
     # before the mountain and on either flank, thinner behind; everyone has his own patch of trodden snow
     items, spots, A = [], [], []
@@ -1082,8 +1092,8 @@ def populate(root, Y):
     from .shots import low_path
     lane_ = [tuple(p[:2]) for p in low_path(5.0, 6) if -800 < p[1] < -640]                                           # and the way the camera comes
 
-    def stand(x, y, kind, turn=0.0):
-        own = party(x, y, (r.normal(0, 5.0), -628.0), kind, r, turn=turn)
+    def stand(x, y, kind, turn=0.0, loose=1.0):
+        own = party(x, y, (r.normal(0, 5.0), -628.0), kind, r, turn=turn, loose=loose)
         items.extend(own)
         n_ = len(PARTIES[kind])
         spots.append((x, y))
@@ -1108,9 +1118,12 @@ def populate(root, Y):
             if (o[0] - x) ** 2 + (o[1] - y) ** 2 < 90:
                 FOOTFALL.append(('line', o[0], o[1], x, y, 0.5, 0.45))
     # those nearest the way, seen close from the shot that comes up to the mountain
-    for (x, y, kind) in ((-19.6, -690.6, 17), (-24.4, -680.0, 13), (-8.9, -678.8, 16), (-14.8, -668.6, 12), (-24.0, -667.4, 18), (-9.4, -663.6, 14), (-30.6, -671.5, 15),
-                         (13.4, -686.0, 11), (8.2, -676.4, 14), (20.0, -681.6, 12), (14.6, -669.8, 17), (26.4, -673.5, 18), (10.6, -662.6, 8), (29.0, -688.5, 15)):
-        stand(x, y, kind)
+    # (turned: the storyteller and whoever points something out are seen from the side with their listeners round them - all of them facing the
+    # mountain, a group was a wall of equal backs)
+    for (x, y, kind, turn, loose) in ((-19.8, -690.6, 17, -1.35, 1.35), (-24.4, -680.0, 13, -0.9, 1.1), (-8.9, -678.8, 16, -1.0, 1.0), (-14.8, -668.6, 12, -1.0, 1.4), (-24.0, -667.4, 18, 0.0, 1.1),
+                                      (-9.4, -663.6, 14, 0.15, 1.0), (-30.6, -671.5, 15, 0.5, 1.1), (13.4, -686.0, 11, 0.4, 1.15), (8.2, -676.4, 14, -0.1, 1.0), (20.0, -681.6, 12, 0.9, 1.35),
+                                      (14.6, -669.8, 17, 1.2, 1.3), (26.4, -673.5, 18, 0.2, 1.1), (10.6, -662.6, 8, 0.0, 1.1), (29.0, -688.5, 15, -1.4, 1.1)):
+        stand(x, y, kind, turn, loose)
     # A few hundred people have been moving about here since dusk: between the groups, too, the snow is trodden over - thickest toward
     # the mountain and along the lanes, whole only at the edges of the square.  (With a patch under every group and a line between
     # them, the square was a diagram of dots and strokes on untouched snow.)
@@ -1124,7 +1137,7 @@ def populate(root, Y):
         x, y = rm.choice([-1, 1]) * rm.uniform(5.5, 27.0), rm.uniform(-604, -509)
         full = 1.0 - 0.7 * max(0.0, (abs(x) - 15.0) / 12.0)
         if rm.random() < full:
-            FOOTFALL.append(('spot', float(x), float(y), float(rm.uniform(1.4, 3.6)), float(rm.uniform(0.34, 0.68) * full)))
+            FOOTFALL.append(('spot', float(x), float(y), float(rm.uniform(1.4, 3.6)), float(rm.uniform(0.26, 0.5) * full)))
     # The best places are close under the mountain: there they press together in knots, five or six deep, wherever there is something
     # to be seen, with bare trodden snow between one knot and the next (spread evenly along the curve they were ninepins set out in rows)
     arc = lambda q, k: (18.0 * k * math.sin(q), -628.0 - (9.5 * k + 3.0) * math.cos(q))                              # noqa: E731
@@ -1156,7 +1169,8 @@ def populate(root, Y):
                 # drawn toward the mountain: of two places the nearer to it is taken
                 q = min(((r.uniform(x0, x1), r.uniform(y0, y1)) for _ in range(2)), key=lambda q: math.hypot(q[0], (q[1] + 628) * 1.3))
                 if not near(*q, spots, gap) and not near(*q, keep, 2.2) and not near(*q, lane_, 3.6) and math.hypot(q[0] / 20.0, (q[1] + 628) / 11.5) > 1.0:
-                    stand(*q, int(r.choice(len(PARTIES), p=[0.07, 0.11, 0.04, 0.08, 0.11, 0.07, 0.07, 0.05, 0.05, 0.05, 0.03, 0.02, 0.02, 0.03, 0.06, 0.05, 0.03, 0.02, 0.04])))
+                    stand(*q, int(r.choice(len(PARTIES), p=[0.07, 0.11, 0.04, 0.08, 0.11, 0.07, 0.07, 0.05, 0.05, 0.05, 0.03, 0.02, 0.02, 0.03, 0.06, 0.05, 0.03, 0.02, 0.04])),
+                          float(np.clip(rp.normal(0, 0.55), -1.3, 1.3)), float(rp.uniform(1.0, 1.35)))
                     break
     # and a few who have had enough of the cold stand about the braziers
     for (x, y, who) in ((-7.2, -702.4, WARMING),
@@ -1168,8 +1182,13 @@ def populate(root, Y):
     _place(C, 'Officials', items, r, snow=True)
     P = [(it[1], it[2], 0.0) for it in items]
     # attendants with lanterns beside them
-    for (x, y) in ((-13.6, -690.2), (-17.8, -692.4), (-21.4, -683.6), (-17.2, -671.6), (13.8, -684.0), (21.2, -679.6), (10.4, -673.4)):
+    # (one behind each of the groups nearest the way the camera comes, his light on their backs and shoulders: with the mountain before them
+    # and nothing but the moon behind, they were a row of black cut-outs)
+    for i_, (x, y, to) in enumerate(((-18.7, -694.1, (-19.6, -690.8)), (-12.6, -672.2, (-14.6, -668.9)), (-22.6, -683.7, (-24.2, -680.2)), (-10.9, -681.6, (-9.1, -679.0)),
+                                     (12.1, -689.4, (13.3, -686.2)), (18.4, -684.8, (19.8, -681.8)), (9.6, -679.6, (8.4, -676.6)))):
+        attendants(C, L, f'Attendant_near_{i_}', [(x, y, 0.0)], to, 40 + i_, power=17.0, sd=0.15)
         A.append((x, y, 0.0))
+    lit_ = len(A)
     for (x0, x1, y0, y1, n_) in ((21, 44, -650, -604, 5), (-44, -21, -650, -604, 5), (8, 32, -662, -643, 3), (-32, -8, -662, -643, 3), (-34, -14, -716, -696, 2), (14, 34, -716, -696, 2)):
         for _ in range(n_):
             for _t in range(40):
@@ -1177,7 +1196,7 @@ def populate(root, Y):
                 if not near(*q, [(a_, b_) for a_, b_, _ in P], 0.95) and near(*q, spots, 2.6) and not near(*q, [(a_, b_) for a_, b_, _ in A], 6.0):
                     A.append((q[0], q[1], 0.0))
                     break
-    attendants(C, L, 'Attendants_aoshan', A, (0, -628), 13)
+    attendants(C, L, 'Attendants_aoshan', A[lit_:], (0, -628), 13)
     # eunuchs tending the 鳌山's lanterns along its foot
     E = []
     for cx_, cy_ in ((-5.1, -635.9), (5.6, -636.0), (-11.8, -635.8), (12.7, -636.1), (-17.4, -630.5), (17.6, -626.0), (-6.5, -620.0), (11.0, -619.8)):
@@ -1207,7 +1226,7 @@ def populate(root, Y):
     G += way
     Gy += [math.pi / 2 if x < 0 else 1.5 * math.pi for (x, _, _) in way]      # facing the imperial way
     # and before the 皇極殿: a pair at the foot of the great stair, a pair by the steps up to the porch
-    for (x, y, z, t) in ((-7.9, -156.4, 0.0, 0.1), (7.7, -156.0, 0.0, -0.15), (-5.6, -120.7, 8.13, -0.95), (8.1, -121.3, 8.13, 0.35)):          # (on the terrace with their faces half to the lamp)
+    for (x, y, z, t) in ((-7.9, -156.4, 0.0, 0.1), (7.7, -156.0, 0.0, -0.15), (-5.5, -120.9, 8.13, -1.27), (9.4, -121.8, 8.13, -0.62)):          # (on the terrace, each with his face between his lamp and whoever comes up the steps)
         G.append((x, y, z))
         Gy.append(t)
     guards(C, 'Guards', G, Gy)
@@ -1238,6 +1257,8 @@ def populate(root, Y):
     _place(C, 'Officials_forecourt', items2, r, snow=True)
     P2 = items2
     attendants(C, L, 'Attendants_forecourt', [(-16.4, -544.5, 0.0), (18.2, -548.0, 0.0), (20.6, -531.0, 0.0)], (0, -628), 18)
+    # (and the old man on his staff, seen close as we come through under the mountain, has his servant by him with a light)
+    attendants(C, L, 'Attendant_old', [(-12.35, -576.75, 0.0)], (-14.6, -575.7), 23, power=17.0, sd=0.05)
     s4, s5 = F['S04'], F['S05']
     for (nm, start, hd, fr, sd) in (('Walk_down_w', (-13.4, -524.0, 0.0), math.pi, (s4[0], s5[1]), 31), ('Walk_down_e', (14.2, -556.0, 0.0), math.pi + 0.12, (s4[0], s5[1]), 32),
                                     ('Walk_in_w', (-7.4, -742.0, 0.0), 0.1, (s4[0], s5[0]), 33), ('Walk_in_e', (8.0, -756.0, 0.0), -0.08, (s4[0], s5[0]), 34)):
@@ -1262,8 +1283,9 @@ def populate(root, Y):
                power=22.0, seed=7, drill=True, poles=(2, 5, 0))          # (a seed that leaves nobody cut in half by the edge of the shot's last frame)
     # (two of rank at their head, in red)
     procession(C, L, 'Leaders_qianbu', (-7.3, Y['daming'] + 131.2, 0.0), 0.0, 1, (1, F['S03'][0]), speed=1.0, files=(-0.8, 0.9), power=20.0, seed=41, rank=1, poles=(0, 1, 3))
-    # and on the east side a few officials on their way in to see the lanterns, a servant lighting them along
-    procession(C, L, 'Bearers_qianbu_e', (7.1, Y['daming'] + 123.5, 0.0), 0.0, 1, (1, F['S03'][0]), speed=0.8, files=(0.0,), power=24.0, seed=37)
+    # and on the east side a few officials on their way in to see the lanterns, a servant lighting them along from beside and behind (ahead of them his
+    # lantern was hidden and they were four black cones)
+    procession(C, L, 'Bearers_qianbu_e', (6.05, Y['daming'] + 117.2, 0.0), 0.0, 1, (1, F['S03'][0]), speed=0.8, files=(0.0,), power=24.0, seed=37)
     procession(C, L, 'Walk_qianbu_e', (7.5, Y['daming'] + 120.5, 0.0), 0.0, 2, (1, F['S03'][0]), speed=0.8, spacing=1.9, files=(-0.5, 0.5), seed=38, who='official')
     # before the 承天門 (S03), people coming in from the 長安右門 and the 長安左門, a servant with a lantern ahead of each party, making for the side bridges
     s3 = F['S03']
@@ -1288,6 +1310,7 @@ def night_watch(C, L):
     s6, s7, s8, s9, s10, s11 = F['S06'][0], F['S07'][1], F['S08'], F['S09'], F['S10'], F['S11']
     for (name, start, heading, n, fr, files) in (
             ('Watch_court', (17.5, -208.0, 0.0), 0.0, 2, (s6, s7), (-0.5, 0.5)),
+            ('Watch_deck_e', (51.4, -477.0, 0.0), math.pi / 2, 1, F['S05'], (-0.5, 0.55)),             # (up on the 午門, as we come over its roof: their light shows the parapet and that there is a drop behind it)
             ('Watch_wenlou', (-60.0, -199.0, 0.0), math.pi / 2 - 0.2, 3, (s6, s7), (0.0,)),
             ('Watch_rear_e', (90.0, -46.0, 0.0), 0.0, 2, s8, (-0.5, 0.5)),
             ('Watch_rear_w', (-90.0, -20.0, 0.0), math.pi, 2, s8, (-0.5, 0.5)),
@@ -1313,4 +1336,4 @@ def night_watch(C, L):
         bow = {'Watch_court': -5.0, 'Watch_wenlou': -5.0, 'Watch_rear_e': 4.0, 'Watch_yard_nw': -8.0, 'Watch_yard_ne': 8.0, 'Watch_yard_e': 5.0,
                'Watch_yard_w': -6.0}.get(name, 0.0)
         procession(C, L, name, start, heading, n, fr, speed=0.95, spacing=2.6, files=files, power=24.0, seed=zlib.crc32(name.encode()) % 1000,
-                   z=8.13 if 'terrace' in name else 0.0, bow=bow)
+                   z=8.13 if 'terrace' in name else 12.0 if 'deck' in name else 0.0, bow=bow)

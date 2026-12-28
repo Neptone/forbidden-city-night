@@ -1536,8 +1536,8 @@ def moat_and_ground(C):
 
 
 # stretches of the axis (y) along which a camera comes down near the ground: their snow banks are seen close
-BANKS_CLOSE = [(Y['daming'] + 70, Y['daming'] + 200), (-842, -640), (-600, -492), (-286, -150)]
-BANKS_NEAR = [(Y['daming'] + 78, Y['daming'] + 150), (-772, -664), (-600, -556), (-192, -152)]     # and where it passes within a few paces of them
+BANKS_CLOSE = [(Y['daming'] + 70, Y['daming'] + 200), (-842, -640), (-600, -492), (-286, -150), (289, 326)]
+BANKS_NEAR = [(Y['daming'] + 78, Y['daming'] + 150), (-772, -664), (-600, -556), (-192, -152), (290, 316)]     # and where it passes within a few paces of them
 
 
 def _wobbly(poly, seg=20.0, amp=0.13, seed=0):
@@ -1747,8 +1747,9 @@ def festival(C, H, gates):
     r = rng(75)
     ys = [-441.0, -427.6, -413.2, -399.4, -385.2, -342.6, -329.0]
     way = np.array([(sx * (5.6 + r.normal(0, 0.12)), y + r.normal(0, 0.5) + 0.8 * sx, 0.0) for y in ys for sx in (-1, 1)])
-    burn = np.clip(r.lognormal(-0.1, 0.4, len(way)), 0.3, 1.6)
-    dressing.standing('Way_lamp', way, [math.pi / 2 if x > 0 else -math.pi / 2 for x in way[:, 0]], L, seed=76, power=np.round(26.0 * burn, 1), gain=0.25 + 0.5 * (burn - 1.0))
+    burn = np.clip(r.lognormal(-0.2, 0.6, len(way)), 0.18, 1.9)
+    dressing.standing('Way_lamp', way, [math.pi / 2 if x > 0 else -math.pi / 2 for x in way[:, 0]], L, seed=76, power=np.round(12.0 * burn, 1),
+                      gain=0.4 + 0.5 * (burn - 1.0))              # (at twice the strength the snow under them outshone the lanterns: a row of round white discs)
     # 4. a lantern hung in the mouth of every gate passage, before the shut doors: it is seen, and
     #    it lights the vermilion leaves, their gilt studs and the jambs (well above the knockers, which
     #    would burn out beside it)
@@ -1814,6 +1815,13 @@ def festival(C, H, gates):
 BRAZIERS = [(-7.2, -702.4), (8.5, -703.5), (-30.0, -687.0), (30.5, -684.5), (-7.4, -515.5), (8.1, -514.2)]       # (people.populate puts men about them)
 
 
+# where people have come over the swept way with snow under their boots, wherever a camera passes low over it: y, from which side, how many
+CROSSINGS = [(Y['daming'] + 99.0, 1, 2), (Y['daming'] + 126.5, -1, 3), (Y['daming'] + 133.0, 1, 2), (Y['daming'] + 146.0, 1, 4), (Y['daming'] + 161.0, -1, 3),
+             (-757.0, 1, 2), (-741.0, -1, 3), (-713.0, 1, 3), (-699.0, -1, 4), (-684.0, 1, 3), (-668.0, -1, 3),
+             (-593.0, 1, 2), (-581.0, -1, 3), (-566.0, 1, 2), (-538.0, -1, 3), (-516.0, 1, 4),
+             (-345.0, -1, 2), (-331.0, 1, 3), (-186.0, 1, 2), (-176.0, -1, 2), (-158.5, 1, 3)]
+
+
 def build_all(parent=None, lod='full'):
     hall.reset()
     root = coll('ForbiddenCity', parent)
@@ -1845,11 +1853,15 @@ def build_all(parent=None, lod='full'):
     festival(root, H, gates)
     from . import people
     people.populate(root, Y)
-    from . import yards, yamen
+    from . import yards, yamen, tracks
+    rk = np.random.default_rng(57)
+    for k_, z_ in enumerate((0.0315, 0.0115)):
+        tracks.marks(f'Marks_{k_}', [([(s_ * 3.5, y_ + rk.normal(0, 0.8)), (0.0, y_ + rk.normal(0, 1.2)), (-s_ * 3.5, y_ + rk.normal(0, 2.2))], n_) for (y_, s_, n_) in CROSSINGS if (y_ < -490) == (k_ == 0)],
+                     coll('Marks', root), seed=31 + k_, z=z_)
     people.FOOTFALL.extend(ming.footpaths() + yards.FOOT + yamen.FOOT + _world.get('garden_foot', []))
     # charcoal braziers in the 午門 forecourt, south of the 鳌山 crowd (after populate: their trodden
     # rings go into the footfall list it resets)
-    dressing.braziers('Braziers', BRAZIERS, coll('Festival_fire', root), power=[52.0] * 4 + [125.0, 125.0])          # (those before the gate light the foot of its wall)
+    dressing.braziers('Braziers', BRAZIERS, coll('Festival_fire', root), power=[25.0, 27.0, 24.0, 24.0, 125.0, 125.0])          # (below the lantern mountain, which is the light of that court: brighter, the bare snow round them outshone it and the faces beside them were masks; those before the gate light the foot of its wall)
     # bronze vats and incense burners in the main courtyards
     dressing.vats('Vats', [(-48, -150, 0), (48, -150, 0), (-30, 130, 0), (30, 130, 0), (-50, -280, 0), (50, -280, 0), (-23.5, Y['qianqing_men'] - 6.5, 0), (23.5, Y['qianqing_men'] - 6.5, 0)], C_main)
     dressing.objects('Incense', 'incense', [(-20, Y['huangji'] - 27.5, 8.13), (20, Y['huangji'] - 27.5, 8.13)], 0.0, C_main)
