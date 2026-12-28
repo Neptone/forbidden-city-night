@@ -34,8 +34,9 @@ def _crossing():
     n = len(A)
     across = 1 - (dev / math.radians(30)) ** 2                                 # 1 on the ridge of a petal, 0 in the groove between two
     rings = [(np.full(n, 0.045), np.full(n, 0.0115), 1.0), (np.full(n, 0.082), np.full(n, 0.004), 1.0), (np.full(n, 0.108), np.full(n, -0.001), 0.0)]
-    for t, k, g in ((0.3, 0.8, 1.0), (0.62, 1.0, 1.0), (0.86, 0.72, 0.3), (1.0, 0.36, 0.0)):
-        rings.append((0.108 + (R - 0.108) * t, 0.0095 * k * across - 0.0015, g * np.clip(across * 1.5 - 0.25, 0, 1)))
+    # (the boss is gilt, and a line along the ridge of every petal; the petals are red lacquer.  Gilt all over, the porch was a wall of brass)
+    for t, k, g in ((0.3, 0.8, 0.75), (0.62, 1.0, 0.6), (0.86, 0.72, 0.15), (1.0, 0.36, 0.0)):
+        rings.append((0.108 + (R - 0.108) * t, 0.0095 * k * across - 0.0015, g * (dev < 1e-6)))
     P, G = [(0.0, 0.0, 0.013)], [1.0]
     for r, h, g in rings:
         P += list(zip(r * np.cos(A), r * np.sin(A), h))

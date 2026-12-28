@@ -473,9 +473,13 @@ def _clustered(me, cell):
     return new, poses
 
 
+# what one looks through: drawn together it changes its colour (the doors' red lattice went, and left the lit paper and the gilding: a hall of brass)
+PIERCED = r'cypress|juniper|pine|tree|twig|bough|hill|_(door|win|top)_\d+$'
+
+
 def coarsen(cams, width, px=0.4, least=1500):
     """Thin every mesh whose detail is smaller than `px` pixels wherever the shot shows it.  Trees are left as they are: their leaves
-    would go.  Returns (meshes thinned, millions of triangles before, after)."""
+    would go; so are the carved doors.  Returns (meshes thinned, millions of triangles before, after)."""
     f = width * max(l for _, l in cams) / 36.0
     C = np.array([np.asarray(M)[:3, 3] for M, _ in cams])
     D = {}                                                  # mesh -> the largest cell that can be allowed
@@ -517,7 +521,7 @@ def coarsen(cams, width, px=0.4, least=1500):
     n, before, after = 0, 0, 0
     for nm, cell in D.items():
         me = bpy.data.meshes[nm]
-        if len(me.polygons) < least or cell < 0.004 or re.search('cypress|juniper|pine|tree|twig|bough|hill', nm, re.I) or any(_clear(t) for t in me.materials):
+        if len(me.polygons) < least or cell < 0.004 or re.search(PIERCED, nm, re.I) or any(_clear(t) for t in me.materials):
             continue
         cell = 0.004 * 2 ** (math.floor(2 * math.log2(cell / 0.004)) / 2)                    # (in steps, so that men of one kind stay alike)
         got = _clustered(me, cell)

@@ -13,7 +13,7 @@ Options
   --blend FILE     the built scene
   --out DIR        everything goes here: DIR/keys, DIR/frames (a video for each shot), DIR/sound.wav, DIR/film.mp4
   --res WxH, --spp N, --device D, --unseen X, --rebake      as for render_film.py
-  --keys N         a key frame every N frames (default 24: one for every second of the film)
+  --keys N         a key frame every N frames (default 24: one for every second of the film; 36 and 48 in the first shot and the last)
   --men N          where people walk near the camera, the part of the picture round them every N frames (default 8; 0: never)
   --shots LIST     only these (S04,S05); the cut is made once every shot is there
   --cv PYTHON      a Python that has OpenCV and Numba, for inbetween.py (default: this one)
@@ -32,7 +32,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MENDED = 8                                                                 # (so many key frames more at most, to mend a shot)
-KEYS = {}                                                                  # (spacing of the key frames, shot by shot, where it is not 24)
+KEYS = {'S01': 36, 'S11': 48}                                              # (spacing of the key frames, shot by shot, where it is not 24: seen from far off, little changes)
 
 
 def run(*argv):
