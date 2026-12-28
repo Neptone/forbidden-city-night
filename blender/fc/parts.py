@@ -728,11 +728,19 @@ def tread_snow(mb, cx, y_top, z0, z1, width, run=0.32, rise=0.15, direction=-1, 
     for (xa, xb) in spans:
         # (closed and rounded at both ends: beside the ramp one looks straight at them)
         x = np.linspace(xa + 0.08, xb - 0.08, int((xb - xa) / 0.12) + 2)
-        # the feet that have gone up a flight nobody has swept: a handful of people, each in a line of his own, a boot to a step
-        gone = [(r.uniform(-0.5, 0.5), int(r.integers(0, 2)), r.uniform(0.7, 1.0)) for _ in range(5)] if lane is None else []
+        # the feet that have gone up a flight nobody has swept: a handful of people, each in a line of his own, a boot to a step.  (The same
+        # people on every flight of one stair, their lines running on beyond the landings, two close together and one far out by the
+        # rail: with a new handful in the middle of each flight, one saw the same cluster stamped three times over)
+        rw = rng(960 + int(abs(cx) * 7) + (cx > 0))
+        near_ = min(1.0, (xb - xa) / 3.0)
+        gone = [(float(np.clip(rw.normal(0, 0.19), -0.36, 0.36)) * (xb - xa), int(rw.integers(0, 2)), rw.uniform(0.7, 1.0), rw.uniform(0, 6.28), rw.uniform(0.35, 0.8),
+                 rw.uniform(0.1, 0.34) * near_) for _ in range(6 if xb - xa > 4.0 else 4)] if lane is None else []
+        line = lambda g, y: np.clip(cx + 0.6 * (trodden(cx, y, xb - xa) - cx) + g[0] + g[5] * math.sin(g[4] * y + g[3]), xa + 0.35, xb - 0.35)
         if gone and xb - xa > 2.5:
-            c = [trodden(cx, y_top + direction * i * run, xb - xa) for i in range(n)]
-            x = np.unique(np.r_[x, np.arange(max(min(c) - 0.75, xa + 0.1), min(max(c) + 0.75, xb - 0.1), 0.045)])
+            for g in gone:
+                c = [line(g, y_top + direction * i * run) for i in range(n)]
+                x = np.r_[x, np.arange(min(c) - 0.3, max(c) + 0.3, 0.045)]
+            x = np.unique(x[(x >= xa + 0.08) & (x <= xb - 0.08)])
             x = x[np.r_[True, np.diff(x) > 0.012]]
         x = np.r_[xa + 0.01, xa + 0.013, xa + 0.035, x, xb - 0.035, xb - 0.013, xb - 0.01]
         end = np.ones(len(x))
@@ -759,10 +767,10 @@ def tread_snow(mb, cx, y_top, z0, z1, width, run=0.32, rise=0.15, direction=-1, 
             if lane is None:                                             # the feet that went up it, some in a line, others where they liked
                 # (nobody climbs along a ruler: the line bends as it goes up, and goes on where it left off beyond a landing.  Each boot
                 # is a dent of its own in its own tread: a way trodden bare across all of them was a dark smear down the flight, like damp)
-                c = trodden(cx, y0, xb - xa)
                 k = k * (0.8 + 0.2 * smoothstep(0.2, 0.5, lay))
-                for (at, left_, deep) in gone:
-                    foot = c + at * min(1.0, (xb - xa) / 3.0) + (0.1 if (i + left_) % 2 else -0.1) + r.normal(0, 0.03)
+                for g in gone:
+                    left_, deep = g[1:3]
+                    foot = line(g, y0) + (0.1 if (i + left_) % 2 else -0.1) + r.normal(0, 0.03)
                     d = np.abs(x - foot)
                     k = k * (1.0 - deep * 0.86 * smoothstep(0.1, 0.05, d)) + 0.012 * np.exp(-((d - 0.125) / 0.03) ** 2)
             else:                                                        # swept to a ragged margin

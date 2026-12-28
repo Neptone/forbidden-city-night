@@ -337,6 +337,9 @@ def _packed(b):
         v = b.math('ADD', v, b.math('MULTIPLY', b.math('SUBTRACT', b.noise(pos, 4.5, 3, 0.6), 0.5), 0.2))
         # (only on a road, or where groups have stood: where a few had passed it left single dark flakes lying about the court)
         b._pk = b.math('MULTIPLY', b.maprange(v, 0.5, 0.57, 0.0, 1.0, 'SMOOTHSTEP'), b.maprange(b._foot, 0.42, 0.47, 0.0, 1.0))
+        # (how far down it lies there: boots have rounded the step to a slope as long as a boot.  As sharp as its colour's edge it was a crack
+        # with splinters along it, running through the court)
+        b._pk_lie = b.math('MULTIPLY', b.maprange(v, 0.4, 0.68, 0.0, 1.0, 'SMOOTHSTEP'), b.maprange(b._foot, 0.34, 0.5, 0.0, 1.0, 'SMOOTHSTEP'))
     return b._pk
 
 
@@ -446,7 +449,8 @@ def _snow_normal(b, m, nrm=None, amp=1.0, joint=None, trample=False, base=None):
         many = b.maprange(_trample(b), 0.36, 0.72, 0.0, 1.0, 'SMOOTHSTEP')
         lumps = b.math('ADD', b.maprange(b.noise(pos, 3.4, 3, 0.55, dist=0.12), 0.32, 0.68, 0.0, 1.0, 'SMOOTHSTEP'), b.math('MULTIPLY', b.noise(pos, 9.0, 3, 0.55), 0.3))
         sn = b.bump(b.math('MULTIPLY', lumps, many), 0.45, 0.034, normal=sn)
-        sn = b.bump(b.math('SUBTRACT', 1.0, _packed(b)), 0.6, 0.07, normal=sn)              # (the step down onto the packed snow)
+        _packed(b)
+        sn = b.bump(b.math('SUBTRACT', 1.0, b._pk_lie), 0.5, 0.055, normal=sn)              # (the slope down onto the packed snow)
     if nrm is None:
         nrm = b.geom('Normal') if base is None else base
     return b.vmath('NORMALIZE', b.mixc(m, nrm, sn))
@@ -606,6 +610,10 @@ def m_snow_bank(name, melt=True):
     # the cut face: scraped flat by the spade, a little ice in it
     face = b.maprange(nz, 0.8, 0.55, 0.0, 1.0)
     c = b.mixc(b.math('MULTIPLY', face, 0.3), c, (0.68, 0.73, 0.8))
+    # (and where it runs out over ground that has been trodden since, it has been trodden with it: clean to its last centimetre, it ended
+    # there in a pale, jagged edge like torn paper)
+    trod, _, _ = _fresh(b, (0.3, 0.3, 0.3), 0.6, up=(-0.9, -0.5), scale=0.06, trample=True)
+    c = b.mixc(up, trod, c)
     # the spade's own marks down it, and the layers of the fall across
     scr = b.math('ADD', b.noise(b.vmath('MULTIPLY', pos, (2.0, 15.0, 1.2)), 1.0, 3, 0.55), b.math('MULTIPLY', b.noise(b.vmath('MULTIPLY', pos, (0.6, 0.6, 26.0)), 1.0, 2, 0.5), 0.8))
     # (soft lumps: a fine hard grain in a low light makes gravel of it)

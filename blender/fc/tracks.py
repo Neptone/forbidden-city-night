@@ -41,7 +41,7 @@ def m_snow_print(name):
     k = b.mixf(deep, 1.0, b.mixf(b.maprange(dist, 40.0, 140.0, 0.0, 1.0), b.mixf(b.maprange(dist, 8.0, 40.0, 0.0, 1.0), 0.6, 0.58), 0.62))
     # (on snow already packed grey by hundreds the prints are shallow, and their floors no bluer than the rest)
     pk = mats._packed(b)
-    k = b.mixf(b.math('MULTIPLY', pk, 0.45), k, 1.0)
+    k = b.mixf(b.math('MULTIPLY', pk, 0.12), k, 1.0)
     dp = b.math('MULTIPLY', deep, b.math('SUBTRACT', 1.0, pk))
     c = b.mixc(1.0, c, b.comb(b.math('MULTIPLY', k, b.mixf(dp, 1.0, 0.94)), k, b.math('MULTIPLY', k, b.mixf(dp, 1.0, 1.07))), 'MULTIPLY')
     rough = b.mixf(deep, rough, 0.8)
@@ -435,7 +435,7 @@ def footfall_prints(r):
     for P, hw, w in runs():
         # (every walker keeps his own line from one end to the other: laid length by length, the prints were a grey smear)
         beaten = w >= BEATEN and hw >= 0.5
-        n = int(np.clip(round((5.0 if beaten else 24.0) * w * hw + r.uniform(-0.5, 0.5)), 1, 26))
+        n = int(np.clip(round((9.0 if beaten else 24.0) * w * hw + r.uniform(-0.5, 0.5)), 1, 26))
         t = np.r_[0.0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]
         for _ in range(n):
             # (most of them within the way, but every third where the snow was still whole beside it)
