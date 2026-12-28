@@ -118,7 +118,8 @@ A wall was built round the hall in 1535, under the Jiajing emperor: 「明朝嘉
 source describes the gate: grey brick, rubbed and laid without visible joints (「主体建筑由青砖砌成，磨砖对缝，正中为单洞券门」),
 double red doors with nine rows of gilt studs, a yellow-tiled 歇山 roof on glazed brackets, and glazed screens on either side
 that join the wall (「天一门两侧分别出琉璃影壁同院墙相连接」), with small side doors in the east and west walls. The name board in the
-model reads 天一之門. **Fitted:** the size of the gate, the height and colour of the wall, the pattern on the screens. The pair of
+model reads 天一之門. **Fitted:** the size of the gate, the height and colour of the wall, the pattern on the screens (glazed peonies and leaves in relief,
+after surviving palace screens in general). The pair of
 gilt beasts and the bronze burner that stand before it today carry no date in this source and are left out. The lake stones in the
 beds are the model's own arrangement.
 
@@ -198,6 +199,9 @@ places them at 壽皇殿. Putting it in the forecourt is a staging choice for th
 23 m high), the silk swags, the paintings on the piers, the two vertical inscriptions and the guy ropes
 are the model's own.
 
+Of the seven-storey archway before 乾清宮 the memoir gives only the number of storeys. Its timber frame, the canopies, the kinds of
+lanterns, the pine and the silk are the model's own.
+
 ## Sources consulted
 
 ### Paintings and images
@@ -238,9 +242,10 @@ are the model's own.
 1. **Ming dimensions.** Exact Ming dimensions of most halls are not recorded. Where no Ming figure is known, bay widths and heights come from the surviving Qing buildings, adjusted for documented Ming differences (bay counts, roof types).
 2. **The lantern mountain.** Its form follows two Ming paintings; its place before the 午門 in 1644 is a staging choice (see its section above). So are the gestures of the crowd round it, the boys and the storyteller.
 3. **The city.** The inner city (hutong courtyard blocks) is procedural. It gives correct density and scale for aerial shots; it is not a lot-by-lot reconstruction. The 皇城 wall, its gates, 太廟, 社稷壇 and 正陽門 are placed at their approximate real positions. The palace's side quarters follow the memoir's order with fitted sizes.
-4. **Lighting.** Lantern counts and colours are a festival dressing, not an inventory. The archways of timber, silk and pine across the southern avenue and beside the way, and the pairs of lanterns on posts before the gates, are designed for the film after the general custom (彩坊, 燈棚). So are the night market inside the 正陽門 with its stalls and its lanterns on poles, the lanterns on poles along 東江米巷 and 西江米巷, and the palace lanterns on low stands along the way through the first court, whose own street lamps had been taken away. Windows are lit warmly but unevenly, and the outer court is kept dark: it was not inhabited at night.
+4. **Lighting.** Lantern counts and colours are a festival dressing, not an inventory. The archways of timber, silk and pine across the southern avenue and beside the way, and the pairs of lanterns on posts before the gates, are designed for the film after the general custom (彩坊, 燈棚). So are the night market inside the 正陽門 with its stalls and its lanterns on poles, the lanterns on poles along 東江米巷 and 西江米巷, and the palace lanterns on low stands along the way through the first court, whose own street lamps had been taken away. So are the lamps on and before the 正陽門 (that people went out to the city gates on these nights is documented, see the night market above) and the lanterns of the shops along the streets. Windows are lit warmly but unevenly, and the outer court is kept dark: it was not inhabited at night.
 5. **People.** Officials in 常服 with winter hats, 大漢將軍 guards and lantern-carrying eunuchs, placed to give scale and life. Their number and grouping are invented. The silk streamers on the lamp masts are a plausible design, not documented.
 6. **Weather.** A clear, still night after a day's snowfall, the moat frozen over and partly blown clear. (The memoir describes the winter ice and the sledges on it: 「凡有冰處，拉拖床以糊口」.) Snow is an artistic choice: late February in Beijing can bring it, but no source was found for the weather of that night.
 7. **Trodden snow.** The paths through the courts follow the gates and halls people would have used, and the watch's round outside the wall. They are invented to fit the plan: from every door by the shortest walk to its gate, widest where most people would have gone. The strips swept to the gates of the side courts, the ridges of shovelled snow beside them, and the sheds, screens and trees in those courts are plausible, not documented.
-8. **Doors of the great hall.** The lattice pattern is the documented one for halls of this rank. The number of leaves in each bay, the dragon and cloud carving of the lower boards, the size of the copper plates and the pattern painted on the undersides of the porch beams follow later surviving work or are this model's own.
-9. **Wear.** Roofs, lacquer and steps are weathered by eye. The three great halls were seventeen years old, most others much older.
+8. **Name boards, painted borders and carved ramps.** The boards are written in a modern free brush-script font, not copied from any calligrapher, and their dragon frames follow later surviving boards. The painted borders of the porch walls, the flaming jewels between the brackets, the lines painted on the brackets, and the dragon, clouds and cliffs of the carved ramps follow later surviving buildings in general.
+9. **Doors of the great hall.** The lattice pattern is the documented one for halls of this rank. The number of leaves in each bay, the dragon and cloud carving of the lower boards, the size of the copper plates and the pattern painted on the undersides of the porch beams follow later surviving work or are this model's own.
+10. **Wear.** Roofs, lacquer and steps are weathered by eye. The three great halls were seventeen years old, most others much older.

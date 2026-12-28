@@ -71,6 +71,10 @@ were modelled, and the list of assumptions.
 
 ## Building the scene
 
+It needs a Python with `bpy` 5.x, numpy and Pillow (`pip install bpy numpy pillow`), and two font packages of Debian or
+Ubuntu: `fonts-noto-cjk` for the film's titles, and `fonts-arphic-ukai` for the name boards, which are written with a brush
+(without it they are printed). `/opt/bpyenv/bin/python` below stands for that Python.
+
 ```bash
 /opt/bpyenv/bin/python build.py --out cache/fc_full.blend
 ```
