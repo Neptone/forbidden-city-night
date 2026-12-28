@@ -3,6 +3,9 @@ sound and the cut.
 
   python render/make_film.py --blend cache/fc_full.blend --out film --res 3840x2160 --spp 4 --cv ~/cv/bin/python
 
+Each shot's video is looked over (check.py); where a patch jumps from one frame to the next, a key frame is put in the gap and the
+shot is filled in again.
+
 It can be stopped at any moment; the same command goes on from there.  What a shot needed is deleted once its video is made and
 counted (a shot at 4K takes some 15 GB while it is being worked on, 1 to 2 GB when it is done).
 
@@ -28,6 +31,7 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+MENDED = 8                                                                 # (so many key frames more at most, to mend a shot)
 KEYS = {}                                                                  # (spacing of the key frames, shot by shot, where it is not 24)
 
 
@@ -40,21 +44,48 @@ def spacing(a, shot):
     return a.keys or KEYS.get(shot, 24)
 
 
+def mend(a, keys, s, video):
+    """The frames that would have to be key frames too, for the jumps in this shot's video to go (see check.py)."""
+    r = subprocess.run([a.cv, os.path.join(HERE, 'check.py'), video], capture_output=True, text=True)
+    print((r.stdout + r.stderr[-400:]).strip(), flush=True)
+    if r.returncode or ' jumps ' not in r.stdout or r.stdout.strip().endswith('none'):
+        return set()
+    part = {int(os.path.basename(p)[5:9]) for p in glob.glob(os.path.join(keys, 'part_*.json'))}
+    whole = sorted(int(os.path.basename(p)[2:6]) for p in glob.glob(os.path.join(keys, 'z_*.exr')))
+    whole = [f for f in whole if s['first'] <= f < s['first'] + s['n'] and f not in part]
+    out = set()
+    for word in r.stdout.strip().split(' jumps ')[1].split():
+        f = s['first'] + int(word.split(':')[0])
+        p, q = max((k for k in whole if k < f), default=f), min((k for k in whole if k >= f), default=f)
+        if q - p > 2:
+            out.add((p + q) // 2)
+    return out
+
+
 def one_shot(a, keys, frames, shot):
     """Render, fill in and pack one shot.  True when its video is there."""
     done = glob.glob(os.path.join(frames, shot + '_*.mkv'))
     if [p for p in done if not p.endswith('.part.mkv')]:
         return True
     more = ['--men', a.men] * (a.men > 0) + (['--rebake'] if a.rebake else []) + (['--unseen', a.unseen] if a.unseen is not None else [])
-    if run(sys.executable, os.path.join(HERE, 'render_film.py'), '--blend', a.blend, '--out', keys, '--res', a.res, '--spp', a.spp, '--device', a.device,
-           '--shots', shot, '--keys', spacing(a, shot), '--stale', 0, *more):
-        return False
-    if run(a.cv, os.path.join(HERE, 'inbetween.py'), keys, frames, '--shots', shot, '--jobs', a.jobs, '--pack'):
-        return False
-    with open(os.path.join(keys, 'shots.json')) as fh:
-        s = next(s for s in json.load(fh)['shots'] if s['name'].split('_')[0] == shot)
-    if not os.path.exists(os.path.join(frames, s['name'] + '.mkv')):
-        return False
+    also = set()
+    while True:
+        if run(sys.executable, os.path.join(HERE, 'render_film.py'), '--blend', a.blend, '--out', keys, '--res', a.res, '--spp', a.spp, '--device', a.device,
+               '--shots', shot, '--keys', spacing(a, shot), '--stale', 0, *more, *(['--also', ','.join(str(f) for f in sorted(also))] if also else [])):
+            return False
+        if run(a.cv, os.path.join(HERE, 'inbetween.py'), keys, frames, '--shots', shot, '--jobs', a.jobs, '--pack'):
+            return False
+        with open(os.path.join(keys, 'shots.json')) as fh:
+            s = next(s for s in json.load(fh)['shots'] if s['name'].split('_')[0] == shot)
+        video = os.path.join(frames, s['name'] + '.mkv')
+        if not os.path.exists(video):
+            return False
+        new = mend(a, keys, s, video) - also
+        if not new or len(also) >= MENDED:
+            break
+        also |= new
+        print(f'[film] {shot}: jumps; key frames at', *sorted(new), 'and once more', flush=True)
+        os.remove(video)
     if not a.keep_keys:
         for f in range(s['first'], s['first'] + s['n']):
             for c in ('f', 'z', 'i', 'a', 'r', 'part'):

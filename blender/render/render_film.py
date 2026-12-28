@@ -16,6 +16,7 @@ Options
                    the frames between from them, the paths of the camera and of everyone who walks being known
   --unseen X       with --keys: where one key frame shows more than this share of the picture that the one before could not see
                    (default 0.12; the camera passing close over a roof), render another half way, and so on down to every other frame
+  --also F,F,...   with --keys: these frames are key frames too
   --men N          with --keys: where people walk near the camera, render between two key frames every Nth frame too, but only the part
                    of the picture round them (part_####.json says which).  The camera's way changes little in a second, a stride much
   --format PNG|EXR 16-bit PNG (default) or half-float EXR
@@ -64,6 +65,7 @@ def args_():
     ap.add_argument('--step', type=int, default=1)
     ap.add_argument('--keys', type=int, default=0)
     ap.add_argument('--unseen', type=float, default=0.12)
+    ap.add_argument('--also', default='')
     ap.add_argument('--men', type=int, default=0)
     ap.add_argument('--format', default='PNG')
     ap.add_argument('--stale', type=float, default=60.0)
@@ -359,7 +361,7 @@ def to_do(a, e, lo, hi, ext):
     """The frames of a shot that are still to be rendered, as far as is known by now."""
     f0, f1, last = max(lo, e['first']), min(hi, e['first'] + e['n'] - 1), e['first'] + e['n'] - 1
     if a.keys:
-        todo = [f for f in sorted({*range(e['first'], last, a.keys), last}) if f0 <= f <= f1]
+        todo = [f for f in sorted({*range(e['first'], last, a.keys), last, *(int(f) for f in a.also.split(',') if f)}) if f0 <= f <= f1]
     else:
         todo = list(range(f0 + (1 - f0) % a.step, f1 + 1, a.step))      # on the step grid, so --step 2 picks the same frames in every run
     todo = [f for f in todo if not taken(a, f, ext)]
