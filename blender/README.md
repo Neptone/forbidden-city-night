@@ -30,7 +30,9 @@ were modelled, and the list of assumptions.
   - 日精門 / 月華門, 昭仁殿 / 弘德殿; 文華殿 and 武英殿 in walled courts of their own.
   - 闕左門 / 闕右門, and the 36 guard huts between the wall and the moat.
 - **Details**
-  - Hall generator (`fc/hall.py`): bay grids, columns, 斗栱 rings, lattice doors.
+  - Hall generator (`fc/hall.py`): bay grids, columns, 斗栱 rings, lattice doors. The doors of 皇極殿, which the camera
+    comes close to, are carved: 三交六椀 lattice of real depth with paper behind it, gilt copper plates, dragon boards
+    (`fc/doors.py`).
   - Painted beams: 和璽-type dragon painting and Ming 旋子 painting.
   - Roofs (`fc/roof.py`): curved 庑殿 / 歇山 / 攢尖 / 盝頂 roofs with ridge beasts and 正吻.
   - 須彌座 terraces with balustrades and 螭首 spouts.
@@ -42,11 +44,12 @@ were modelled, and the list of assumptions.
     gilded ones the memoir names outside 乾清門. Bronze water vats with their winter fire baskets lit.
 - **Festival**
   - About 2 000 lanterns and lamp stands.
-  - The 鰲山 lantern mountain in the 午門 forecourt (`fc/aoshan.py`), after two Ming scrolls: four
-    pine-clad stages over six doorways, more than 400 lanterns, the Eight Immortals and haloed deities on lit
-    terraces before painted silk screens, silk swags, lamp smoke and a summit pavilion.
+  - The 鰲山 lantern mountain in the 午門 forecourt (`fc/aoshan.py`), after two Ming scrolls: a timber base with three
+    arched passages (six doorways) and four stages above it, covered in pine boughs, with some 170 lanterns of many
+    kinds, the Eight Immortals and haloed deities on lit terraces before painted silk screens, lamp smoke and a
+    summit pavilion.
   - A seven-storey archway of painted silk lanterns before 乾清宮.
-  - Officials in Ming 常服 and winter hats standing in groups, eunuch attendants, 大漢將軍 guards,
+  - Officials in Ming 常服 and winter hats, talking, pointing and warming their hands, eunuch attendants, 大漢將軍 guards,
     lantern processions, the night watch on its rounds. Their robes are cut from the flat Ming pattern
     and draped by cloth simulation (`fc/cloth.py`).
 - **Snow**
@@ -152,6 +155,7 @@ The 4K master is therefore a GPU job. This repository includes everything needed
 | `fc/core.py` | Mesh builder, primitives, geometry-nodes instancing |
 | `fc/site.py` | Plan of the palace and the southern approach, all buildings placed |
 | `fc/hall.py`, `fc/roof.py`, `fc/parts.py` | Timber halls, roofs, terraces, railings, stairs, gate platforms |
+| `fc/doors.py` | The carved lattice doors of the great hall |
 | `fc/mats.py`, `fc/tex.py` | Shader materials and procedurally drawn textures (beam painting, lattices, plaques, moon) |
 | `fc/ming.py` | Ming buildings that no longer stand, the lantern archway, the trodden paths |
 | `fc/yards.py` | The palace quarters east and west of the axis, after the memoir |
