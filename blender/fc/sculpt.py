@@ -696,6 +696,26 @@ def chunk(c, r, rg, n=7, yaw=0.0):
     return f, c - r * 1.35, c + r * 1.35
 
 
+def _grain(r, size, tall=1.0):
+    """Smooth random values, -1 to 1, that change over `size` metres (`tall` times as much upward)."""
+    A = r.uniform(-1, 1, (64, 64, 64)).astype(np.float32)
+
+    def f(x, y, z):
+        out = 0.0
+        P = [np.asarray(c, np.float32) / s + 32.0 for c, s in ((x, size), (y, size), (z, size * tall))]
+        I = [np.floor(p).astype(int) for p in P]
+        W = [(p - i) for p, i in zip(P, I)]
+        W = [w * w * w * (w * (w * 6 - 15) + 10) for w in W]
+        for c in range(8):
+            d = [(c >> k) & 1 for k in range(3)]
+            w = 1.0
+            for k in range(3):
+                w = w * (W[k] if d[k] else 1 - W[k])
+            out = out + w * A[(I[0] + d[0]) % 64, (I[1] + d[1]) % 64, (I[2] + d[2]) % 64]
+        return out
+    return f
+
+
 def crag_clay(rx=15.0, ry=9.0, h=10.6, seed=5, vox=0.16):
     """An artificial hill of lake stone (堆秀山): stones laid and wedged on one another till they are one steep mass, in broken storeys
     with ledges between, cleft from top to bottom, a flat place on its crown."""
@@ -732,6 +752,10 @@ def crag_clay(rx=15.0, ry=9.0, h=10.6, seed=5, vox=0.16):
     K.carve(lambda x, y, z: 0.045 * np.sin(2.3 * x + 1.9 * y + 2.6 * np.sin(0.7 * z + ph[0]) + 1.8 * np.sin(0.9 * x - 1.3 * y + ph[1]))
             + 0.03 * np.sin(5.1 * y - 3.4 * x + 2.1 * np.sin(1.3 * z + ph[2]) + 1.5 * np.sin(2.2 * x + ph[3])),
             (-rx - 2.2, -ry - 2.2, 0.0), (rx + 2.2, ry + 2.2, h + 3.6))
+    # the stone itself: no face of it is flat.  Swells and hollows as tall as a man, sharp-edged cups the water ate, and a rough skin
+    a, b, c = _grain(r, 1.15, 1.7), _grain(r, 0.62, 1.5), _grain(r, 0.36)
+    K.carve(lambda x, y, z: 0.32 * a(x, y, z) + 0.24 * np.clip(0.34 - np.abs(b(x, y, z)), 0.0, 0.34) / 0.34 - 0.08 + 0.06 * c(x, y, z),
+            (-rx - 2.2, -ry - 2.2, 0.0), (rx + 2.2, ry + 2.2, h + 3.6))
     return K.whole()
 
 
@@ -744,7 +768,7 @@ def crag(name, x, y, C, **kw):
     if mats.SNOW['on']:
         V, Q, _ = K.snow(0.34).skin()
         mb.add(V + at, Q, mat=1, smooth=True, col=(1.0, 1.0, 1.0, 1.0))
-    return mb.obj(name, [mats.mat('lake_stone'), mats.mat('snow')], C)
+    return mb.obj(name, [mats.mat('crag_stone'), mats.mat('snow')], C)
 
 
 def lake_stones(name, P, yaw, C, seed=0, scale=1.0):

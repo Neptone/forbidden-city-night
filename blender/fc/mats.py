@@ -1249,8 +1249,11 @@ def m_city_brick(name):
     c = b.mixc(b.maprange(sub(rise, z), 0.0, 0.5, 0.0, 0.5), c, (0.055, 0.056, 0.058))
     c = b.mixc(mul(b.maprange(b.math('ABSOLUTE', sub(z, rise)), 0.0, 0.3, 1.0, 0.0, 'SMOOTHSTEP'), b.maprange(line(0.9, 4.0, 4, 0.65), 0.45, 0.7, 0.0, 0.45)), c, (0.36, 0.355, 0.345))
     c = b.mixc(1.0, c, CLAY, 'MULTIPLY')
-    # snow on the ledges of the courses (thickest where the wind packed it) and against the foot
-    pack = b.maprange(b.noise(b.comb(mul(h, 0.5), mul(z, 0.7), 2.0), 1.0, 5, 0.68), 0.5, 0.72, 0.0, 0.85)
+    # snow on the ledges of the courses - fine level lines, some courses holding more than others, each line thinning out and
+    # coming back over many metres - and against the foot.  (Patches as wide as they were high looked like worn cloth from the hill.)
+    holds = b.maprange(b.white(b.comb(row, 4.0, 2.0)), 0.25, 1.0, 0.0, 1.0)
+    pack = b.maprange(b.noise(b.comb(mul(h, 0.11), mul(row, 0.83), 2.0), 1.0, 4, 0.7), 0.42, 0.74, 0.0, 0.62)
+    pack = mul(pack, b.math('MULTIPLY_ADD', holds, 0.8, 0.2))
     ledge = b.maprange(v, 0.0, 0.3, 1.0, 0.0)
     frost = b.maprange(sub(b.maprange(b.noise(pos, 0.8, 4, 0.65), 0.3, 0.7, 0.05, 1.0), z), 0.0, 0.25, 0.0, 0.9)
     c = b.mixc(b.math('MAXIMUM', mul(ledge, pack), frost), c, SNOW['col'])
@@ -2557,6 +2560,22 @@ def m_lake_stone(name):
     c = b.mixc(b.maprange(hollow, 0.46, 0.2, 0.0, 0.5), c, (0.4, 0.395, 0.37))
     c, rough, _ = _fresh(b, c, 0.72, up=(0.72, 0.93), holes=0.2, scale=2.5, sheltered=False)
     b.out(b.principled(base=c, rough=rough, normal=b.bump(b.math('ADD', b.math('MULTIPLY', n, 0.7), b.math('MULTIPLY', v, 0.3)), 0.7, 0.02)))
+    return m
+
+
+def m_crag_stone(name):
+    """The same stone piled as high as a house and seen from a hill: its stains and hollows metres long.  Darker and browner than by day:
+    as light and as grey as it is, it took the moon's blue like the snow on it, and the crag was a heap of ice."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.coord('Object')
+    hollow = b.sep(b.attr('Col'))[0]
+    n = b.noise(pos, 1.6, 6, 0.7, 0.6)
+    v = b.noise(b.vmath('MULTIPLY', pos, (1.1, 1.1, 0.16)), 1.0, 5, 0.68)
+    c = b.mixc(b.maprange(b.math('ADD', b.math('MULTIPLY', n, 0.45), b.math('MULTIPLY', v, 0.55)), 0.32, 0.68, 0.0, 1.0), (0.05, 0.045, 0.031), (0.215, 0.195, 0.14))
+    c = b.mixc(b.maprange(hollow, 0.5, 0.8, 0.0, 0.9), c, (0.014, 0.0125, 0.009))
+    c, rough, _ = _fresh(b, c, 0.8, up=(0.6, 0.9), holes=0.12, scale=0.9, sheltered=False)
+    b.out(b.principled(base=c, rough=rough, normal=b.bump(b.math('ADD', b.math('MULTIPLY', n, 0.6), b.math('MULTIPLY', v, 0.4)), 0.8, 0.09)))
     return m
 
 
