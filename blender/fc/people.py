@@ -118,7 +118,7 @@ def m_robe(name):
     m = new_mat(name)
     b = NB(m.node_tree)
     rnd = b.attr('pcol', 'INSTANCER', 'Fac')
-    col = b.ramp(rnd, [(0.0, (0.21, 0.0125, 0.0135)), (0.3, (0.15, 0.01, 0.0125)), (0.45, (0.005, 0.043, 0.108)), (0.7, (0.004, 0.031, 0.076)),        # (with more red in it a fire close by bleaches it white)
+    col = b.ramp(rnd, [(0.0, (0.165, 0.0105, 0.0125)), (0.3, (0.12, 0.0085, 0.0115)), (0.45, (0.005, 0.043, 0.108)), (0.7, (0.004, 0.031, 0.076)),        # (with more red in it a fire close by bleaches it white)
                        (0.78, (0.026, 0.058, 0.036)), (0.9, (0.019, 0.042, 0.03)), (0.93, (0.02, 0.02, 0.026))])
     _gown(b, col, 0)
     return m
@@ -214,8 +214,8 @@ def m_skin(name):
                   b.math('GREATER_THAN', z, 1.64))
     hair = b.math('MULTIPLY', hair, head)
     dark = b.math('MINIMUM', b.math('MAXIMUM', b.math('MAXIMUM', eyes, brows), hair), 1.0)
-    # (deeper than skin measures by day: by a fire, against the night, anything lighter was porcelain)
-    skin = b.mixc(rnd, (0.205, 0.102, 0.056), (0.148, 0.073, 0.04))
+    # (deeper than skin measures by day: by a fire, against the night, anything lighter was porcelain; with less blue in it the faces were black under the moon)
+    skin = b.mixc(rnd, (0.205, 0.116, 0.108), (0.148, 0.084, 0.078))
     # the sockets of the eyes, the hollows under the cheekbones and the folds beside the mouth, a shaven chin: weather and years
     def soft(cx, cz, rx, rz, xx=ax):
         dx, dz = b.math('DIVIDE', b.math('SUBTRACT', xx, cx), rx), b.math('DIVIDE', b.math('SUBTRACT', z, cz), rz)
@@ -224,11 +224,11 @@ def m_skin(name):
     lined = b.math('ADD', lined, b.math('MULTIPLY', soft(0.052, 1.565, 0.016, 0.022), 0.34))
     lined = b.math('ADD', lined, b.math('MULTIPLY', soft(b.math('ADD', 0.027, b.math('MULTIPLY', b.math('SUBTRACT', 1.575, z), 0.28)), 1.568, 0.0035, 0.015), 0.4))
     lined = b.math('ADD', lined, b.math('MULTIPLY', soft(0.0, 1.566, 0.012, 0.0045, x), 0.35))
-    skin = b.mixc(b.math('MULTIPLY', b.math('MINIMUM', lined, 0.8), front), skin, (0.062, 0.028, 0.017))
+    skin = b.mixc(b.math('MULTIPLY', b.math('MINIMUM', lined, 0.8), front), skin, (0.062, 0.032, 0.03))
     skin = b.mixc(b.math('MULTIPLY', b.math('MULTIPLY', soft(0.0, 1.528, 0.05, 0.02), front), 0.3), skin, (0.07, 0.048, 0.04))
     # colder and redder at the nose, ears and cheeks: it is a freezing night
     ruddy = b.math('MULTIPLY', b.math('ADD', b.math('MULTIPLY', ell(0.0, 1.584, 0.02, 0.024, x), 0.5), b.math('MULTIPLY', ell(0.046, 1.588, 0.026, 0.022), 0.4)), front)
-    skin = b.mixc(b.math('MINIMUM', b.math('MULTIPLY', ruddy, 1.4), 0.85), skin, (0.215, 0.048, 0.03))
+    skin = b.mixc(b.math('MINIMUM', b.math('MULTIPLY', ruddy, 1.4), 0.85), skin, (0.215, 0.062, 0.058))
     col = b.mixc(b.math('MULTIPLY', mouth, 0.7), skin, (0.15, 0.05, 0.038))
     col = b.mixc(dark, col, (0.012, 0.01, 0.009))
     b.out(b.principled(base=col, rough=b.mixf(dark, 0.55, 0.45), sss=0.05))
