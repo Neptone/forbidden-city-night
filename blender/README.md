@@ -79,9 +79,9 @@ Ubuntu: `fonts-noto-cjk` for the film's titles, and `fonts-arphic-ukai` for the 
 /opt/bpyenv/bin/python build.py --out cache/fc_full.blend
 ```
 
-About five minutes and 12.8 GB of memory on 4 CPU cores (the peak is the snow map, which looks at everything that can shade
-the ground at once); the saved `.blend` is about 1 GB and is not committed. The first build also drapes the 19 cloth figures, about 20 minutes of CPU time in all (five
-minutes on four cores); they are kept in `cache/cloth/`. To run that step on its own:
+About five and a half minutes and 13.6 GB of memory on 4 CPU cores (the peak is the snow map, which looks at everything that
+can shade the ground at once); the saved `.blend` is about 1.5 GB and is not committed. The first build also drapes the 35 cloth
+figures, which takes about half an hour on four cores; they are kept in `cache/cloth/`. To run that step on its own:
 
 ```bash
 /opt/bpyenv/bin/python fc/cloth.py all
