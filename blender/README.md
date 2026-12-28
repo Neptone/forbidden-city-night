@@ -75,8 +75,8 @@ were modelled, and the list of assumptions.
 /opt/bpyenv/bin/python build.py --out cache/fc_full.blend
 ```
 
-Five to eight minutes and 13.7 GB of memory on 4 CPU cores (the peak is the snow map, which looks at the whole scene at
-once); the saved `.blend` is about 1 GB and is not committed. The first build also drapes the 19 cloth figures, about 20 minutes of CPU time in all (five
+About five minutes and 12.8 GB of memory on 4 CPU cores (the peak is the snow map, which looks at everything that can shade
+the ground at once); the saved `.blend` is about 1 GB and is not committed. The first build also drapes the 19 cloth figures, about 20 minutes of CPU time in all (five
 minutes on four cores); they are kept in `cache/cloth/`. To run that step on its own:
 
 ```bash
@@ -100,8 +100,9 @@ python render/assemble.py frames_4k film_4k.mp4 --codec libx265 --crf 16 --audio
 python render/make_film.py --blend cache/fc_full.blend --out film --res 3840x2160 --spp 4    # needs opencv-python-headless and numba
 ```
 
-`make_film.py` can be stopped at any moment and started again with the same command. It runs these three in turn for every
-shot, which can also be used by themselves:
+`make_film.py` can be stopped at any moment and started again with the same command. It looks over every finished shot
+(`render/check.py`): where a patch of the picture jumps from one frame to the next, it renders one more key frame in that gap and
+fills the shot in again. It runs these three in turn for every shot, which can also be used by themselves:
 
 ```bash
 python render/render_film.py --blend cache/fc_full.blend --out keys --res 1280x720 --spp 12 --keys 24 --men 8
@@ -176,5 +177,5 @@ The 4K master is therefore a GPU job. This repository includes everything needed
 | `fc/env.py`, `fc/look.py` | Sky, moon, render settings, compositor, look parameters |
 | `fc/shots.py` | The 11-shot camera tour: paths, the moon and light of each shot, captions |
 | `fc/cull.py` | What a shot can see: strips the scene for it before rendering, and thins every mesh to the detail the shot can show (`FINE`: as for a picture that many pixels wide) |
-| `render/` | `make_film.py` the whole film on one machine, `render_film.py` the frames, `strips.py` 4K frames in little memory, `inbetween.py` the frames between key frames, `assemble.py` cut and encoding, `soundtrack.py` the sound |
+| `render/` | `make_film.py` the whole film on one machine, `render_film.py` the frames, `strips.py` 4K frames in little memory, `inbetween.py` the frames between key frames, `check.py` looks for jumps in a finished shot, `assemble.py` cut and encoding, `soundtrack.py` the sound |
 | `tests/` | `t_piece.py` one object (`aoshan`, `figures row=a`, `mast`, `lantern`, `carving` …), `t_cloth.py` a draped robe in clay, `t_site.py` part of the palace (`what=wumen,moat,people …`), `t_review.py` the eight review angles, each a moment of the film (`raw=1` saves the layers before the grade, `whole=view` keeps what the stripping would remove), `t_grade.py` tries grades on such layers in a second, `t_film.py` stills from the tour, `t_path.py` what the camera comes close to on its way, `t_between.py` made frames against rendered ones |
