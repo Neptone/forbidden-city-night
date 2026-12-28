@@ -170,7 +170,7 @@ The 4K master is therefore a GPU job. This repository includes everything needed
 | `fc/yards.py` | The palace quarters east and west of the axis, after the memoir |
 | `fc/xiyuan.py` | The western park: lakes, island, round fort, bridges |
 | `fc/dressing.py` | Lanterns, lights, lamp stands, masts, braziers, trees, smoke |
-| `fc/caifang.py` | Festival archways of timber, silk and pine, and the seven-row lantern stand before 乾清宮 |
+| `fc/caifang.py` | Festival archways of timber, silk and pine, and the seven-storey one before 乾清宮 |
 | `fc/aoshan.py` | The lantern mountain |
 | `fc/snowmap.py` | Sun, shelter and footfall maps that shape the snow, and its drifts |
 | `fc/banks.py` | Shovelled snow banks and loose lumps along the swept ways |
