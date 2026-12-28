@@ -673,6 +673,80 @@ def lake_stone_clay(seed=0, vox=0.03):
     return K.whole()
 
 
+def chunk(c, r, rg, n=7, yaw=0.0):
+    """A quarried or split stone: a few flat faces about c, its half sizes r, the top one not quite level."""
+    c, r = np.asarray(c, float), np.asarray(r, float)
+    N, D = [], []
+    for i in range(n):
+        a, t = yaw + 2 * math.pi * (i + rg.uniform(-0.3, 0.3)) / n, rg.normal(0.05, 0.2)
+        N.append((math.cos(a) * math.cos(t), math.sin(a) * math.cos(t), math.sin(t)))
+        D.append(rg.uniform(0.74, 1.0))
+    for s_, w in ((1.0, 0.24), (-1.0, 0.1)):
+        a, t = rg.uniform(0, 6.28), abs(rg.normal(0, w))
+        N.append((math.cos(a) * math.sin(t), math.sin(a) * math.sin(t), s_ * math.cos(t)))
+        D.append(rg.uniform(0.85, 1.0))
+    k = float(r.min())
+
+    def f(x, y, z):
+        q = ((x - c[0]) / r[0], (y - c[1]) / r[1], (z - c[2]) / r[2])
+        d = -1e9
+        for m, e in zip(N, D):
+            d = np.maximum(d, m[0] * q[0] + m[1] * q[1] + m[2] * q[2] - e)
+        return d * k
+    return f, c - r * 1.35, c + r * 1.35
+
+
+def crag_clay(rx=15.0, ry=9.0, h=10.6, seed=5, vox=0.16):
+    """An artificial hill of lake stone (堆秀山): stones laid and wedged on one another till they are one steep mass, in broken storeys
+    with ledges between, cleft from top to bottom, a flat place on its crown."""
+    from .core import rng
+    r = rng(730 + seed)
+    K = Clay((-rx - 2.4, -ry - 2.4, -0.5), (rx + 2.4, ry + 2.4, h + 4.0), vox)
+    m = 6
+    for k in range(m):                                           # the core, storey on storey, that no gap goes through
+        q, z = 0.9 - 0.52 * (k / (m - 1)) ** 0.8, h * k / m
+        K.add(ell((0.0, 0.0, z), (q * rx, q * ry, h / m * 1.05)), 0.4)
+    for k in range(m):
+        t = k / (m - 1)
+        q, z = 0.97 - 0.53 * t ** 0.85, h * k / m
+        n = int(34 - 17 * t)
+        ph = r.uniform(0, 6.28)
+        for i in range(n):
+            a = ph + 2 * math.pi * (i + r.uniform(-0.35, 0.35)) / n
+            e = q * r.uniform(0.86, 1.05)
+            hz = h / m * r.uniform(0.45, 1.15) * (1.5 if r.random() < 0.16 else 1.0)
+            w = r.uniform(0.9, 2.1) * (1.08 - 0.25 * t)
+            K.add(chunk((e * rx * math.cos(a), e * ry * math.sin(a), z + 0.75 * hz), (w, w * r.uniform(0.6, 0.95), hz), r, n=int(r.integers(5, 9)), yaw=r.uniform(0, 6.28)),
+                  r.uniform(0.05, 0.16))
+            if r.random() < 0.55:                                # and a smaller one wedged beside it
+                e2, a2 = e * r.uniform(0.96, 1.06), a + r.normal(0, 0.08)
+                K.add(chunk((e2 * rx * math.cos(a2), e2 * ry * math.sin(a2), z + r.uniform(0.0, 1.6) * hz), (0.5 * w, 0.42 * w, 0.4 * hz), r, n=6, yaw=r.uniform(0, 6.28)), 0.05)
+    # clefts where the rain runs, and hollows the water ate
+    for i in range(70):
+        a, z = r.uniform(0, 6.28), r.uniform(0.05, 0.85) * h
+        e = r.uniform(0.7, 1.05) * (0.97 - 0.53 * z / h)
+        K.cut(ell((e * rx * math.cos(a), e * ry * math.sin(a), z), (r.uniform(0.8, 1.6), r.uniform(0.1, 0.24), r.uniform(0.7, 2.4)),
+                  yaw=a + r.normal(0, 0.3), pitch=r.normal(0, 0.25)), 0.1)
+    ph = r.uniform(0, 6.28, 6)
+    # (furrows run down the stone, wandering; crossed waves of one length were the dimples of a golf ball)
+    K.carve(lambda x, y, z: 0.045 * np.sin(2.3 * x + 1.9 * y + 2.6 * np.sin(0.7 * z + ph[0]) + 1.8 * np.sin(0.9 * x - 1.3 * y + ph[1]))
+            + 0.03 * np.sin(5.1 * y - 3.4 * x + 2.1 * np.sin(1.3 * z + ph[2]) + 1.5 * np.sin(2.2 * x + ph[3])),
+            (-rx - 2.2, -ry - 2.2, 0.0), (rx + 2.2, ry + 2.2, h + 3.6))
+    return K.whole()
+
+
+def crag(name, x, y, C, **kw):
+    """One of them at (x, y), with the night's snow on its ledges."""
+    K = crag_clay(**kw)
+    at, mb = np.array([x, y, 0.0]), MB()
+    V, Q, cav = K.skin()
+    mb.add(V + at, Q, mat=0, smooth=True, col=np.stack([cav, cav, cav, np.ones_like(cav)], -1).astype(np.float32)[Q.ravel()])
+    if mats.SNOW['on']:
+        V, Q, _ = K.snow(0.34).skin()
+        mb.add(V + at, Q, mat=1, smooth=True, col=(1.0, 1.0, 1.0, 1.0))
+    return mb.obj(name, [mats.mat('lake_stone'), mats.mat('snow')], C)
+
+
 def lake_stones(name, P, yaw, C, seed=0, scale=1.0):
     """Lake stones on carved white marble bases at P (n, 3), the broad side to yaw; tonight's snow on their shoulders and round
     their feet."""

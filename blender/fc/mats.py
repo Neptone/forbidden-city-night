@@ -410,8 +410,10 @@ def _snow_normal(b, m, nrm=None, amp=1.0, joint=None, trample=False, base=None):
     ph = b.math('FRACT', b.math('ADD', b.math('MULTIPLY', al, 0.27), b.math('MULTIPLY', b.noise(b.comb(b.math('MULTIPLY', al, 0.6), ac, 3.0), 0.07, 2, 0.3), 5.0)))
     # (the front no steeper than loose snow lies, and the crests in slow curves: sharp and wriggling they were white hairs strewn over the court)
     tooth = b.math('MINIMUM', b.math('DIVIDE', ph, 0.66), b.math('DIVIDE', b.math('SUBTRACT', 1.0, ph), 0.34))
-    crest = b.maprange(b.noise(b.comb(b.math('MULTIPLY', al, 1.4), b.math('MULTIPLY', ac, 0.55), 7.0), 0.13, 3, 0.55), 0.43, 0.62, 0.0, 1.0, 'SMOOTHSTEP')
-    h = b.math('ADD', h, b.math('MULTIPLY', b.math('MULTIPLY', b.maprange(tooth, 0.0, 1.0, 0.0, 1.0, 'SMOOTHSTEP'), crest), 0.5))
+    crest = b.maprange(b.noise(b.comb(b.math('MULTIPLY', al, 1.4), b.math('MULTIPLY', ac, 0.55), 7.0), 0.13, 3, 0.55), 0.38, 0.6, 0.0, 1.0, 'SMOOTHSTEP')
+    # (from the air, all at once, they are the strokes of a brush: there half of them will do)
+    crest = b.math('MULTIPLY', crest, b.maprange(b.n('ShaderNodeCameraData').outputs['View Distance'], 70.0, 260.0, 0.85, 0.36))
+    h = b.math('ADD', h, b.math('MULTIPLY', b.maprange(tooth, 0.0, 1.0, 0.0, 1.0, 'SMOOTHSTEP'), crest))
     # and on them, in patches, the small ripple the wind combs into the last dry powder: crests a hand or two apart across the wind,
     # finger-high at most, that fork and die out; lost to the eye thirty paces off
     small = b.noise(b.comb(b.math('ADD', b.math('MULTIPLY', al, 5.4), b.math('MULTIPLY', b.noise(pos, 0.5, 2, 0.5), 5.0)), b.math('MULTIPLY', ac, 1.5), 0.0), 1.0, 2, 0.45, dist=0.5)

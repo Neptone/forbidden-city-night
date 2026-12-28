@@ -266,6 +266,12 @@ if piece == 'hall':
     for x, y in ((-6, -640), (6, -640)) if 'porch' not in kw else ():
         lt = bpy.data.lights.new('l', 'POINT'); lt.energy = 400; lt.color = (1, 0.45, 0.2); lt.shadow_soft_size = 0.1
         o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (x, y, 3.0)
+if piece == 'crag':                           # the garden's artificial hill, at (38, 420)
+    from fc import sculpt
+    sculpt.crag('Crag', 38, 420, C)
+    g_ = core.MB()
+    core.boxz(g_, -60, 380, -0.1, 100, 460, 0.0)
+    g_.obj('ground3', [mats.mat('pave')], C)
 if piece == 'tianyi':                         # the garden's brick gate with its glazed screens, at y 327
     from fc import site
     site.tianyi(C)

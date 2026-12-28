@@ -171,6 +171,16 @@ def paving(mb, x0, y0, x1, y1, z=0.0, mat=0):
     mb.add(V, [(0, 1, 2, 3)], UV=[(x0, y0), (x1, y0), (x1, y1), (x0, y1)], mat=mat)
 
 
+def swept_way(mb, x0, y0, x1, y1, z, mat=1, lie=0.014, slope=0.32):
+    """The way on the axis, a finger above the ground, its margins sloping down under it: with an edge of its own it drew a black line
+    through the snow that lies over both."""
+    X_ = (x0, x0 + slope, x1 - slope, x1)
+    Z_ = (z - lie, z, z, z - lie)
+    V = np.array([(x, y, h) for y in (y0, y1) for x, h in zip(X_, Z_)], float)
+    F = [(i, i + 1, i + 5, i + 4) for i in range(3)]
+    mb.add(V, F, UV=[(V[k][0], V[k][1]) for f in F for k in f], mat=mat)
+
+
 def simple_platform(mb, cx, cy, hx, hy, h, mat_side=0, mat_top=1, xumi=True):
     poly = parts.rect(cx, cy, hx, hy)
     if xumi and h > 0.6:
@@ -1136,16 +1146,10 @@ def garden(C):
     K = Kit(C)
     K.r = r
     # 堆秀山: a crag of piled lake stone, thirteen metres to the terrace of its pavilion
+    sculpt.crag('Duixiu_rock', 38, 420, C)
     mb = MB()
-    for i in range(170):
-        t = r.random() ** 0.8
-        z = 10.6 * t
-        a = r.uniform(0, 2 * math.pi)
-        q = (0.55 + 0.45 * math.sqrt(r.random())) * (1 - 0.6 * t)
-        k = r.uniform(0.8, 2.2) * (1.15 - 0.4 * t)
-        dressing.boulder(mb, (38 + 15.0 * q * math.cos(a), 420 + 9.0 * q * math.sin(a), z), (k, k * r.uniform(0.6, 1.0), k * r.uniform(0.7, 1.5)), r, mat=0)
-    boxz(mb, 38 - 3.4, 420 - 3.4, 9.6, 38 + 3.4, 420 + 3.4, 11.4, mat=1)
-    mb.obj('Duixiu_rock', [mats.mat('rock'), mats.mat('stone_gray')], C)
+    boxz(mb, 38 - 3.4, 420 - 3.4, 8.6, 38 + 3.4, 420 + 3.4, 11.4, mat=0)
+    mb.obj('Duixiu_terrace', [mats.mat('stone_gray')], C)
     parts.railing('Yujing_rail', parts.rect(38, 420, 3.1, 3.1), 11.4, C, scale=0.75, chishou=False)
     Hall('Yujing_Ting', 38, 420, 11.5, bw=[3.0], bd=[3.0], ch=2.8, roof='zanjian', gallery='none', dg=None, ove=0.9, finial=True, beasts=3,
          glow=0.4, doors=1).build(C)
@@ -1190,7 +1194,6 @@ def garden(C):
                     stones.append((x, y, r.normal(0, 0.5)))
                     break
     mb.obj('Garden_kerbs', [mats.mat('stone_gray'), mats.mat('snow_cap')], C)
-    from . import sculpt
     stones = np.array(stones)
     sculpt.lake_stones('Lake_stones', np.c_[stones[:, :2], np.zeros(len(stones))], stones[:, 2], C)
     # the walks, swept for the evening
@@ -1508,7 +1511,7 @@ def moat_and_ground(C):
     for k, (y0, y1) in enumerate([(-471, Y['huangji_men'] - 24.4), (Y['huangji_men'] + 24.4, Y['santai_s'] - 13.3),
                                   (Y['santai_n'] + 13.3, Y['qianqing_men'] - 12.8), (290, 335)]):
         for q in _cut([(-3.2, y0, 3.2, y1)], (-4.0, -378.0, 4.0, -362.0)):
-            paving(mb, *q, 0.01, 1)
+            swept_way(mb, *q, 0.01)
         bankm.bank(mb, 3.2, y0, y1, 0.0, 2, seed=k, skip=[(-381, -359)], lumps=loose, close=BANKS_CLOSE, crumbs=BANKS_NEAR)
     bankm.crisp(mb.obj('Ground_palace', M_mat(['pave', 'imperial_path', 'snow_bank']), C))
     # southern approach paving
@@ -1522,7 +1525,7 @@ def moat_and_ground(C):
     paving(mb, -52, Y['daming'] + 9, 52, Y['tianjie'] - 22, 0.02, 0)
     for k, (y0, y1) in enumerate([(-WALL_Y, Y['duan'] + 15), (Y['duan'] - 15, Y['chengtian'] + 20), (Y['chengtian'] - 20, Y['daming'] + 9)]):
         for q in _cut([(-3.6, y0, 3.6, y1)], (-4.0, Y['wai_jinshui'] - 9.0, 4.0, Y['wai_jinshui'] + 9.0)):
-            paving(mb, *q, 0.03, 1)
+            swept_way(mb, *q, 0.03)
         bankm.bank(mb, 3.6, y0, y1, 0.02, 2, seed=10 + k, skip=[(Y['wai_jinshui'] - 10, Y['wai_jinshui'] + 10), (-641, -615), (Y['daming'] + 145.5, Y['daming'] + 148.5)], lumps=loose, close=BANKS_CLOSE, crumbs=BANKS_NEAR)
     bankm.crisp(mb.obj('Ground_south', M_mat(['pave', 'imperial_path', 'snow_bank']), C))
     print('[banks] clods', bankm.clods('Clods', loose, C))
@@ -1753,7 +1756,7 @@ def festival(C, H, gates):
                            power=[105.0, 68.0, 46.0, 9.0, 13.0], gain=[0.9, 0.5, 0.2, 0.2, 0.4])
     for (nm, yf, arches, drop, power) in (
             ('Duan', Y['duan'] - 11.8, [(0, 10.0), (-14, 8.5), (14, 8.5), (-27, 7.1), (27, 7.1)], 0.8, 70.0),
-            ('Chengtian', Y['chengtian'] - 16.2, [(0, 10.75), (-14, 9.25), (14, 9.25), (-27, 7.75), (27, 7.75)], 0.9, 160.0),           # (its arches are what glows at the far end of the avenue)
+            ('Chengtian', Y['chengtian'] - 16.2, [(0, 10.75), (-14, 9.25), (14, 9.25), (-27, 7.75), (27, 7.75)], 0.9, 108.0),           # (its arches are what glows at the far end of the avenue; any brighter, their vaults were ovals of gold leaf)
             ('Daming', Y['daming'] - 7.2, [(0, 7.1), (-11, 6.1), (11, 6.1)], 0.5, 46.0),
             ('Xuanwu', WALL_Y - 4.3 + 8.3, [(0, 8.6), (-10, 7.1), (10, 7.1)], 0.7, 46.0)):
         k = np.array([1.0, 0.4, 0.62, 0.3, 0.16])[:len(arches)]           # (the middle one is trimmed first)

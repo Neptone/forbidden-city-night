@@ -29,12 +29,19 @@ WEST1 = [('中府', 1.0, 1.0, 3), ('左府', 1.0, 0.95, 3), ('右府', 1.0, 0.95
 WEST2 = [('後府', 1.0, 0.95, 3), ('太常寺', 1.0, 0.95, 3), ('通政使司', 0.8, 0.85, 2), ('錦衣衛', 1.2, 0.95, 5)]
 
 
+WARM = []                                                 # the rooms of the last office where somebody sits up (local x, y, z of the ridge): each has its stove
+
+
 def office(mb, r, W, D, grand, bureaus, green, bare, lanes, night=0.0):
     """One office on W (along the street) x D, its front (local -y) on the street."""
+    WARM.clear()
+
     def add(cx, cy, w, d, h, rz=0.0, lit=0.0, z=0.0, rise=None, **kw):
         k0 = len(mb.V)
         house(mb, cx, cy, w, d, h, rz, rise=rise or d * r.uniform(0.26, 0.31), z=z, **kw)
         _tint(mb, k0, (lit if lit else r.random() * 0.9 + 0.05, 0.0, 0, 1))
+        if lit > 0.25:
+            WARM.append((cx, cy, z + h + 0.24 * d))
 
     def plain(f, *a, **kw):
         k0 = len(mb.V)
@@ -145,7 +152,7 @@ def build(C, trees_c=None):
     r = rng(1442)
     mb = MB()
     out = dict(green=[], bare=[], smoke=[])
-    lanes = []
+    lanes, stoves = [], []
 
     def put(sub, cx, cy, rz, g, b, ln):
         mb.extend(sub, T(cx, cy, 0.0, rz))
@@ -165,6 +172,7 @@ def build(C, trees_c=None):
                 sub, g, b, ln = MB(), [], [], []
                 office(sub, r, yb - ya, D, grand, bureaus, g, b, ln, night=0.75 if r.random() < 0.6 else 0.1)
                 put(sub, sx * (xa + D / 2), (ya + yb) / 2, -sx * math.pi / 2, g, b, ln)
+                stoves += [(sx * (xa + D / 2 + q[1]), (ya + yb) / 2 - sx * q[0], q[2]) for q in WARM]
                 out['smoke'].append((sx * (xa + D - 5.0), (ya + yb) / 2 + r.uniform(-12, 12), 5.6))
                 if i:                                     # the lane between two offices, with a tree or two
                     y = yb + gap / 2
@@ -179,6 +187,11 @@ def build(C, trees_c=None):
     put(sub, (HANLIN[0] + HANLIN[1]) / 2, (HANLIN[2] + HANLIN[3]) / 2, math.pi, g, b, ln)
     mb.obj('Ministries', [mats.mat(m) for m in ('house_wall', 'tile_town', 'ridge_gray', 'window_town', 'wood_dark', 'pave', 'lantern_town', 'pool_town')], C)
     worn_ways(C, 'Ministry_ways', lanes, [], [], z=0.03)
+    from . import dressing                                 # a thin thread of smoke from most of the rooms where a lamp still burns
+    r_ = rng(1443)
+    stoves = np.array([q for q in stoves if r_.random() < 0.7])
+    dressing.plumes('Ministry_smoke', stoves + np.c_[r_.normal(0, 0.8, len(stoves)), r_.normal(0, 1.5, len(stoves)), np.zeros(len(stoves))], C, scale=(0.26, 0.62), seed=33)
+    print('[yamen] stoves', len(stoves))
     print(f'[yamen] 18 offices, {len(mb.V)} parts, trees {len(out["green"])} + {len(out["bare"])}')
     return out
 
