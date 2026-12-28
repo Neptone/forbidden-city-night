@@ -42,7 +42,7 @@ def m_snow_print(name):
     rough = b.mixf(deep, rough, 0.8)
     cw, cn = mats._sparkle(b, sm)
     kw = {} if cn is None else {'Coat Normal': cn}
-    b.out(b.principled(base=c, rough=rough, normal=mats._snow_normal(b, sm, None, trample=False, base=lie), coat=cw, coat_rough=0.03, **kw))
+    b.out(b.principled(base=c, rough=rough, normal=mats._snow_normal(b, sm, None, trample=False, base=lie), coat=cw, coat_rough=mats.GLINT, **kw))
     return m
 
 

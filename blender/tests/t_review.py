@@ -18,6 +18,8 @@ w, h, spp = (int(pos[0]), int(pos[1]), int(pos[2])) if len(pos) >= 3 else (960, 
 MOMENTS = {'v1_wumen': ('S05', 0.0), 'v2_plaza': ('S06', 1.0), 'v3_porch': ('S07', 1.0), 'v4_aerial': ('S08', 0.35), 'v5_roofs': ('S08', 0.5),
            'v6_wansui': ('S11', 0.5), 'v7_aoshan': ('S04', 0.52), 'v8_qianbu': ('S02', 1.0)}
 VIEWS = {'v4_aerial': ((260, -560, 170), (0, -130, 5), 40)}
+# (a view that is no frame of the film has a light of its own: that shot's sky with these for its moon, haze, fill and mist - from up there a harder moon)
+OWN = {'v4_aerial': {2: 2.2, 7: 2.7, 8: 15.0}}
 if 'cam' in kw:                                   # a one-off view: cam=x,y,z tgt=x,y,z lens=.. name=..
     VIEWS[kw.get('name', 'custom')] = (tuple(map(float, kw['cam'].split(','))), tuple(map(float, kw['tgt'].split(','))),
                                        float(kw.get('lens', 30)))
@@ -31,6 +33,8 @@ for v, (k, u) in MOMENTS.items():
 sel = kw['views'].split(',') if 'views' in kw else list(MOMENTS)
 lk = {k[5:]: v for k, v in kw.items() if k.startswith('look.')}
 SKY = {v: next(shots.sky_of(n) for n in shots.SKY if n.startswith(k)) for v, k in LIKE.items()}
+for v, q in OWN.items():
+    SKY[v] = tuple(q.get(i, x) for i, x in enumerate(SKY[v]))
 if 'like' in kw:                                  # light a one-off view as a given shot
     SKY[sel[0]] = next(shots.sky_of(n) for n in shots.SKY if n.startswith(kw['like']))
 FRAME = {v: next(f + int(round(AT[v] * (n - 1))) for (nm, f, n) in shots.shot_frames() if nm.startswith(k)) for v, k in LIKE.items()}

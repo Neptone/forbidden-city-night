@@ -114,7 +114,7 @@ def grade(img, col, P, lamp=0.0, own=0.0):
     ar, ag, ab = f(col)
     top = np.maximum(col[..., :3].max(-1), 1e-3)
     low = col[..., :3].min(-1)
-    white = ramp(low, 0.12, 0.38) * ramp(low / top, 0.66, 0.82)
+    white = ramp(low, *P['E']['PALE']) * ramp(low / top, 0.66, 0.82)
     yellow = ramp((ag - ab) / top, 0.24, 0.42) * ramp(top, 0.01, 0.04)
     red = reds(col)
     L = lum(img)

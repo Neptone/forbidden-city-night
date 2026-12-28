@@ -279,6 +279,8 @@ def m_band(name):
     m = new_mat(name)
     b = NB(m.node_tree)
     rnd = b.math('FRACT', b.math('MULTIPLY', b.n('ShaderNodeObjectInfo').outputs['Random'], 7.3))
+    given = b.attr('livery', 'INSTANCER', 'Fac')                      # (a train of carriers turned out alike: people.procession, drill)
+    rnd = b.mixf(b.math('GREATER_THAN', given, 0.0), rnd, given)
     u, v, _ = b.sep(b.coord('UV'))
     col = b.ramp(rnd, [(0.0, (0.3, 0.2, 0.085)), (0.5, (0.26, 0.17, 0.075)), (0.52, (0.2, 0.024, 0.014)), (0.8, (0.2, 0.024, 0.014)), (0.82, (0.05, 0.13, 0.085)), (1.0, (0.05, 0.13, 0.085))])
     # a plait: strands slanting in toward the middle line from either edge
@@ -705,11 +707,12 @@ def block(x0, x1, y0, y1, dx, dy, r, jitter=0.45, keep=1.0):
     return pts
 
 
-def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, files=(-1.6, 1.6), z=0.0, power=11.0, seed=0, rank=0, who='bearer', bow=0.0, poles=None):
+def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, files=(-1.6, 1.6), z=0.0, power=11.0, seed=0, rank=0, who='bearer', bow=0.0, poles=None, drill=False):
     """Files of lantern bearers (or, who='official', of officials in twos) walking from `start` along `heading` (radians, 0 = +y) over the frame range,
     each at his own pace and with his own pole; each lantern carries a small warm point light.
     bow: how far to the right of their line the trail behind them lies sixty metres back - nobody crosses a court as if by a ruler.
-    poles: which of the ways to carry a lantern (figures.POLES) are to be seen among them, if not all."""
+    poles: which of the ways to carry a lantern (figures.POLES) are to be seen among them, if not all.
+    drill: they go in ranks, abreast, all with the same red band about the waist, the men of a rank with the same pole."""
     from . import dressing
     r = rng(seed)
     turn = rng(seed + 77).uniform(0, 2 * math.pi)
@@ -727,17 +730,22 @@ def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, fi
     for i in range(n):
         for fx in files:
             v = int(r.choice([k for k in poles or range(len(figures.POLES)) if k not in last[-3:] or poles]))        # no two alike near each other
+            if drill:
+                v = poles[i % len(poles)]
             last.append(v)
             proto = figures.bearer(v, rank) if who == 'bearer' else figures.walker(v % 3)
             ob = bpy.data.objects.new(f'{name}_{i}_{"L" if fx < 0 else "R"}', proto.data.copy())    # (his own shape keys)
             C.objects.link(ob)
             ob['pcol'] = (0.8 if rank else 0.2) if who == 'bearer' else float(r.choice([k for k, _ in RANKS]))
+            if drill:
+                ob['livery'] = 0.65
             ob.rotation_euler = (0, 0, yaw + r.normal(0, 0.05))
             mir = fx > 0 or (fx == 0 and r.random() < 0.5)
             hs = r.uniform(0.95, 1.05)
             ob.scale = (-hs if mir else hs, hs, hs * r.uniform(0.98, 1.02))        # each file carries its poles out to its own side
             # not drilled soldiers: the gaps close and open, a man walks a little out of his file
-            p0 = np.array(start, float) + d * (-i * spacing + r.normal(0, 0.2 * spacing) + (0.5 * spacing if fx > 0 else 0.0)) + side * (fx + r.normal(0, 0.2))
+            loose = 0.3 if drill else 1.0                          # (drilled or not, nobody walks along a ruler)
+            p0 = np.array(start, float) + d * (-i * spacing + loose * r.normal(0, 0.2 * spacing) + (0.5 * spacing if fx > 0 and not drill else 0.0)) + side * (fx + loose * r.normal(0, 0.2))
             p0[2] = z - (0.6 * SUNK if z == 0 and abs(start[0]) > 5.2 else 0.0)          # (walking, they tread it down a little less)
             sp = speed
             period = cloth.CYCLE * r.uniform(0.95, 1.06)          # his own cadence at the common pace: shorter men take more steps
@@ -913,7 +921,7 @@ def populate(root, Y):
     for sx in (-1, 1):
         lane = [(sx * 13.0, -508.0), (sx * 12.0, -540.0), (sx * 14.5, -572.0), (sx * 12.0, -598.0), (sx * 10.0, -614.0)]
         for (xa, ya), (xb, yb) in zip(lane[:-1], lane[1:]):
-            FOOTFALL.append(('line', xa, ya, xb, yb, 1.5, 0.5))
+            FOOTFALL.append(('line', xa, ya, xb, yb, 1.5, 0.66))
         for (xa, ya, xb, yb) in ((sx * 13.0, -530.0, sx * 30.0, -600.0), (sx * 14.0, -560.0, sx * 6.0, -604.0)):
             FOOTFALL.append(('line', xa, ya, xb, yb, 0.7, 0.3))
     # the lanes trodden up from the side openings of the 端門, thinning as people leave them
@@ -1067,11 +1075,19 @@ def populate(root, Y):
     # a few officials still on their way down from the 午門 to the lantern mountain, some of them walking
     from .shots import shot_frames
     F = {n[:3]: (f, f + k) for (n, f, k) in shot_frames()}
-    items2 = []
+    items2, groups = [], []
     for (x, y, kind) in ((-18.5, -556.0, 1), (-13.0, -538.5, 3), (16.0, -546.0, 0), (21.5, -533.0, 6), (-14.4, -575.5, 13), (9.5, -585.0, 2), (-24.0, -575.0, 6), (12.5, -527.0, 1)):
-        items2 += party(x, y, (0.0, -628.0), kind, r, turn=r.normal(0, 0.15))
+        own = party(x, y, (0.0, -628.0), kind, r, turn=r.normal(0, 0.15))
+        items2 += own
         FOOTFALL.append(('spot', x, y, 2.4, 0.88))
-        FOOTFALL.append(('line', 13.0 if x > 0 else -13.0, -508.0, x, y, 0.6, 0.6))
+        # (they came down the lane from the gate and turned off it to where they stand; and some have been over at the others')
+        sx, yl = (1.0 if x > 0 else -1.0), min(-509.0, y + 0.5 * abs(abs(x) - 13.0) + rp.uniform(5.0, 13.0))
+        xl = sx * float(np.interp(-yl, (508.0, 540.0, 572.0, 598.0, 614.0), (13.0, 12.0, 14.5, 12.0, 10.0)))
+        came([(xl, yl), (0.55 * xl + 0.45 * x, y + 0.42 * (yl - y)), (0.15 * xl + 0.85 * x, y + 0.14 * (yl - y))], [(it[1], it[2]) for it in own], rp)
+        if len(groups):
+            o = min(groups, key=lambda q: (q[0] - x) ** 2 + (q[1] - y) ** 2)
+            came([(o[0] + 0.8 * sx, o[1] - 0.6), (0.5 * (o[0] + x) + rp.normal(0, 1.2), 0.5 * (o[1] + y) + rp.normal(0, 1.0))], [(x + rp.normal(0, 0.5), y + rp.normal(0, 0.4))], rp)
+        groups.append((x, y))
     _place(C, 'Officials_forecourt', items2, r, snow=True)
     P2 = items2
     attendants(C, L, 'Attendants_forecourt', [(-16.4, -544.5, 0.0), (18.2, -548.0, 0.0), (20.6, -531.0, 0.0)], (0, -628), 18)
@@ -1096,7 +1112,7 @@ def populate(root, Y):
         procession(C, L, f'Walk_ao_{nm}', (x, y, 0.0), hd, n_, s4, speed=sp_, spacing=1.9, files=files, seed=sd + 10, who='official')
     # beside the 御路 (the axial way itself is the emperor's), on its west side
     procession(C, L, 'Bearers_qianbu', (-7.3, Y['daming'] + 127, 0.0), 0.0, 9, (1, F['S03'][0]), speed=1.0, spacing=3.4, files=(-1.2, 1.2),
-               power=22.0, seed=7)          # (a seed that leaves nobody cut in half by the edge of the shot's last frame)
+               power=22.0, seed=7, drill=True, poles=(2, 5, 0))          # (a seed that leaves nobody cut in half by the edge of the shot's last frame)
     # (two of rank at their head, in red)
     procession(C, L, 'Leaders_qianbu', (-7.3, Y['daming'] + 131.2, 0.0), 0.0, 1, (1, F['S03'][0]), speed=1.0, files=(-0.8, 0.9), power=20.0, seed=41, rank=1, poles=(0, 1, 3))
     # and on the east side a few officials on their way in to see the lanterns, a servant lighting them along

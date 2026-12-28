@@ -455,6 +455,8 @@ SNOW_TOE = (0.3, 0.0, 0.12)                                           # of the w
 SNOW_DROWN = (0.0, 0.9, 0.3)                                          # and next to nothing of what is weak beside the moonlight on the same snow (this much of it, or as strong as it: shares of the moonlight; seen at the first)
 
 
+PALE = (0.05, 0.17)                                                    # how light a colourless thing is that counts with the snow, from not at all to wholly: all bare stone does (when paving counted for a
+                                                                       # half and the frost on it wholly, each bloom of frost near a lamp was a brown stain on the way)
 SNOW_BRIGHT = (0.42, 0.16)                                             # moonlit snow is held back from this share of white on (as the camera shows it, after its exposure), by a knee like the lamps':
                                                                        # a roof that faces a low moon is five times as bright as the court below it, and was a scrap of white paper without a tile row on it
 
@@ -520,7 +522,7 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, halo=0
     ar, ag, ab = split(rl.outputs['Diffuse Color'])[:3]
     top = mth('MAXIMUM', mth('MAXIMUM', mth('MAXIMUM', ar, ag), ab), 1e-3)
     low = mth('MINIMUM', mth('MINIMUM', ar, ag), ab)
-    white = mth('MULTIPLY', ramp(low, 0.12, 0.38), ramp(mth('DIVIDE', low, top), 0.66, 0.82))
+    white = mth('MULTIPLY', ramp(low, *PALE), ramp(mth('DIVIDE', low, top), 0.66, 0.82))
     yellow = mth('MULTIPLY', ramp(mth('DIVIDE', mth('SUBTRACT', ag, ab), top), 0.24, 0.42), ramp(top, 0.01, 0.04))
     red = mth('MULTIPLY', ramp(mth('DIVIDE', mth('SUBTRACT', ar, mth('MAXIMUM', ag, ab)), top), 0.55, 0.74), ramp(top, 0.02, 0.06))
     # and what shines by itself is known by the share of its light that is its own (the sky seen through it counted in: thin

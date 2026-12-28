@@ -100,8 +100,8 @@ if piece == 'prints':                         # a walking party and the boot pri
 if piece == 'bank':                           # the shovelled banks along a swept way
     from fc import banks
     mb, L = core.MB(), []
-    banks.bank(mb, 3.5, -648.0, -600.0, 0.0, 0, seed=int(kw.get('seed', 4)), lumps=L, close=[(-646.0, -615.0)])
-    mb.obj('T_bank', [mats.mat('snow_bank')], C)
+    banks.bank(mb, 3.5, -648.0, -600.0, 0.0, 0, seed=int(kw.get('seed', 4)), lumps=L, close=[(-646.0, -615.0)], crumbs=[(-646.0, -622.0)])
+    banks.crisp(mb.obj('T_bank', [mats.mat('snow_bank')], C))
     banks.clods('T_clods', L, C)
 if piece == 'way':                            # the swept stone way on the axis, a lantern hung over it and a pair of posts beside it
     from fc import site

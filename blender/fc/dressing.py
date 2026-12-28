@@ -1294,6 +1294,27 @@ def boulder(mb, c, s, r, mat=0, n=14, cuts=9):
     mb.add(P, F, mat=mat, smooth=False)
 
 
+def cobble(mb, c, s, r, mat=0, n=14):
+    """A field stone, worn round by the plough and the frost: one lump, a side or two flatter than the rest."""
+    u, v = np.linspace(0, math.pi, n // 2 + 2), np.linspace(0, 2 * math.pi, n, endpoint=False)
+    U, W = np.meshgrid(u, v, indexing='ij')
+    P = np.stack([np.sin(U) * np.cos(W), np.sin(U) * np.sin(W), np.cos(U)], -1).reshape(-1, 3)
+    P = np.sign(P) * np.abs(P) ** r.uniform(0.72, 0.92)               # (nearer a loaf than a ball)
+    for _ in range(3):
+        d = r.normal(0, 1, 3)
+        d /= np.linalg.norm(d)
+        over = P @ d - r.uniform(0.72, 0.95)
+        P = P - np.maximum(over, 0)[:, None] * d * 0.9
+    w = r.normal(0, 1, (4, 3)) * 2.2
+    P = P * (1 + 0.035 * np.sin(P @ w.T + r.uniform(0, 6.28, 4)).sum(1))[:, None]
+    M = np.array(Matrix.Rotation(r.normal(0, 0.3), 3, 'X') @ Matrix.Rotation(r.normal(0, 0.3), 3, 'Y'))
+    a = r.uniform(0, 2 * math.pi)
+    P = (P * np.asarray(s, float)) @ M.T
+    P = np.c_[P[:, 0] * math.cos(a) - P[:, 1] * math.sin(a), P[:, 0] * math.sin(a) + P[:, 1] * math.cos(a), P[:, 2]] + np.asarray(c, float)
+    m = len(u)
+    mb.add(P, [(i * n + j, (i + 1) * n + j, (i + 1) * n + (j + 1) % n, i * n + (j + 1) % n) for i in range(m - 1) for j in range(n)], mat=mat, smooth=True)
+
+
 def trees(name, P, kind, coll_, seed=0, scale=(0.8, 1.2), variants=3):
     P = np.asarray(P, float).reshape(-1, 3)
     r = rng(seed)

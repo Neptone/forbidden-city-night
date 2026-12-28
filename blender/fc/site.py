@@ -1468,8 +1468,8 @@ def moat_and_ground(C):
                                   (Y['santai_n'] + 13.3, Y['qianqing_men'] - 12.8), (290, 335)]):
         for q in _cut([(-3.2, y0, 3.2, y1)], (-4.0, -378.0, 4.0, -362.0)):
             paving(mb, *q, 0.01, 1)
-        bankm.bank(mb, 3.2, y0, y1, 0.0, 2, seed=k, skip=[(-381, -359)], lumps=loose, close=BANKS_CLOSE)
-    mb.obj('Ground_palace', M_mat(['pave', 'imperial_path', 'snow_bank']), C)
+        bankm.bank(mb, 3.2, y0, y1, 0.0, 2, seed=k, skip=[(-381, -359)], lumps=loose, close=BANKS_CLOSE, crumbs=BANKS_NEAR)
+    bankm.crisp(mb.obj('Ground_palace', M_mat(['pave', 'imperial_path', 'snow_bank']), C))
     # southern approach paving
     mb = MB()
     paving(mb, -WA, -578.5, WA, -WALL_Y, 0.02, 0)          # 午門 forecourt between the arms
@@ -1482,8 +1482,8 @@ def moat_and_ground(C):
     for k, (y0, y1) in enumerate([(-WALL_Y, Y['duan'] + 15), (Y['duan'] - 15, Y['chengtian'] + 20), (Y['chengtian'] - 20, Y['daming'] + 9)]):
         for q in _cut([(-3.6, y0, 3.6, y1)], (-4.0, Y['wai_jinshui'] - 9.0, 4.0, Y['wai_jinshui'] + 9.0)):
             paving(mb, *q, 0.03, 1)
-        bankm.bank(mb, 3.6, y0, y1, 0.02, 2, seed=10 + k, skip=[(Y['wai_jinshui'] - 10, Y['wai_jinshui'] + 10), (-641, -615), (Y['daming'] + 145.5, Y['daming'] + 148.5)], lumps=loose, close=BANKS_CLOSE)
-    mb.obj('Ground_south', M_mat(['pave', 'imperial_path', 'snow_bank']), C)
+        bankm.bank(mb, 3.6, y0, y1, 0.02, 2, seed=10 + k, skip=[(Y['wai_jinshui'] - 10, Y['wai_jinshui'] + 10), (-641, -615), (Y['daming'] + 145.5, Y['daming'] + 148.5)], lumps=loose, close=BANKS_CLOSE, crumbs=BANKS_NEAR)
+    bankm.crisp(mb.obj('Ground_south', M_mat(['pave', 'imperial_path', 'snow_bank']), C))
     print('[banks] clods', bankm.clods('Clods', loose, C))
     # 西苑: the three lakes, their islands, bridges and shores
     lakes = xiyuan.ground(None, C, -X - o1)
@@ -1493,6 +1493,7 @@ def moat_and_ground(C):
 
 # stretches of the axis (y) along which a camera comes down near the ground: their snow banks are seen close
 BANKS_CLOSE = [(Y['daming'] + 70, Y['daming'] + 200), (-842, -640), (-600, -492), (-286, -150)]
+BANKS_NEAR = [(Y['daming'] + 78, Y['daming'] + 150), (-772, -664), (-600, -556), (-192, -152)]     # and where it passes within a few paces of them
 
 
 def _wobbly(poly, seg=20.0, amp=0.13, seed=0):
@@ -1704,7 +1705,7 @@ def festival(C, H, gates):
                            power=[105.0, 68.0, 46.0, 9.0, 13.0], gain=[0.9, 0.5, 0.2, 0.2, 0.4])
     for (nm, yf, arches, drop, power) in (
             ('Duan', Y['duan'] - 11.8, [(0, 10.0), (-14, 8.5), (14, 8.5), (-27, 7.1), (27, 7.1)], 0.8, 70.0),
-            ('Chengtian', Y['chengtian'] - 16.2, [(0, 10.75), (-14, 9.25), (14, 9.25), (-27, 7.75), (27, 7.75)], 0.9, 105.0),
+            ('Chengtian', Y['chengtian'] - 16.2, [(0, 10.75), (-14, 9.25), (14, 9.25), (-27, 7.75), (27, 7.75)], 0.9, 160.0),           # (its arches are what glows at the far end of the avenue)
             ('Daming', Y['daming'] - 7.2, [(0, 7.1), (-11, 6.1), (11, 6.1)], 0.5, 46.0),
             ('Xuanwu', WALL_Y - 4.3 + 8.3, [(0, 8.6), (-10, 7.1), (10, 7.1)], 0.7, 46.0)):
         k = np.array([1.0, 0.4, 0.62, 0.3, 0.16])[:len(arches)]           # (the middle one is trimmed first)

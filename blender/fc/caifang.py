@@ -107,19 +107,24 @@ def frame(bays, r):
         big = h > 7.5
         r0 = 0.2 if big else 0.17
         pole(mb, (x, 0, 0), (x + r.normal(0, 0.03), r.normal(0, 0.03), h), r0, r0 * 0.78, r, mat=RED)
-        # its socket: a rough block with a hole through it, wedged tight, and what snow has kept to it
+        # its foot: field stones heaped round it and driven tight, no two alike, half drifted over (one squared block with its edges
+        # taken off, whatever was done to it, was a footing cast in concrete)
         s = (0.92 if big else 0.8) * r.uniform(0.94, 1.06)
-        tw = r.normal(0, 0.07)                                    # (set down by eye, no two hewn alike)
-        q = [(-s / 2, -s / 2), (s / 2, -s / 2), (s / 2, s / 2), (-s / 2, s / 2)]
-        q = [((a * math.cos(tw) - b * math.sin(tw)) * r.uniform(0.93, 1.04), (a * math.sin(tw) + b * math.cos(tw)) * r.uniform(0.93, 1.04)) for a, b in q]
-        snow_foot(mb, x, 0.0, s, s, r, h=0.15, yaw=tw)
-        for z0, z1, k0, k1 in ((0.0, 0.34, 1.0, 0.97), (0.34, 0.44, 0.97, 0.8)):
-            V = [(x + a * k, b * k, z + (0.012 * math.sin(9 * a + 5 * b + x) if z > 0.3 else 0.0)) for z, k in ((z0, k0), (z1, k1)) for a, b in q]
-            mb.add(V, [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 6, 7)], mat=STONE)
+        snow_foot(mb, x, 0.0, 0.9 * s, 0.9 * s, r, h=0.26, reach=0.5, yaw=r.uniform(0, 3.0))
+        n_ = int(r.integers(7, 10))
+        t0 = r.uniform(0, 6.28)
+        for i in range(n_ + 4):
+            up = i >= n_                                          # (a few smaller ones wedged in on top)
+            t = t0 + 2 * math.pi * (i + r.uniform(-0.22, 0.22)) / (4 if up else n_)
+            k = r.uniform(0.75, 1.3) * s
+            d = r0 + (0.09 if up else 0.17) * k
+            size = (0.13 * k, 0.1 * k, 0.085 * k) if up else (0.2 * k, 0.15 * k, 0.14 * k)
+            q = (x + d * math.cos(t), d * math.sin(t), (0.27 if up else 0.1) * s)
+            dressing.cobble(mb, q, size, r, mat=STONE)
+            if r.random() < 0.6:
+                dressing._snow_load(mb, (q[0], q[1], q[2] + 0.62 * size[2]), 0.7 * size[0], 0.7 * size[1], 0.05, r, mat=SNOW, flat=True, lift=0.02)
         for a in range(4):
-            box(mb, (0, r0 + 0.035, 0.5), (0.1, 0.07, 0.26), mat=POLE, M=Matrix.Translation((x, 0, 0)) @ Matrix.Rotation(a * math.pi / 2 + 0.6, 4, 'Z') @ Matrix.Rotation(0.12, 4, 'X'))
-        for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
-            dressing._snow_load(mb, (x + a * 0.24 * s, b * 0.24 * s, 0.42), 0.2, 0.19, 0.07, r, mat=SNOW, flat=True, lift=0.035)
+            box(mb, (0, r0 + 0.035, 0.46), (0.1, 0.07, 0.26), mat=POLE, M=Matrix.Translation((x, 0, 0)) @ Matrix.Rotation(a * math.pi / 2 + 0.6, 4, 'Z') @ Matrix.Rotation(0.12, 4, 'X'))
         # raking props before and behind, their feet dug in and staked
         zt = 0.6 * top[x]
         for sy in (-1, 1):

@@ -74,7 +74,7 @@ SHOTS = [
 # are the key and the moon fills; from the air a view is exposed for the snow.
 SKY = {                                               # local mean time
     'S01_zhengyang_aerial': (91.3, 15.7, 1.9, 2.5, 0.2, 0.6, 0.0, 2.3, 8.0),  # 19:00
-    'S02_qianbulang': (94.6, 19.4, 0.8, 1.0, 0.0, 0.85, 0.0, 1.5),            # 19:20
+    'S02_qianbulang': (94.6, 19.4, 0.8, 1.7, 0.0, 0.85, 0.0, 1.5),            # 19:20; frost haze down the avenue, the gate at its end behind it
     'S03_chengtian': (98.7, 24.0, 0.85, 1.0, 0.0, 0.8, 0.0, 1.5),             # 19:45
     'S04_duanmen_aoshan': (103.1, 28.6, 0.6, 1.0, 0.0, 0.75, 0.0, 1.4),       # 20:10; the lantern mountain lights its square, and toward the camera the snow goes over to the moon
     'S05_wumen_over': (108.7, 34.0, 0.75, 1.3, 0.0, 0.7, 0, 2.3, 7.0),    # 20:40

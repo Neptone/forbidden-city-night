@@ -69,10 +69,11 @@ def stretches(lo, hi, skip):
     return out
 
 
-def bank(mb, hw, y0, y1, z, mat, seed=0, skip=(), lumps=None, height=1.0, close=()):
+def bank(mb, hw, y0, y1, z, mat, seed=0, skip=(), lumps=None, height=1.0, close=(), crumbs=()):
     """Banks along both kerbs (x = ±hw) from y0 to y1: a low ridge of broken snow thrown up by the shovel, never a
     smooth dune.  `lumps`: a list that receives the loose clods as (x, y, z, radius); `close`: stretches of y seen
-    from near by, which get all of them (elsewhere a third)."""
+    from near by, which get all of them (elsewhere a third); `crumbs`: stretches the camera passes within a few paces, where
+    every hollow has its crumbs as well."""
     r = rng(seed + 900)
     for sx in (-1, 1):
         for (a, b) in stretches(min(y0, y1), max(y0, y1), skip):
@@ -160,6 +161,29 @@ def bank(mb, hw, y0, y1, z, mat, seed=0, skip=(), lumps=None, height=1.0, close=
                 yy = np.r_[yy, yh + ry * q * np.cos(t)]
                 dd = np.r_[dd, dc + R * q * np.sin(t)]
                 rr = np.r_[rr, np.clip(0.06 * np.exp(r.normal(0, 0.5, m)), 0.02, 0.14)]
+            # and the blocks the spade cut out whole and tipped on top, edge up, lying across one another - by twos and threes, where men dug
+            for yb in np.arange(a + 1.5, b - 1.5, 0.9):
+                i = at(yb)
+                if r.random() > 0.8 * dug[i] * min(1.0, crest[i] / 0.12):
+                    continue
+                m = int(r.integers(1, 4))
+                q = yb + r.normal(0, 0.22, m)
+                i = at(q)
+                yy, dd = np.r_[yy, q], np.r_[dd, cut[i] + face[i] * r.uniform(0.5, 1.0, m) + r.uniform(0.0, 0.8, m) * top[i]]
+                rr = np.r_[rr, r.uniform(0.06, 0.115, m)]
+            # and close by the lens the crumbs, thousands of them: in every hollow, and thickest where the cut face shed them
+            for (c0, c1) in crumbs:
+                lo, hi = max(a + 0.6, c0), min(b - 0.6, c1)
+                if hi <= lo:
+                    continue
+                m = int((hi - lo) * 190.0)
+                q = r.uniform(lo, hi, m)
+                i = at(q)
+                m = r.random(m) < 0.25 + 0.75 * dug[i]
+                q, i = q[m], i[m]
+                foot = r.random(len(q)) < 0.4
+                yy, dd = np.r_[yy, q], np.r_[dd, np.where(foot, cut[i] + np.abs(r.normal(0, 0.09, len(q))) - 0.07, cut[i] + face[i] * 0.4 + r.random(len(q)) ** 1.4 * (top[i] + out[i] * 1.1))]
+                rr = np.r_[rr, np.clip(0.0125 * np.exp(r.normal(0, 0.55, len(q))), 0.005, 0.04)]
             i = at(yy)
             dd = np.clip(dd, -0.32, 3.3)
             j = np.clip(np.searchsorted(D, dd), 0, len(D) - 1)
@@ -170,6 +194,13 @@ def bank(mb, hw, y0, y1, z, mat, seed=0, skip=(), lumps=None, height=1.0, close=
             keep = near | (r.random(len(yy)) < 0.09)
             # (the big ones lie half buried in what fell with them)
             lumps += [(sx * (hw + q), y_, z + float(g) + (0.12 - min(0.45, 5.0 * float(rad))) * float(rad), float(rad)) for q, y_, g, rad in zip(dd[keep], yy[keep], hz[keep], rr[keep])]
+
+
+def crisp(ob, angle=0.5):
+    """Break the smooth shading of a mesh wherever two faces meet at more than `angle` (radians): a lump that was cut or broken
+    has edges."""
+    ob.data.set_sharp_from_angle(angle=angle)
+    return ob
 
 
 def _proto_clod(v):
@@ -184,25 +215,27 @@ def _proto_clod(v):
         p = r.normal(size=(46, 3))
         p = p / (np.sum(np.abs(p) ** 3.6, 1) ** (1 / 3.6))[:, None]               # (toward a box)
         p = p * r.uniform(0.86, 1.04, (46, 1)) * ((1.35, r.uniform(0.8, 1.15), r.uniform(0.26, 0.36)) if slab else (1.0, r.uniform(0.62, 0.95), r.uniform(0.45, 0.72)))
-        for _ in range(3):                                                          # spade cuts
+        for _ in range(2):                                                          # broken corners (a third cut, or a deeper one, made splinters of rock of them)
             u = r.normal(size=3)
             u /= np.linalg.norm(u)
-            p = p - np.maximum(p @ u - r.uniform(0.42, 0.6), 0.0)[:, None] * u
+            p = p - np.maximum(p @ u - r.uniform(0.55, 0.75), 0.0)[:, None] * u
         bm = bmesh.new()
         for q in p:
             bm.verts.new(q)
         bmesh.ops.convex_hull(bm, input=bm.verts)
         bmesh.ops.delete(bm, geom=[w for w in bm.verts if not w.link_faces], context='VERTS')
-        # it is snow and not stone: the arrises crumble, the faces are grainy
-        bmesh.ops.dissolve_limit(bm, angle_limit=0.3, verts=bm.verts, edges=bm.edges)
-        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=0.1, segments=2, profile=0.6, affect='EDGES', clamp_overlap=True)
+        # it is snow and not stone: the arrises crumble a little, the faces are grainy - but they stay faces (rounded any further, a
+        # bank of them was a row of dollops of cream)
+        bmesh.ops.dissolve_limit(bm, angle_limit=0.42, verts=bm.verts, edges=bm.edges)
+        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=0.035, segments=1, affect='EDGES', clamp_overlap=True)
         bmesh.ops.triangulate(bm, faces=bm.faces)
-        bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if e.calc_length() > 0.22], cuts=1)
-        bmesh.ops.triangulate(bm, faces=bm.faces)
+        for _ in range(2):
+            bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if e.calc_length() > 0.26], cuts=1)
+            bmesh.ops.triangulate(bm, faces=bm.faces)
         V = np.array([w.co[:] for w in bm.verts])
-        K, ph = r.normal(size=(9, 3)) * np.r_[[2.5] * 3, [6.0] * 3, [12.0] * 3][:, None], r.uniform(0, 6.3, 9)
-        g = np.sin(V @ K.T + ph) @ np.r_[[0.05] * 3, [0.032] * 3, [0.018] * 3]
-        V = V * (1.0 + g + r.normal(0, 0.012, len(V)))[:, None]
+        K, ph = r.normal(size=(9, 3)) * np.r_[[2.5] * 3, [7.0] * 3, [15.0] * 3][:, None], r.uniform(0, 6.3, 9)
+        g = np.sin(V @ K.T + ph) @ np.r_[[0.02] * 3, [0.016] * 3, [0.014] * 3]
+        V = V * (1.0 + g + r.normal(0, 0.014, len(V)))[:, None]
         if slab:
             a, c = r.uniform(0.15, 0.75), r.uniform(-0.3, 0.3)
             V = V @ np.array([[1, 0, 0], [0, math.cos(a), math.sin(a)], [0, -math.sin(a), math.cos(a)]]) @ np.array([[math.cos(c), 0, math.sin(c)], [0, 1, 0], [-math.sin(c), 0, math.cos(c)]])
@@ -210,7 +243,7 @@ def _proto_clod(v):
         mb = MB()
         mb.add(V, [tuple(w.index for w in f.verts) for f in bm.faces], mat=0, smooth=True)
         bm.free()
-        return mb.obj(f'proto_clod_{v}', [mats.mat('snow_clod')], proto_coll())
+        return crisp(mb.obj(f'proto_clod_{v}', [mats.mat('snow_clod')], proto_coll()), 0.4)
     return dressing._p(('clod', v), make)
 
 
@@ -223,5 +256,9 @@ def clods(name, L, C, seed=5):
     for v in range(11):
         S = L[k == v]
         if len(S):
-            instance(f'{name}_{v}', _proto_clod(v), S[:, :3], quat_z(r.uniform(0, 2 * math.pi, len(S))), S[:, 3], C)
+            # (each as it fell: turned any way, and tipped)
+            Q, t, u = quat_z(r.uniform(0, 2 * math.pi, len(S))), 0.5 * r.normal(0, 0.5, len(S)), r.uniform(0, 2 * math.pi, len(S))
+            w, x, y = np.cos(t), np.sin(t) * np.cos(u), np.sin(t) * np.sin(u)
+            Q = np.c_[w * Q[:, 0], x * Q[:, 0] + y * Q[:, 3], y * Q[:, 0] - x * Q[:, 3], w * Q[:, 3]]
+            instance(f'{name}_{v}', _proto_clod(v), S[:, :3], Q, S[:, 3], C)
     return len(L)
