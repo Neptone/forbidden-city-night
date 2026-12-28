@@ -215,99 +215,105 @@ def build(name, places, C, L, bays, seed=78, power=20.0):
             dressing.hang(f'{nm}_lan_{j}', [p], L, 'gongdeng', 'red', k, seed + i * 5 + j, yaw=yaw + float(r.normal(0, 0.12)), power=power * k ** 1.5)
 
 
+def garland(mb, boughs, x, z0, z1, rad, r, col, turns=0.95):
+    """Cut pine bound round a mast from foot to head, and a band of silk wound over it."""
+    zz = np.repeat(np.arange(z0, z1, 0.19), 3)
+    n = len(zz)
+    a = 2.4 * np.arange(n) + r.normal(0, 0.3, n)
+    P = np.stack([x + rad * np.cos(a), rad * np.sin(a), zz + r.normal(0, 0.05, n)], 1)
+    boughs.append((P, np.stack([np.cos(a), np.sin(a)], 1), 0.16, 0.95))
+    n = int((z1 - z0) * 16)
+    t = np.linspace(0, 1, n)
+    q = 2 * math.pi * (z1 - z0) / turns * t + r.uniform(0, 6)
+    k = rad + 0.17 + 0.02 * np.sin(5.3 * q)
+    v = np.linspace(-0.075, 0.075, 4)
+    G = np.stack([x + k[:, None] * np.cos(q)[:, None] * np.ones(4), k[:, None] * np.sin(q)[:, None] * np.ones(4), z0 + (z1 - z0) * t[:, None] + v[None, :] * (1 + 0.25 * np.sin(3.1 * q)[:, None])], -1)
+    G[..., :2] = (G[..., :2] - (x, 0.0)) * (1 + 0.1 * np.cos(v / 0.075 * 1.4)[None, :, None]) + (x, 0.0)
+    C = np.ones((n, 4, 4))
+    C[..., :3] = np.asarray(col) * (0.85 + 0.2 * np.sin(2.7 * q))[:, None, None]
+    grid(mb, G, mat=SILK, UV=np.stack(np.meshgrid(t * (z1 - z0) * 4, v, indexing='ij'), -1), smooth=True, vcol=C)
+
+
+def canopy(mb, boughs, x0, x1, z, r, wide=0.62, high=0.5):
+    """The little roof of an archway made of pine: two slopes laid over poles, their ends turned up, and the night's snow on them."""
+    for y, h in ((-wide * 0.72, 0.03), (wide * 0.72, 0.03), (0.0, high)):
+        pole(mb, (x0 - 0.45, y, z + h + 0.07 * (h < 0.1)), (x1 + 0.45, y, z + h + 0.07 * (h < 0.1)), 0.045, 0.04, r, sag=0.05)
+    for f in (0.0, 0.3, 0.62, 0.95):
+        for sy in (-1, 1):
+            xs = np.arange(x0 - 0.5, x1 + 0.51, 0.19) + r.normal(0, 0.05, len(np.arange(x0 - 0.5, x1 + 0.51, 0.19)))
+            end = np.clip((np.abs(xs - (x0 + x1) / 2) - (x1 - x0) / 2 + 0.35) / 0.8, 0, 1) ** 2
+            P = np.stack([xs, np.full(len(xs), sy * wide * f), z + 0.1 + high * (1 - f) + 0.32 * end + r.normal(0, 0.03, len(xs))], 1)
+            boughs.append((P, np.c_[r.normal(0, 0.3, len(xs)), np.full(len(xs), sy)], 0.9 if f < 0.9 else 0.35, 0.3 if f < 0.9 else 0.75))
+    snow_roll(mb, x0 - 0.45, x1 + 0.45, 0.0, z + 0.12 + high, 0.5, 0.15, r)
+    for sy in (-1, 1):
+        snow_roll(mb, x0 - 0.4, x1 + 0.4, sy * wide * 0.5, z + 0.12 + high * 0.5, 0.34, 0.07, r)
+
+
 def stand(name, x, y, z, C, seed=77):
     """七層牌坊燈: "in the days before 上元, a lantern archway of seven storeys was set up on the red steps of the 乾清宮".
-    Three bays of slender lacquered masts and seven rails, open to the night, a row of real lanterns under every rail: the
-    palace behind is seen through it, not hidden by it."""
+    An archway of three bays on four masts wound with cut pine and silk, seven storeys in the middle and four at the sides, each under a
+    small roof of boughs; in every storey a few great lanterns of painted silk, the kinds changing from storey to storey, silk looped between
+    them.  It is open to the night: the palace behind is seen through it."""
     r = rng(seed)
     mb = MB()
-    inner, outer = 2.55, 5.3                                 # (the raised walkway is 12 m wide)
+    inner, outer = 2.7, 5.5                                  # (the raised walkway is 12 m wide)
     z1 = 4.35                                                # the first rail, clear of the lanterns carried through underneath
-    Z = z1 + np.r_[0.0, np.cumsum((1.12, 0.98, 1.05, 0.84, 0.78, 0.72))]        # the tiers draw closer as they rise
-    H = {inner: Z[6] + 0.5, outer: Z[3] + 0.5}
+    Z = z1 + np.r_[0.0, np.cumsum((1.55, 1.46, 1.38, 1.26, 1.16, 1.08))]        # the storeys draw closer as they rise
+    H = {inner: Z[6] + 0.3, outer: Z[3] + 0.3}
     boughs, L = [], []
-    for px in (-outer, -inner, inner, outer):
+    for i, px in enumerate((-outer, -inner, inner, outer)):
         h = H[abs(px)]
-        pole(mb, (px, 0, 0), (px + r.normal(0, 0.02), 0, h), 0.13, 0.09, r, mat=RED)
-        for z0, w, d in ((0.0, 0.7, 0.3), (0.3, 0.52, 0.1)):
+        pole(mb, (px, 0, 0), (px + r.normal(0, 0.02), 0, h), 0.15, 0.1, r, mat=RED)
+        for z0, w, d in ((0.0, 0.74, 0.3), (0.3, 0.56, 0.1)):
             box(mb, (px, 0, z0 + d / 2), (w, w, d), mat=STONE)
-        snow_foot(mb, px, 0.0, 0.7, 0.7, r, h=0.12, reach=0.28)
-        dressing._snow_load(mb, (px, 0.18, 0.4), 0.2, 0.12, 0.07, r, mat=SNOW, flat=True, lift=0.03)
-        dressing._snow_load(mb, (px + 0.05, -0.18, 0.4), 0.2, 0.12, 0.07, r, mat=SNOW, flat=True, lift=0.03)
+        snow_foot(mb, px, 0.0, 0.74, 0.74, r, h=0.12, reach=0.28)
+        dressing._snow_load(mb, (px, 0.2, 0.4), 0.2, 0.12, 0.07, r, mat=SNOW, flat=True, lift=0.03)
+        dressing._snow_load(mb, (px + 0.05, -0.2, 0.4), 0.2, 0.12, 0.07, r, mat=SNOW, flat=True, lift=0.03)
         for sy in (-1, 1):
-            pole(mb, (px, sy * 2.2, 0.0), (px, sy * 0.13, 0.62 * h), 0.055, 0.04, r)
-            dressing._snow_load(mb, (px, sy * 2.2, 0.0), 0.22, 0.2, 0.08, r, mat=SNOW, flat=True, lift=0.04)
-        lash(mb, (px, 0, 0.62 * h - 0.05), 0.15, 'z', r, 6, 0.2)
-        a = np.linspace(0, 2 * math.pi, 6)[:-1] + r.uniform(0, 1)
-        boughs.append((np.stack([px + 0.05 * np.cos(a), 0.05 * np.sin(a), np.full(5, h)], 1), np.stack([np.cos(a), np.sin(a)], 1), 0.4))
-    # Rails and lanterns: every tier has its own kinds and its own rhythm - great and small by turns, one large one in the heart
-    # of the archway - and every lamp its own candle: most burn well, some low, one here and there is nearly out.
-    G, S, B_, T_, O, U, F = ('gongdeng', 'red'), ('shadeng', 'red'), ('ball', 'red'), ('tong', 'yellow'), ('lotus', 'red'), ('gourd', 'yellow'), ('fish', 'red')
-    TIER = [((G, 0.66, 1.0), (B_, 0.44, 0.62)), ((S, 0.6, 0.8), (S, 0.46, 0.62), (U, 0.5, 0.6)), ((O, 0.52, 0.8), (T_, 0.46, 0.55)), ((S, 0.58, 0.8), (F, 0.6, 0.95)),
-            ((G, 0.48, 0.78), (B_, 0.4, 0.56)), ((T_, 0.44, 0.52), (O, 0.42, 0.66)), ((S, 0.42, 0.56), (B_, 0.36, 0.5))]
+            pole(mb, (px, sy * 2.0, 0.0), (px, sy * 0.14, 0.5 * h), 0.055, 0.04, r)
+            dressing._snow_load(mb, (px, sy * 2.0, 0.0), 0.22, 0.2, 0.08, r, mat=SNOW, flat=True, lift=0.04)
+        lash(mb, (px, 0, 0.5 * h - 0.05), 0.17, 'z', r, 6, 0.2)
+        garland(mb, boughs, px, 0.75, h - 0.1, 0.13, r, (MADDER, OCHRE, OCHRE, MADDER)[i])
+    # every storey has its kind of lantern, hung by turns high and low, and a candle of its own in each: few burn full, the paper shows
+    G, S, O, U = ('gongdeng', 'red'), ('shadeng', 'red'), ('lotus', 'red'), ('huagai', 'yellow')
+    TIER = [(G, 0.98), (S, 1.0), (O, 1.22), (U, 0.98), (G, 0.8), (S, 0.8), (O, 0.95)]
     rows = {}
-
-    def lamp(kd, s, px, zr, low=0.0):
-        hot = float(r.choice([-0.8, -0.45, 0.1, 0.55, 1.0], p=[0.07, 0.13, 0.27, 0.33, 0.2])) + (0.0 if kd[0] == 'gongdeng' else 0.8)
-        rows.setdefault((*kd, s), []).append((x + px, y + r.normal(0, 0.03), z + zr - 0.1 - low - 0.1 * r.random(), hot))
     for (a, b, n) in ((-inner, inner, 7), (-outer, -inner, 4), (inner, outer, 4)):
+        mid, half = (a + b) / 2, (b - a) / 2
         for k in range(n):
             zr = Z[k]
-            pole(mb, (a, 0.0, zr), (b, 0.0, zr + r.normal(0, 0.012)), 0.05, 0.045, r, mat=RED, sag=0.02)
+            pole(mb, (a, 0.0, zr), (b, 0.0, zr + r.normal(0, 0.012)), 0.06, 0.055, r, mat=RED, sag=0.02)
             for e in (a, b):
-                lash(mb, (e, 0, zr), 0.115, 'z', r, 3, 0.07)
-            # hung from the middle outward, the kinds of the tier by turns, till the rail is full
-            tier = TIER[(k + (0 if a == -inner else 2)) % 7]
-            mid, half = (a + b) / 2, (b - a) / 2 - 0.16
-            if k == 3 and a == -inner:                         # the great one, under the board of the sky
-                lamp(('huagai', 'red'), 0.72, mid, zr)
-                q = 0.72
-            else:
-                lamp(tier[0][0], tier[0][1], mid, zr)
-                q = tier[0][2] / 2
-            i = 1
-            while True:
-                kd, sz, wd = tier[i % len(tier)]
-                if q + wd > half + 0.1:
-                    break
-                for sg in (-1, 1):
-                    lamp(kd, sz * r.uniform(0.94, 1.06), mid + sg * (q + wd / 2) + r.normal(0, 0.03), zr, 0.12 * (i % 2))
-                q += wd * r.uniform(0.96, 1.1)
-                i += 1
-            for px in np.linspace(a, b, int(round((b - a) / 1.28)) + 1)[1:-1]:      # thin uprights, from rail to rail
-                if k + 1 < n:
-                    pole(mb, (px, 0.05, zr), (px, 0.05, Z[k + 1]), 0.02, 0.018, r)
-            for q in (-0.3, 0.3):
-                L.append((x + mid + q * (b - a), y + (-0.3 if (k + (q > 0)) % 2 else 0.3), z + zr - 0.45))
-            # a narrow valance of silk along the rail, in short looped lengths of changing colour
-            if k:
-                m = int(round((b - a) / 0.85))
-                kn = np.linspace(a + 0.08, b - 0.08, m + 1)
-                for sy in (-1, 1):
-                    for i in range(m):
-                        swag(mb, (kn[i], sy * 0.075, zr - 0.02), (kn[i + 1], sy * 0.075, zr - 0.02), 0.12 * r.uniform(0.8, 1.2), 0.06, (MADDER, OCHRE, GREEN, MADDER, INDIGO)[(i + 2 * k + (sy > 0)) % 5], r, SILK)
-        zt = Z[n - 1]
-        for zz, st, sg, sn in ((zt + 0.12, 0.2, 0.5, 0.8), (zt + 0.02, 0.26, 0.75, 0.5)):
+                lash(mb, (e, 0, zr), 0.135, 'z', r, 3, 0.07)
+            kd, sz = TIER[(k + (0 if a == -inner else 1)) % 7]
+            at = (-0.62, 0.0, 0.62) if n == 7 else (-0.42, 0.42)
+            for i, f in enumerate(at):
+                if k == 0 and n == 7 and i == 1:
+                    continue                               # (the great one hangs here)
+                hot = float(r.choice([-1.0, -0.65, -0.3, 0.05, 0.35], p=[0.08, 0.2, 0.32, 0.27, 0.13])) + (0.4 if kd[0] == 'gongdeng' else 0.45)
+                rows.setdefault((*kd, sz), []).append((x + mid + f * half + r.normal(0, 0.04), y + r.normal(0, 0.03), z + zr - 0.08 - 0.12 * ((i + k) % 2) - 0.05 * r.random(), hot))
+            L.append((x + mid + 0.25 * half * (1 if k % 2 else -1), y + (-0.45 if k % 2 else 0.45), z + zr - 0.75))
+            # silk looped along the rail from lantern to lantern, both sides; pine and a little snow on top of it
+            kn = np.r_[a + 0.14, mid + np.array(at) * half, b - 0.14]
             for sy in (-1, 1):
-                xs = np.arange(a - 0.1, b + 0.11, st)
-                boughs.append((np.stack([xs + r.normal(0, 0.04, len(xs)), np.full(len(xs), sy * 0.06), zz + r.normal(0, 0.03, len(xs))], 1), np.c_[r.normal(0, 0.35, len(xs)), np.full(len(xs), sy)], sn, sg))
-        snow_roll(mb, a - 0.1, b + 0.1, 0.0, zt + 0.12, 0.36, 0.12, r)
-        m = max(1, int(round((b - a) / 1.7)))
-        kn = np.linspace(a + 0.1, b - 0.1, m + 1)
-        for sy in (-1, 1):
-            for i in range(m):
-                swag(mb, (kn[i], sy * 0.1, z1 - 0.7), (kn[i + 1], sy * 0.1, z1 - 0.7), 0.3, 0.1, (MADDER, OCHRE, INDIGO)[(i + (sy > 0)) % 3], r, SILK)
-            for i, e in enumerate(kn):
-                rosette(mb, (e, sy * 0.13, z1 - 0.68), 0.17, (0.0, sy, 0.0), (OCHRE, MADDER, MADDER)[i % 3], r, SILK, tails=0.55)
-        pole(mb, (a, 0.0, z1 - 0.68), (b, 0.0, z1 - 0.68), 0.045, 0.04, r, mat=RED)
+                for i in range(len(kn) - 1):
+                    swag(mb, (kn[i], sy * 0.09, zr - 0.03), (kn[i + 1], sy * 0.09, zr - 0.03), (0.3 if k else 0.36) * r.uniform(0.85, 1.15) * min(1.0, (kn[i + 1] - kn[i]) / 1.2), 0.075,
+                         (MADDER, OCHRE, MADDER, INDIGO)[(i + k + (sy > 0)) % 4], r, SILK)
+                for i in (0, len(kn) - 1):
+                    rosette(mb, (kn[i], sy * 0.2, zr - 0.02), 0.17, (0.0, sy, 0.0), (OCHRE, MADDER)[(k + i) % 2], r, SILK, tails=0.7 if k == 0 else 0.45)
+                xs = np.arange(a + 0.2, b - 0.19, 0.3) + r.normal(0, 0.06, len(np.arange(a + 0.2, b - 0.19, 0.3)))
+                boughs.append((np.stack([xs, np.full(len(xs), sy * 0.05), zr + 0.06 + r.normal(0, 0.02, len(xs))], 1), np.c_[r.normal(0, 0.5, len(xs)), np.full(len(xs), sy)], 0.55, 0.45))
+            if k < n - 1:
+                snow_roll(mb, a + 0.2, b - 0.2, 0.0, zr + 0.06, 0.2, 0.06, r)
+        canopy(mb, boughs, a, b, Z[n - 1] + 0.1, r)
     ob = mb.obj(name + '_frame', _slots(), C)
     ob.location = (x, y, z)
     B = Boughs(r)
     for q in boughs:
-        B.lay(q[0] + (x, y, z), q[1], down=q[3] if len(q) > 3 else 0.1, scale=(0.5, 0.85), snow=q[2])
+        B.lay(q[0] + (x, y, z), q[1], down=q[3] if len(q) > 3 else 0.1, scale=(0.42, 0.7), snow=q[2])
     B.build(name, C)
     for i, ((kind, col, s), P) in enumerate(sorted(rows.items())):
         P = np.array(P)
         dressing.hang(f'{name}_lan_{i}', P[:, :3], C, kind, col, s, seed + i, yaw=None, power=0.0, gain=P[:, 3], cord=0.04)
-    dressing.light_rig(name + '_lights', np.array(L), C, dressing.LIGHT_COLORS['red'], 9.0)
-    dressing.hang(name + '_lan_big', [(x, y, z + z1 - 1.0)], C, 'gongdeng', 'red', 0.8, seed + 9, yaw=0.0, power=16.0, cord=0.3)
+    dressing.light_rig(name + '_lights', np.array(L), C, dressing.LIGHT_COLORS['red'], 19.0)
+    dressing.hang(name + '_lan_big', [(x, y, z + z1 - 0.12)], C, 'gongdeng', 'red', 1.3, seed + 9, yaw=0.0, power=26.0, gain=-0.15, cord=0.1)

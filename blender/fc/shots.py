@@ -54,8 +54,8 @@ SHOTS = [
     ('S09_qianqing', 16.0, 28, [               # rise over 乾清門 (ridge 17 m) onto the procession and the lantern archway
         (0.00, (-10, Y['qianqing_men'] - 31, 2.2), (0, Y['qianqing_men'], 8.5)),
         (0.40, (-7, Y['qianqing_men'] - 12, 21.0), (0, Y['qianqing'], 12)),
-        (0.70, (-9, Y['qianqing_men'] + 4, 18.5), (0.5, Y['qianqing'] - 3, 11.5)),
-        (1.00, (-13, Y['qianqing_men'] + 13, 10.0), (1.5, Y['qianqing'] - 13, 9.2))], 1.0),
+        (0.68, (-9.4, Y['qianqing_men'] + 5.5, 17.4), (0.5, Y['qianqing'] - 3, 11.3)),
+        (1.00, (-11.2, Y['qianqing_men'] + 30.5, 7.6), (2.2, Y['qianqing'] - 13, 9.4))], 1.0),     # (past the archway's west side, down before the palace)
     ('S10_garden', 14.0, 30, [                 # behind the watch, between the old trees of the garden, then up over the wall of 1535 to the hall it shuts in
         (0.00, (-3.4, 288.5, 1.9), (0.8, 327, 4.3)),
         (0.42, (-3.3, 300.0, 2.2), (0.6, 329, 4.6)),

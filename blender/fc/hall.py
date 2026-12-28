@@ -8,7 +8,7 @@ from .core import MB, box, boxz, cyl, lathe, T, xform, coll, quat_z
 from . import parts, roof as roofm, mats, doors
 
 # body material slots
-B_VERM, B_WALL, B_BASE, B_HEXA, B_HEXB, B_RED, B_PING, B_DOOR, B_WIN, B_CEIL, B_STONE, B_GATE, B_MARBLE, B_PLAQ, B_VCOL, B_PLINTH, B_FLOOR, B_DGB, B_SOFF = range(19)
+B_VERM, B_WALL, B_BASE, B_HEXA, B_HEXB, B_RED, B_PING, B_DOOR, B_WIN, B_CEIL, B_STONE, B_GATE, B_MARBLE, B_PLAQ, B_VCOL, B_PLINTH, B_FLOOR, B_DGB, B_SOFF, B_LINING = range(20)
 
 
 def body_mats(paint='hexi', plaque=None):
@@ -16,7 +16,7 @@ def body_mats(paint='hexi', plaque=None):
     L = [mats.mat('verm'), mats.mat('wall_red'), mats.mat('wall_base'), mats.mat(a), mats.mat(b), mats.mat('paint'),
          mats.mat('pingban'), mats.mat('leaf_door'), mats.mat('leaf_win'), mats.mat('ceiling'), mats.mat('stone_gray'),
          mats.mat('gate_door'), mats.mat('marble'), mats.plaque_mat(plaque) if plaque else mats.mat('paint'), mats.mat('vcol'),
-         mats.mat('stone_plinth'), mats.mat('fangzhuan'), mats.mat('dg_board'), mats.mat('soffit')]
+         mats.mat('stone_plinth'), mats.mat('fangzhuan'), mats.mat('dg_board'), mats.mat('soffit'), mats.mat('wall_porch')]
     return L
 
 
@@ -299,6 +299,24 @@ class Hall:
         def wall(p0, p1, z0, z1):
             parts.beam(mb, p0, p1, z0, z0 + hb, tw * 1.05, B_BASE)
             parts.beam(mb, p0, p1, z0 + hb, z1, tw, B_WALL)
+        def lining(p0, p1, out):
+            """A wall's face under the porch of a gate, from column to column: smooth red plaster inside a painted border, a band of dark green
+            between a white line and a red one."""
+            p0, p1, o = np.array(p0, float), np.array(p1, float), np.array(out, float)
+            d = p1 - p0
+            ln = float(np.linalg.norm(d))
+            d /= ln
+            turn = d[1] * o[0] - d[0] * o[1] < 0
+
+            def quad(s0, s1, a, b, e, mat, col=None):
+                V = [(*(p0 + d * s_ + o * (tw / 2 + e)), z_) for s_, z_ in ((s0, a), (s1, a), (s1, b), (s0, b))]
+                UV = [(s0, a), (s1, a), (s1, b), (s0, b)]
+                mb.add(V, [(3, 2, 1, 0) if turn else (0, 1, 2, 3)], UV=UV[::-1] if turn else UV, mat=mat, **({} if col is None else {'col': col}))
+            s0, s1, a, b = cr * 0.9, ln - cr * 0.9, hb + 0.0, zbb
+            quad(s0, s1, a, b, 0.006, B_LINING)
+            for m0, m1, e, col in ((0.13, 0.145, 0.01, (0.17, 0.02, 0.014)), (0.145, 0.262, 0.009, (0.016, 0.062, 0.036)), (0.262, 0.28, 0.01, (0.42, 0.4, 0.34))):
+                for q in ((s0 + m0, s1 - m0, a + m0, a + m1), (s0 + m0, s1 - m0, b - m1, b - m0), (s0 + m0, s0 + m1, a + m1, b - m1), (s1 - m1, s1 - m0, a + m1, b - m1)):
+                    quad(*q, e, B_VCOL, col)
         if gal != 'frontback':
             if s['ends'] and not s['side_doors']:
                 wall((wx[0], wy[0]), (wx[0], wy[-1]), 0, zw_top)
@@ -313,6 +331,10 @@ class Hall:
             if s['ends']:
                 wall((xs[0], ys[0]), (xs[0], ys[-1]), 0, zbb)
                 wall((xs[-1], ys[0]), (xs[-1], ys[-1]), 0, zbb)
+                if not s['lod']:
+                    for xe, o in ((xs[0], (1, 0)), (xs[-1], (-1, 0))):
+                        for ya, yb in zip(ys[:-1], ys[1:]):
+                            lining((xe, ya), (xe, yb), o)
             door_y = ys[len(ys) // 2]
             parts.beam(mb, (xs[0], door_y), (xs[-1], door_y), zbb - 0.05, zbb + e2 * 0.8, dep * 0.8, B_HEXB, under=B_SOFF)
         # door-line bays
@@ -360,6 +382,9 @@ class Hall:
                     boxz(mb, (x0 + x1) / 2 - 0.03, yl - 0.02, sill, (x0 + x1) / 2 + 0.03, yl + 0.02, zt - transom - 0.18, mat=B_VERM)
                 elif s['gate']:
                     low((x0 - cr * 0.9, yl), (x1 + cr * 0.9, yl), 0, zt)
+                    if not s['lod'] and mb is self._mb:
+                        for o in ((0, -1), (0, 1)):
+                            lining((x0 - cr * 0.9, yl), (x1 + cr * 0.9, yl), o)
                     continue
                 elif i in door_bays:
                     leaf_bay(mb, x0, x1, yl + 0.04 * outw, sill, zt - transom - 0.18, 'door', outw)

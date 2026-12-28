@@ -229,6 +229,9 @@ if piece == 'yards':                          # the side courts without their ha
     yards.build(C)
 if piece == 'standing':                       # the lanterns on stands along the way of the first court
     dressing.standing('Way_lamp', [(-1.2, -628.0, 0.0), (1.4, -627.0, 0.0), (0.4, -616.0, 0.0)], [-math.pi / 2, math.pi / 2, 0.0], C, seed=76, power=26.0, gain=0.25)
+if piece == 'storeys':                        # the lantern archway of seven storeys before the 乾清宮
+    from fc import caifang
+    caifang.stand('Paifang', 0.0, -628.0, 0.0, C)
 if piece == 'stand':
     dressing.racks('Santai_stand', [(0.0, -628.0, 0.0)], [0.0], C, seed=74, w=2.6, h=3.6, n=1, scale=0.95)
     for x, y in ((-3, -633), (3, -633)):
@@ -263,6 +266,27 @@ if piece == 'hall':
     for x, y in ((-6, -640), (6, -640)) if 'porch' not in kw else ():
         lt = bpy.data.lights.new('l', 'POINT'); lt.energy = 400; lt.color = (1, 0.45, 0.2); lt.shadow_soft_size = 0.1
         o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (x, y, 3.0)
+if piece == 'gate':                           # a hall of the axis alone, with its own lanterns: which=qianqing_men|huangji_men|jianji|qianqing..., its name in site.build_halls
+    from fc import site
+    want, Real = kw.get('which', 'qianqing_men'), site.Hall
+
+    class Only:
+        def __init__(self, nm, *a, **k):
+            self.h = Real(nm, *a, **k) if nm.lower().startswith(want) and not nm.lower().startswith(want + '_') else None
+
+        def build(self, C_):
+            return self.h.build(C_) if self.h else self
+    site.Hall = Only
+    try:
+        H_ = site.build_halls(C)
+    except Exception:
+        raise
+    finally:
+        site.Hall = Real
+    site.eave_lanterns(H_[want], C, level=float(kw.get('level', 1.2)), every=1, inside='all')
+    g_ = core.MB()
+    core.boxz(g_, -60, H_[want].y - 60, H_[want].z - 0.6, 60, H_[want].y + 40, H_[want].z - 0.5)
+    g_.obj('ground3', [mats.mat('pave')], C)
 if piece == 'porch':                          # the front of the 皇極殿 as shot 7 comes to rest on it: the hall alone on its deck, its lanterns, the posts and the guards
     from fc import site, people
     hh = site.huangji_dian(C)

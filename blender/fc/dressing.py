@@ -1840,6 +1840,12 @@ def m_brazier_iron(name):
     col = b.mixc(ash, col, (0.04, 0.034, 0.029))
     p = b.principled(base=col, metal=0.0, rough=b.maprange(n, 0.3, 0.7, 0.5, 0.8), normal=b.bump(n, 0.25, 0.01))
     p.inputs['Specular IOR Level'].default_value = 0.22
+    # where the coals lie against the wall of it the bronze itself is at a dull red heat
+    x_, y_, z_ = b.sep(pos)
+    near = b.math('SQRT', b.math('ADD', b.math('MULTIPLY', x_, x_), b.math('MULTIPLY', y_, y_)))
+    hot = b.math('MULTIPLY', b.maprange(near, 0.575, 0.66, 1.0, 0.0), b.maprange(z_, 0.86 * BRAZIER_LOW, 0.92 * BRAZIER_LOW, 0.0, 1.0))
+    b.set(p.inputs['Emission Color'], (1.0, 0.13, 0.008, 1.0))
+    b.link(b.math('MULTIPLY', hot, b.maprange(n, 0.35, 0.65, 0.15, 0.6)), p.inputs['Emission Strength'])
     b.out(p)
     return m
 
@@ -1870,9 +1876,13 @@ def m_brazier_flame(name):
     heat = b.math('SUBTRACT', b.maprange(c, 0.1, 1.05, 0.0, 1.0), b.math('MULTIPLY', t, 0.3))
     col = b.mixc(b.maprange(heat, 0.0, 0.42, 0.0, 1.0), (0.8, 0.07, 0.003), (1.0, 0.255, 0.01))
     col = b.mixc(b.maprange(heat, 0.42, 0.9, 0.0, 1.0), col, (1.0, 0.53, 0.05))
+    # (in its heart, low over the coals, it is yellow going to white and hides what is behind it: orange all through, it was a cut-out
+    # barely brighter than the snow beside it)
+    core = b.maprange(b.math('SUBTRACT', heat, b.math('MULTIPLY', t, 0.35)), 0.38, 0.8, 0.0, 1.0, 'SMOOTHSTEP')
+    col = b.mixc(core, col, (1.0, 0.8, 0.3))
     e = b.n('ShaderNodeEmission')
     b.link(col, e.inputs['Color'])
-    b.link(b.maprange(heat, 0.0, 0.9, 0.42, 1.25), e.inputs['Strength'])
+    b.link(b.math('ADD', b.maprange(heat, 0.0, 0.9, 0.42, 1.25), b.math('MULTIPLY', core, 2.2)), e.inputs['Strength'])
     tr = b.n('ShaderNodeBsdfTransparent', Color=(1, 1, 1))
     lp = b.n('ShaderNodeLightPath')
     # (render_film.py puts them out, and render/fires.py draws them: a fire is another one in every frame, and most frames are made from
@@ -1880,7 +1890,7 @@ def m_brazier_flame(name):
     lit = b.n('ShaderNodeValue')
     lit.name = 'flames_on'
     lit.outputs[0].default_value = 1.0
-    fac = b.math('MULTIPLY', b.math('MULTIPLY', b.math('SUBTRACT', 1.0, lp.outputs['Is Shadow Ray']), lit.outputs[0]), b.math('MULTIPLY', dens, 0.62))
+    fac = b.math('MULTIPLY', b.math('MULTIPLY', b.math('SUBTRACT', 1.0, lp.outputs['Is Shadow Ray']), lit.outputs[0]), b.math('MULTIPLY', dens, b.maprange(core, 0.0, 1.0, 0.62, 0.74)))
     mix = b.n('ShaderNodeMixShader')
     b.link(env.veil(b, fac, smoke=False), mix.inputs[0])
     b.link(tr.outputs[0], mix.inputs[1])

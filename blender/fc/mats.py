@@ -1122,6 +1122,38 @@ def m_wall_red(name):
     return m
 
 
+def m_wall_porch(name):
+    """The same red under a roof, where no rain comes: smoother, deeper, drawn down with a broad brush; grey with lamp soot toward the ceiling,
+    rubbed and scuffed at the height of shoulders and brooms, hairline cracks where the plaster has settled on the brick.  (As light as the
+    walls outside, it was one flat orange in the light of the porch's own lanterns.)  UV in metres."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    mul = lambda p, q: b.math('MULTIPLY', p, q)  # noqa: E731
+    u, v, _ = b.sep(b.coord('UV'))
+    pos = b.geom('Position')
+    h = _along(b)
+    # (brushed on crosswise, coat over coat: drawn downward alone it looked like boards)
+    down = b.maprange(b.noise(b.comb(mul(h, 1.9), mul(v, 0.7), 1.0), 1.0, 4, 0.6), 0.3, 0.7, 0.88, 1.1)
+    down = mul(down, b.maprange(b.noise(b.comb(mul(h, 0.8), mul(v, 3.4), 6.0), 1.0, 4, 0.6), 0.3, 0.7, 0.93, 1.06))
+    slow = b.maprange(b.noise(b.comb(mul(h, 0.45), mul(v, 0.5), 3.0), 1.0, 4, 0.6), 0.3, 0.7, 0.72, 1.22)
+    k = mul(down, slow)
+    c = b.mixc(1.0, (0.128, 0.0285, 0.0205), b.comb(k, k, k), 'MULTIPLY')
+    soot = mul(b.maprange(b.math('ADD', v, mul(b.math('SUBTRACT', b.noise(b.comb(mul(h, 0.9), mul(v, 0.5), 7.0), 1.0, 4, 0.6), 0.5), 2.6)), 2.6, 5.8, 0.0, 0.62), 1.0)
+    c = b.mixc(soot, c, (0.036, 0.016, 0.013))
+    rub = mul(b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', v, 1.45)), 0.0, 0.55, 1.0, 0.0), b.maprange(b.noise(b.comb(mul(h, 1.6), mul(v, 3.2), 2.0), 1.0, 5, 0.66), 0.5, 0.7, 0.0, 0.5))
+    c = b.mixc(rub, c, (0.2, 0.09, 0.066))
+    # (a crack runs down in one line and wanders off it: noise along its own length only)
+    cell = b.math('DIVIDE', h, 2.3)
+    i = b.math('FLOOR', cell)
+    off = b.math('ADD', b.mixf(b.white(b.comb(i, 5.0, 0.0)), 0.25, 0.75), mul(b.math('SUBTRACT', b.noise(b.comb(mul(v, 1.7), i, 4.0), 1.0, 5, 0.7), 0.5), 0.5))
+    line = b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', b.math('FRACT', cell), off)), 0.0008, 0.0026, 1.0, 0.0)
+    line = mul(line, mul(b.math('LESS_THAN', b.white(b.comb(i, 9.0, 0.0)), 0.4), b.maprange(v, b.mixf(b.white(b.comb(i, 2.0, 0.0)), 1.2, 3.4), 4.2, 0.0, 0.8)))
+    c = b.mixc(line, c, (0.02, 0.01, 0.009))
+    n = b.math('ADD', mul(b.noise(pos, 1.3, 4, 0.55), 1.2), mul(b.noise(b.comb(mul(h, 26.0), mul(v, 2.2), 0.0), 1.0, 3, 0.65), 0.25))
+    b.out(b.principled(base=c, rough=0.88, spec=0.2, normal=b.bump(n, 0.3, 0.02)))
+    return m
+
+
 # Burnt clay, however grey, is a little brown.  Without it the grade counts a wall with the snow (env.PALE) and paints it with the
 # snow's blue shade: thirty feet of city wall read as washed denim.
 CLAY = (1.12, 0.985, 0.7)
@@ -1316,30 +1348,26 @@ def m_marble_riser(name):
 
 
 def m_yulu(name):
-    """御路 slab: white marble carved in relief with a cloud dragon over sea and cliffs."""
+    """御路 slab: the marble of the steps beside it, carved a hand deep with a cloud dragon over sea and cliffs (the broad forms are mesh:
+    parts._ramp).  It was swept with the steps: what stands proud is bare and rubbed pale, soot lies in every groove, and in places the broom
+    has left the snow in the ground between the clouds."""
     m = new_mat(name)
     b = NB(m.node_tree)
+    mul = lambda p, q: b.math('MULTIPLY', p, q)  # noqa: E731
     pos = b.geom('Position')
-    h = b.img(T('yulu_hgt.png'), b.coord('UV'), colorspace='Non-Color', ext='EXTEND')
+    t = b.n('ShaderNodeSeparateColor', b.img(T('yulu_hgt.png'), b.coord('UV'), colorspace='Non-Color', ext='EXTEND'))
+    h, fine = t.outputs[0], t.outputs[1]
     n = b.noise(pos, 0.8, 6, 0.6)
     n2 = b.noise(pos, 7.0, 4, 0.6)
-    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.44, 0.425, 0.39), (0.34, 0.325, 0.295))
-    c = b.mixc(b.maprange(n2, 0.55, 0.8, 0, 0.3), c, (0.29, 0.28, 0.255))
-    # grime settles in the carved ground and in every groove of the relief
-    c = b.mixc(b.maprange(h, 0.36, 0.62, 0.75, 0.0), c, (0.17, 0.16, 0.14))
-    # it was swept with the steps: what stands proud is bare, and the broom left the snow in every hollow of the carving - in the
-    # ground between the clouds, but as much between scales and claws (the hollows: lower than the stone a hand's breadth round them)
-    around = None
-    for du, dv in ((0.014, 0.0), (-0.014, 0.0), (0.0, 0.009), (0.0, -0.009)):
-        t = b.img(T('yulu_hgt.png'), b.vmath('ADD', b.coord('UV'), (du, dv, 0.0)), colorspace='Non-Color', ext='EXTEND')
-        around = t if around is None else b.math('ADD', around, t)
-    hollow = b.maprange(b.math('SUBTRACT', b.math('MULTIPLY', around, 0.25), h), 0.0, 0.07, 0.0, 1.0)
-    fine = b.noise(pos, 2.6, 5, 0.68)
-    held = b.math('ADD', b.math('MULTIPLY', b.maprange(h, 0.3, 0.56, 0.62, 0.0), b.maprange(fine, 0.36, 0.62, 0.25, 1.0)), b.math('MULTIPLY', hollow, 0.85))
-    lie = b.math('MULTIPLY', b.math('MINIMUM', held, 1.0), b.maprange(b.math('ADD', n, b.math('MULTIPLY', n2, 0.35)), 0.46, 0.7, 0.4, 1.0))
-    c = b.mixc(b.math('MULTIPLY', lie, 0.92), c, (0.8, 0.83, 0.88))
-    nm = b.bump(h, 1.0, 0.05, normal=b.bump(n2, 0.1, 0.01))
-    b.out(b.principled(base=c, rough=b.maprange(h, 0.3, 0.9, 0.62, 0.42), normal=nm))
+    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.62, 0.575, 0.485), (0.47, 0.432, 0.36))
+    c = b.mixc(b.maprange(n2, 0.55, 0.8, 0, 0.35), c, (0.36, 0.335, 0.285))
+    c = b.mixc(b.maprange(h, 0.05, 0.5, 0.55, 0.0), c, (0.23, 0.208, 0.168))                      # the ground of the carving, never rubbed
+    c = b.mixc(b.maprange(fine, 0.36, 0.49, 0.75, 0.0), c, (0.115, 0.1, 0.08))                    # soot in the cut lines and at the foot of every form
+    lies = b.maprange(b.math('ADD', b.noise(pos, 0.55, 5, 0.62), mul(b.math('SUBTRACT', n2, 0.5), 0.25)), 0.47, 0.56, 0.0, 1.0)
+    held = b.maprange(b.math('SUBTRACT', h, mul(b.math('SUBTRACT', b.noise(pos, 5.0, 4, 0.65), 0.5), 0.18)), 0.03, 0.09, 1.0, 0.0)
+    c = b.mixc(mul(mul(lies, held), 0.93), c, SNOW['col'])
+    nm = b.bump(fine, 1.0, 0.09, normal=b.bump(n2, 0.12, 0.012))
+    b.out(b.principled(base=c, rough=b.mixf(mul(lies, held), b.maprange(h, 0.3, 0.9, 0.66, 0.46), 0.9), normal=nm))
     return m
 
 
@@ -1611,6 +1639,17 @@ def m_brick_gray(name):
     pos = b.geom('Position')
     n = b.noise(pos, 0.3, 5, 0.65)
     c = b.mixc(b.maprange(n, 0.3, 0.7, 0.7, 1.15), br.outputs['Color'], (1, 1, 1), 'MULTIPLY')
+    # what two hundred years do to a wall of it: lengths refaced in other reigns, each a shade of its own from joint to joint; dark runs
+    # below the parapet that thin out on the way down; saltpetre, white, above the damp foot
+    s, h = b.sep(uv), _along(b)
+    u = b.math('DIVIDE', b.math('ADD', h, b.math('MULTIPLY', b.math('SUBTRACT', b.white(b.comb(b.math('FLOOR', b.math('DIVIDE', s[1], 0.12)), 1.0, 9.0)), 0.5), 0.9)), 17.0)
+    reign = b.maprange(b.white(b.comb(b.math('FLOOR', u), 3.0, 1.0)), 0.0, 1.0, 0.72, 1.3)
+    runs = b.maprange(b.noise(b.comb(b.math('MULTIPLY', h, 1.1), b.math('MULTIPLY', s[1], 0.05), 0.0), 1.0, 4, 0.65), 0.46, 0.68, 1.0, 0.56)
+    runs = b.mixf(b.maprange(s[1], 1.0, 11.0, 0.15, 1.0), 1.0, runs)
+    k = b.math('MULTIPLY', reign, runs)
+    c = b.mixc(1.0, c, b.comb(k, k, k), 'MULTIPLY')
+    salt = b.math('MULTIPLY', b.maprange(s[1], 0.5, 3.2, 1.0, 0.0), b.maprange(b.noise(b.comb(b.math('MULTIPLY', h, 0.35), b.math('MULTIPLY', s[1], 0.9), 4.0), 1.0, 4, 0.6), 0.48, 0.66, 0.0, 0.5))
+    c = b.mixc(salt, c, (0.3, 0.295, 0.28))
     c = b.mixc(1.0, c, CLAY, 'MULTIPLY')
     b.out(b.principled(base=c, rough=0.85, normal=b.bump(b.math('SUBTRACT', 1, br.outputs['Factor']), 0.4, 0.01)))
     return m
@@ -2043,8 +2082,9 @@ def plaque_mat(key):
     c = b.img(path)
     s = b.sep(c)
     goldness = b.maprange(b.math('SUBTRACT', s[0], s[2]), 0.25, 0.45, 0, 1)
-    b.out(b.principled(base=c, metal=b.math('MULTIPLY', goldness, 0.85), rough=b.mixf(goldness, 0.5, 0.25),
-                       normal=b.bump(goldness, 0.5, 0.01)))
+    # (leaf over carving has as much of a colour as of a mirror: all mirror, the boards showed the night sky and were dull tin)
+    b.out(b.principled(base=c, metal=b.math('MULTIPLY', goldness, 0.5), rough=b.mixf(goldness, 0.5, 0.36),
+                       normal=b.bump(b.math('MULTIPLY', goldness, b.maprange(s[0], 0.35, 0.95, 0.4, 1.0)), 0.6, 0.012)))
     _cache[name] = m
     return m
 

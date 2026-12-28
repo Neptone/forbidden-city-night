@@ -12,6 +12,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.path.join(ROOT, 'cache', 'tex')
 FONT = '/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc'
 FONT_TC = 3  # Traditional-Chinese glyph forms
+BRUSH = '/usr/share/fonts/truetype/arphic/ukai.ttc'        # a written hand (楷書), for the name boards (apt: fonts-arphic-ukai); without it the printed one serves
+BRUSH_TC = 2
 
 # sRGB palette (Ming/Qing official palette approximations)
 VERM = np.array([150, 28, 16], float)       # 朱红 lacquer
@@ -82,15 +84,27 @@ def grid_xy(h, w):
 
 
 # ───────────────────────────────────────────── lattice (三交六椀菱花)
-def lattice_fields(x, y, d, ang0=90.0):
-    """Distances to three line families of a triangular lattice."""
-    ds = []
-    for k in range(3):
-        a = math.radians(ang0 + 120 * k)
-        n = (math.cos(a), math.sin(a))
-        s = (x * n[0] + y * n[1]) / d
-        ds.append(np.abs(s - np.round(s)) * d)
-    return ds
+def pierced(x, y, side):
+    """三交六椀菱花, the lattice of the first rank: one upright and two slanting bars through every crossing, and what is left open between them
+    round holes (as fc.doors carves it).  Returns, in sides of its triangles: the distance from the middle of the hole a point belongs to, that from
+    the crossing it belongs to, and how near it lies to the ridge of one of the six petals (0 on it, 1 half-way to the next)."""
+    h = side * math.sqrt(3) / 2                            # (between two neighbouring lines of a family)
+    s = [(x * math.cos(a) + y * math.sin(a)) / h for a in (0.0, 2 * math.pi / 3, 4 * math.pi / 3)]
+    f = [q - np.floor(q) for q in s]
+    c = np.where(f[0] + f[1] + f[2] < 1.5, 1 / 3, 2 / 3)
+    hole = np.sqrt(2 / 3 * sum((q - c) ** 2 for q in f)) * math.sqrt(3) / 2
+    # the nearest crossing: columns h apart, every second one shifted by half a side
+    best = np.full(np.shape(x), np.inf)
+    ang = np.zeros(np.shape(x))
+    for k in (0, 1):
+        i = 2 * np.round((x / h - k) / 2) + k
+        j = np.round(y / side - 0.5 * k) + 0.5 * k
+        dx, dy = x - i * h, y - j * side
+        d = np.hypot(dx, dy) / side
+        ang = np.where(d < best, np.arctan2(dx, dy), ang)
+        best = np.minimum(best, d)
+    off = np.abs((ang / (math.pi / 3) + 0.5) % 1.0 - 0.5) * 2
+    return hole, best, off
 
 
 def leaf_texture(kind='door', W=512, H=2048, seed=0):
@@ -115,25 +129,24 @@ def leaf_texture(kind='door', W=512, H=2048, seed=0):
         band = (y >= y0) & (y < y1)
         m = band & inner
         if kind_z == 'lat':
-            d = W * 0.205
-            lx, ly = x - W / 2, y - y0
-            d1, d2, d3 = lattice_fields(lx, ly, d)
-            bw = d * 0.14
-            bars = np.maximum.reduce([1 - sstep(bw * 0.8, bw * 1.15, d1), 1 - sstep(bw * 0.8, bw * 1.15, d2), 1 - sstep(bw * 0.8, bw * 1.15, d3)])
-            dm = np.maximum.reduce([d1, d2, d3])
-            ros = 1 - sstep(d * 0.17, d * 0.21, dm)
-            ros_c = 1 - sstep(d * 0.06, d * 0.08, dm)
-            # petal rings (六椀): circles around cell centres
-            lat = np.clip(bars + ros, 0, 1)
-            c = mix(np.broadcast_to(np.array([235, 215, 170.]), col.shape), VERM, lat)
-            c = mix(c, GOLD_D, ros * (1 - ros_c) * 0.75)
-            c = mix(c, VERM_D, ros_c)
+            # (eight spaces across the leaf, about as on the great hall's; drawn with one bar level and four spaces it was a wallpaper of triangles)
+            w = W - 2 * fw
+            side = w / 8.0 / (math.sqrt(3) / 2)
+            hole, cross, off = pierced(x - fw, y - (y0 + y1) / 2, side)
+            px = 1.0 / side
+            lat = sstep(0.232 - px, 0.232 + px, hole)
+            shade = sstep(0.232, 0.31, hole)               # (the edge of every hole is cut away toward the paper)
+            boss = 1 - sstep(0.075, 0.075 + 1.5 * px, cross)
+            ridge = (1 - sstep(0.1, 0.22, off)) * (1 - sstep(0.3, 0.42, cross)) * sstep(0.1, 0.14, cross)
+            c = mix(np.broadcast_to(VERM_D, col.shape), VERM, 0.25 + 0.75 * shade)
+            c = mix(c, GOLD_D, np.clip(boss + 0.4 * ridge, 0, 1) * 0.8)
+            c = mix(np.broadcast_to(np.array([235, 215, 170.]), col.shape), c, lat)
             col[m] = c[m]
             emit[m] = (1 - lat)[m]
-            hgt[m] = (0.15 + 0.6 * lat + 0.15 * ros)[m]
+            hgt[m] = (0.15 + 0.6 * lat * (0.6 + 0.4 * shade) + 0.15 * boss)[m]
             # inner gilded bead line around lattice panel
-            edge = band & inner & ((np.abs(x - fw) < 0.012 * W + 2) | (np.abs(x - (W - fw)) < 0.012 * W + 2) | (np.abs(y - y0) < 3) | (np.abs(y - y1) < 3))
-            col[edge] = GOLD
+            edge = band & inner & ((np.abs(x - fw) < 0.006 * W + 1) | (np.abs(x - (W - fw)) < 0.006 * W + 1) | (np.abs(y - y0) < 3) | (np.abs(y - y1) < 3))
+            col[edge] = GOLD_D
             hgt[edge] = 1.0
         elif kind_z in ('qun', 'tao'):
             cx, cy = W / 2, (y0 + y1) / 2
@@ -478,29 +491,56 @@ def ceiling_texture(W=512):
 def plaque_texture(text, W=512, H=1152, seed=3):
     """A gilt-framed plaque: an upright 豎匾 (characters top to bottom) when H > W, a 橫匾
     (characters right to left) when W > H."""
-    img = Image.new('RGB', (W, H), tuple(int(c) for c in GOLD_D))
-    d = ImageDraw.Draw(img)
+    from . import dragon
     fr = int(min(W, H) * 0.16)
-    # carved gilt frame with cloud-dragon relief (stylised)
+    # the frame, carved and gilt: on each long side one dragon that climbs and one that comes down among clouds, the upper pair after the pearl in
+    # the middle of the head, the lower pair after another in the foot; the ground of the carving dark with size and soot
     rng = np.random.default_rng(seed)
-    d.rectangle([0, 0, W - 1, H - 1], fill=tuple(int(c) for c in GOLD))
-    for i in range(260):
-        cx = rng.uniform(0, W)
-        cy = rng.uniform(0, H)
-        if fr * 0.9 < cx < W - fr * 0.9 and fr * 0.9 < cy < H - fr * 0.9:
-            continue
-        r = rng.uniform(8, 26)
-        d.ellipse([cx - r, cy - r * 0.7, cx + r, cy + r * 0.7], outline=tuple(int(c) for c in GOLD_D), width=3)
-    d.rectangle([fr - 10, fr - 10, W - fr + 10, H - fr + 10], fill=tuple(int(c) for c in GOLD_D))
-    d.rectangle([fr - 4, fr - 4, W - fr + 4, H - fr + 4], fill=tuple(int(c) for c in GOLD))
-    d.rectangle([fr, fr, W - fr, H - fr], fill=(20, 36, 82))
-    n = len(text)
     horiz = W > H
+    pt = _Paint(W, H, 2, (118, 74, 24))
+    U, q = W / H, fr / H
+    A, B = (U, 1.0) if not horiz else (1.0, U)                 # (short side, long side)
+    at = (lambda a, b: (a, b)) if not horiz else (lambda a, b: (b, 1.0 - a))          # a across the short way, b along the long
+    done = []
+    for _ in range(900):                                       # clouds, close but none on another
+        a, b = rng.uniform(0, A), rng.uniform(0, B)
+        if q * 0.72 < a < A - q * 0.72 and q * 0.72 < b < B - q * 0.72:
+            continue
+        a, b = float(np.clip(a, 0.24 * q, A - 0.24 * q)), float(np.clip(b, 0.24 * q, B - 0.24 * q))
+        R = q * rng.uniform(0.11, 0.17)
+        if all(math.hypot(a - x, b - y) > 2.0 * (R + r_) for x, y, r_ in done):
+            done.append((a, b, R))
+            dragon.cloud(pt, *at(a, b), R, sd=1 if rng.random() < 0.5 else -1, gold=(196, 142, 58))
+    for sd in (0, 1):
+        for down in (0, 1):
+            t = np.linspace(0, 1, 40)
+            a = q * (0.5 + 0.2 * np.sin(2 * math.pi * 2.3 * t + 1.0 + 0.6 * sd + 2.0 * down))
+            b = (0.485 if down else 0.515) * B - t * ((0.485 if down else 0.515) * B - 0.65 * q)
+            # along the side, round the corner, along the head (the foot) to the pearl
+            k = np.linspace(0, 1, 9)[1:]
+            a, b = np.r_[a, q * 0.55 + k * (A / 2 - 1.15 * q)], np.r_[b, np.full(8, 0.5 * q) + 0.07 * q * np.sin(5 * k)]
+            if down:
+                b = B - b
+            path = np.array([at(x if sd == 0 else A - x, y) for x, y in zip(a, b)])
+            dragon.draw(pt, path, 0.17 * q, seed=seed + sd + 2 * down, head=1.0, legs=((0.26, -1, 0.1), (0.34, 1, 0.75), (0.56, 1, 0.15), (0.64, -1, 0.85)))
+    for b in (0.5 * q, B - 0.5 * q):
+        dragon.pearl(pt, *at(A / 2, b), 0.15 * q)
+    img = pt.img.resize((W, H), Image.LANCZOS)
+    d = ImageDraw.Draw(img)
+    gc = lambda c: tuple(int(v) for v in c)  # noqa: E731
+    for e, c in ((0, GOLD), (max(3, fr // 14), GOLD_D), (max(5, fr // 9), None)):               # beads at the outer and the inner edge
+        if c is not None:
+            d.rectangle([e, e, W - 1 - e, H - 1 - e], outline=gc(c), width=max(3, fr // 14))
+    d.rectangle([fr - 10, fr - 10, W - fr + 10, H - fr + 10], fill=gc(GOLD_D * 0.55))
+    d.rectangle([fr - 7, fr - 7, W - fr + 7, H - fr + 7], fill=gc(GOLD))
+    d.rectangle([fr, fr, W - fr, H - fr], fill=(17, 32, 76))
+    n = len(text)
     if horiz:
-        fs = int(min((H - 2 * fr) * 0.82, (W - 2 * fr) * 0.86 / n))
+        fs = int(min((H - 2 * fr) * 0.86, (W - 2 * fr) * 0.88 / n))
     else:
-        fs = int(min((W - 2 * fr) * 0.82, (H - 2 * fr) * 0.86 / n))
-    font = ImageFont.truetype(FONT, fs, index=FONT_TC)
+        fs = int(min((W - 2 * fr) * 0.86, (H - 2 * fr) * 0.88 / n))
+    font = ImageFont.truetype(BRUSH, fs, index=BRUSH_TC) if os.path.exists(BRUSH) else ImageFont.truetype(FONT, fs, index=FONT_TC)
+    bold = max(1, int(round(fs * 0.016))) if os.path.exists(BRUSH) else 0              # (a board is written with a brush as thick as a wrist)
     tot = fs * n * 1.04
     y0 = H / 2 - tot / 2
     x0 = W / 2 + tot / 2
@@ -513,8 +553,10 @@ def plaque_texture(text, W=512, H=1152, seed=3):
         else:
             tx = W / 2 - tw / 2 - bb[0]
             ty = y0 + i * fs * 1.04 + (fs - th) / 2 - bb[1]
-        d.text((tx + 3, ty + 3), ch, font=font, fill=(10, 14, 30))
-        d.text((tx, ty), ch, font=font, fill=(236, 190, 90))
+        for o in (4, 3, 2):                                    # (they stand a finger proud of the board: cast in bronze and gilt)
+            d.text((tx + o, ty + o), ch, font=font, fill=(8, 12, 28), stroke_width=bold, stroke_fill=(8, 12, 28))
+        d.text((tx + 1, ty + 1), ch, font=font, fill=(150, 100, 34), stroke_width=bold, stroke_fill=(150, 100, 34))
+        d.text((tx, ty), ch, font=font, fill=(240, 194, 94), stroke_width=bold, stroke_fill=(240, 194, 94))
     a = np.asarray(img).astype(float)
     a *= (0.9 + 0.18 * fbm(H, W, seed, 4, 4))[..., None]
     return a
@@ -995,55 +1037,75 @@ def lantern_silks(W=960, H=560, seed=5):
     return img * (0.97 + 0.03 * np.sin(xx * 2.3) * np.sin(yy * 2.3))[..., None]
 
 
-def yulu_texture(W=640, H=1024, seed=4):
-    """Height map of a carved 御路 slab: a rising dragon chasing a flaming pearl among 如意
-    clouds above 海水江崖 (sea waves and cliffs), inside a raised border.  u across the slab,
-    v down it (v=0 at the top of the flight, where the dragon's head points)."""
+def yulu_texture(W=960, H=1536, seed=4, short=False):
+    """The carved 御路 slab: a dragon climbs after the flaming pearl among 如意 clouds, above 海水江崖 (the sea and its cliffs), inside a plain raised
+    border.  u across the slab, v down it (v=0 at the top of the flight, where the dragon's head points).  Red: the relief, 0 its ground .. 1, every
+    form swelling from its edge as a chisel leaves it (drawn in lines alone it was chalk on a slate); green: the fine carving by itself, 0.5: none.
+    short: for a flight about as long as its ramp is wide, the dragon in one bend."""
     S = 2
-    pt = _Paint(W, H, S, (88, 88, 88))
+    pt = _Paint(W, H, S, (90, 90, 90))
     rg = np.random.default_rng(seed)
     U = W / H
 
-    def cloud(u, v, R, flip):
-        sd = -1 if flip else 1
-        tail = [(u + sd * R * x, v + R * y) for x, y in ((0.9, 0.3), (1.7, 0.55), (2.6, 0.5), (3.3, 0.7))]
-        pt.line(tail, R * 0.42, (132, 132, 132))
-        for du, dv, rr in ((-0.95, 0.05, 0.62), (0.0, -0.38, 0.72), (0.95, 0.05, 0.62)):
-            pt.disc(u + sd * du * R, v + dv * R, rr * R, (150, 150, 150))
-        for du, dv, rr in ((-0.95, 0.05, 0.62), (0.0, -0.38, 0.72), (0.95, 0.05, 0.62)):
-            cu, cv = u + sd * du * R, v + dv * R
-            ring = [(cu + math.cos(a) * rr * R * 0.55, cv + math.sin(a) * rr * R * 0.55) for a in np.linspace(0.6, 2 * math.pi + 0.2, 14)]
-            pt.line(ring, R * 0.07, (112, 112, 112))
-    # 如意 clouds scattered over the field (behind the dragon)
-    for _ in range(22):
-        u = rg.uniform(0.05, U - 0.05)
-        v = rg.uniform(0.04, 0.8)
-        cloud(u, v, rg.uniform(0.035, 0.05), rg.random() < 0.5)
-    # 海水江崖: rows of carved wave scales and three cliffs
-    for row, v0 in enumerate(np.arange(0.83, 1.0, 0.032)):
-        off = 0.03 if row % 2 else 0.0
-        for u0 in np.arange(-0.03 + off, U + 0.06, 0.06):
-            for kk, rr in enumerate((0.034, 0.025, 0.016, 0.008)):
-                pt.disc(u0, v0, rr, (142, 142, 142) if kk % 2 == 0 else (104, 104, 104))
-    for cu, hh in ((U * 0.2, 0.16), (U * 0.5, 0.21), (U * 0.8, 0.15)):
-        pt.poly([(cu - 0.075, 0.99), (cu - 0.03, 0.99 - hh * 0.7), (cu, 0.99 - hh), (cu + 0.035, 0.99 - hh * 0.75), (cu + 0.08, 0.99)],
-                (196, 196, 196))
-        for k in (-0.03, 0.0, 0.03):
-            pt.line([(cu + k, 0.985), (cu + k * 0.4, 0.99 - hh * 0.8)], 0.006, (150, 150, 150))
-    # the dragon (tail in the sea, head reaching up toward the hall) and the pearl
-    path = _catmull([(U * 0.78, 0.84), (U * 0.25, 0.70), (U * 0.72, 0.52), (U * 0.28, 0.36), (U * 0.42, 0.22)], 90)
-    dragon.draw(pt, path, 0.043, seed=seed)
-    dragon.pearl(pt, U * 0.8, 0.1, 0.032)
-    # raised border
-    b = 0.022
-    for (u0, v0, u1, v1) in ((0, 0, U, b), (0, 1 - b, U, 1), (0, 0, b, 1), (U - b, 0, U, 1)):
-        pt.rect(u0, v0, u1, v1, (196, 196, 196))
-    col, gm = pt.to_np()
-    lum = (0.299 * col[..., 0] + 0.587 * col[..., 1] + 0.114 * col[..., 2]) / 255.0
-    h = np.where(gm > 127, 0.68 + 0.3 * lum, lum)
-    img = Image.fromarray(np.clip(h * 255, 0, 255).astype(np.uint8), 'L').resize((W, H), Image.LANCZOS)
-    img = img.filter(ImageFilter.GaussianBlur(1.2))
-    return np.asarray(img).astype(float)
+    def cut():
+        return np.asarray(pt.img.resize((W, H), Image.LANCZOS)).astype(float)
+
+    def blur(q, s):
+        f = np.fft.rfft2(np.pad(q, 80, mode='edge'))
+        fy, fx = np.fft.fftfreq(H + 160)[:, None], np.fft.rfftfreq(W + 160)[None]
+        return np.fft.irfft2(f * np.exp(-2 * (math.pi * s) ** 2 * (fx ** 2 + fy ** 2)), s=(H + 160, W + 160))[80:80 + H, 80:80 + W]
+
+    def swell(m, sizes=(5, 12, 24)):
+        """A cut-out shape rounded off toward its edges: 0 there, 1 well inside."""
+        return np.mean([np.sqrt(np.clip(2 * blur(m, s) - 1, 0, 1)) for s in sizes], 0)
+    lum = lambda c: (0.3 * c[..., 0] + 0.59 * c[..., 1] + 0.11 * c[..., 2]) / 255.0  # noqa: E731
+    ground = cut()
+    # the sea: rows of scale waves, one behind the other, and three cliffs that stand out of it
+    y, x = np.mgrid[0:H, 0:W] / float(H)
+    sea = np.zeros((H, W))
+    for k, v0 in enumerate(np.arange(0.8, 1.02, 0.034)):
+        off = 0.038 if k % 2 else 0.0
+        c = np.round((x - off) / 0.076) * 0.076 + off
+        r = np.hypot(x - c, (y - v0 - 0.03) * 1.05) / 0.04
+        on = (r < 1) & (y < v0 + 0.034)
+        sea = np.where(on, 0.16 + 0.05 * (1 - r) + 0.075 * (0.5 + 0.5 * np.cos(r * 2 * math.pi * 3.0)), sea)
+    rock = np.zeros((H, W))
+    for cu, hh, w in ((U * 0.17, 0.15, 0.075), (U * 0.5, 0.215, 0.095), (U * 0.83, 0.16, 0.078)):
+        t = np.clip((0.985 - y) / hh, 0, 1)
+        half = w * (1 - t) ** 0.75 * (1 + 0.12 * np.sin(9 * t + 5 * cu))
+        s_ = np.abs(x - cu) / np.maximum(half, 1e-4)
+        ledge = 0.5 + 0.5 * np.cos((x - cu) / w * 9.0 + 3.0 * t)
+        rock = np.maximum(rock, np.where((s_ < 1) & (t < 1), (0.3 + 0.26 * np.sqrt(np.clip(1 - s_, 0, 1))) * (0.82 + 0.18 * ledge), 0.0))
+    # clouds, set close, none on another and each a different size
+    done = []
+    for _ in range(3000):
+        u, v, R = rg.uniform(0.06, U - 0.06), rg.uniform(0.05, 0.79), rg.uniform(0.021, 0.036)
+        if all(math.hypot(u - a_, (v - b_) * 1.15) > 1.5 * (R + r_) for a_, b_, r_ in done):
+            done.append((u, v, R))
+            dragon.cloud(pt, u, v, R, gold=dragon.GOLD, sd=1 if rg.random() < 0.5 else -1)
+    c0 = cut()
+    if short:
+        path = [(U * 0.1, 0.85), (U * 0.46, 0.81), (U * 0.84, 0.69), (U * 0.7, 0.52), (U * 0.3, 0.46), (U * 0.17, 0.28), (U * 0.4, 0.2)]
+        dragon.draw(pt, _catmull(path, 60), 0.041, seed=seed, head=1.3)
+        dragon.pearl(pt, U * 0.78, 0.16, 0.042)
+    else:
+        path = [(U * 0.86, 0.86), (U * 0.42, 0.80), (U * 0.18, 0.685), (U * 0.52, 0.585), (U * 0.82, 0.475), (U * 0.5, 0.385), (U * 0.22, 0.29), (U * 0.42, 0.19)]
+        dragon.draw(pt, _catmull(path, 60), 0.031, seed=seed, head=1.35)
+        dragon.pearl(pt, U * 0.78, 0.105, 0.03)
+    c1 = cut()
+    mc = np.clip(blur((np.abs(c0 - ground).max(-1) > 14).astype(float), 1.2), 0, 1)
+    md = np.clip(blur((np.abs(c1 - c0).max(-1) > 10).astype(float), 1.8) * 1.6 - 0.3, 0, 1)
+    h = np.maximum(sea, rock)
+    h = np.maximum(h, mc * (0.12 + 0.3 * swell(mc, (4, 9, 16)) + 0.22 * (lum(c0) - 0.62)))
+    hd = 0.26 + 0.62 * swell(md, (8, 18, 32)) + 0.26 * (lum(c1) - 0.62)
+    h = h * (1 - md) + hd * md
+    # the border: a flat band, a bead, and the ground sunk behind it
+    e = np.minimum(np.minimum(x, U - x), np.minimum(y, 1 - y))
+    band = np.clip((0.034 - e) / 0.004, 0, 1)
+    bead = np.clip(1 - np.abs(e - 0.042) / 0.005, 0, 1) ** 0.5
+    h = np.maximum(h * np.clip((e - 0.046) / 0.004, 0, 1), np.maximum(0.62 * band, 0.36 * bead))
+    h = np.clip(blur(h, 1.3), 0, 1)
+    return np.stack([h, np.clip(0.5 + 1.2 * (h - blur(h, 6.0)), 0, 1), np.zeros_like(h)], -1) * 255.0
 
 
 def _wound(W, H, seed, path, r0, head, clouds, copies=(2, 1, 0), up=(0, -1), legs=None):
@@ -1160,7 +1222,9 @@ def build_all(force=False):
     if need('shaft_rel.png'):
         save(shaft_relief(), 'shaft_rel.png')
     if need('yulu_hgt.png'):
-        Image.fromarray(np.clip(yulu_texture(), 0, 255).astype(np.uint8), 'L').save(p('yulu_hgt.png'))
+        # two slabs side by side: for long flights, and for those about as long as the ramp is wide (parts.stairs takes its half)
+        slabs = [yulu_texture(), yulu_texture(H=1120, seed=9, short=True)]
+        save(np.concatenate([np.asarray(Image.fromarray(np.clip(s_, 0, 255).astype(np.uint8)).resize((960, 1536), Image.LANCZOS)).astype(float) for s_ in slabs], 1), 'yulu_hgt.png')
     for ch, nm in [('福', 'lan_fu'), ('壽', 'lan_shou'), ('喜', 'lan_xi')]:
         if need(nm + '.png'):
             save(lantern_panel_texture(char=ch), nm + '.png')

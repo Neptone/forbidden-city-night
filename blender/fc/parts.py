@@ -861,11 +861,41 @@ def stairs(mb, cx, y_top, z0, z1, width, run_per_step=0.32, rise=0.15, direction
             V = V[[1, 0, 3, 2]]
         Vb = V.copy()
         Vb[:, 2] = z0
-        # carved top: UV (0..1 across, 1 at the top of the flight -> 0 at its foot)
-        mb.add(V if M is None else xform(V, M), [(0, 3, 2, 1)], UV=[(0, 1), (0, 0), (1, 0), (1, 1)], mat=ym)
+        # the carved top, a hand deep in the stone itself: the broad forms are in the mesh, the fine lines in the marble (mats.m_yulu)
+        if yulu_mat is not None:
+            _ramp(mb, cx - yulu / 2, cx + yulu / 2, ya, y_top + direction * L, z1 + 0.02, z0 + rh + 0.02, ym, M)
+        else:
+            mb.add(V if M is None else xform(V, M), [(0, 3, 2, 1)], UV=[(0, 1), (0, 0), (1, 0), (1, 1)], mat=ym)
         Vs = np.vstack([V, Vb])
         mb.add(Vs if M is None else xform(Vs, M), [(4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], mat=mat)
     return L
+
+
+_SLAB = {}
+
+
+def _ramp(mb, x0, x1, ya, yb, za, zb, mat, M=None, cell=0.034, deep=0.115):
+    """The carved face of a 御路 from its top edge (ya, za) down to its foot (yb, zb): tex.yulu_texture in stone.  Its raised border lies in the
+    plane of the slab, the ground of the carving sunk behind it, the dragon a little proud of it.  UV: the half of the texture that fits its shape."""
+    run = math.hypot(yb - ya, zb - za)
+    nx, ny = max(8, int(round((x1 - x0) / cell))), max(8, int(round(run / cell)))
+    half = 0 if run / (x1 - x0) > 1.38 else 1
+    key = (half, nx, ny)
+    if key not in _SLAB:
+        with Image.open(mats.T('yulu_hgt.png')) as im:
+            w = im.width // 2
+            red = im.split()[0].crop((half * w, 0, (half + 1) * w, im.height)).resize((nx, ny), Image.BOX)
+        R = np.asarray(red, float) / 255.0
+        # (from the middles of the cells to their corners, the rim kept flat)
+        R = np.pad(R, 1, mode='edge')
+        R = 0.25 * (R[1:, 1:] + R[:-1, 1:] + R[1:, :-1] + R[:-1, :-1])
+        R[[0, -1], :] = R[:, [0, -1]] = 0.62
+        _SLAB[key] = R
+    R = _SLAB[key]
+    s, u = np.meshgrid(np.linspace(0, 1, ny + 1), np.linspace(0, 1, nx + 1), indexing='ij')
+    nrm = np.array([0.0, (za - zb) / run * (1 if yb > ya else -1), abs(yb - ya) / run])
+    P = np.stack([x0 + (x1 - x0) * u, ya + (yb - ya) * s, za + (zb - za) * s], -1) + (R - 0.62)[..., None] * deep * nrm
+    grid(mb, P if M is None else xform(P.reshape(-1, 3), M).reshape(P.shape), mat=mat, UV=np.stack([(half + u) / 2, 1 - s], -1), smooth=True, flip=yb < ya)
 
 
 def flight(mb, sb, cx, y_top, z0, z1, width, direction=-1, run=0.32, rise=0.15, yulu=0.0, lane=None, **k):

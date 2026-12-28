@@ -363,6 +363,40 @@ def _in_poly(x, y, poly):
     return inside
 
 
+def shop_lanterns(C, name, streets, zones, lakes, seed=91, near=(-1500.0, 1500.0, -1960.0, 900.0)):
+    """Festival night in the town: along the streets [(x0, y0, x1, y1, half width)] the shops have lanterns out, each house what it can
+    afford, for a stretch of a dozen fronts or so, and then for a while nobody has.  (An even string of lights on both sides of a
+    street was a modern ring road; without any the festival ended at the market square.)"""
+    r = rng(seed)
+    mb = MB()
+    n = 0
+    for (x0, y0, x1, y1, hw) in streets:
+        a, d = np.array((x0, y0), float), np.array((x1 - x0, y1 - y0), float)
+        L = float(np.linalg.norm(d))
+        if L < 40:
+            continue
+        d /= L
+        nrm = np.array([-d[1], d[0]])
+        for side in (-1.0, 1.0):
+            u = -side * nrm                                    # (out from the shop front, into the street)
+            rz = math.atan2(u[0], -u[1])
+            t = r.uniform(-60.0, 50.0)
+            while t < L:
+                end = t + r.uniform(18.0, 95.0)
+                while t < end:
+                    t += r.uniform(5.5, 15.0)
+                    p = a + d * t + nrm * side * (hw - r.uniform(0.0, 0.7))
+                    if not (0 < t < L and near[0] < p[0] < near[1] and near[2] < p[1] < near[3]):
+                        continue
+                    if _in_zones(*p, zones) or any(_in_poly(*p, lk) for lk in lakes) or r.random() < 0.12:
+                        continue
+                    gate_lanterns(mb, p[0], p[1], rz + r.normal(0, 0.05), z=r.uniform(2.5, 3.7), sep=r.uniform(0.7, 2.1))
+                    n += 1
+                t += r.exponential(55.0) + 14.0
+    mb.obj(name, city_mats(), C)
+    print(f'[city] {n} shops with lanterns out')
+
+
 def _streets(r, a, b, avenues, lo, hi):
     """Street lines between a and b: the avenues, and lesser streets lo..hi metres apart between them."""
     A = sorted([(x, w) for (x, w) in avenues if w > 0 and a < x < b])
@@ -567,6 +601,11 @@ def build(C, zones, lakes, seed=17, more=None):
     protos = compound_protos()
     P, K, A, D, lanes = layout(zones + [(I['x0'], I['x1'], I['y0'], I['y1'])], lakes, seed=seed)
     worn_ways(C, 'City_lanes', lanes, zones + [(I['x0'], I['x1'], I['y0'], I['y1'])], lakes)
+    # (the streets proper, not the lanes between the rows of houses; and those that run past the ministries)
+    from . import yamen
+    town = [(x0, y0, x1, y1, hw / 0.56) for (x0, y0, x1, y1, hw) in lanes if hw > 1.6 and (x0 == x1 or y0 == y1)]
+    shop_lanterns(C, 'City_shops', town, zones + [(I['x0'], I['x1'], I['y0'], I['y1'])], lakes)
+    shop_lanterns(C, 'Ministry_lanterns', [(sx * x, yamen.Y_S, sx * x, yamen.Y_N, w) for sx in (-1, 1) for x, w in ((sum(yamen.BACK) / 2, 6.2), (346.0, 5.2))], [], lakes, seed=92)
     r = rng(seed + 5)
     n = len(P)
     for k, (ob, W, _) in enumerate(protos):

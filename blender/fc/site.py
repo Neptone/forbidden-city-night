@@ -866,7 +866,7 @@ def south_axis(C):
 def zhengyang(C):
     """正陽門 city gate with 箭樓 and 甕城, and the inner-city south wall."""
     y = Y['zhengyang']
-    gate_tower(C, 'Zhengyang_Men', 0, y, 0.0, (50, 16, 13.0),
+    _world['front_gate'] = gate_tower(C, 'Zhengyang_Men', 0, y, 0.0, (50, 16, 13.0),
                dict(bw=[4.6, 5.6, 6.0, 7.0, 6.0, 5.6, 4.6], bd=[4.6, 6.0, 4.6], ch=7.0, roof='xieshan', double=True, gallery='around',
                     dg=(2, 0.1), dg2=(2, 0.11), ove=2.0, ove2=2.4, beasts=7, glow=0.1, doors=3, tile='g' if False else 'y'),
                [(0, 6.0, 7.0)], plaque='zhengyang_men', plat_mat='brick_gray')
@@ -1696,6 +1696,12 @@ def festival(C, H, gates):
     for k, g in gates.items():
         lv = {'wumen': 0.45, 'chengtian': 0.5, 'duan': 0.4}.get(k, 0.22)      # 玄武 / 東華 / 西華: a few lamps for the guard
         eave_lanterns(g, L, back=lv > 0.3, kind='shadeng', color='red', level=lv, every=1 if lv > 0.3 else 3)
+    # the city's own front gate, open late on the festival's nights: the women of the town came out to touch the studs of its doors (帝京景物略 2)
+    if 'front_gate' in _world:
+        eave_lanterns(_world['front_gate'], L, back=True, color='red', scale=1.15, level=0.75)
+        dressing.door_lanterns('Zhengyang_door_lan', [(0.0, Y['zhengyang'] - 8.9, 7.0), (0.0, Y['zhengyang'] + 8.9, 7.0)], L, 1.1, 0.7, seed=38, power=95.0, gain=0.9)
+        dressing.lamp_posts('Zhengyang_door', [(sx * x, Y['zhengyang'] - 11.6 - 0.2 * sx, 0.0) for x in (6.4, 19.0, 34.0) for sx in (-1, 1)], 0.0, L, seed=37, scale=0.85,
+                            power=[84.0, 70.0, 46.0, 62.0, 30.0, 40.0], pale=True)
     # the 千步廊 and the 朝房 galleries: palace lanterns under the eaves every few bays
     for k in ('qianbu_1', 'qianbu_-1', 'chaofang_1', 'chaofang_-1'):
         if k in H:

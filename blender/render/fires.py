@@ -75,9 +75,12 @@ def _fire(s, t, seed, now):
     d = d * d * (3 - 2 * d) * (1 - s ** 6) * _map(t, 0.0, 0.1, 0.25, 1.0) * _map(t, 0.8, 1.0, 1.0, 0.0) * 1.35
     h = _map(c, 0.1, 1.05, 0.0, 1.0) - 0.3 * t
     a, b = _map(h, 0.0, 0.42, 0.0, 1.0), _map(h, 0.42, 0.9, 0.0, 1.0)
-    e = _map(h, 0.0, 0.9, 0.42, 1.25)
+    k = _map(h - 0.35 * t, 0.38, 0.8, 0.0, 1.0)                  # (its heart, low over the coals: yellow going to white)
+    k = k * k * (3 - 2 * k)
+    e = _map(h, 0.0, 0.9, 0.42, 1.25) + 2.2 * k
     r, g, bl = 0.8 + 0.2 * a, 0.07 + 0.185 * a, 0.003 + 0.007 * a
-    return min(0.62 * d, 1.0), e * (r + (1.0 - r) * b), e * (g + (0.53 - g) * b), e * (bl + (0.05 - bl) * b)
+    r, g, bl = r + (1.0 - r) * b, g + (0.53 - g) * b, bl + (0.05 - bl) * b
+    return min((0.62 + 0.12 * k) * d, 1.0), e * (r + (1.0 - r) * k), e * (g + (0.8 - g) * k), e * (bl + (0.3 - bl) * k)
 
 
 @fast
@@ -116,6 +119,20 @@ def draw(front, x0, y0, W, H, R, C, f, tubes, now, out, near):
                     out[v, u, 3] = out[v, u, 3] * (1 - a) + a
                     if a > 0.15:
                         near[v, u] = 1.0 / d
+
+
+@fast
+def spot(lay, front, x, y, s, near, r, g, b):
+    """One speck of light (red, green, blue in its middle) of width s at (x, y), unless something stands before it there."""
+    h, w = front.shape
+    m = int(3 * s) + 1
+    for v in range(max(int(y) - m, 0), min(int(y) + m + 2, h)):
+        for u in range(max(int(x) - m, 0), min(int(x) + m + 2, w)):
+            if front[v, u] <= near:
+                k = F(np.exp(-((u - x) ** 2 + (v - y) ** 2) / (2 * s * s)))
+                lay[v, u, 0] += k * b
+                lay[v, u, 1] += k * g
+                lay[v, u, 2] += k * r
 
 
 @fast
@@ -180,6 +197,26 @@ class Fires:
             T.append(np.array([(x + c * q[0] - s * q[1], y + s * q[0] + c * q[1], z + q[2], q[3], q[4], 7.31 * (k + 0.5) + 61.0 * ((0.37 + 0.618 * n) % 1.0)) for k, q in enumerate(flames)]))
         self.tubes = np.array(T).reshape(-1, len(flames), 6)
 
+    def sparks(self, n, f):
+        """The sparks over fire n at frame f: (where each is, how bright it still is).  They come singly and now and then a few at once, are carried
+        up in a curl with the heat, away over the men's heads with the wind, and are out in a second or two."""
+        out = []
+        for j in range(18):
+            r = np.random.default_rng((77, n, j))
+            life, every, since = r.uniform(18, 44), r.uniform(60, 190), r.uniform(0, 190)
+            turn, age = divmod(f + since, every)
+            if age > life:
+                continue
+            r = np.random.default_rng((78, n, j, int(turn)))
+            t, a = age / life, r.uniform(0, 2 * np.pi)
+            h = r.uniform(0.7, 1.9) * (1 - (1 - t) ** 1.5)
+            q = r.uniform(0.0, 0.3)
+            curl = r.uniform(0.02, 0.11) * (0.3 + t)
+            w = a + r.choice((-1, 1)) * r.uniform(3.0, 8.0) * t
+            p = self.at[n, :3] + (q * np.cos(a) + curl * np.cos(w) + 0.16 * h * t, q * np.sin(a) + curl * np.sin(w) - 0.2 * h * t, 1.0 + h)
+            out.append((p, (1 - t) ** 1.2 * (0.75 + 0.25 * np.sin(1.7 * age + a))))
+        return out
+
     def glimmer(self, f):
         """How far the light of each fire is from its mean at frame f, -1..1: quick and uneven."""
         return np.array([2.6 * (_noise(0.21 * f, 7.7 * n, 3.3, 3, 0.6) - 0.5) for n in range(len(self.at))])
@@ -212,6 +249,14 @@ class Fires:
             draw(near[y0:y1, x0:x1], x0, y0, W, H, R, C, float(fo), T, SPEED * f, lay, his)
             lay = cv2.GaussianBlur(lay, (0, 0), 0.6)
             lay[..., :3] *= GAIN[::-1]
+            for back in (0.0, 0.12, 0.24, 0.36, 0.48):                             # (as long as the shutter is open)
+                for p, still in self.sparks(i, f - 0.24 + back):
+                    e = (p - C) @ R
+                    d = -e[2]
+                    if d > 0.5:
+                        s = max(0.0035 * fo / d, 0.5)
+                        k = 0.2 * still * min(1.0, (0.0035 * fo / d / 0.5) ** 2)
+                        spot(lay, near[y0:y1, x0:x1], float(e[0] / d * fo + (W - 1) / 2 - x0), float((H - 1) / 2 - e[1] / d * fo - y0), float(s), float(1.0 / d), 9.0 * k, 3.6 * k, 0.7 * k)
             # what the lens spreads of it: a small bright rim and a wide faint one
             for s, share in ((0.05, 0.6), (0.22, 0.4)):
                 lay[..., :3] += cv2.GaussianBlur(lay[..., :3], (0, 0), max(s * g, 0.8)) * F(GLOW * share)
