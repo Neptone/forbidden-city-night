@@ -348,8 +348,12 @@ def market(C, L):
     people._place(C, 'Townspeople', items, r)
     lamp, goods = np.array(lamp), np.array(goods)
     c = r.choice(['red', 'yellow', 'white'], len(lamp), p=[0.55, 0.3, 0.15])
+    # (here three wicks and there one; and one stall in five is packing up: with a like lamp under every awning the square was one orange smear)
+    rb = rng(1369)
+    burn = np.clip(rb.lognormal(-0.25, 0.65, len(lamp)), 0.18, 2.1) * np.where(rb.random(len(lamp)) < 0.2, 0.12, 1.0)
     for col in ('red', 'yellow', 'white'):
-        dressing.hang(f'Market_lamp_{col}', lamp[c == col], L, 'shadeng', col, 0.55, seed=len(col), power=42.0, gain=1.2)
+        dressing.hang(f'Market_lamp_{col}', lamp[c == col], L, 'shadeng', col, 0.55, seed=len(col), power=[float(v) for v in 42.0 * burn[c == col]],
+                      gain=[float(v) for v in np.clip(1.2 + 0.55 * np.log2(burn[c == col]), -0.6, 1.7)])
     c = r.choice(['red', 'yellow', 'white', 'green'], len(goods), p=[0.4, 0.25, 0.2, 0.15])
     for col in ('red', 'yellow', 'white', 'green'):
         dressing.hang(f'Market_goods_{col}', goods[c == col], L, 'shadeng' if col != 'white' else 'gongdeng', col, 0.36, seed=len(col) + 9, power=0.0, gain=0.3)
