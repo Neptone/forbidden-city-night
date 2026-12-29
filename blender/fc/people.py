@@ -902,7 +902,7 @@ def block(x0, x1, y0, y1, dx, dy, r, jitter=0.45, keep=1.0):
     return pts
 
 
-def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, files=(-1.6, 1.6), z=0.0, power=11.0, seed=0, rank=0, who='bearer', bow=0.0, poles=None, drill=False):
+def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, files=(-1.6, 1.6), z=0.0, power=11.0, seed=0, rank=0, who='bearer', bow=0.0, poles=None, drill=False, back=(45.0, 70.0)):
     """Files of lantern bearers (or, who='official', of officials in twos) walking from `start` along `heading` (radians, 0 = +y) over the frame range,
     each at his own pace and with his own pole; each lantern carries a small warm point light.
     bow: how far to the right of their line the trail behind them lies sixty metres back - nobody crosses a court as if by a ruler.
@@ -950,7 +950,7 @@ def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, fi
             pe = p0 + d * sp * (f1 - f0) / 24.0
             # they came up this way: each man's own line of prints behind him, wandering a little and
             # broken where he stepped wide - not a ruled pair of ruts
-            ts = np.linspace(-r.uniform(45.0, 70.0), float(np.dot(pe - p0, d)), 10)
+            ts = np.linspace(-r.uniform(*back), float(np.dot(pe - p0, d)), 10)            # (back: as far as nothing stands in their way)
             lat = r.normal(0, 0.6, len(ts))
             lat[-2:] = 0.0
             lat = lat + bent(ts - i * spacing)
@@ -979,10 +979,11 @@ def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, fi
             if i == 0 and fx == files[0]:
                 # and the lane the whole procession scuffed between and around its files
                 c0 = np.array(start, float) + side * float(np.mean(files))
-                a_ = c0 - d * (n * spacing + 60.0)
+                tail = n * spacing + max(back[1] - 10.0, 1.0)
+                a_ = c0 - d * tail
                 b_ = c0 + d * speed * (f1 - f0) / 24.0
                 hw = (max(files) - min(files)) / 2 + 0.9
-                far, last_ = -(n * spacing + 60.0), -((n - 1) * spacing + 0.6)
+                far, last_ = -tail, -((n - 1) * spacing + 0.6)
                 q = np.linspace(far, 0.0, 12) if bow else np.array([far, 0.0])
                 q = np.r_[q[q < last_ - 0.5], last_, q[q > last_ + 0.5]]
                 way = [c0 + d * t + side * float(bent(t)) for t in q] + [b_]
@@ -1378,9 +1379,10 @@ def populate(root, Y):
             ('wd1', wd['x'], wd['y'], 1.02, 2, 0.8, 1), ('wd2', -wd['x'] + 9.0, wd['y'] + 5.0, -0.7, 1, 0.75, 1), ('wd3', 4.0, wd['y'] + 27.0, 0.12, 1, 0.7, 0))):
         q = (x, y, 0.0)
         sd = 210 + 7 * k
+        bk = {'mk': (8.0, 14.0), 'st': (45.0, 70.0), 'wd': (2.0, 3.0) if nm == 'wd1' else (8.0, 10.0)}[nm[:2]]        # (their prints begin where they came round a corner, not under a house or a wall)
         if lamp:                                           # (the one with the lantern a pace and a half ahead)
-            procession(C, L, f'Lamp_{nm}', (x - 1.7 * math.sin(hd), y + 1.7 * math.cos(hd), 0.0), hd, 1, s1, speed=sp_, files=(0.0,), power=26.0, seed=sd)
-        for i_, ob in enumerate(procession(C, L, f'Walk_{nm}', q, hd, n_, s1, speed=sp_, spacing=1.7, files=(-0.45, 0.5), seed=sd + 3, who='official')):
+            procession(C, L, f'Lamp_{nm}', (x - 1.7 * math.sin(hd), y + 1.7 * math.cos(hd), 0.0), hd, 1, s1, speed=sp_, files=(0.0,), power=26.0, seed=sd, back=bk)
+        for i_, ob in enumerate(procession(C, L, f'Walk_{nm}', q, hd, n_, s1, speed=sp_, spacing=1.7, files=(-0.45, 0.5), seed=sd + 3, who='official', back=bk)):
             ob['pcol'] = (0.55, 0.62, 0.85, 0.5)[(i_ + k) % 4]                              # (townsfolk's blue and grey)
     for nm, x, hd in (('e', 74.0, -math.pi / 2), ('w', -81.0, math.pi / 2)):
         procession(C, L, f'Watch_wall_{nm}', (x, Y['zhengyang'] + 2.0, 0.0), hd, 2, s1, speed=0.9, spacing=2.2, files=(0.0,), z=CITY_WALL['H'], power=26.0, seed=171 + int(x) % 7)

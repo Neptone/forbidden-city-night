@@ -281,13 +281,20 @@ def street_ways():
     r = rng(1370)
 
     def way(P, hw, w):
-        P = np.asarray(P, float)
+        P, hw = np.asarray(P, float), hw * r.uniform(0.88, 1.12)              # (of one width from end to end: where the width changes the painter lays one end over the other)
         for a, b in zip(P[:-1], P[1:]):
-            FOOT.append(('line', *a, *b, hw * r.uniform(0.82, 1.2), w))
+            FOOT.append(('line', *a, *b, hw, w))
+    xs = np.arange(64.0, 452.0, 8.0)
     for sx in (-1, 1):
-        for (y0, amp, hw, w) in ((-1862.5, 1.7, 2.5, 0.85), (-1868.6, 2.2, 1.0, 0.5), (-1857.4, 1.4, 0.8, 0.42), (-1941.5, 1.1, 1.9, 0.8), (-1947.0, 1.5, 0.8, 0.44)):
-            x = np.arange(68.0, 452.0, 16.0)
-            way(np.c_[sx * x, y0 + amp * np.sin(x / 39.0 + r.uniform(0, 6.3)) + r.normal(0, 0.35, len(x))], hw, w)
+        # no street is trodden in one line: people and carts go round one another, and their tracks part and meet again
+        for (y0, amp, wave, hw, w) in ((-1864.6, 1.9, 41.0, 2.3, 0.74), (-1861.2, 2.3, 27.0, 1.5, 0.7), (-1867.4, 1.8, 33.0, 1.2, 0.68), (-1858.0, 1.4, 46.0, 1.0, 0.56), (-1870.4, 1.2, 31.0, 0.9, 0.5),
+                                       (-1941.3, 1.1, 38.0, 1.8, 0.74), (-1944.4, 1.4, 26.0, 1.0, 0.68), (-1947.6, 1.1, 35.0, 0.8, 0.45)):
+            q = xs + r.uniform(0.0, 22.0)
+            way(np.c_[sx * q, y0 + amp * np.sin(q / wave * 1.6 + r.uniform(0, 6.3)) + 0.4 * amp * np.sin(q / wave * 4.1 + r.uniform(0, 6.3))], hw, w)
+        for (y0, amp, wave) in ((-1865.8, 1.5, 47.0), (-1860.4, 1.9, 58.0), (-1942.4, 0.9, 52.0)):        # carts: two ruts side by side
+            y = y0 + amp * np.sin(xs / wave * 1.6 + r.uniform(0, 6.3)) + 0.3 * amp * np.sin(xs / wave * 5.0 + r.uniform(0, 6.3))
+            for side in (-0.9, 0.9):
+                way(np.c_[sx * xs, y + side], 0.42, 0.86)
         for x, hw in ((sum(STREET) / 2, 2.6), (sum(BACK) / 2, 2.2), (346.0, 1.6)):
             way([(sx * (x - 9.0), -1862.0), (sx * (x - 1.5), -1855.0), (sx * x, Y_S)], 0.7 * hw, 0.7)
             way([(sx * (x + 11.0), -1862.5), (sx * (x + 1.5), -1855.0), (sx * x, Y_S)], 0.5 * hw, 0.55)

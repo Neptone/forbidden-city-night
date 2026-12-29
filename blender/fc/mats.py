@@ -562,6 +562,9 @@ def _fresh(b, col, rough, up=(0.7, 0.9), holes=0.0, scale=0.3, joint=None, joint
         k2 = b.maprange(b.math('POWER', trc, 1.3), 0.26, 0.85, 1.0, b.mixf(near, 0.78, 0.93))
         sc = b.mixc(1.0, sc, b.comb(k2, k2, k2), 'MULTIPLY')
         sc = b.mixc(b.maprange(trc, 0.45, 1.0, 0.0, 0.1), sc, (0.46, 0.44, 0.41))                # (a little grit off the boots, where many stood)
+        # (in the streets of the town carts and beasts go too, and there it is brown slush by the evening)
+        town = b.math('MULTIPLY', b.maprange(xy[1], -1853.0, -1848.0, 1.0, 0.0), b.maprange(trc, 0.4, 0.95, 0.0, 0.55))
+        sc = b.mixc(town, sc, (0.27, 0.235, 0.2))
         # in the pits less light arrives, and what does has gone through snow and is bluer
         sc = b.mixc(b.math('MULTIPLY', fp, 0.75), sc, b.mixc(1.0, sc, (0.42, 0.47, 0.56), 'MULTIPLY'))
         # and packed hard by many it is a duller white, mottled with what fell from their boots
