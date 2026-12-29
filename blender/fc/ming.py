@@ -258,7 +258,7 @@ def footpaths():
         way([(sx * 9.0, -1205), (sx * 40, -1192), (sx * 78, -1188)], 0.7, 0.36, 0.8)
         # 午門 side openings - side bridges - 皇極門 flank gates; and across to 會極門 / 歸極門
         # (broad and loose, a score of men each in a line of his own: beaten to one even band, from over the gate these were two cracks in a plate)
-        way([(sx * 13, -469), (sx * 16, -430), (sx * 21, -388), (sx * 23.6, -370), (sx * 23.6, -354), (sx * 21, -322)], 1.75, 0.43)
+        way([(sx * 13, -469), (sx * 16, -430), (sx * 21, -388), (sx * 23.6, -370), (sx * 23.6, -354), (sx * 21, -322)], 1.5, 0.49)
         way([(sx * 16, -432), (sx * 48, -402), (sx * 79, -392)], 1.5, 0.36)
         way([(sx * 22, -345), (sx * 50, -322), (sx * 72, -309)], 1.4, 0.36)
         # 會極門 - 文華門 - 東華門, and the mirror in the west
@@ -276,10 +276,10 @@ def footpaths():
         # galleries (a crossing square to the axis would read as a ruled line from the gate)
         if sx > 0:
             # (few and plain: seen from the air a court full of wandering lines is a cracked plate)
-            way([(18.5, -273), (22.5, -240), (27.0, -196), (31.6, -155)], 1.9, 0.42, 0.6, loose=1.5)
+            way([(18.5, -273), (22.5, -240), (27.0, -196), (31.6, -155)], 1.35, 0.48, 0.9, loose=1.5)
             way([(27, -190), (56, -152), (90, -106)], 1.2, 0.33, 0.7, loose=2.0)
         else:
-            way([(-18.5, -273), (-20, -240), (-27.5, -200), (-30.4, -155)], 1.9, 0.43, 0.7, loose=1.5)
+            way([(-18.5, -273), (-20, -240), (-27.5, -200), (-30.4, -155)], 1.45, 0.49, 1.0, loose=1.5)
             way([(-25, -213), (-58, -164), (-92, -106)], 1.2, 0.33, 0.8, loose=2.0)
             # (the watch on its round: from the foot of the west stairs along the terrace to the men by the great steps, and slantwise back to the way)
             way([(-61, -158.5), (-44, -157.6), (-30.8, -156.2), (-20, -157.8), (-9.2, -157.4)], 0.8, 0.4, 0.5)

@@ -525,6 +525,9 @@ def _fresh(b, col, rough, up=(0.7, 0.9), holes=0.0, scale=0.3, joint=None, joint
         # of each step and along the plinths, thinning to nothing deeper under the eaves
         # (`dust`: how far it closes up at the drip line - on open courts it drifts right up to the plinths)
         dst = b.math('MULTIPLY', b.maprange(v, 0.16, 0.46, 0.0, dust), b.maprange(n1, 0.4 - 0.5 * (dust - 0.6), 0.58 - 0.3 * (dust - 0.6), 0.0, 1.0))
+        # (and where it thins it breaks up, into crusts and grains with the stone between them; fading evenly it was sprayed on)
+        grain = b.maprange(b.math('ADD', dst, b.math('MULTIPLY', b.math('SUBTRACT', b.noise(pos, 7.0, 5, 0.72), 0.5), 1.5 * dust)), 0.4 * dust, 0.62 * dust, 0.0, dust)
+        dst = b.math('ADD', b.math('MULTIPLY', dst, 0.3), b.math('MULTIPLY', grain, 0.7))
         m = b.math('MULTIPLY', m, b.math('MAXIMUM', full, dst))
         lip = b.maprange(v, 0.5, 0.6, 0.72, 1.0)
     if swept is not None:
@@ -1780,7 +1783,8 @@ def m_imperial_path(name):
     kx = M_('SUBTRACT', M_('ABSOLUTE', s[0]), M_('MULTIPLY', M_('LESS_THAN', s[1], -488.5), 0.4))
     reach = M_('ADD', M_('MULTIPLY', M_('SUBTRACT', b.noise(b.comb(M_('MULTIPLY', s[0], 0.35), M_('MULTIPLY', s[1], 0.42), 0.0), 1.0, 3, 0.5), 0.5), 1.0),
                M_('ADD', M_('MULTIPLY', M_('SUBTRACT', b.noise(b.vmath('MULTIPLY', pos, (1.0, 0.34, 1.0)), 2.1, 6, 0.66), 0.5), 0.75), M_('MULTIPLY', grain, 0.2)))        # (drawn out along the way: seen aslant, round lobes were the ends of brush strokes)
-    fringe = b.maprange(M_('ADD', kx, reach), 2.68, 2.86, 0.0, 0.94)
+    # (no more than that: a clean white edging between the stone and the bank, and the bank's shadow behind it was a gutter full of water)
+    fringe = b.maprange(M_('ADD', kx, M_('MULTIPLY', reach, 0.8)), 2.98, 3.14, 0.0, 0.9)
     snow = M_('MAXIMUM', M_('MAXIMUM', packed, film), fringe)
     c, rough, _ = _fresh(b, c, rough, up=(0.7, 0.9), scale=0.1, extra=snow, sheltered=False)
     # worn arrises, sunk or proud stones, each tipped a little and dished
@@ -1887,6 +1891,7 @@ def m_brick_vault(name):
     # smoke: from the height of a man's torch up, all but black under the crown
     soot = b.maprange(add(z, mul(sub(n, 0.5), 5.0)), 3.2, 8.4, 0.0, 0.88)
     c = b.mixc(soot, c, (0.017, 0.0145, 0.013))
+    c = b.mixc(1.0, c, (1.05, 0.92, 0.86), 'MULTIPLY')                       # (a breath of red: from across the court, in lamplight, it was brass)
     h = add(sub(mul(n2, 0.35), joint), mul(b.white(b.comb(unit, row, 11.0)), 0.6))
     b.out(b.principled(base=c, rough=b.maprange(n2, 0.0, 1.0, 0.8, 0.95), normal=b.bump(h, 0.9, 0.012)))
     return m
@@ -2651,9 +2656,18 @@ def m_bark(name):
     m = new_mat(name)
     b = NB(m.node_tree)
     pos = b.coord('Object')
+    # (long strips of it, half lifting, with dark furrows between, that run together and part again as they climb)
     n = b.noise(b.vmath('MULTIPLY', pos, (4, 4, 0.6)), 4, 5, 0.7)
-    col, rough, sm = _snow(b, b.mixc(n, (0.04, 0.032, 0.026), (0.08, 0.065, 0.05)), 0.9, cover=1.0, up=(0.25, 0.6), scale=1.4, edge=0.1)
-    b.out(b.principled(base=col, rough=rough, normal=b.bump(n, 0.6, 0.02)))
+    s = b.sep(pos)
+    s = [b.math('ADD', q, b.math('MULTIPLY', b.math('SUBTRACT', b.noise(b.vmath('ADD', pos, (k, k, 0.0)), 1.6, 2, 0.5), 0.5), 0.3)) for q, k in ((s[0], 0.0), (s[1], 17.0))] + [s[2]]
+    v = b.N.new('ShaderNodeTexVoronoi')
+    v.feature = 'DISTANCE_TO_EDGE'
+    b.set(v.inputs['Vector'], b.comb(s[0], s[1], b.math('MULTIPLY', s[2], 0.09)))
+    v.inputs['Scale'].default_value = 13.0
+    strip = b.maprange(v.outputs['Distance'], 0.02, 0.22, 0.0, 1.0, 'SMOOTHSTEP')
+    wood = b.mixc(b.math('MULTIPLY', strip, b.maprange(n, 0.25, 0.75, 0.35, 1.0)), (0.02, 0.016, 0.013), (0.115, 0.094, 0.074))
+    col, rough, sm = _snow(b, wood, 0.9, cover=1.0, up=(0.25, 0.6), scale=1.4, edge=0.1)
+    b.out(b.principled(base=col, rough=rough, normal=b.bump(b.math('ADD', strip, b.math('MULTIPLY', n, 0.5)), 0.8, 0.03)))
     return m
 
 

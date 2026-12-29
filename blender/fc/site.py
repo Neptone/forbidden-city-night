@@ -1751,7 +1751,7 @@ def moat_and_ground(C):
                                   (Y['santai_n'] + 13.3, Y['qianqing_men'] - 12.8), (290, 335)]):
         for q in _cut([(-3.2, y0, 3.2, y1)], (-4.0, -378.0, 4.0, -362.0)):
             swept_way(mb, *q, 0.036 if y0 == 290 else 0.01)               # (the garden's own ground lies at 0.02: under it the way that had been swept was gone)
-        bankm.bank(mb, 3.2, y0, y1, 0.0, 2, seed=k, skip=[(-381, -359)], lumps=loose, close=BANKS_CLOSE, crumbs=BANKS_NEAR)
+        bankm.bank(mb, 3.06, y0, y1, 0.0, 2, seed=k, skip=[(-381, -359)], lumps=loose, close=BANKS_CLOSE, crumbs=BANKS_NEAR)
     bankm.crisp(mb.obj('Ground_palace', M_mat(['pave', 'imperial_path', 'snow_bank']), C))
     # southern approach paving
     mb = MB()
@@ -1765,7 +1765,7 @@ def moat_and_ground(C):
     for k, (y0, y1) in enumerate([(-WALL_Y, Y['duan'] + 15), (Y['duan'] - 15, Y['chengtian'] + 20), (Y['chengtian'] - 20, Y['daming'] + 9)]):
         for q in _cut([(-3.6, y0, 3.6, y1)], (-4.0, Y['wai_jinshui'] - 9.0, 4.0, Y['wai_jinshui'] + 9.0)):
             swept_way(mb, *q, 0.03)
-        bankm.bank(mb, 3.6, y0, y1, 0.02, 2, seed=10 + k, skip=[(Y['wai_jinshui'] - 10, Y['wai_jinshui'] + 10), (-641, -615), (Y['daming'] + 145.5, Y['daming'] + 148.5)], lumps=loose, close=BANKS_CLOSE, crumbs=BANKS_NEAR)
+        bankm.bank(mb, 3.44, y0, y1, 0.02, 2, seed=10 + k, skip=[(Y['wai_jinshui'] - 10, Y['wai_jinshui'] + 10), (-641, -615), (Y['daming'] + 145.5, Y['daming'] + 148.5)], lumps=loose, close=BANKS_CLOSE, crumbs=BANKS_NEAR)
     bankm.crisp(mb.obj('Ground_south', M_mat(['pave', 'imperial_path', 'snow_bank']), C))
     print('[banks] clods', bankm.clods('Clods', loose, C))
     # 西苑: the three lakes, their islands, bridges and shores
@@ -1936,7 +1936,8 @@ def festival(C, H, gates):
               'wenlou', 'wulou', 'huiji_men', 'guiji_men', 'jingyun_men', 'longzong_men', 'wenhua', 'wuying', 'zhongzuo', 'zhongyou',
               'houzuo', 'houyou', 'yuntai', 'rijing', 'yuehua', 'quezuo', 'queyou', 'wenhua_men', 'wuying_men'):
         if k in H:
-            lv = {'qianqing': 1.2, 'huangji_men': 1.3, 'qianqing_men': 1.2, 'jianji': 1.1, 'kunning': 0.8, 'zhongji': 0.9, 'jiaotai': 0.5}.get(k, 0.32)
+            # (the 乾清宮 no stronger than this, or the lacquer of its doors goes from vermilion to salmon)
+            lv = {'qianqing': 0.8, 'huangji_men': 1.3, 'qianqing_men': 1.2, 'jianji': 1.1, 'kunning': 0.8, 'zhongji': 0.9, 'jiaotai': 0.5}.get(k, 0.32)
             # (the halls of the axis are hung on both faces: from the hill in the north they are seen one over another)
             if k == 'huangji':
                 eave_lanterns(H[k], L, **HUANGJI_LAMPS)

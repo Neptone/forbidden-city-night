@@ -68,16 +68,16 @@ def _fire(s, t, seed, now):
     lick = _noise(s * 0.7, 2.1 * t - now, seed, 3, 0.5) - 0.5
     q = s + lick * _map(t, 0.05, 1.0, 0.15, 2.1)
     n = _noise(q * 2.7, 1.9 * t - 1.25 * now, seed + 9.0, 4, 0.55)
-    c = 1 - abs(q) / _map(t, 0.0, 1.0, 0.8, 0.24) + (n - 0.5) * _map(t, 0.0, 0.45, 0.9, 2.9) - 1.05 * t * t
+    c = 1 - abs(q) / _map(t, 0.0, 1.0, 0.8, 0.24) + (n - 0.5) * _map(t, 0.0, 0.45, 0.9, 3.3) - 1.05 * t * t
     if c <= 0:
         return 0.0, 0.0, 0.0, 0.0
-    d = min(c / 0.8, 1.0)
-    d = d * d * (3 - 2 * d) * (1 - s ** 6) * _map(t, 0.0, 0.1, 0.25, 1.0) * _map(t, 0.8, 1.0, 1.0, 0.0) * 1.35
+    d = min(c / 1.2, 1.0)                                          # (it has no edge: with a quicker one it was cut out of paper)
+    d = d * d * (3 - 2 * d) * (1 - s ** 6) * _map(t, 0.0, 0.1, 0.25, 1.0) * _map(t, 0.8, 1.0, 1.0, 0.0) * 1.6
     h = _map(c, 0.1, 1.05, 0.0, 1.0) - 0.3 * t
     a, b = _map(h, 0.0, 0.42, 0.0, 1.0), _map(h, 0.42, 0.9, 0.0, 1.0)
     k = _map(h - 0.35 * t, 0.38, 0.8, 0.0, 1.0)                  # (its heart, low over the coals: yellow going to white)
     k = k * k * (3 - 2 * k)
-    e = _map(h, 0.0, 0.9, 0.42, 1.25) + 2.2 * k
+    e = _map(h, 0.0, 0.9, 0.42, 1.25) + 3.2 * k
     r, g, bl = 0.8 + 0.2 * a, 0.07 + 0.185 * a, 0.003 + 0.007 * a
     r, g, bl = r + (1.0 - r) * b, g + (0.53 - g) * b, bl + (0.05 - bl) * b
     return min((0.62 + 0.12 * k) * d, 1.0), e * (r + (1.0 - r) * k), e * (g + (0.8 - g) * k), e * (bl + (0.3 - bl) * k)

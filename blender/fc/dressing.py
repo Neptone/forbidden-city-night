@@ -930,9 +930,8 @@ def proto_cypress(seed=0):
         zs = np.linspace(0, h * 0.75, 12)
         wob = np.cumsum(r.normal(0, 0.15, (12, 2)), 0)
         path = np.c_[wob, zs]
-        prof = [(0.45 * math.cos(a), 0.45 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 9)[:-1]]
         from .core import sweep as sw
-        sw(mb, prof, path, up=(1, 0, 0), mat=1, caps=False, smooth=True)
+        _trunk(mb, path, 0.45, r)
         lean = r.normal(0, 1.2, 2)                       # crowns grow lopsided toward the light
         for i in range(30):
             z = r.uniform(h * 0.3, h * 1.0)
@@ -941,7 +940,9 @@ def proto_cypress(seed=0):
             d = r.uniform(0.3, 1.0) * rad * 0.85
             c = np.array((wob[-1][0] + d * math.cos(a) + lean[0] * z / h, wob[-1][1] + d * math.sin(a) + lean[1] * z / h, z))
             s = r.choice([r.uniform(0.6, 1.1), r.uniform(1.2, 2.2)], p=[0.4, 0.6]) * (1.15 - z / h * 0.45)
-            _clump(mb, c, (s * r.uniform(1.0, 1.35), s, s * r.uniform(0.5, 0.85)), r, mat=0)
+            wide, flat = s * r.uniform(1.0, 1.35), s * r.uniform(0.5, 0.85)
+            c[2] = max(z, 3.7 + 1.3 * flat)                                  # (the lowest sprays a good way over a man's head: they are old trees)
+            _clump(mb, c, (wide, s, flat), r, mat=0)
             # crooked limb from the trunk into the clump
             iz = min(11, int(np.clip(z - 1.2, 0, h * 0.75) / (h * 0.75) * 11))
             p0 = np.r_[wob[iz], zs[iz]]
@@ -961,8 +962,8 @@ def proto_juniper(seed=0):
         from .core import sweep as sw
         zs = np.linspace(0, h * 0.9, 9)
         wob = np.cumsum(r.normal(0, 0.07, (9, 2)), 0)
-        sw(mb, [(0.3 * math.cos(a), 0.3 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 8)[:-1]], np.c_[wob, zs], up=(1, 0, 0), mat=1, caps=False, smooth=True)
-        fat, z0 = r.uniform(1.25, 1.9), r.uniform(1.6, 3.2)
+        _trunk(mb, np.c_[wob, zs], 0.3, r)
+        fat, z0 = r.uniform(1.25, 1.9), r.uniform(2.3, 3.5)
         n = 46
         for i in range(n):
             t = (i + r.uniform(0, 1)) / n                                    # foot of the crown to its tip
@@ -973,6 +974,19 @@ def proto_juniper(seed=0):
             c = (wob[iz][0] + R * 0.62 * math.cos(a), wob[iz][1] + R * 0.62 * math.sin(a), z)
             k = R * r.uniform(0.42, 0.7) + 0.16
             _clump(mb, c, (k, k, k * r.uniform(1.3, 1.9)), r, mat=0, load=0.95)
+        # the clumps hide each other's crowns, and what the snow finds to lie on is the ends of the sprays all round the tree: a hundred little
+        # shelves of it, bowed under their load, thickest where the crown is broad (without them the tallest tree of the garden had none)
+        n = 260
+        t = 0.98 * r.random(n) ** 1.1
+        R = fat * (1 - t) ** 0.75 * np.minimum(1.0, 0.55 + 2.4 * t) + 0.12
+        a, z = r.uniform(0, 2 * math.pi, n), z0 + (h - z0) * t
+        o = np.stack([np.interp(z, zs, wob[:, 0]), np.interp(z, zs, wob[:, 1])], 1)
+        u = np.linspace(0.0, 1.0, 6)
+        rho = (R * r.uniform(0.72, 0.95, n))[:, None] + ((0.16 + 0.24 * R) * r.uniform(0.8, 1.3, n))[:, None] * u
+        az = a[:, None] + np.cumsum(r.normal(0, 0.05, (n, 6)), 1)
+        S = np.stack([o[:, :1] + rho * np.cos(az), o[:, 1:] + rho * np.sin(az), z[:, None] - r.uniform(0.05, 0.26, n)[:, None] * u ** 1.6 + 0.09], -1)
+        W = r.uniform(0.13, 0.36, n) * (0.6 + 0.3 * R)
+        _loaves(mb, S, W, W * r.uniform(0.5, 0.9, n), r, mat=2, rag=0.26)
         return mb.obj(f'proto_juniper_{seed}', [mats.mat('foliage'), mats.mat('bark'), mats.mat('snow')], proto_coll())
     return _p(('juniper', seed), make)
 
@@ -1095,6 +1109,43 @@ def _tufts(mb, C, R, N, snow, tone, r, mat=0, k=13, inner=(0.13, 0.24), droop=0.
     mb.add(V, F, mat=mat, smooth=True, col=vcol[F.ravel()])
 
 
+def _fronds(mb, C, L, N, snow, tone, r, mat=0, twigs=11, droop=0.22):
+    """Sprays of cypress: from each point C a twig L long, going the way of N and up, with side twigs set by turns to its left and right, shorter
+    and shorter toward its end - a feather, bowed at the tip, each turned its own way about its stalk.  Corner colours as in _tufts.  (Drawn
+    as stars of needles, close to the lens the old cypresses had the leaves of a maple.)"""
+    C, L = np.asarray(C, float), np.asarray(L, float)
+    m = len(C)
+    if m == 0:
+        return
+    N = np.asarray(N, float)
+    D = N / np.linalg.norm(N, axis=1, keepdims=True) + (0.0, 0.0, 0.5) + r.normal(0, 0.22, (m, 3))
+    D /= np.linalg.norm(D, axis=1, keepdims=True)
+    S = np.cross(D, r.normal(0, 1, (m, 3)))
+    S /= np.maximum(np.linalg.norm(S, axis=1, keepdims=True), 1e-6)
+    W = np.cross(D, S)
+    # the side twigs, and last the stalk itself with what grows close along it
+    j = np.arange(twigs)
+    u = np.clip(0.1 + 0.8 * (j[None, :] + r.uniform(-0.3, 0.3, (m, twigs))) / (twigs - 1), 0.05, 0.93)
+    sg = np.where((j[None, :] + r.integers(0, 2, (m, 1))) % 2 == 0, 1.0, -1.0)
+    phi = r.uniform(0.62, 0.98, (m, twigs)) * sg
+    ln = L[:, None] * (0.44 * (1 - u) ** 0.7 + 0.1) * r.uniform(0.78, 1.2, (m, twigs))
+    u, phi = np.c_[u, np.full(m, 0.0)], np.c_[phi, r.normal(0, 0.06, m)]
+    ln, half = np.c_[ln, L * 1.04], np.c_[ln * r.uniform(0.075, 0.125, (m, twigs)), L * 0.03]
+    out = np.c_[r.normal(0, 0.24, (m, twigs)), np.zeros(m)]
+    c, s = np.cos(phi)[..., None], np.sin(phi)[..., None]
+    T, Q = c * D[:, None] + s * S[:, None] + out[..., None] * W[:, None], -s * D[:, None] + c * S[:, None]
+    Q = Q + r.normal(0, 0.35, (m, twigs + 1, 1)) * W[:, None]
+    B = C[:, None] + D[:, None] * (L[:, None] * u)[..., None]
+    M, E = B + T * (0.42 * ln)[..., None], B + T * ln[..., None]
+    V = np.stack([B, M + Q * half[..., None], E, M - Q * half[..., None]], 2)                          # sprays, twigs, corners
+    far = np.stack([u, u + 0.42 * ln / L[:, None], u + ln / L[:, None], u + 0.42 * ln / L[:, None]], 2)       # how far out along the spray
+    V[..., 2] -= droop * L[:, None, None] * np.clip(far, 0, 1.3) ** 2
+    n = m * (twigs + 1)
+    F = (np.arange(n)[:, None] * 4 + np.arange(4)[None, :])
+    vcol = np.stack([np.repeat(snow, 4 * (twigs + 1)), np.repeat(tone, 4 * (twigs + 1)), np.clip(far, 0, 1).ravel(), np.ones(4 * n)], -1).astype(np.float32)
+    mb.add(V.reshape(-1, 3), F, mat=mat, smooth=True, col=vcol)
+
+
 def _loaves(mb, S, W, H, r, mat=2, sec=6, rag=0.2):
     """Snow lying along twigs: over each spine S[i] (k points) a long soft loaf, W[i] wide and H[i] high at its thickest, its
     two edges wandering each on its own, running out to nothing at both ends."""
@@ -1119,6 +1170,27 @@ def _loaves(mb, S, W, H, r, mat=2, sec=6, rag=0.2):
     f = np.stack([j * sec + q, (j + 1) * sec + q, (j + 1) * sec + q + 1, j * sec + q + 1], -1).reshape(-1, 4)
     F = (f[None] + (np.arange(m) * n)[:, None, None]).reshape(-1, 4)
     mb.add(P.reshape(-1, 3), F, mat=mat, smooth=True, col=(1.0, 1.0, 1.0, 1.0))
+
+
+def _trunk(mb, path, rad, r, mat=1):
+    """The trunk of an old cypress: ribs and hollows between them winding up it, wide at the foot where they run out into the roots, slimmer toward
+    its head.  (Round and even all the way it was a length of pipe.)"""
+    P = np.asarray(path, float)
+    q = np.linspace(0, 1, 2 * len(P))
+    P = np.stack([np.interp(q, np.linspace(0, 1, len(P)), P[:, k]) for k in range(3)], 1)
+    zf = np.r_[0.0, 0.18, 0.45, 0.9]
+    P = np.vstack([[np.interp(z, P[:, 2], P[:, 0]), np.interp(z, P[:, 2], P[:, 1]), z] for z in zf if z < P[-1, 2]] + [P[P[:, 2] > 1.2]])
+    m, n = len(P), 20
+    a = np.linspace(0, 2 * math.pi, n, endpoint=False)
+    ph, tw = r.uniform(0, 2 * math.pi, 3), r.uniform(0.1, 0.22) * r.choice([-1, 1])
+    z = P[:, 2:3] - P[0, 2]
+    w = a[None, :] + tw * z
+    foot = np.exp(-z / 0.4)
+    R = rad * (1.0 - 0.42 * z / max(z.max(), 1e-6) + 0.34 * foot) * (1 + (0.09 + 0.1 * foot) * np.cos(3 * w + ph[0]) + 0.075 * np.cos(5 * w + ph[1] - 0.2 * z) + 0.05 * np.cos(8 * w + ph[2] + 0.3 * z))
+    V = np.stack([P[:, :1] + R * np.cos(a), P[:, 1:2] + R * np.sin(a), np.repeat(P[:, 2:3], n, 1)], -1).reshape(-1, 3)
+    i, j = np.meshgrid(np.arange(m - 1), np.arange(n), indexing='ij')
+    j1 = (j + 1) % n
+    mb.add(V, np.stack([i * n + j, i * n + j1, (i + 1) * n + j1, (i + 1) * n + j], -1).reshape(-1, 4), mat=mat, smooth=True)
 
 
 def _snow_sprays(mb, c, s, r, load=1.0, mat=2):
@@ -1187,11 +1259,12 @@ def _snow_load(mb, c, sx, sy, sz, r, mat=2, reach=(0.6, 1.0), lift=0.07, flat=Fa
 
 
 def _clump(mb, c, s, r, mat=0, load=1.0):
-    """A lumpy cypress clump: tufts on (and just inside) an ellipsoid shell made knobbly by a few
+    """A lumpy cypress clump: sprays on (and just inside) an ellipsoid shell made knobbly by a few
     random bulges, facing outward; those on the upper shell hold snow."""
     s = np.asarray(s, float)
+    r = rng(int(r.integers(1 << 31)))                    # (its own dice: however many sprays it has, the tree keeps its shape)
     area = 4 * np.pi * (s[0] * s[1] + s[0] * s[2] + s[1] * s[2]) / 3
-    n = int(np.clip(area * 12.0, 80, 540))
+    n = int(np.clip(area * 24.0, 140, 1000))
     d = r.normal(0, 1, (n, 3))
     d /= np.linalg.norm(d, axis=1, keepdims=True)
     bul = r.normal(0, 1, (6, 3))
@@ -1205,7 +1278,9 @@ def _clump(mb, c, s, r, mat=0, load=1.0):
     # (from above as from below a cypress stays a dark tree: snow on the crown of each clump, needles
     # standing through it and dark all round it)
     snow = np.clip((nz - 0.3) / 0.5, 0, 1) * (r.uniform(0, 1, n) > 0.35) * np.clip((shell - 0.55) / 0.3, 0, 1) * load
-    _tufts(mb, P, r.uniform(0.15, 0.3, n), N, snow, r.uniform(0, 1, n), r, mat=mat, k=20, inner=(0.2, 0.36), droop=0.16, brush=0.6)
+    L = r.uniform(0.28, 0.56, n) * np.clip(0.4 + 0.55 * s.mean(), 0.6, 1.0)          # (shorter on a slender tree)
+    N /= np.linalg.norm(N, axis=1, keepdims=True)
+    _fronds(mb, P - N * (0.4 * L)[:, None], L, N, snow, r.uniform(0, 1, n), r, mat=mat)
     if r.random() < 0.85 * load + 0.1:
         _snow_sprays(mb, c, s, r, load)
 
@@ -1886,11 +1961,11 @@ def m_brazier_flame(name):
     q = b.math('ADD', s, b.math('MULTIPLY', lick, b.maprange(t, 0.05, 1.0, 0.15, 2.1)))
     n = b.noise(b.comb(b.math('MULTIPLY', q, 2.7), b.math('SUBTRACT', b.math('MULTIPLY', t, 1.9), b.math('MULTIPLY', now, 1.25)), b.math('ADD', seed, 9.0)), 1.0, 3, 0.55)
     mid = b.math('SUBTRACT', 1.0, b.math('DIVIDE', b.math('ABSOLUTE', q), b.maprange(t, 0.0, 1.0, 0.8, 0.24)))
-    c = b.math('ADD', mid, b.math('MULTIPLY', b.math('SUBTRACT', n, 0.5), b.maprange(t, 0.0, 0.45, 0.9, 2.9)))
+    c = b.math('ADD', mid, b.math('MULTIPLY', b.math('SUBTRACT', n, 0.5), b.maprange(t, 0.0, 0.45, 0.9, 3.3)))
     c = b.math('SUBTRACT', c, b.math('MULTIPLY', b.math('POWER', t, 2.0), 1.05))
     rim = b.math('SUBTRACT', 1.0, b.math('POWER', b.math('ABSOLUTE', s), 6.0))
-    dens = b.math('MULTIPLY', b.math('MULTIPLY', b.maprange(c, 0.0, 0.8, 0.0, 1.0, 'SMOOTHSTEP'), rim), b.maprange(t, 0.0, 0.1, 0.25, 1.0))
-    dens = b.math('MULTIPLY', b.math('MULTIPLY', dens, b.maprange(t, 0.8, 1.0, 1.0, 0.0)), b.math('MULTIPLY', b.math('SUBTRACT', 1.0, b.geom('Backfacing')), 1.35))
+    dens = b.math('MULTIPLY', b.math('MULTIPLY', b.maprange(c, 0.0, 1.2, 0.0, 1.0, 'SMOOTHSTEP'), rim), b.maprange(t, 0.0, 0.1, 0.25, 1.0))
+    dens = b.math('MULTIPLY', b.math('MULTIPLY', dens, b.maprange(t, 0.8, 1.0, 1.0, 0.0)), b.math('MULTIPLY', b.math('SUBTRACT', 1.0, b.geom('Backfacing')), 1.6))
     heat = b.math('SUBTRACT', b.maprange(c, 0.1, 1.05, 0.0, 1.0), b.math('MULTIPLY', t, 0.3))
     col = b.mixc(b.maprange(heat, 0.0, 0.42, 0.0, 1.0), (0.8, 0.07, 0.003), (1.0, 0.255, 0.01))
     col = b.mixc(b.maprange(heat, 0.42, 0.9, 0.0, 1.0), col, (1.0, 0.53, 0.05))
@@ -1900,7 +1975,7 @@ def m_brazier_flame(name):
     col = b.mixc(core, col, (1.0, 0.8, 0.3))
     e = b.n('ShaderNodeEmission')
     b.link(col, e.inputs['Color'])
-    b.link(b.math('ADD', b.maprange(heat, 0.0, 0.9, 0.42, 1.25), b.math('MULTIPLY', core, 2.2)), e.inputs['Strength'])
+    b.link(b.math('ADD', b.maprange(heat, 0.0, 0.9, 0.42, 1.25), b.math('MULTIPLY', core, 3.2)), e.inputs['Strength'])
     tr = b.n('ShaderNodeBsdfTransparent', Color=(1, 1, 1))
     lp = b.n('ShaderNodeLightPath')
     # (render_film.py puts them out, and render/fires.py draws them: a fire is another one in every frame, and most frames are made from

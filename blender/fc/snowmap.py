@@ -197,7 +197,7 @@ def trample(w, h):
             box = (slice(j0, j1), slice(i0, i1))
             near = np.abs(near - np.clip(apart[box] * 2.4 - 1.25, 0, 1) * min(1.15 * rad, 2.4))
             wt = wt * (0.84 + 0.18 * kept[box])
-            rad = rad * (0.68 + 0.55 * wide[box])
+            rad = rad * (0.76 + 0.42 * wide[box])
         acc[j0:j1, i0:i1] = 1 - (1 - acc[j0:j1, i0:i1]) * (1 - np.clip(wt * np.clip(1.5 - near / rad, 0, 1), 0, 1))
     return blur(acc, 0.35 / RES)
 

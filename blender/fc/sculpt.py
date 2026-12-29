@@ -525,11 +525,12 @@ def m_lion_base(name):
                   b.math('MAXIMUM', b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', s[2], 0.28)), 0.080, 0.082, 1.0, 0.0), b.maprange(b.math('ABSOLUTE', b.math('SUBTRACT', s[2], 1.045)), 0.080, 0.082, 1.0, 0.0)))
     h = b.mixf(flat, 1.0, h)
     n = b.noise(p, 2.2, 6, 0.62)
-    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.37, 0.365, 0.345), (0.25, 0.248, 0.238))
+    # (as pale as the 華表 beside it, which is of the same quarry: two stops darker it was cast iron)
+    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.66, 0.622, 0.54), (0.49, 0.46, 0.395))
     run = b.noise(b.vmath('MULTIPLY', p, (9.0, 9.0, 0.6)), 1.0, 4, 0.6)
-    c = b.mixc(b.maprange(run, 0.50, 0.74, 0.0, 0.5), c, (0.11, 0.108, 0.10))
-    c = b.mixc(b.math('MULTIPLY', b.math('SUBTRACT', 1.0, h), 0.72), c, (0.075, 0.073, 0.07))
-    c = b.mixc(b.maprange(b.math('ADD', s[2], b.math('MULTIPLY', n, 0.25)), 0.12, 0.42, 0.6, 0.0), c, (0.10, 0.098, 0.092))
+    c = b.mixc(b.maprange(run, 0.50, 0.74, 0.0, 0.5), c, (0.22, 0.2, 0.165))
+    c = b.mixc(b.math('MULTIPLY', b.math('SUBTRACT', 1.0, h), 0.72), c, (0.15, 0.136, 0.112))
+    c = b.mixc(b.maprange(b.math('ADD', s[2], b.math('MULTIPLY', n, 0.25)), 0.12, 0.42, 0.6, 0.0), c, (0.19, 0.175, 0.145))
     b.out(b.principled(base=c, rough=0.72, normal=b.bump(h, 0.7, 0.012, normal=b.bump(b.noise(p, 34, 5, 0.65), 0.25, 0.006))))
     return m
 
@@ -542,14 +543,14 @@ def m_stone_lion(name):
     p = b.coord('Object')
     cav = b.sep(b.attr('Col'))[0]
     n = b.noise(p, 2.2, 6, 0.62)
-    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.40, 0.395, 0.37), (0.27, 0.267, 0.255))
+    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.7, 0.66, 0.575), (0.52, 0.488, 0.42))
     run = b.noise(b.vmath('MULTIPLY', p, (9.0, 9.0, 0.7)), 1.0, 4, 0.6)
-    c = b.mixc(b.maprange(run, 0.50, 0.72, 0.0, 0.5), c, (0.12, 0.118, 0.11))
+    c = b.mixc(b.maprange(run, 0.50, 0.72, 0.0, 0.5), c, (0.24, 0.218, 0.18))
     # rain keeps the upper sides pale; under chin, belly and paws the soot stays
     nz = b.sep(b.coord('Normal'))[2]
-    c = b.mixc(b.math('MULTIPLY', b.maprange(b.math('ADD', nz, b.math('MULTIPLY', b.math('SUBTRACT', n, 0.5), 1.2)), 0.05, -0.55, 0.0, 0.7), b.maprange(b.sep(p)[2], 1.45, 1.6, 0.4, 1.0)), c, (0.085, 0.083, 0.079))
-    c = b.mixc(b.maprange(cav, 0.50, 0.74, 0.0, 0.88), c, (0.055, 0.053, 0.050))
-    c = b.mixc(b.maprange(cav, 0.44, 0.15, 0.0, 0.5), c, (0.50, 0.495, 0.47))
+    c = b.mixc(b.math('MULTIPLY', b.maprange(b.math('ADD', nz, b.math('MULTIPLY', b.math('SUBTRACT', n, 0.5), 1.2)), 0.05, -0.55, 0.0, 0.7), b.maprange(b.sep(p)[2], 1.45, 1.6, 0.4, 1.0)), c, (0.165, 0.15, 0.124))
+    c = b.mixc(b.maprange(cav, 0.50, 0.74, 0.0, 0.88), c, (0.105, 0.095, 0.078))
+    c = b.mixc(b.maprange(cav, 0.44, 0.15, 0.0, 0.5), c, (0.8, 0.755, 0.655))
     # lichen in small grey-green crusts
     c = b.mixc(b.maprange(b.noise(p, 11.0, 5, 0.7), 0.66, 0.72, 0.0, 0.5), c, (0.20, 0.205, 0.165))
     b.out(b.principled(base=c, rough=0.72, normal=b.bump(b.noise(p, 34, 5, 0.65), 0.25, 0.006)))
