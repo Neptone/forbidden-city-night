@@ -128,7 +128,9 @@ for name, c, *rest in views:
     t1 = time.time()
     bpy.ops.render.render(write_still=True)
     print('VIEW', name, round(time.time() - t1, 1), flush=True)
-try:
-    os.remove(os.path.join(tex.CACHE, os.environ['FC_MAP'] + '.png'))
-except OSError:
-    pass
+from fc import snowmap  # noqa: E402
+for q in (snowmap.NAME, snowmap.STEPS):
+    try:
+        os.remove(snowmap.path(q))
+    except OSError:
+        pass

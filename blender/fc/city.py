@@ -238,7 +238,14 @@ def gate_lanterns(mb, cx, cy, rz, z=2.6, sep=1.3):
 
 def _wall(mb, x0, y0, x1, y1, h=2.5, mat=S_WALL):
     boxz(mb, x0, y0, 0, x1, y1, h, mat=mat)
-    boxz(mb, x0 - 0.12, y0 - 0.12, h, x1 + 0.12, y1 + 0.12, h + 0.25, mat=S_RIDGE)
+    # its coping: a little roof of tile, a hand over the wall on either side
+    along = abs(x1 - x0) >= abs(y1 - y0)
+    m, t = ((y0 + y1) / 2, abs(y1 - y0) / 2) if along else ((x0 + x1) / 2, abs(x1 - x0) / 2)
+    prof = [(m - t - 0.2, h - 0.04), (m - t - 0.2, h + 0.08), (m - 0.09, h + 0.4), (m + 0.09, h + 0.4), (m + t + 0.2, h + 0.08), (m + t + 0.2, h - 0.04)]
+    ends = (min(x0, x1) - 0.1, max(x0, x1) + 0.1) if along else (min(y0, y1) - 0.1, max(y0, y1) + 0.1)
+    V = [(e, p, z) if along else (p, e, z) for e in ends for (p, z) in prof]
+    F = [tuple(range(5, -1, -1)), tuple(range(6, 12))] + [(i, (i + 1) % 6, 6 + (i + 1) % 6, 6 + i) for i in range(6)]
+    mb.add(V, [f[::-1] for f in F] if along else F, mat=S_RIDGE)
 
 
 def _yard(mb, W, D, t=0.45, h=2.5):
@@ -659,18 +666,21 @@ def build(C, zones, lakes, seed=17, more=None):
     q = P[(np.abs(P[:, 0]) < 1900) & (P[:, 1] > -2700)]
     w = np.where((np.abs(q[:, 0]) < 1000) & (q[:, 1] < -850), 5.0, 1.0)
     q = q[r.choice(len(q), 420, replace=False, p=w / w.sum())]
-    dressing.plumes('City_smoke', q + np.c_[r.uniform(-5, 5, len(q)), r.uniform(-3, 9, len(q)), r.uniform(4.4, 5.6, len(q))], C, scale=(0.4, 1.15), seed=12)
+    dressing.plumes('City_smoke', q + np.c_[r.uniform(-5, 5, len(q)), r.uniform(-3, 9, len(q)), r.uniform(4.4, 5.6, len(q))], C, scale=(0.5, 1.15), seed=12)
     # (and thin threads of it from kitchens banked down for the night, just under us as the film opens)
     q = P[(np.abs(P[:, 0]) < 720) & (P[:, 1] > -1990) & (P[:, 1] < -1150)]
     q = q[r.choice(len(q), min(len(q), 54), replace=False)]
-    dressing.plumes('City_smoke_near', q + np.c_[r.uniform(-5, 5, len(q)), r.uniform(-3, 9, len(q)), r.uniform(4.4, 5.6, len(q))], C, scale=(0.22, 0.52), seed=14)
+    dressing.plumes('City_smoke_near', q + np.c_[r.uniform(-5, 5, len(q)), r.uniform(-3, 9, len(q)), r.uniform(4.4, 5.6, len(q))], C, scale=(0.34, 0.75), seed=14)
     dressing.plumes('Imperial_smoke', np.array(G['smoke']), C, scale=(0.6, 1.1), seed=13)
     # dark evergreens mark the temples
     te = P[K == len(protos) - 1]
     if len(te):
         q = np.repeat(te, 4, 0) + np.c_[r.uniform(-15, 15, 4 * len(te)), r.uniform(-27, 6, 4 * len(te)), np.zeros(4 * len(te))]
         G['green'] = np.vstack([G['green'], q])
-    dressing.trees('City_cypress', G['green'], 'cypress', C, seed=83, scale=(0.6, 1.1))
+    green = np.asarray(G['green'], float).reshape(-1, 3)      # (in the offices' courts trees as old as the offices)
+    old = np.arange(len(green)) % 2 == 0
+    dressing.trees('City_cypress', green[~old], 'cypress', C, seed=83, scale=(0.6, 1.1))
+    dressing.trees('City_ancient', green[old], 'ancient', C, seed=84, scale=(0.62, 0.95))
     # (avenue lantern strips removed: from the air any line of lights reads as a modern ring road;
     #  the city's light now comes only from lit windows and gate lanterns, clustered by compound)
     print(f'[city] trees {len(T_)} + {len(G["green"])}')
@@ -742,6 +752,240 @@ def m_pool_town(name):
 
 
 for _f in (m_tile_town, m_window_town, m_lantern_town, m_pool_town):
+    setattr(mats, _f.__name__, _f)
+
+
+S_SNOW, S_COPE, S_BRICK = 8, 9, 10                       # (only the offices' own list of materials has these)
+
+
+def office_house(mb, cx, cy, w, d, h, rz=0.0, ov=0.85, rise=None, win=True, bays=None, ridge_ends=True, z=0.0):
+    """A house of an office of the state, as one sees it from the city wall two hundred metres off: brick gables with their pale barge course, a porch or at least
+    a row of posts under a deep eave, a brick sill with four lattice leaves to a bay above it, a slope that sags, bordered by its ridges, and tonight's snow lying
+    on all that as thick as a hand, broken off at the eave here and there.  (With a pentagon for a body and two flat planes for a roof they were boxes with
+    lids.)  Some 500 vertices."""
+    r = np.random.default_rng(int(abs(cx * 131.7 + cy * 17.31 + w * 911.0 + d * 77.0)) % (2 ** 31))
+    M = T(cx, cy, z, rz)
+    rs = rise if rise is not None else 0.42 * d / 2 * 1.25
+    hw, big = w / 2, d > 7.6
+    xo = hw + 0.14
+    ze, zr = h - ov * 0.32, h + rs
+    run = d / 2 + ov
+    roof = lambda y: ze + (zr - ze) * np.clip((run - np.abs(y)) / run, 0, 1) ** 1.45                                  # noqa: E731
+    wall = lambda pts, part, want=S_BRICK, uvx=0.0: mb.add(pts, [tuple(range(len(pts)))], UV=[(uvx + part, p[2]) for p in pts], mat=want, M=M)       # noqa: E731
+    # the platform it stands on, a step high, the snow on its edge
+    boxz(mb, -hw - 0.35, -d / 2 - 0.62 * ov, 0.0, hw + 0.35, d / 2 + 0.3, 0.42 if big else 0.24, mat=S_PAVE, M=M)
+    # gables, from post to back wall, and the barge course that follows the slope
+    ys = np.linspace(-d / 2, d / 2, 9)
+    for sx in (-1, 1):
+        top = [(sx * hw, float(y), float(roof(y) - 0.1)) for y in ys]
+        P = [(sx * hw, -d / 2, 0.0)] + top + [(sx * hw, d / 2, 0.0)]
+        wall(P if sx < 0 else P[::-1], 1.0)
+        x = sx * (hw + 0.07)
+        yb = np.linspace(-run + 0.25, run - 0.25, 11)
+        B = [(x, float(y), float(roof(y) - 0.03)) for y in yb] + [(x, float(y), float(roof(y) - (0.42 if big else 0.32))) for y in yb]
+        F = [(i, i + 1, i + 12, i + 11) if sx < 0 else (i + 1, i, i + 11, i + 12) for i in range(10)]
+        mb.add(B, F, mat=S_COPE, M=M)
+    # back wall under its own corbelled course
+    wall([(hw, d / 2, 0.0), (-hw, d / 2, 0.0), (-hw, d / 2, float(roof(d / 2) - 0.08)), (hw, d / 2, float(roof(d / 2) - 0.08))], 0.0)
+    boxz(mb, -hw, d / 2, h - 0.5, hw, d / 2 + 0.12, h - 0.14, mat=S_COPE, M=M)
+    # the front: a wall of wood behind posts
+    nb = bays or max(1, int(round(w / 3.3)) | 1)
+    bw = w / nb
+    py = -d / 2 + (min(1.5, 0.17 * d) if big else 0.2)
+    zt = float(roof(py)) - 0.12
+    mb.add([(-hw, py, 0), (hw, py, 0), (hw, py, zt), (-hw, py, zt)], [(0, 1, 2, 3)], mat=S_WOOD, M=M)
+    pw = 0.17 if big else 0.13
+    for i in range(nb + 1):
+        x = -hw + i * bw + (pw if i == 0 else -pw if i == nb else 0.0)
+        boxz(mb, x - pw, -d / 2 - pw, 0.0, x + pw, -d / 2 + pw, h - 0.12, mat=S_WOOD, M=M)
+    boxz(mb, -hw, -d / 2 - 0.09, h - (0.62 if big else 0.46), hw, -d / 2 + 0.09, h - 0.12, mat=S_WOOD, M=M)
+    if win:
+        for i in range(nb):
+            door = i == nb // 2
+            x0, x1 = -hw + i * bw + 0.2, -hw + (i + 1) * bw - 0.2
+            z1 = (h - 0.62) if not big else (h - 0.5)
+            zs = 0.95
+            if not door:
+                boxz(mb, x0, py - 0.12, 0.0, x1, py - 0.004, zs, mat=S_BRICK, M=M)
+            num = _number() % GATE
+            v0 = -(zs - 0.25) / (z1 - zs) if door else 0.0                                                        # (below 0: the closed panels of a door)
+            y = py - 0.05
+            mb.add([(x0, y, 0.25 if door else zs), (x1, y, 0.25 if door else zs), (x1, y, z1), (x0, y, z1)], [(0, 1, 2, 3)],
+                   UV=[(num + 0.02, v0), (num + 0.98, v0), (num + 0.98, 1), (num + 0.02, 1)], mat=S_WIN, M=M)
+            _pool(mb, x0 - 0.4, x1 + 0.4, -d / 2 - 0.62 * ov - 0.02, -d / 2 - 0.62 * ov - 3.0, 0.03, num, M=M)
+    # the slopes
+    ts = np.array([0.0, 0.14, 0.32, 0.54, 0.77, 1.0])
+    yy = run * (1 - ts)
+    zz = ze + (zr - ze) * ts ** 1.45
+    arc = np.r_[0, np.cumsum(np.hypot(np.diff(yy), np.diff(zz)))]
+    lens = int(max(1, round(2 * xo / 5.0)))
+    xs = np.linspace(-xo, xo, lens + 1)
+    sag = 0.05 * np.sin(np.linspace(0, math.pi, lens + 1)) + np.r_[0, r.normal(0, 0.022, max(lens - 1, 0)), 0][:lens + 1]
+    for side in (-1, 1):
+        V = np.array([(x, side * yy[i], zz[i] - sag[k]) for i in range(len(ts)) for k, x in enumerate(xs)])
+        n = lens + 1
+        F, UV = [], []
+        for i in range(len(ts) - 1):
+            for k in range(lens):
+                a = i * n + k
+                f = (a, a + 1, a + 1 + n, a + n) if side < 0 else (a + 1, a, a + n, a + n + 1)
+                F.append(f)
+                UV += [(V[q][0] + (500.0 if side > 0 else 0.0), arc[q // n]) for q in f]
+        mb.add(V, F, UV=UV, mat=S_ROOF, M=M)
+        mb.add([(-xo, side * yy[0], ze - 0.17), (xo, side * yy[0], ze - 0.17), (xo, side * yy[0], ze), (-xo, side * yy[0], ze)],
+               [(0, 1, 2, 3) if side < 0 else (1, 0, 3, 2)], mat=S_WOOD, M=M)
+        # the layer's edge at the eave, a hand thick and rounded, in lengths; where one is missing it has dropped
+        x, slope = -xo + 0.1, math.hypot(1.0, 0.45)
+        ey, ez = 0.45 / slope, 1.0 / slope
+        while x < xo - 0.5:
+            L = min(float(r.uniform(0.9, 3.6)), xo - 0.08 - x)
+            if r.random() < 0.78 and L > 0.4:
+                th = float(r.uniform(0.1, 0.2)) * (1.15 if big else 1.0)
+                S = []
+                for q, g in ((0.0, 0.35), (min(0.25, 0.2 * L), 1.0), (0.5 * L, float(r.uniform(0.8, 1.15))), (L - min(0.25, 0.2 * L), 1.0), (L, 0.35)):
+                    for (o, u) in ((-0.55, 0.012), (-0.22, 0.9), (0.03, 0.96), (0.11, 0.4), (0.06, -0.25)):
+                        S.append((x + q, side * (yy[0] + o * g * (1 if o > 0 else 1.0)), ze - 0.45 * o + th * u * g))
+                F = [((a := i * 5 + k), a + 5, a + 6, a + 1) if side > 0 else ((a := i * 5 + k), a + 1, a + 6, a + 5) for i in range(4) for k in range(4)]
+                mb.add(S, F, mat=S_SNOW, smooth=True, M=M)
+            x += L + float(r.choice([0.02, r.uniform(0.2, 0.9)], p=[0.6, 0.4]))
+    # the ridge, higher on the halls, its ends turned up; and the ridges that run down along the gables
+    rh, rw = (0.62, 0.2) if d > 10 else (0.46, 0.17) if big else (0.34, 0.15)
+    boxz(mb, -xo, -rw - 0.05, zr - 0.2, xo, rw + 0.05, zr + 0.4 * rh, mat=S_RIDGE, M=M)
+    boxz(mb, -xo + 0.05, -rw + 0.03, zr + 0.4 * rh, xo - 0.05, rw - 0.03, zr + rh, mat=S_RIDGE, M=M)
+    x = -xo + 0.5
+    while x < xo - 0.6:                                      # (snow on it, blown off for a stretch here and there)
+        L = min(float(r.uniform(1.2, 4.5)), xo - 0.5 - x)
+        if r.random() < 0.8:
+            t = float(r.uniform(0.07, 0.16))
+            S = [(x + q, y, zr + rh + (0.0 if abs(y) > 0.1 else t * g)) for q, g in ((0.0, 0.3), (0.3 * L, 1.0), (0.75 * L, 0.85), (L, 0.25)) for y in (-rw - 0.02, 0.0, rw + 0.02)]
+            mb.add(S, [((a := i * 3 + k), a + 3, a + 4, a + 1) for i in range(3) for k in range(2)], mat=S_SNOW, smooth=True, M=M)
+        x += L + float(r.uniform(0.05, 0.8))
+    if ridge_ends:
+        for sx in (-1, 1):
+            a, t = (0.85, 1.05) if d > 10 else (0.6, 0.62) if big else (0.55, 0.42)
+            P = [(xo - a, zr + 0.3 * rh), (xo + 0.06, zr - 0.1), (xo + 0.16, zr + rh + 0.55 * t), (xo - 0.02, zr + rh + t), (xo - 0.3 * a, zr + rh + 0.5 * t), (xo - a, zr + rh)]
+            V = [(sx * px, sy * 0.8 * rw, pz) for sy in (-1, 1) for (px, pz) in P]
+            F = [tuple(range(6)), tuple(range(11, 5, -1))] + [(i, 6 + i, 6 + (i + 1) % 6, (i + 1) % 6) for i in range(6)]
+            mb.add(V, F if sx < 0 else [f[::-1] for f in F], mat=S_RIDGE, M=M)
+    gh, gw = (0.36, 0.14) if big else (0.17, 0.11)
+    tt = np.array([0.05 if not big else 0.14, 0.3, 0.55, 0.8, 1.0])
+    gy, gz = run * (1 - tt), ze + (zr - ze) * tt ** 1.45
+    for side in (-1, 1):
+        for sx in (-1, 1):
+            xa, xb = sx * (xo - 2 * gw), sx * xo
+            V = [(px, side * gy[i], gz[i] + pz) for i in range(5) for (px, pz) in ((xa, -0.05), (xa, gh), (xb, gh), (xb, -0.05))]
+            F = [((a := i * 4 + k), a + 4, a + 5, a + 1) for i in range(4) for k in range(3)] + [(0, 1, 2, 3)]
+            mb.add(V, F if sx * side > 0 else [f[::-1] for f in F], mat=S_RIDGE, M=M)
+            if big:                                          # the beast at its foot
+                boxz(mb, min(xa, xb) + 0.02, side * gy[0] - 0.22, gz[0], max(xa, xb) - 0.02, side * gy[0] + 0.2, gz[0] + gh + 0.34, mat=S_RIDGE, M=M)
+
+
+def m_wall_office(name):
+    """Brick of the offices' houses: a base course laid dry and dark, above it older brick washed grey, stained from the eaves down.  UV: which part it is, and
+    how high above the floor (m)."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    part, up = b.sep(b.coord('UV'))[:2]
+    pos = b.geom('Position')
+    n, n2 = b.noise(pos, 0.55, 5, 0.62), b.noise(b.vmath('MULTIPLY', pos, (3.2, 3.2, 0.35)), 1.0, 4, 0.6)
+    col = b.mixc(n, (0.135, 0.13, 0.122), (0.215, 0.207, 0.195))
+    low = b.maprange(b.math('ADD', up, b.math('MULTIPLY', b.math('SUBTRACT', n, 0.5), 0.12)), 1.12, 1.18, 1.0, 0.0)
+    col = b.mixc(b.math('MULTIPLY', low, 0.75), col, (0.082, 0.08, 0.077))
+    col = b.mixc(b.math('MULTIPLY', b.maprange(n2, 0.52, 0.74, 0.0, 0.55), b.math('SUBTRACT', 1.0, low)), col, (0.075, 0.072, 0.068))
+    # and drift frozen to its foot
+    col = b.mixc(b.maprange(b.math('SUBTRACT', up, b.math('MULTIPLY', b.noise(pos, 0.9, 3, 0.6), 0.5)), -0.02, 0.1, 0.85, 0.0), col, (0.62, 0.64, 0.68))
+    b.out(b.principled(base=col, rough=0.88))
+    return m
+
+
+def m_ridge_office(name):
+    """Ridges of grey tile, tonight's snow along their tops."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.geom('Position')
+    up = b.sep(b.geom('Normal'))[2]
+    on = b.maprange(b.math('ADD', up, b.math('MULTIPLY', b.math('SUBTRACT', b.noise(pos, 1.3, 4, 0.6), 0.5), 0.9)), 0.55, 0.75, 0.0, 1.0)
+    col = b.mixc(b.noise(pos, 1.1, 4, 0.6), (0.05, 0.05, 0.053), (0.1, 0.1, 0.103))
+    b.out(b.principled(base=b.mixc(on, col, (0.7, 0.72, 0.76)), rough=0.8))
+    return m
+
+
+def m_cope_office(name):
+    """The barge course and the corbels: fine square brick, rubbed paler than the wall."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.geom('Position')
+    col = b.mixc(b.noise(pos, 1.6, 4, 0.62), (0.2, 0.194, 0.182), (0.31, 0.3, 0.283))
+    b.out(b.principled(base=col, rough=0.85))
+    return m
+
+
+def m_tile_office(name):
+    """The offices' roofs of grey tile under tonight's snow.  Col.r: this roof's own number; Col.b: how long its slope is (20 m = 1); UV: metres along the eave (+500
+    on the back) and up the slope.  The layer has slid off at the eave as broad as a bay or two, lies in swells over the slope, thin where a room below is heated
+    and along the ridge, and there the rows of tile come through it."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    M_ = b.math
+    uv = b.sep(b.coord('UV'))
+    u, v = uv[0], uv[1]
+    cr, cg, cb = b.sep(b.attr('Col'))[:3]
+    pos = b.geom('Position')
+    seed = M_('MULTIPLY', cr, 57.0)
+    row = M_('FLOOR', M_('DIVIDE', u, 0.27))
+    rib = M_('ABSOLUTE', M_('SINE', M_('MULTIPLY', u, math.pi / 0.27)))                     # 0 on the crest of a row, 1 in the channel
+    n = b.noise(pos, 0.35, 4, 0.6)
+    tile = b.mixc(M_('ADD', M_('MULTIPLY', cr, 0.4), M_('MULTIPLY', n, 0.6)), (0.036, 0.037, 0.04), (0.085, 0.086, 0.088))
+    tile = b.mixc(cg, tile, b.mixc(n, (0.04, 0.12, 0.055), (0.08, 0.22, 0.1)))
+    tile = b.mixc(1.0, tile, b.comb(*[b.maprange(rib, 0.0, 1.0, 1.35, 0.6)] * 3), 'MULTIPLY')
+    # where it has dropped from the eave: broken off straight across the rows, at a height of its own for every length
+    step = b.white(b.comb(M_('FLOOR', M_('ADD', M_('MULTIPLY', u, 0.62), M_('MULTIPLY', b.noise(b.comb(u, seed, 0.0), 0.8, 2, 0.5), 1.6))), seed, 3.0))
+    broad = b.noise(b.comb(M_('MULTIPLY', u, 0.13), seed, 1.0), 1.0, 2, 0.5)
+    gone = M_('MULTIPLY', M_('MULTIPLY', b.maprange(broad, 0.47, 0.66, 0.0, 3.4), b.maprange(cb, 0.2, 0.5, 1.0, 1.7)), M_('ADD', 0.45, M_('MULTIPLY', step, 0.75)))
+    lost = b.maprange(M_('SUBTRACT', M_('ADD', v, M_('MULTIPLY', M_('SUBTRACT', b.white(row), 0.5), 0.14)), gone), 0.0, 0.05, 1.0, 0.0)
+    # how deep it lies (0..1)
+    swell = b.noise(b.comb(M_('MULTIPLY', u, 0.23), M_('MULTIPLY', v, 0.36), seed), 1.0, 4, 0.58)
+    ridge = b.maprange(M_('SUBTRACT', M_('MULTIPLY', cb, 20.0), v), 0.0, 2.6, 1.0, 0.0)
+    deep = M_('ADD', M_('ADD', 0.66, M_('MULTIPLY', M_('SUBTRACT', swell, 0.5), 1.3)), M_('ADD', M_('MULTIPLY', ridge, -0.3), M_('ADD', b.maprange(cr, 0.25, 1.0, 0.12, -0.3), b.maprange(cb, 0.3, 0.5, 0.0, -0.2))))
+    thin = b.maprange(deep, 0.12, 0.62, 1.0, 0.0, 'SMOOTHSTEP')
+    # the crests of the rows come through first, in runs
+    runs = b.noise(b.comb(M_('MULTIPLY', row, 0.61), M_('MULTIPLY', v, 0.5), seed), 1.0, 3, 0.6)
+    # (never whole patches of it: laid bare in the channels as well, a roof was spotted like a cow)
+    bare = b.maprange(M_('SUBTRACT', M_('ADD', M_('MULTIPLY', thin, 0.95), M_('MULTIPLY', M_('SUBTRACT', runs, 0.5), 1.1)), M_('MULTIPLY', rib, 1.25)), 0.05, 0.3, 0.0, 0.92)
+    held = M_('MULTIPLY', b.maprange(rib, 0.72, 0.95, 0.0, 0.8), b.maprange(runs, 0.36, 0.55, 0.0, 1.0))       # (what stays in the channels where the slab has gone)
+    keep = b.mixf(lost, M_('SUBTRACT', 1.0, bare), held)
+    k = M_('MULTIPLY', b.maprange(swell, 0.3, 0.7, 0.86, 1.0), b.mixf(thin, b.maprange(rib, 0.0, 0.7, 0.8, 1.0), b.maprange(rib, 0.0, 0.7, 0.62, 1.0)))
+    snow = b.mixc(1.0, mats.SNOW['col'], b.comb(k, k, k), 'MULTIPLY')
+    h = M_('ADD', M_('MULTIPLY', M_('SUBTRACT', 1.0, lost), M_('ADD', 0.1, M_('MULTIPLY', M_('SUBTRACT', swell, 0.5), 0.32))), M_('MULTIPLY', M_('SUBTRACT', 1.0, rib), b.mixf(thin, 0.012, 0.045)))
+    b.out(b.principled(base=b.mixc(keep, tile, snow), rough=b.mixf(keep, 0.7, 0.9), normal=b.bump(h, 0.9, 1.0)))
+    return m
+
+
+def m_window_office(name):
+    """Their windows: four leaves of lattice and paper to a bay and a transom over them; a door has closed panels below.  A lamp behind some (Col.r)."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    M_ = b.math
+    lit, c, x, y = _town_lit(b)
+    leaf = M_('MULTIPLY', x, 4.0)
+    f = M_('FRACT', leaf)
+    edge = M_('MINIMUM', f, M_('SUBTRACT', 1.0, f))                                            # (a leaf is some 75 cm broad)
+    paper = b.maprange(edge, 0.085, 0.115, 0.0, 1.0)
+    high = M_('MAXIMUM', M_('MULTIPLY', b.maprange(y, 0.05, 0.075, 0.0, 1.0), b.maprange(y, 0.72, 0.745, 1.0, 0.0)), M_('MULTIPLY', b.maprange(y, 0.8, 0.825, 0.0, 1.0), b.maprange(y, 0.94, 0.965, 1.0, 0.0)))
+    bars = M_('MAXIMUM', *(b.maprange(M_('ABSOLUTE', M_('SUBTRACT', M_('FRACT', M_('MULTIPLY', q, k_)), 0.5)), 0.32, 0.4, 0.0, 0.55) for q, k_ in ((leaf, 5.0), (y, 13.0))))
+    own = b.white(b.comb(M_('FLOOR', leaf), M_('MULTIPLY', c[0], 91.0), M_('FLOOR', M_('MULTIPLY', y, 1.3))))
+    p = M_('MULTIPLY', M_('MULTIPLY', paper, high), M_('MULTIPLY', M_('SUBTRACT', 1.0, bars), b.maprange(own, 0.0, 1.0, 0.62, 1.1)))
+    # the lamp stands low and to one side, and the leaves pale away from it
+    du, dv = M_('SUBTRACT', x, b.maprange(c[2], 0, 1, 0.2, 0.8)), M_('SUBTRACT', y, 0.3)
+    glow = M_('MULTIPLY_ADD', M_('EXPONENT', M_('MULTIPLY', M_('ADD', M_('MULTIPLY', M_('MULTIPLY', du, du), 6.0), M_('MULTIPLY', M_('MULTIPLY', dv, dv), 3.2)), -1.0)), 0.9, 0.12)
+    s = M_('MULTIPLY', lit, M_('MULTIPLY', M_('MULTIPLY', glow, p), 1.05))
+    base = b.mixc(p, (0.055, 0.02, 0.014), (0.16, 0.145, 0.115))
+    b.out(b.principled(base=base, rough=0.75, emit=(1.0, 0.5, 0.2), emit_s=s))
+    m.cycles.emission_sampling = 'NONE'
+    return m
+
+
+for _f in (m_wall_office, m_ridge_office, m_cope_office, m_tile_office, m_window_office):
     setattr(mats, _f.__name__, _f)
 
 

@@ -475,7 +475,7 @@ def _clustered(me, cell):
 
 
 # what one looks through: drawn together it changes its colour (the doors' red lattice went, and left the lit paper and the gilding: a hall of brass)
-PIERCED = r'cypress|juniper|pine|tree|twig|bough|hill|_(door|win|top)_\d+$'
+PIERCED = r'cypress|ancient|juniper|pine|tree|twig|bough|hill|_(door|win|top)_\d+$'
 # (people carry the lantern's silk among their materials, whether they hold one or not: for its sake every one of them, a mile off too, was
 # kept to the last fold, a hundred thousand triangles each)
 FIGURES = r'proto_(official|towns|eunuch|guard|bearer|walker)'

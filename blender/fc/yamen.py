@@ -11,7 +11,7 @@ import math
 import numpy as np
 from .core import MB, boxz, rng, T, proto_coll
 from . import mats
-from .city import S_WALL, S_RIDGE, S_WOOD, S_PAVE, house, gate_lanterns, _wall, _yard, _tint, worn_ways, _pool, _number, GATE
+from .city import S_WALL, S_RIDGE, S_WOOD, S_PAVE, office_house, gate_lanterns, _wall, _yard, _tint, worn_ways, _pool, _number, GATE
 
 X_WALL = 52.0                                             # the avenue's own walls
 STREET = (54.0, 74.0)                                     # 戶部街: between them and the first row
@@ -38,8 +38,9 @@ def office(mb, r, W, D, grand, bureaus, green, bare, lanes, night=0.0):
 
     def add(cx, cy, w, d, h, rz=0.0, lit=0.0, z=0.0, rise=None, **kw):
         k0 = len(mb.V)
-        house(mb, cx, cy, w, d, h, rz, rise=rise or d * r.uniform(0.26, 0.31), z=z, **kw)
-        _tint(mb, k0, (lit if lit else r.random() * 0.9 + 0.05, 0.0, 0, 1))
+        rise = rise or d * r.uniform(0.26, 0.31)
+        office_house(mb, cx, cy, w, d, h, rz, rise=rise, z=z, **kw)
+        _tint(mb, k0, (lit if lit else r.random() * 0.9 + 0.05, 0.0, math.hypot(d / 2 + kw.get('ov', 0.85), rise) / 20.0, 1))
         if lit > 0.25:
             WARM.append((cx, cy, z + h + 0.24 * d))
 
@@ -131,8 +132,9 @@ def hanlin(mb, r, W, D, green, bare, lanes):
     """翰林院: small, its gate to the north; three courts of modest halls and a garden with a well and a pavilion."""
     def add(cx, cy, w, d, h, rz=0.0, lit=0.0, **kw):
         k0 = len(mb.V)
-        house(mb, cx, cy, w, d, h, rz, rise=d * r.uniform(0.27, 0.31), **kw)
-        _tint(mb, k0, (lit or 0.02, 0.0, 0, 1))
+        rise = d * r.uniform(0.27, 0.31)
+        office_house(mb, cx, cy, w, d, h, rz, rise=rise, **kw)
+        _tint(mb, k0, (lit or 0.02, 0.0, math.hypot(d / 2 + kw.get('ov', 0.85), rise) / 20.0, 1))
     k0 = len(mb.V)
     _yard(mb, W, D, 0.7, 3.2)
     _tint(mb, k0, (0.5, 0, 0, 1))
@@ -188,14 +190,14 @@ def build(C, trees_c=None):
     sub, g, b, ln = MB(), [], [], []
     hanlin(sub, r, HANLIN[1] - HANLIN[0], HANLIN[3] - HANLIN[2], g, b, ln)
     put(sub, (HANLIN[0] + HANLIN[1]) / 2, (HANLIN[2] + HANLIN[3]) / 2, math.pi, g, b, ln)
-    mb.obj('Ministries', [mats.mat(m) for m in ('house_wall', 'tile_town', 'ridge_gray', 'window_town', 'wood_dark', 'pave', 'lantern_town', 'pool_town')], C)
+    mb.obj('Ministries', [mats.mat(m) for m in ('house_wall', 'tile_office', 'ridge_office', 'window_office', 'wood_dark', 'pave', 'lantern_town', 'pool_town', 'snow', 'cope_office', 'wall_office')], C)
     # the streets are strips of worn snow; in the courts, empty for the ten days' holiday but for the porters, the paths go on the snow map (street_ways)
     worn_ways(C, 'Ministry_ways', [q for q in lanes if q[4] > 1.6], [], [], z=0.03)
     COURTS[:] = [q for q in lanes if q[4] <= 1.6]
     from . import dressing                                 # a thin thread of smoke from most of the rooms where a lamp still burns
     r_ = rng(1443)
     stoves = np.array([q for q in stoves if r_.random() < 0.7])
-    dressing.plumes('Ministry_smoke', stoves + np.c_[r_.normal(0, 0.8, len(stoves)), r_.normal(0, 1.5, len(stoves)), np.zeros(len(stoves))], C, scale=(0.26, 0.62), seed=33)
+    dressing.plumes('Ministry_smoke', stoves + np.c_[r_.normal(0, 0.8, len(stoves)), r_.normal(0, 1.5, len(stoves)), np.zeros(len(stoves))], C, scale=(0.42, 0.9), seed=33)
     print('[yamen] stoves', len(stoves))
     print(f'[yamen] 18 offices, {len(mb.V)} parts, trees {len(out["green"])} + {len(out["bare"])}')
     return out
@@ -379,6 +381,17 @@ def market(C, L):
                     items.append((figures.townsman(int(r.integers(0, 6))), q[0], q[1], 0.0, yaw + math.pi + r.normal(0, 0.5), int(r.random() < 0.5)))
                 x += w + r.uniform(0.3, 1.4)
             FOOT.append(('line', sx * 10.0, y0 + (-4.6 if up else 4.6), sx * 70.0, y0 + (-4.6 if up else 4.6), 3.4, 0.95))
+    # along either edge of the emperor's way too, between the market's two halves, poles with a string of lanterns each, up to the 大明門
+    for sx in (-1, 1):
+        y = -1937.0 + r.uniform(0, 3)
+        while y < -1853.0:
+            e = np.array([sx * (8.4 + r.normal(0, 0.25)), y])
+            top = r.uniform(3.9, 5.4)
+            boxz(poles, e[0] - 0.035, e[1] - 0.035, 0.0, e[0] + 0.035, e[1] + 0.035, top + 0.15)
+            boxz(poles, min(e[0], e[0] - sx * 0.42) - 0.025, e[1] - 0.025, top, max(e[0], e[0] - sx * 0.42) + 0.025, e[1] + 0.025, top + 0.05)
+            for q in range(int(r.integers(1, 4))):
+                high.append((e[0] - sx * 0.42, e[1], top - 0.02 - 0.72 * q, float(q == 0)))
+            y += r.uniform(6.5, 11.5)
     # hawkers who have no stall: set down anywhere in the lanes and by the way, a lantern on a stick beside them, a few folk round each
     for _ in range(46):
         x, y = r.choice([-1, 1]) * r.uniform(7, 66), ys[int(r.choice([0, 2, 4]))] + 5.8 + r.normal(0, 2.0)
@@ -392,11 +405,12 @@ def market(C, L):
             c_, s_ = math.sin(a + q), -math.cos(a + q)
             items.append((figures.townsman(int(r.integers(0, 6))), x + c_ * 1.45, y + s_ * 1.45, 0.0, a + q + math.pi + r.normal(0, 0.3), int(r.random() < 0.5)))
     # people in twos, threes and longer strings between the rows and across the square: women in white silk in files of their own
-    # (some fifteen hundred in all: with half as many, from over the gate, it was a row of lit sheds with nobody there)
-    for _ in range(290):
+    # (more than two thousand in all, five in six of them in the lanes under the lamps: with fewer, from over the gate, it was a row of lit sheds with
+    # nobody there and the crowd out in the dark)
+    for _ in range(600):
         sx = r.choice([-1, 1])
-        lane = r.random() < 0.7
-        x, y = (sx * r.uniform(9, 68), ys[int(r.choice([0, 2, 4]))] + 5.8 + r.normal(0, 1.2)) if lane else (r.uniform(-9, 9) if r.random() < 0.6 else sx * r.uniform(9, 70), r.uniform(-1938, -1851))
+        lane = r.random() < 0.85
+        x, y = (sx * r.uniform(9, 68), ys[int(r.choice([0, 2, 4]))] + 5.8 + float(np.clip(r.normal(0, 1.7), -3.3, 3.3))) if lane else (r.uniform(-9, 9) if r.random() < 0.6 else sx * r.uniform(9, 70), r.uniform(-1938, -1851))
         a = r.choice([-1, 1]) * math.pi / 2 if lane else r.choice([0.0, math.pi]) + r.normal(0, 0.4)
         n = int(r.choice([1, 2, 3, 4, 7], p=[0.16, 0.36, 0.26, 0.12, 0.1]))
         women = n > 3 or r.random() < 0.2

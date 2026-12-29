@@ -991,6 +991,116 @@ def proto_juniper(seed=0):
     return _p(('juniper', seed), make)
 
 
+def _limb(mb, P, R, r, n=8, mat=1, rib=0.12):
+    """A limb of an old tree along P (k, 3), R thick (radius, from its root to its end), its bark in ribs that wind about it."""
+    from .core import frames
+    P = np.asarray(P, float)
+    _, S, Up = frames(P, (0.31, 0.17, 0.94))
+    a = np.linspace(0, 2 * math.pi, n, endpoint=False)
+    k = np.arange(len(P))[:, None]
+    q = np.asarray(R, float)[:, None] * (1 + rib * np.cos(2 * a + r.uniform(0, 6.28) + 0.5 * k) + 0.6 * rib * np.cos(3 * a + r.uniform(0, 6.28) - 0.7 * k) + r.normal(0, 0.3 * rib, (len(P), n)))
+    V = P[:, None] + S[:, None] * (q * np.cos(a))[..., None] + Up[:, None] * (q * np.sin(a))[..., None]
+    F = [(i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j) for i in range(len(P) - 1) for j in range(n)]
+    mb.add(V.reshape(-1, 3), F + [tuple(range((len(P) - 1) * n, len(P) * n))], mat=mat, smooth=True)
+
+
+def proto_ancient(seed=0):
+    """古柏, one of the garden's oldest cypresses, planted when the palace was built and gnarled already in 1644: a trunk as thick as a man's arms can
+    clasp, wound like a rope and leaning, bare to twice a man's height; there it breaks up into crooked limbs, one of the leaders dead these many years and
+    bleached, its antlers standing out of the crown; and the green only in clouds at the ends of the limbs, the sky between them.  (The juniper that stood
+    here, close and pointed, was taken for a Christmas tree.)"""
+    def make():
+        r = rng(1701 + 13 * seed)
+        mb = MB()
+        h = (12.0, 13.2, 10.6)[seed % 3]
+        fork = h * r.uniform(0.44, 0.52)
+        zs = np.linspace(0, fork, 13)
+        a0, hand = r.uniform(0, 2 * math.pi), r.choice([-1, 1])
+        lean = np.array([math.cos(a0 + 2.0), math.sin(a0 + 2.0)]) * r.uniform(0.09, 0.17)
+        q = a0 + hand * 0.8 * zs
+        bend = np.c_[np.cos(q), np.sin(q)] * (0.055 * zs)[:, None] + lean * zs[:, None] + np.outer(np.sin(zs / fork * math.pi), (-lean[1], lean[0])) * 1.6
+        P = np.c_[bend - bend[0], zs]
+        _trunk(mb, P, 0.52, r)
+        away = math.atan2(lean[1], lean[0])                                                  # (its crown hangs to the side it leans to)
+        spines, wide, green = [], [], []
+
+        def crook(p, d, L, up, kink, n):
+            pts, d = [np.asarray(p, float)], np.asarray(d, float)
+            for _ in range(n - 1):
+                d = d / np.linalg.norm(d) + r.normal(0, kink, 3) * (1.0, 1.0, 0.7) + (0.0, 0.0, up)
+                d /= np.linalg.norm(d)
+                pts.append(pts[-1] + d * L / (n - 1) * r.uniform(0.7, 1.3))
+            return np.array(pts)
+
+        def at(Q, g):
+            f = g * (len(Q) - 1)
+            i = min(int(f), len(Q) - 2)
+            return Q[i] + (Q[i + 1] - Q[i]) * (f - i), (Q[i + 1] - Q[i]) / np.linalg.norm(Q[i + 1] - Q[i])
+
+        def bough(p, d, L, R0, up, live=True, nsub=5, big=1.0):
+            Q = crook(p, d, L, up, 0.3, 9)
+            R = R0 * (1 - np.linspace(0, 1, 9) ** 1.2 * (0.78 if live else 0.6))
+            _limb(mb, Q, R, r)
+            spines.append(Q[1:7] + (0, 0, 1) * R[1:7, None])
+            wide.append(R0 * 1.5)
+            for j in range(nsub):
+                g = 0.34 + 0.66 * (j + r.uniform(0.2, 0.9)) / nsub if live else r.uniform(0.25, 0.95)
+                p1, t = at(Q, min(g, 0.99))
+                s = np.cross(t, (0, 0, 1.0))
+                s /= max(np.linalg.norm(s), 1e-6)
+                e = t * r.uniform(0.35, 0.9) + s * (1 if j % 2 else -1) * r.uniform(0.6, 1.1) + (0, 0, r.uniform(0.0, 0.5))
+                l = L * r.uniform(0.2, 0.4) * (1.15 - 0.5 * g) + 0.3
+                B = crook(p1, e, l, 0.06, 0.28, 6)
+                r1 = R0 * (0.42 if live else 0.3) * (1.1 - 0.6 * g)
+                _limb(mb, B, r1 * np.linspace(1, 0.3, 6), r, n=6)
+                if live:
+                    spines.append(B + (0, 0, 1) * (r1 * np.linspace(1, 0.3, 6))[:, None])
+                    wide.append(r1 * 1.8)
+                    green.append((B[-1], big * r.uniform(0.5, 0.95) * (1.1 - 0.35 * g)))
+                    if r.random() < 0.55:
+                        green.append((B[3] + r.normal(0, 0.18, 3), big * r.uniform(0.34, 0.6)))
+                else:                                                                        # the snags of a dead one fork once more
+                    for _ in range(2):
+                        p2, t2 = at(B, r.uniform(0.3, 0.9))
+                        _limb(mb, crook(p2, t2 + r.normal(0, 0.7, 3), 0.4 * l, 0.1, 0.25, 4), r1 * np.linspace(0.45, 0.12, 4), r, n=5)
+            if live:
+                green.append((Q[-1], big * r.uniform(0.6, 1.0)))
+
+        top, rt = P[-1], 0.3
+        # the leaders: two alive, one dead and broken
+        for j in range(3):
+            az = away + (0.0, 2.2, -2.0)[j] + r.normal(0, 0.3)
+            out = (0.5, 0.7, 0.35)[j]
+            d = (math.cos(az) * out, math.sin(az) * out, 1.0)
+            if j < 2:
+                bough(top - (0, 0, 0.25), d, (h - fork) * (1.05, 0.85)[j] * 1.1, rt * (0.85, 0.72)[j], 0.05, nsub=8, big=1.12)
+            else:
+                bough(top - (0, 0, 0.35), d, (h - fork) * 1.02, rt * 0.62, 0.06, live=False, nsub=7)
+        # limbs off the trunk, more and longer on the leaning side, the lowest twice a man's height up
+        nl = 6
+        for j in range(nl):
+            z = fork * (0.56 + 0.4 * (j + r.uniform(0.0, 0.8)) / nl)
+            az = away + (j * 2.4 + r.normal(0, 0.35))
+            k = 1.0 + 0.35 * math.cos(az - away)
+            c = np.array([np.interp(z, zs, P[:, 0]), np.interp(z, zs, P[:, 1]), z])
+            bough(c, (math.cos(az), math.sin(az), r.uniform(0.1, 0.5)), k * r.uniform(2.2, 3.3), 0.15 * r.uniform(0.8, 1.15), 0.06, nsub=5)
+        for _ in range(3):                                                                   # stubs where limbs have come off
+            z, az = fork * r.uniform(0.3, 0.7), r.uniform(0, 6.28)
+            c = np.array([np.interp(z, zs, P[:, 0]), np.interp(z, zs, P[:, 1]), z])
+            _limb(mb, crook(c, (math.cos(az), math.sin(az), 0.35), r.uniform(0.6, 1.0), 0.1, 0.12, 4), np.linspace(0.13, 0.07, 4), r)
+        for c, s in green:                                                                   # clouds of it, each flat and ragged, wider than high
+            c = np.array(c)
+            f = s * r.uniform(0.42, 0.66)
+            c[2] = max(c[2], 3.4 + f)
+            _clump(mb, c, (s * r.uniform(0.95, 1.35), s, f), r, mat=0)
+        spines = np.array([np.array([np.interp(np.linspace(0, 1, 6), np.linspace(0, 1, len(S)), S[:, k]) for k in range(3)]).T for S in spines])
+        wide = np.array(wide)
+        flat = np.abs(np.gradient(spines, axis=1)[..., 2]).mean(1) / np.linalg.norm(np.gradient(spines, axis=1), axis=2).mean(1) < 0.75    # (nothing lies on one that climbs)
+        _loaves(mb, spines[flat], wide[flat], wide[flat] * 0.55, r)
+        return mb.obj(f'proto_ancient_{seed}', [mats.mat('foliage'), mats.mat('bark'), mats.mat('snow')], proto_coll())
+    return _p(('ancient', seed), make)
+
+
 def proto_pine(seed=0):
     """Pine (油松): a bent trunk and limbs going round it in storeys, each limb a flat fan of branchlets set with needle tufts and
     bowed under what lies on it.  The snow follows the branchlets in long loaves: from above a tree is storeys of white fingers with
@@ -1420,7 +1530,7 @@ def trees(name, P, kind, coll_, seed=0, scale=(0.8, 1.2), variants=3):
         sel = groups == v
         if not sel.any():
             continue
-        proto = {'cypress': proto_cypress, 'juniper': proto_juniper, 'pine': proto_pine, 'bare': proto_bare}[kind](v)
+        proto = {'cypress': proto_cypress, 'ancient': proto_ancient, 'juniper': proto_juniper, 'pine': proto_pine, 'bare': proto_bare}[kind](v)
         S = r.uniform(*scale, sel.sum())
         out.append(instance(f'{name}_{v}', proto, P[sel], quat_z(r.uniform(0, 2 * math.pi, sel.sum())), S, coll_))
     return out
@@ -1779,27 +1889,34 @@ def near_softened(L, s=1.5):
     nt.links.new(em.outputs[0], out.inputs[0])
 
 
+NPLUME = 6
+
+
 def proto_plume(v=0):
-    """Kitchen and chimney smoke on a still, freezing night: it climbs, cools, bends over at one level and trails away downwind
-    (a little south of east), widening until it is lost.  Unit: about 62 m long, 17 m high.  UV: length along it in units of its
-    own radius, and from 0 at the flue to 1 at the end; `fc_axis`: the way it runs."""
+    """Kitchen and chimney smoke on a still, freezing night: a thin column that stands almost straight over the flue, comes to rest under the lid of colder air,
+    at a height of its own for every hearth, and there leans over and spreads into a flat, thin veil a little south of east.  (All of one shape, thick and
+    bent from the start, they were one white comma stamped over the town.)  Unit: 20 to 50 m long.  UV: length along it in units of its own radius, and from
+    0 at the flue to 1 at the end; `fc_axis`: the way it runs."""
     def make():
         r = rng(640 + v)
         n, k = 40, 12
         t = np.linspace(0, 1, n)
-        rise = 9.5 * (1 - np.exp(-3.4 * t)) + 6.5 * t                 # (leaning from the start: straight up and then level, it was a white hook from afar)
-        run = 62.0 * t ** 1.45
-        w = np.cumsum(r.normal(0, 0.24, n)) * t
-        a = math.radians(-14 + r.uniform(-8, 8))                      # downwind
-        P = np.c_[run * math.cos(a) - w * math.sin(a), run * math.sin(a) + w * math.cos(a), rise + 0.4 * np.sin(9 * t + v) * t]
-        R = 0.45 + 3.4 * t ** 0.62 + 6.4 * t ** 1.25
+        # (height of the lid, how far it drifts, how upright it starts, how wide the veil)
+        H, L, up, wide = ((10.0, 36.0, 2.3, 5.2), (14.5, 20.0, 2.9, 3.6), (7.0, 48.0, 1.9, 6.4), (17.0, 13.0, 2.6, 3.0), (12.0, 42.0, 2.6, 5.8), (5.5, 27.0, 1.7, 4.2))[v]
+        rise = H * (1 - np.exp(-3.2 * t)) / (1 - math.exp(-3.2)) + 0.05 * L * t ** 2
+        run = L * t ** up + 0.07 * H * t
+        w = np.cumsum(r.normal(0, 0.2, n)) * t
+        a = math.radians(-14 + r.uniform(-16, 16))                    # downwind
+        P = np.c_[run * math.cos(a) - w * math.sin(a), run * math.sin(a) + w * math.cos(a), rise + 0.3 * np.sin(8 * t + v) * t]
+        P[:, :2] += np.c_[np.sin(5.0 * t + v), np.cos(4.0 * t + 2 * v)] * (0.35 * t * (1 - t))[:, None] * 4
+        R = 0.42 + 2.7 * t ** 0.75 + 1.25 * wide * np.clip((t - 0.2) / 0.8, 0, 1) ** 1.4          # (slim all the way up it was a white hair)
         d = np.gradient(P, axis=0)
         d /= np.linalg.norm(d, axis=1)[:, None]
         A = np.cross(d, (0.3, 0.9, 0.2))
         A /= np.linalg.norm(A, axis=1)[:, None]
         B = np.cross(d, A)
         th = np.linspace(0, 2 * math.pi, k, endpoint=False)
-        squash = np.interp(t, (0, 0.3, 1), (1.0, 0.85, 0.5))          # under the cold air's lid it spreads flat
+        squash = np.interp(t, (0, 0.35, 0.7, 1), (1.0, 0.85, 0.4, 0.22))          # under the cold air's lid it spreads flat
         V = P[:, None] + (np.cos(th)[None, :, None] * A[:, None] + np.sin(th)[None, :, None] * B[:, None]) * R[:, None, None]
         V[..., 2] = P[:, None, 2] + (V[..., 2] - P[:, None, 2]) * squash[:, None]
         F = [(i * k + j, i * k + (j + 1) % k, (i + 1) * k + (j + 1) % k, (i + 1) * k + j) for i in range(n - 1) for j in range(k)]
@@ -1819,11 +1936,12 @@ def plumes(name, P, coll_, scale=(0.8, 1.25), seed=8, lit=0.0):
     """Smoke trailing from each point P (x, y, z of the louvre or chimney).  lit: how strongly lamps standing at its foot shine into it."""
     P = np.asarray(P, float).reshape(-1, 3)
     r = rng(seed)
-    g = r.integers(0, 3, len(P))
-    for v in range(3):
+    g = np.arange(len(P)) % NPLUME
+    r.shuffle(g)
+    for v in range(NPLUME):
         if (g == v).any():
             m = int((g == v).sum())
-            camera_only(instance(f'{name}_{v}', proto_plume(v), P[g == v], quat_z(r.normal(0, 0.12, m)), r.uniform(*scale, m), coll_,
+            camera_only(instance(f'{name}_{v}', proto_plume(v), P[g == v], quat_z(r.normal(0, 0.2, m)), r.uniform(*scale, m), coll_,
                                  attrs={'lit': lit * r.uniform(0.6, 1.3, m)} if lit else None))
             camera_only(proto_plume(v))
 
@@ -2083,7 +2201,7 @@ def m_plume(name):
     uv = b.sep(b.coord('UV'))
     # (white with the frost it carries: as grey as the brazier's it was lost against the snow and the roofs; but thin and torn,
     # for a dense one drew a white stroke with a sharp edge across the town)
-    dens, roll = _smoke_line(b, uv[0], uv[1], tear=(0.17, 0.4, 0.58, 0.82), grow=0.07, die=1.25, most=0.74)
+    dens, roll = _smoke_line(b, uv[0], uv[1], tear=(0.2, 0.42, 0.66, 0.86), grow=0.05, die=1.25, most=0.62)
     lit = b.math('MULTIPLY', b.attr('lit', 'INSTANCER', 'Fac'), b.math('POWER', b.maprange(uv[1], 0.0, 0.5, 1.0, 0.0), 1.6))
     _smoke_out(b, dens, roll, fire=b.math('MULTIPLY', lit, b.maprange(roll, 0.3, 0.72, 0.5, 1.0)), shade=((0.5, 0.51, 0.53), (0.86, 0.87, 0.89)))
     m.blend_method = 'BLEND'

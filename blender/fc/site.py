@@ -1433,6 +1433,10 @@ def garden(C):
                     stones.append((x, y, r.normal(0, 0.5)))
                     break
     mb.obj('Garden_kerbs', [mats.mat('stone_gray'), mats.mat('snow_cap')], C)
+    # in the beds round the gate and the hall no slim junipers, but old trees from the time of the palace's building
+    old = [t for t in K.T['juniper'] if t[1] < 372.0]
+    K.T['juniper'] = [t for t in K.T['juniper'] if t[1] >= 372.0]
+    K.T['ancient'] = [(x, y, 0.74 + 0.3 * (k - 0.5) / 0.55) for (x, y, k) in old]
     stones = np.array(stones)
     sculpt.lake_stones('Lake_stones', np.c_[stones[:, :2], np.zeros(len(stones))], stones[:, 2], C)
     # the walks, swept for the evening
@@ -1534,22 +1538,26 @@ def distant_hills(C):
     just enough to break the ruler-straight horizon through the haze."""
     from .core import grid
     r = rng(1644)
-    az = np.radians(np.linspace(200.0, 420.0, 400))            # from SSW through W and N to ENE
+    az = np.radians(np.linspace(200.0, 420.0, 1100))            # from SSW through W and N to ENE
     ph = r.uniform(0, 2 * math.pi, 6)
     a = np.degrees(az) % 360
     west = np.exp(-((((a - 285 + 180) % 360) - 180) / 45.0) ** 2)
     north = np.exp(-((((a - 10 + 180) % 360) - 180) / 40.0) ** 2)
     dist = 21000 + 24000 * north + 6000 * (1 - west)
-    # an irregular ridge line: value noise in several octaves, folded so the crests are sharp and
-    # the saddles round (no regular sine waves)
+    # one long quiet line that swells and sinks at uneven distances, its small notches no more than a tenth of it.  (Folded into crests at every
+    # scale, all of a kind, it ran along the horizon like a row of little waves)
     def vnoise(n_ctrl, seed_):
         rr = rng(seed_)
-        xs_ = np.linspace(az[0], az[-1], n_ctrl)
-        return np.interp(az, xs_, rr.random(n_ctrl))
+        xs_ = np.r_[0.0, np.cumsum(rr.uniform(0.35, 1.65, n_ctrl - 1))]
+        q = np.interp(az, az[0] + (az[-1] - az[0]) * xs_ / xs_[-1], np.arange(n_ctrl))
+        i = np.minimum(q.astype(int), n_ctrl - 2)
+        f = q - i
+        f = f * f * (3 - 2 * f)
+        v = rr.random(n_ctrl)
+        return v[i] * (1 - f) + v[i + 1] * f
     ridge = 0.0
-    for (nc, amp_, sd) in ((9, 0.4, 1), (23, 0.3, 2), (61, 0.2, 3), (157, 0.09, 4)):
-        v = vnoise(nc, 1644 + sd)
-        ridge = ridge + amp_ * (1 - np.abs(2 * v - 1)) ** 1.5
+    for (nc, amp_, sd) in ((8, 0.56, 1), (19, 0.27, 2), (53, 0.12, 3), (149, 0.05, 4)):
+        ridge = ridge + amp_ * vnoise(nc, 1644 + sd)
     hgt = (120 + 620 * west + 1150 * north) * (0.22 + 1.05 * ridge)       # (西山 five to six hundred metres, 軍都山 to the north of it a thousand and more)
     fade = np.clip((np.degrees(az) - 200) / 25.0, 0, 1) * np.clip((420 - np.degrees(az)) / 40.0, 0, 1)      # (it runs out in the plain to the north-east)
     hgt = hgt * fade + 5.0

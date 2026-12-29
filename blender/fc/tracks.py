@@ -335,7 +335,7 @@ def runs():
 
 
 def along(P, off, r, step=STEP, amp=0.1, home=False, back=False):
-    """Prints of one walker along the points P, `off` metres to the side: (x, y, yaw, depth) rows.  His stride lengthens and
+    """Prints of one walker along the points P, `off` metres to the side (a number, or what it is s metres along): (x, y, yaw, depth) rows.  His stride lengthens and
     shortens, now and then he stops and shifts his feet; and the older his line, the more the last flurry has filled it.
     home: he ends on the last point, whatever his place in the party was on the way.  back: he walked from the end to the beginning."""
     P = np.asarray(P, float)
@@ -360,7 +360,9 @@ def along(P, off, r, step=STEP, amp=0.1, home=False, back=False):
     if not len(s):
         return np.zeros((0, 4))
     foot = np.where((np.arange(len(s)) + r.integers(0, 2)) % 2 == 0, 1.0, -1.0)
-    lat = off + amp * np.sin(s * r.uniform(0.35, 0.7) + r.uniform(0, 6.28))
+    lat = (off(L - s if back else s) if callable(off) else off) + amp * np.sin(s * r.uniform(0.35, 0.7) + r.uniform(0, 6.28))
+    if callable(off) and back:                                       # (his left is the others' right)
+        lat = -lat
     if home:
         lat = lat * np.clip((L - s) / 3.0, 0, 1)
     lat = lat + foot * r.uniform(0.07, 0.11) + r.normal(0, 0.02, len(s))

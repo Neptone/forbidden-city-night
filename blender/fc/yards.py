@@ -179,7 +179,7 @@ class Kit:
         s.C = C
         s.W = {k: MB() for k in s.COP}
         s.P, s.X = MB(), MB()
-        s.T = {'cypress': [], 'juniper': [], 'pine': [], 'bare': []}
+        s.T = {'cypress': [], 'ancient': [], 'juniper': [], 'pine': [], 'bare': []}
         s.lamps, s.foot, s.stumps = [], [], []
         s.H, s.S, s.Y = [], [], []          # every hall, wall and yard, for live()
         s.n = 0

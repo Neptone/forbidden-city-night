@@ -536,8 +536,8 @@ FIGURES['guard'] = dict(kind='robe', cut=dict(hem=0.4, z0=0.34, chest=0.255, cuf
                                 hip=(0.038, 0.0, -0.012), head=(-0.18, 0.03, 0.03), footL=(0.11, 0.02, 0, 0), footR=(-0.17, -0.12, 0, 0), turnL=0.25, turnR=-0.5))
 # the same man deep in a winter night's watch: a heavy cloak over the armour, the pole held before him, his weight on one leg
 FIGURES['guard_cloak'] = dict(kind='robe', cut=dict(hem=0.4, z0=0.34, chest=0.255, cuff=0.76, bag=0.3, wrist=0.13, nz=40), belt=(0.03, 0.025, 1.0, 0.0), cloak=dict(z0=0.36, flare=0.57, folds=11),
-                              pose=_p(cuffL=-0.12, cuffR=-0.12, handR=(-0.13, -0.41, 1.24), handL=(0.06, -0.25, 1.06), elbR=(-0.7, 0.2, -0.8), elbL=(0.8, 0.4, -0.5), lean=0.06, side=0.05, shrug=0.02,
-                                      hip=(0.04, 0.0, -0.012), head=(0.22, 0.08, 0.05), footL=(0.09, 0.0, 0, 0), footR=(-0.19, -0.12, 0, 0), turnR=-0.55))
+                              pose=_p(cuffL=-0.12, cuffR=-0.12, handR=(-0.16, -0.42, 1.27), handL=(0.05, -0.25, 1.05), elbR=(-0.8, 0.2, -0.75), elbL=(0.8, 0.4, -0.5), lean=0.09, side=0.1, shrug=0.02,
+                                      hip=(0.075, 0.015, -0.02), hipyaw=-0.14, twist=0.12, head=(0.3, 0.1, 0.09), footL=(0.115, 0.03, 0, 0), footR=(-0.235, -0.2, 0, 0), turnL=0.3, turnR=-0.8))
 for _f in FIGURES.values():
     if _f['belt']:
         _f['belt'] = _girdle(_f['pose'], *_f['belt'])

@@ -464,6 +464,22 @@ class Roof:
             q_ = np.clip((U - uc) / wd, -1, 1)
             line = up_ * (1.0 - 0.3 * np.abs(q_) ** 2.5 + 0.18 * q_ * rg.choice([-1, 1])) + wave(0.13 * up_, 0.7, 3.2) + steps(0.07 * small, 0.3, 0.9)
             lo = np.where(inside, np.maximum(lo, np.maximum(line, 0.12 * up_)), lo)
+        slid = np.zeros(len(U), bool)
+        if run > 3.4 and not ends and self.shelter <= 0.4 and k != 'skirt':
+            # On the long slopes of the halls the glaze lets go of it by the ton: between two lines of tiles the layer has come away from the eave up,
+            # as broad as a bay or two, and stands there broken off as high as it lay, over the bare gold.  (A slope of forty metres with nothing but
+            # its even layer on it was a sheet of white paper)
+            big = np.random.default_rng(int(abs(self.A * 77.0 + self.z0 * 311.0 + face * 1931.0 + sx * 5.3 + sy * 1.7)) % (2 ** 31))
+            wv = lambda am, l0, l1: am * sum(np.sin(U * q + big.uniform(0, 6.28)) for q in big.uniform(2 * math.pi / l1, 2 * math.pi / l0, 3)) / 2.0  # noqa: E731
+            for j in range(int(big.integers(1, 3)) + int(uh / 22.0)):
+                wd, uc = big.uniform(1.3, 4.2) * (1.25 if uh > 22 else 1.0), big.uniform(-0.82, 0.82) * uh
+                up_ = run * big.uniform(0.16, 0.5) * (1.0 if j else 0.8)
+                q_ = np.clip((U - uc + wv(0.35, 2.0, 7.0)) / wd, -1.2, 1.2)
+                at_ = np.cumsum(big.uniform(0.5, 2.4, int(2 * uh / 0.5) + 3)) - uh - 3.0
+                stp = np.clip(big.normal(0, 1, len(at_) + 1), -1.6, 1.6)[np.searchsorted(at_, U)]
+                line = up_ * (1.0 - 0.6 * np.abs(q_) ** big.uniform(1.6, 3.2) + 0.22 * q_ * big.choice([-1, 1])) + wv(0.08 * up_, 1.2, 5.0) + 0.13 * stp
+                hit = (np.abs(q_) < 1.0) & (line > lo + 0.1)
+                lo, slid = np.where(hit, line, lo), slid | hit
         for _ in range(rg.poisson(self.slides * 2 * uh) if self.slides else 0):              # (from somewhere up the slope, now and then from the ridge)
             wd, uc = rg.uniform(0.2, 1.0) ** 1.4, rg.uniform(-uh, uh)
             lo = np.where(np.abs(U - uc + wave(0.05, 0.4, 1.2)) < wd, np.maximum(lo, rg.uniform(0.3, 1.15) * run + steps(0.05, 0.25, 0.8)), lo)
@@ -483,7 +499,7 @@ class Roof:
                 if th[i] - edge[i] > 0.7:
                     left.append((U[i], edge[i] + rg.uniform(0.25, 1.0) * (th[i] - edge[i]), rg.uniform(0.25, 1.3) * small, rg.uniform(0.2, 0.75) * small))
         # (no tears across the slab: from any distance a tear a hand wide, crossing rolls and channels by turns, is a string of black beads)
-        return dict(U=U, lo=np.minimum(lo, th), th=th, edge=edge, whole=whole, strip=strip, soft=soft, depth=depth, chan=kk % 2 != 0, ph=rg.uniform(0, 6.28, 3), left=left,
+        return dict(U=U, lo=np.minimum(lo, th), th=th, edge=edge, whole=whole, strip=strip, soft=soft, depth=depth, slid=slid, chan=kk % 2 != 0, ph=rg.uniform(0, 6.28, 3), left=left,
                     way=rg.uniform(0, 6.28, (len(U), 2)), uh=uh, run=run)
 
     def _slab(self, mb, M, face, pl):
@@ -527,7 +543,8 @@ class Roof:
             for uc, dc, wu, wd in pl['left']:
                 q = np.sqrt(((Um - uc) / wu) ** 2 + ((D - dc) / wd) ** 2) + 0.16 * np.sin(5.0 * Um / wu + 3.0 * D + uc)
                 h = np.maximum(h, np.where(D > edge[:, None], 0.86 * np.clip((1.12 - q) / 0.3, 0.0, 1.0) ** 0.6, 0.0))
-        h[:, :hb.shape[1]] *= hb
+        # (where a slab has gone its neighbour stands with a proud, square edge)
+        h[:, :hb.shape[1]] *= np.where(pl['slid'][:, None], np.interp(b_off, [0.0, 0.006, 0.035, 0.38], [0.0, 1.22, 1.34, 1.12])[None, :], hb)
         h[gone & (pl['strip'] < 90)] = 0.0
         P0, Pu, Pt, N = self.frame(face, Um, D / B)
         Pp = P0 + N * (-0.3 * r + h * thick)[..., None]

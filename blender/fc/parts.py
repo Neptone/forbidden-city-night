@@ -903,9 +903,10 @@ def stairs(mb, cx, y_top, z0, z1, width, run_per_step=0.32, rise=0.15, direction
         _hexa(mb, xi, xo - o * 0.055, y_top, yf, z0 + 0.08, z0 + 0.08, zt0 - tv, zt1 - tv, sm, M)               # 象眼 field (of the same stone: in the dark stone of the risers it was an olive block)
         bw = 0.09
         _hexa(mb, xo - o * 0.055, xo - o * 0.03, y_top, yf, z0 + 0.08, z0 + 0.08, z0 + 0.08 + bw, z0 + 0.08 + bw, sm, M)
-        _hexa(mb, xo - o * 0.055, xo - o * 0.03, y_top, y_top + direction * bw, z0 + 0.08, z0 + 0.08, zt0 - tv,
+        # (each a hair before or behind the next: in one plane, where they cross at the foot, they were a black wedge)
+        _hexa(mb, xo - o * 0.055, xo - o * 0.0315, y_top, y_top + direction * bw, z0 + 0.08, z0 + 0.08, zt0 - tv,
               zt0 - tv + (zt1 - zt0) * bw / max(L, 1e-6), sm, M)
-        _hexa(mb, xo - o * 0.055, xo - o * 0.03, y_top, yf, zt0 - tv - bw, zt1 - tv - bw, zt0 - tv, zt1 - tv, sm, M)
+        _hexa(mb, xo - o * 0.055, xo - o * 0.0285, y_top, yf, zt0 - tv - bw, zt1 - tv - bw, zt0 - tv, zt1 - tv, sm, M)
         _hexa(mb, xi, xo, y_top, yf, zt0 - tv, zt1 - tv, zt0, zt1, sm, M)                                           # 垂带 slab
     if yulu > 0:
         ym = yulu_mat if yulu_mat is not None else mat

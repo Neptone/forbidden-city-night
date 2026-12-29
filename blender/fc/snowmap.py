@@ -31,12 +31,22 @@ SKIP = ('MoonDisc', 'Distant_hills', 'Aoshan_haze')
 SHADED = ('_roofsnow', '_leaves')               # (the ground sees none of these: the tiles under the snow shade it as well, the doors stand under their eaves)
 
 
-def path():
-    return os.path.join(tex.CACHE, NAME)
+# Where many have gone, every step of theirs: a map of its own for the courts along the axis, five times as fine (steps(), the shader's _foot).
+STEPS = NAME.replace('shade', 'foot') if 'shade' in NAME else 'foot_' + NAME
+SX0, SX1, SY0, SY1, SRES = -130.0, 130.0, -1262.0, 520.0, 0.1
+
+
+def path(name=None):
+    return os.path.join(tex.CACHE, name or NAME)
 
 
 def ensure_placeholder():
-    """Materials load the map by path; write a neutral one if it has never been baked."""
+    """Materials load the maps by path; write neutral ones if they have never been baked."""
+    q = path(STEPS)
+    if not os.path.exists(q):
+        from PIL import Image
+        os.makedirs(os.path.dirname(q), exist_ok=True)
+        Image.new('L', (4, 4), 0).save(q)
     p = path()
     if os.path.exists(p):
         return
@@ -145,9 +155,9 @@ def _blots(w, h):
     return out
 
 
-def trample(w, h):
+def trample(w, h, beaten=True):
     """Rasterise fc.people.FOOTFALL onto the map grid: soft disks where people stand, capsules along the tracks they walked,
-    the overlap churned hardest.  (A track of several lengths, each beginning where the last one ended, is one track: where
+    the overlap churned hardest.  beaten=False: without the roads that many have gone (steps() draws those).  (A track of several lengths, each beginning where the last one ended, is one track: where
     its lengths join it has not been walked twice.)  The ground is pushed about by a few decimetres first, so that no track runs
     dead straight or keeps its width."""
     from . import people
@@ -166,6 +176,8 @@ def trample(w, h):
             runs.append([f])
     for run in runs:
         rad, wt = run[0][-2:]
+        if not beaten and is_beaten(run[0]):
+            continue
         k = 0.0 if run[0] in own else 1.0
         P = np.array([f[1:3] for f in run] + ([run[-1][3:5]] if run[0][0] == 'line' else []), float)
         i0, i1 = np.searchsorted(xs, (P[:, 0].min() - rad * 2, P[:, 0].max() + rad * 2))
@@ -200,6 +212,113 @@ def trample(w, h):
             rad = rad * (0.76 + 0.42 * wide[box])
         acc[j0:j1, i0:i1] = 1 - (1 - acc[j0:j1, i0:i1]) * (1 - np.clip(wt * np.clip(1.5 - near / rad, 0, 1), 0, 1))
     return blur(acc, 0.35 / RES)
+
+
+def is_beaten(f):
+    """Is this length of FOOTFALL part of a road that very many have gone, inside the fine map?"""
+    return f[0] == 'line' and f[-1] >= 0.66 and f[-2] > 0.5 and SX0 + 6 < min(f[1], f[3]) and max(f[1], f[3]) < SX1 - 6 and SY0 + 6 < min(f[2], f[4]) and max(f[2], f[4]) < SY1 - 6
+
+
+def walkers(seed=1645):
+    """Every step taken on the roads of the courts by the evening: rows of (x, y, heading, how deep).  Hardly anybody breaks his own way through the snow:
+    they go in the steps of those before them, in three or four lines to a road, that run beside one another, fall together and part again round snow
+    that nobody has touched; and a few go beside them, each by himself.  (Painted as one band, soft at both edges, a road was a smear on the court.)"""
+    from . import people, tracks
+    from .core import rng
+    r = rng(seed)
+    out = []
+    own = set(people.WALKED)
+    runs, last = [], None
+    for f in people.FOOTFALL:
+        if not is_beaten(f) or f in own:
+            last = None
+            continue
+        if last is not None and last[3:5] == f[1:3] and last[5:] == f[5:]:
+            runs[-1][0].append(f[3:5])
+        else:
+            runs.append(([f[1:3], f[3:5]], f[5], f[6]))
+        last = f
+    for P, hw, w in runs:
+        P = np.array(P, float)
+        L = float(np.hypot(*np.diff(P, axis=0).T).sum())
+        if L < 1.0:
+            continue
+        # (all in one line it was a crack in the plaster, seen from the air: half of them keep to three or four beaten lines, the other half go
+        # where the snow is still whole between these)
+        n = int(np.clip(round(1.8 + 1.9 * hw + r.uniform(-0.5, 0.5)), 3, 8))                     # lines
+        at = (np.linspace(-0.95, 0.95, n) + r.normal(0, 0.1, n)) * hw
+        share = r.dirichlet(np.full(n, 9.0))
+        many = float(np.clip(w * hw * 24.0, 12, 80))
+        for j in range(n):
+            q = [(2 * math.pi / r.uniform(16.0, 36.0), r.uniform(0, 6.28), 0.1 * hw), (2 * math.pi / r.uniform(36.0, 100.0), r.uniform(0, 6.28), 0.34 * hw)]
+
+            def line(s, q=q, c=at[j]):
+                k = np.clip(np.minimum(s, L - s) / 9.0, 0.3, 1.0)                                   # (they draw together at the gate and at the steps)
+                return k * (c + sum(a * np.sin(f_ * s + p) for f_, p, a in q))
+            for _ in range(max(2, int(round(share[j] * many)))):
+                d, ph = r.normal(0, 0.16), r.uniform(0, 6.28)
+                Q = tracks.along(P, lambda s, d=d, ph=ph: line(s) + d + 0.07 * np.sin(0.5 * s + ph), r, step=r.uniform(0.5, 0.62), amp=0.03, back=r.random() < 0.45)
+                if len(Q) > 40 and r.random() < 0.4:                                                # (who came in from the side, or left the road)
+                    a, b = np.sort(r.integers(0, len(Q), 2))
+                    Q = Q[a:b] if b - a > 20 else Q
+                out.append(Q)
+        for _ in range(int(round(0.9 * many))):
+            q = [(2 * math.pi / r.uniform(25.0, 80.0), r.uniform(0, 6.28), 0.3 * hw)]
+            c = float(np.clip(r.normal(0, 0.62), -1.5, 1.5)) * hw
+            Q = tracks.along(P, lambda s, q=q, c=c: np.clip(np.minimum(s, L - s) / 9.0, 0.3, 1.0) * (c + sum(a * np.sin(f_ * s + p) for f_, p, a in q)), r,
+                             step=r.uniform(0.5, 0.62), amp=0.1, back=r.random() < 0.45)
+            if len(Q) > 40 and r.random() < 0.5:
+                a, b = np.sort(r.integers(0, len(Q), 2))
+                Q = Q[a:b] if b - a > 20 else Q
+            out.append(Q)
+    if not out:
+        return np.zeros((0, 4))
+    P = np.concatenate(out)
+    P[:, :2] += 0.4 * (wander(P[:, :2]) - P[:, :2])                       # (looked along from the air, every wriggle of a line is drawn out threefold)
+    return P
+
+
+def steps(B):
+    """The fine map of the trodden ground: B, the coarse one without the roads (trample(beaten=False)), and every single step on the roads pressed into it."""
+    from PIL import Image
+    t_ = __import__('time').time()
+    W, H = int(round((SX1 - SX0) / SRES)), int(round((SY1 - SY0) / SRES))
+    P = walkers()
+    out = np.zeros((H, W), np.uint8)
+    px, py = (P[:, 0] - SX0) / SRES - 0.5, (P[:, 1] - SY0) / SRES - 0.5
+    ca, sa = np.cos(P[:, 2]), np.sin(P[:, 2])
+    i0, j0 = np.floor(px).astype(int), np.floor(py).astype(int)
+    xc, yc = (SX0 + (np.arange(W) + 0.5) * SRES - X0) / RES - 0.5, (SY0 + (np.arange(H) + 0.5) * SRES - Y0) / RES - 0.5
+    iu = np.clip(np.floor(xc).astype(int), 0, B.shape[1] - 2)
+    fu = np.clip(xc - iu, 0, 1).astype(np.float32)[None, :]
+    BLOCK, M = 1500, 12
+    for a in range(0, H, BLOCK):                                    # (a strip at a time: the whole of it in floats would take what memory the build has left)
+        lo, hi = a - M, min(a + BLOCK, H) + M
+        h = hi - lo
+        q = np.flatnonzero((j0 >= lo + 2) & (j0 < hi - 3) & (i0 > 3) & (i0 < W - 4))
+        acc = np.zeros(h * W, np.float32)
+        for dj in range(-2, 4):
+            for di in range(-2, 4):
+                x, y = (i0[q] + di - px[q]) * SRES, (j0[q] + dj - py[q]) * SRES
+                u, v = x * ca[q] + y * sa[q], -x * sa[q] + y * ca[q]                              # (across the sole and along it)
+                c = np.clip(0.5 - (np.hypot(u / 0.055, v / 0.148) - 1.0) * 0.055 / SRES, 0, 1)
+                k = c > 0
+                acc += np.bincount((j0[q][k] + dj - lo) * W + i0[q][k] + di, np.log1p(-0.6 * c[k] * np.clip(P[q][k, 3], 0.4, 1.0)), minlength=h * W).astype(np.float32)
+        S = 1.0 - np.exp(acc.reshape(h, W))
+        S = 0.66 * S + 0.62 * blur(S, 1.4)
+        S = S[M:h - M]
+        jv = np.clip(np.floor(yc[a:a + BLOCK]).astype(int), 0, B.shape[0] - 2)
+        fv = np.clip(yc[a:a + BLOCK] - jv, 0, 1).astype(np.float32)[:, None]
+        base = (B[jv][:, iu] * (1 - fu) + B[jv][:, iu + 1] * fu) * (1 - fv) + (B[jv + 1][:, iu] * (1 - fu) + B[jv + 1][:, iu + 1] * fu) * fv
+        out[a:a + BLOCK] = np.clip((1 - (1 - np.clip(S, 0, 0.96)) * (1 - np.clip(base, 0, 1))) * 255 + 0.5, 0, 255).astype(np.uint8)
+    p = path(STEPS)
+    Image.MAX_IMAGE_PIXELS = None
+    Image.fromarray(out[::-1]).save(p, compress_level=1)
+    old = bpy.data.images.get(STEPS)
+    if old is not None:
+        old.reload()
+    print(f'[snowmap] {len(P)} steps on the roads of the courts, {W}x{H} in {__import__("time").time() - t_:.1f}s')
+    return p
 
 
 def melted(R, G):
@@ -450,6 +569,7 @@ def bake(spp=4, sun_el=30.0):
         traceback.print_exc()
         print('[snowmap] boot prints failed:', e)
     p = store(*melted(R, G), B)
+    steps(trample(w, h, beaten=False))
     for raw in raws:
         try:
             os.remove(raw)

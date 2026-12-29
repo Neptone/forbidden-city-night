@@ -868,6 +868,22 @@ def guards(C, name, P, yaw, seed=21):
     _place(C, name, [(figures.guard(int(r.random() < 0.62 or q[2] > 5.0)), *q, float(a) + r.normal(0, 0.16), int(r.random() < 0.35)) for q, a in zip(P, yaw)], r)
 
 
+def from_below(C, L, name, P, power=14.0):
+    """What the lit floor and the wall opposite throw back, on the few guards the camera comes close to: P = [(x, y, z, yaw)].  A broad, weak lamp breast
+    high, a step and a half before each man, that nobody but people can see.  (Every lantern hangs above them: under the rim of a helmet a face was a black
+    hole; from knee height it was the skirts that shone.)"""
+    from . import dressing
+    for i, (x, y, z, t) in enumerate(P):
+        lt = bpy.data.lights.new(f'{name}_{i}_own', 'POINT')
+        lt.energy, lt.color, lt['deep'] = power, (1.0, 0.62, 0.31), True
+        lt.shadow_soft_size = 0.3
+        dressing.unmet(lt)
+        o = bpy.data.objects.new(lt.name, lt)
+        L.objects.link(o)
+        o.location = (x + 1.3 * math.sin(t), y - 1.3 * math.cos(t), z + 1.35)
+        o.light_linking.receiver_collection = C
+
+
 def lamplighters(posts, r):
     """From the swept way out to every lamp mast, and to each guard who stands in the snow beside it: one line of steps, there and
     back, and a trodden place at the foot."""
@@ -1346,6 +1362,7 @@ def populate(root, Y):
         G.append((x, y, z))
         Gy.append(t)
     guards(C, 'Guards', G, Gy)
+    from_below(C, L, 'Guards_porch', [(-5.5, -120.9, 8.13, -1.27), (9.4, -121.8, 8.13, -0.62)])
     lamplighters(way + [(-7.9, -156.4), (7.7, -156.0)], rng(507))
     # a few officials still on their way down from the 午門 to the lantern mountain, some of them walking
     from .shots import shot_frames

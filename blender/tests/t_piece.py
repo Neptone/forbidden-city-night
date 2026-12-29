@@ -18,7 +18,7 @@ tex.build_all()
 mats.reset()
 C = core.coll('Test')
 mb = core.MB()
-core.boxz(mb, -300, -900, -0.1, 300, -300, 0.0)
+core.boxz(mb, -300, -900, -0.1, 300, float(kw.get('north', -300)), 0.0)
 mb.obj('ground', [mats.mat('pave')], C)
 if piece == 'aoshan':
     from fc import aoshan
@@ -96,6 +96,7 @@ if piece == 'prints':                         # a walking party and the boot pri
                         ('line', 57.0, -470.0, 63.0, -410.0, 0.6, 0.52), ('line', 45.0, -470.0, 38.0, -410.0, 1.3, 0.68)]      # and two beaten tracks
     sh = (int((sm.Y1 - sm.Y0) / sm.RES), int((sm.X1 - sm.X0) / sm.RES))
     sm.store(np.full(sh, 0.6, np.float32), np.ones(sh, np.float32), sm.trample(sh[1], sh[0]))
+    sm.steps(sm.trample(sh[1], sh[0], beaten=False))
     tracks.place(np.zeros(sh, np.float32), np.ones(sh, np.float32))
     if 'lamp' in kw:                          # a low warm light from behind the camera, as from the lantern mountain
         lt = bpy.data.lights.new('l', 'POINT'); lt.energy = float(kw['lamp']); lt.color = (1.0, 0.5, 0.2); lt.shadow_soft_size = 2.5
@@ -113,6 +114,7 @@ if piece == 'ways':                           # all the ways trodden across the 
     people.FOOTFALL += ming.footpaths()
     sh = (int((sm.Y1 - sm.Y0) / sm.RES), int((sm.X1 - sm.X0) / sm.RES))
     sm.store(np.full(sh, 0.6, np.float32), np.ones(sh, np.float32), sm.trample(sh[1], sh[0]))
+    sm.steps(sm.trample(sh[1], sh[0], beaten=False))
     tracks.place(np.zeros(sh, np.float32), np.ones(sh, np.float32))
 if piece == 'bank':                           # the shovelled banks along a swept way
     from fc import banks
@@ -232,6 +234,7 @@ if piece == 'brazier':
         people._place(men_, 'Men', people.round_fire(-1.5, -630, r_, people.WARMING), r_)
         sh = (int((sm.Y1 - sm.Y0) / sm.RES), int((sm.X1 - sm.X0) / sm.RES))
         sm.store(*sm.melted(np.full(sh, 0.6, np.float32), np.ones(sh, np.float32)), sm.trample(sh[1], sh[0]))
+        sm.steps(sm.trample(sh[1], sh[0], beaten=False))
     if 'racks' in kw:
         dressing.racks('R', [(-6.5, -621, 0)], [0.0], C, w=7.0, h=6.0, n=4)
 if piece == 'plume':                          # chimney smoke over a few dark houses in the snow, as the film sees it from the air
@@ -253,11 +256,18 @@ if piece == 'offices':                        # the ministries with their trees,
     for v_ in range(3):
         k_ = np.arange(len(q_)) % 3 == v_
         core.instance(f'Off_trees_{v_}', city.proto_tree_lite(v_), q_[k_], core.quat_z(r_.uniform(0, 6.28, k_.sum())), r_.uniform(0.9, 1.6, k_.sum()) ** 1.7, C)
-    dressing.trees('Off_green', np.array(G_['green'], float).reshape(-1, 3), 'juniper', C, seed=5, scale=(0.6, 1.0), variants=2)
+    gr_ = np.array(G_['green'], float).reshape(-1, 3)
+    dressing.trees('Off_green', gr_[1::2], 'cypress', C, seed=83, scale=(0.6, 1.1))
+    dressing.trees('Off_old', gr_[::2], 'ancient', C, seed=84, scale=(0.62, 0.95))
 if piece == 'trees':
-    dressing.trees('T_cyp', [(-7, -622, 0), (9, -617, 0)], 'cypress', C, seed=3, scale=(0.8, 0.8), variants=2)
-    dressing.trees('T_pine', [(1, -608, 0), (-15, -604, 0)], 'pine', C, seed=4, scale=(0.8, 0.8), variants=2)
-    dressing.trees('T_jun', [(-3, -612, 0), (13, -608, 0)], 'juniper', C, seed=5, scale=(0.8, 0.8), variants=2)
+    if 'old' not in kw:
+        dressing.trees('T_cyp', [(-7, -622, 0), (9, -617, 0)], 'cypress', C, seed=3, scale=(0.8, 0.8), variants=2)
+        dressing.trees('T_pine', [(1, -608, 0), (-15, -604, 0)], 'pine', C, seed=4, scale=(0.8, 0.8), variants=2)
+    if 'old' in kw:                           # (old=1: the garden's ancient cypresses, all three of them)
+        for j_, (x_, y_) in enumerate(((-6.5, -612.0), (1.5, -614.0), (10.0, -612.0))):
+            core.instance(f'T_old_{j_}', dressing.proto_ancient(j_), [(x_, y_, 0.0)], core.quat_z(np.array([0.6 * j_])), np.array([0.9]), C)
+    else:
+        dressing.trees('T_jun', [(-3, -612, 0), (13, -608, 0)], 'juniper', C, seed=5, scale=(0.8, 0.8), variants=2)
     for x, y in ((-3, -628), (5, -626)):
         lt = bpy.data.lights.new('l', 'POINT'); lt.energy = 250; lt.color = (1, 0.45, 0.2); lt.shadow_soft_size = 0.1
         o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (x, y, 2.6)
@@ -379,7 +389,9 @@ if piece == 'porch':                          # the front of the 皇極殿 as sh
     y_ = site.Y['huangji']
     dk_ = core.MB(); core.boxz(dk_, -60, y_ - 40, 8.0, 60, y_ + 40, 8.13); dk_.obj('deck', [mats.mat('pave')], C)
     dressing.lamp_posts('Santai', [(-7.4, y_ - 20.9, 8.13), (7.4, y_ - 20.9, 8.13)], [math.pi / 2, -math.pi / 2], C, seed=74, scale=0.8)
-    people.guards(C, 'Guards', [(-5.6, -120.7, 8.13), (8.1, -121.3, 8.13)], [-0.95, 0.35])
+    G_ = core.coll('Porch_guards', C)
+    people.guards(G_, 'Guards', [(-5.5, -120.9, 8.13), (9.4, -121.8, 8.13)], [-1.27, -0.62])
+    people.from_below(G_, C, 'Guards_porch', [(-5.5, -120.9, 8.13, -1.27), (9.4, -121.8, 8.13, -0.62)], power=float(kw.get('below', 10.0)))
 if piece == 'roof':                           # a roof on its own, its eave at z 0: kind=wudian|xieshan|skirt|zanjian
     from fc import roof
     rb = core.MB()
