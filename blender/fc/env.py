@@ -264,7 +264,8 @@ def render_settings(engine='CYCLES', res=(1920, 1080), samples=64, pct=100, fps=
 
 
 def moon_group():
-    """Shader group: the way to the moon, for what scatters its light instead of having sides (keyed per shot by shots.bake_sky)."""
+    """Shader group: the way to the moon and how strongly it shines, for what scatters its light instead of having sides
+    (keyed per shot by shots.bake_sky).  Outputs: Moon, Power (see sheet_light)."""
     g = bpy.data.node_groups.get('FC_Moon')
     if not g:
         g = bpy.data.node_groups.new('FC_Moon', 'ShaderNodeTree')
@@ -272,13 +273,28 @@ def moon_group():
         g.interface.new_socket('Moon', in_out='OUTPUT', socket_type='NodeSocketVector')
         way = g.nodes.new('ShaderNodeCombineXYZ')
         way.name = 'way'
+        for s, v in zip(way.inputs, moon_dir()):
+            s.default_value = v
         g.links.new(way.outputs[0], g.nodes.new('NodeGroupOutput').inputs[0])
-        set_moon(moon_dir())
+    if not g.nodes.get('power'):                                          # (a scene saved by an older version has none)
+        g.interface.new_socket('Power', in_out='OUTPUT', socket_type='NodeSocketFloat')
+        power = g.nodes.new('ShaderNodeValue')
+        power.name = 'power'
+        power.outputs[0].default_value = sheet_light(0.5, 0.27)
+        g.links.new(power.outputs[0], next(n for n in g.nodes if n.type == 'GROUP_OUTPUT').inputs[1])
     return g
 
 
-def set_moon(md, frame=None):
-    for s, v in zip(moon_group().nodes['way'].inputs, md):
+def sheet_light(moon, sky, fill=1.0):
+    """How bright a white sheet is that is turned full to the moon, under a sky of this strength."""
+    return 0.236 * moon + 0.034 * sky * fill
+
+
+def set_moon(md, frame=None, power=None):
+    """power: see sheet_light"""
+    nodes = moon_group().nodes
+    at = list(zip(nodes['way'].inputs, md)) + ([(nodes['power'].outputs[0], power)] if power is not None else [])
+    for s, v in at:
         s.default_value = v
         if frame is not None:
             s.keyframe_insert('default_value', frame=frame)

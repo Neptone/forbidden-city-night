@@ -131,6 +131,7 @@ def bake_sky():
     mists = [(n, float(n['mist_fog'][0])) for n in comp.nodes if n.get('mist_fog') is not None] if comp else []
     opens = [(n, tuple(n['snow_open'])) for n in comp.nodes if n.get('snow_open') is not None] if comp else []
     fulls = [n for n in comp.nodes if n.get('snow_full')] if comp else []
+    sky0 = opens[0][1][1] if opens else 0.27
     h0 = {k: s.default_value for k, s in hn.items()}
     e0 = sc.view_settings.exposure
     for (name, f, n) in shot_frames():
@@ -138,7 +139,7 @@ def bake_sky():
         md = env.moon_dir(az, el)
         moon.rotation_euler = md.to_track_quat('Z', 'Y').to_euler()
         moon.keyframe_insert('rotation_euler', frame=f)
-        env.set_moon(md, f)
+        env.set_moon(md, f, power=env.sheet_light(base * gain, sky0 * dome, fill))
         moon.data.energy = base * gain
         moon.data.keyframe_insert('energy', frame=f)
         if disc:

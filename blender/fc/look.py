@@ -61,7 +61,7 @@ def apply(**over):
         moon, _ = env.moon(energy=P['moon'], az=P['moon_az'], el=P['moon_el'])
     md = env.moon_dir(P['moon_az'], P['moon_el'])
     moon.rotation_euler = md.to_track_quat('Z', 'Y').to_euler()
-    env.set_moon(md)
+    env.set_moon(md, power=env.sheet_light(P['moon'], P['sky'], P['fill']))
     disc = bpy.data.objects.get('MoonDisc')
     if disc:
         disc.location = md * disc.location.length

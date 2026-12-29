@@ -1953,25 +1953,26 @@ def _smoke_line(b, u, t, tear=(0.12, 0.4, 0.48, 0.72), grow=0.16, die=1.15, most
     return b.math('MULTIPLY', dens, b.math('SUBTRACT', 1.0, b.geom('Backfacing'))), roll
 
 
+SMOKE_LIT = (1.0, 1.12, 1.36)          # moonlit smoke as an eye used to the lanterns sees it (the grade leaves it alone: it counts as a thing that shines by itself)
+
+
 def _smoke_out(b, dens, roll, fire=None, shade=((0.22, 0.225, 0.235), (0.48, 0.485, 0.5))):
     """Close a smoke material.  Smoke scatters light whichever way it comes and has no dark side: a sheet turned full to the moon,
-    wherever that stands, lit both by what falls on it and by what comes through (Cycles gives a sheet turned away from its own
-    wall only one of the two).  fire: how much of a fire's glow it holds."""
+    wherever that stands, lit both by what falls on it and by what comes through.  That light is worked out here and given off,
+    not gathered: what scatters some light and lets the rest pass is one or the other by chance in every sample a path tracer
+    takes, and with three samples to a point the smoke stood sprinkled with dark specks before the sky, others in every frame.
+    fire: how much of a fire's glow it holds."""
     tone = b.maprange(roll, 0.3, 0.72, 0.0, 1.0)
-    col = b.mixc(tone, *shade)
-    moon = b.n('ShaderNodeGroup', props={'node_tree': env.moon_group()}).outputs[0]
-    mx = b.n('ShaderNodeAddShader')
-    for k, (typ, g) in enumerate((('ShaderNodeBsdfDiffuse', 1.0), ('ShaderNodeBsdfTranslucent', -1.0))):
-        sheet = b.n(typ, Color=col)
-        b.set(sheet.inputs['Normal'], b.vmath('MULTIPLY', moon, (g, g, g)))
-        b.link(sheet.outputs[0], mx.inputs[k])
+    power = b.n('ShaderNodeGroup', props={'node_tree': env.moon_group()}).outputs['Power']
+    lit = b.n('ShaderNodeEmission', Color=b.mixc(1.0, b.mixc(tone, *shade), SMOKE_LIT, 'MULTIPLY'))
+    b.set(lit.inputs['Strength'], power)
+    mx = lit
     if fire is not None:
         glow = b.n('ShaderNodeEmission', Color=(1.0, 0.4, 0.09, 1.0))
         b.set(glow.inputs['Strength'], fire)
-        both = b.n('ShaderNodeAddShader')
-        b.link(mx.outputs[0], both.inputs[0])
-        b.link(glow.outputs[0], both.inputs[1])
-        mx = both
+        mx = b.n('ShaderNodeAddShader')
+        b.link(lit.outputs[0], mx.inputs[0])
+        b.link(glow.outputs[0], mx.inputs[1])
     out = b.n('ShaderNodeMixShader')
     b.link(env.veil(b, dens), out.inputs[0])
     b.link(b.n('ShaderNodeBsdfTransparent', Color=(1, 1, 1, 1)).outputs[0], out.inputs[1])
@@ -1980,12 +1981,13 @@ def _smoke_out(b, dens, roll, fire=None, shade=((0.22, 0.225, 0.235), (0.48, 0.4
 
 
 def m_brazier_smoke(name):
-    """Thin charcoal smoke: a grey breath well above the fire, soon torn and gone (lit close over the flames it hung there as a rag)."""
+    """Thin charcoal smoke: a grey breath above the fire, soon torn and gone, with a glimmer of the coals in its foot (lit close
+    over the flames it hung there as a rag)."""
     m = mats.new_mat(name)
     b = mats.NB(m.node_tree)
     uv = b.sep(b.coord('UV'))
-    dens, roll = _smoke_line(b, uv[0], uv[1], tear=(0.38, 0.5, 0.7, 0.86), grow=0.4, die=1.2, most=0.2)
-    _smoke_out(b, dens, roll)
+    dens, roll = _smoke_line(b, uv[0], uv[1], tear=(0.26, 0.4, 0.74, 0.94), grow=0.3, die=1.2, most=0.3)
+    _smoke_out(b, dens, roll, fire=b.math('MULTIPLY', b.math('POWER', b.maprange(uv[1], 0.05, 0.6, 1.0, 0.0), 2.0), 0.09), shade=((0.36, 0.365, 0.375), (0.62, 0.625, 0.64)))
     m.blend_method = 'BLEND'
     return m
 
