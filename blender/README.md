@@ -180,7 +180,7 @@ The 4K master is therefore a GPU job. This repository includes everything needed
 | `fc/aoshan.py` | The lantern mountain |
 | `fc/snowmap.py` | Sun, shelter and footfall maps that shape the snow, and its drifts |
 | `fc/banks.py` | Shovelled snow banks and loose lumps along the swept ways |
-| `fc/tracks.py` | Boot prints as real hollows in the snow, appearing as people walk |
+| `fc/tracks.py` | Boot prints as real hollows in the loose snow, appearing as people walk (on beaten roads the ground is printed: `trodden_texture` in `fc/tex.py`, `_footprints` in `fc/mats.py`) |
 | `fc/ornament.py` | Glazed roof ornaments sculpted in relief: ridge dragons, roof beasts, corner dragon heads |
 | `fc/sculpt.py` | Sculpture from blended solids: the guardian lions and the snow that lies on them |
 | `fc/dragon.py` | The five-clawed dragon, clouds and pearl, drawn for beams, doors and slabs |

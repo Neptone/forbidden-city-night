@@ -40,6 +40,18 @@ def save(arr, name, mode='RGB'):
     return p(name)
 
 
+def save16(arr, name):
+    """Three channels of 16 bits (0..1), which PIL cannot write."""
+    a = np.round(np.clip(arr, 0, 1) * 65535.0).astype('>u2')
+    h, w, _ = a.shape
+    rows = np.concatenate([np.zeros((h, 1), np.uint8), a.reshape(h, -1).view(np.uint8).reshape(h, -1)], 1)
+    piece = lambda kind, data: len(data).to_bytes(4, 'big') + kind + data + zlib.crc32(kind + data).to_bytes(4, 'big')
+    with open(p(name), 'wb') as fh:
+        fh.write(b'\x89PNG\r\n\x1a\n' + piece(b'IHDR', w.to_bytes(4, 'big') + h.to_bytes(4, 'big') + bytes((16, 2, 0, 0, 0)))
+                 + piece(b'IDAT', zlib.compress(rows.tobytes(), 3)) + piece(b'IEND', b''))
+    return p(name)
+
+
 def sstep(e0, e1, x):
     t = np.clip((x - e0) / (e1 - e0), 0, 1)
     return t * t * (3 - 2 * t)
@@ -1288,16 +1300,20 @@ def shaft_relief(W=1040, H=2140, seed=9):
     return _wound(W, H, seed, path, 0.0235, 1.12, cl, copies=(2, 1, 0, -1), legs=((0.27, -1, 0.1), (0.36, 1, 0.7), (0.66, 1, 0.15), (0.75, -1, 0.8)))
 
 
+TREAD_STAGES = (0.27, 0.58, 1.0)        # the shares of all its prints that are there at the three stages of the trodden snow
+
+
 def trodden_texture(S=2048, side=5.12, seed=6):
     """Snow that many have walked on: a square of `side` metres that repeats, every print of a boot pressed into it one after the other - a flat
-    sole with a deeper heel, what it squeezed out standing round it as a low, broken rim.  Red: how high it lies (0.75: untouched, 0 the hardest
-    pressed); green: the pits alone, 1 at the bottom of the walls, where no light comes; blue: when a print appears.  The first ones were stamped
-    last, on top: at any degree of trampling w the prints with blue < w lie there whole, with nothing cut out of them by those that do not show."""
+    sole with a deeper heel, what it squeezed out standing round it as a low, broken rim.  Drawn at three stages (TREAD_STAGES: the prints of a
+    few, of many, of a whole evening), each stage with every print of the one before it, on top; between two of them the shader goes over from the
+    one picture to the other.  (With one picture and a mark on each print, when it appears, those that showed were cut off hard at those that did
+    not yet: thin black outlines all along the edge of a road.)
+    Returns how high it lies at each stage (S, S, 3; 0.8: untouched, one unit = 8 cm), and the pits alone (S, S, 3), 1 where they are darkest."""
     px = side / S
     rg = np.random.default_rng(seed)
     n1, n2 = fbm(S, S, seed, 4, 24), fbm(S, S, seed + 1, 4, 90)
     n1, n2 = (n1 - n1.mean()) / n1.std(), (n2 - n2.mean()) / n2.std()
-    H, pit, when = 0.03 * n1 + 0.02 * n2, np.zeros((S, S)), np.ones((S, S))
     steps = []
     for _ in range(120):                                                             # people crossing it, most of them along the way
         a = rg.normal(0.0, 0.3) + math.pi * rg.integers(0, 2) if rg.random() < 0.72 else rg.uniform(0, 2 * math.pi)
@@ -1310,31 +1326,40 @@ def trodden_texture(S=2048, side=5.12, seed=6):
     rg.shuffle(steps)
     R = int(0.24 / px)
     j, i = np.mgrid[-R:R + 1, -R:R + 1]
-    for n, (x, y, a) in enumerate(steps):
-        size = rg.uniform(0.92, 1.08)
-        u, v = i * px / size, j * px / size
-        c, s = math.cos(a), math.sin(a)
-        w, l = u * c - v * s, u * s + v * c                                           # across the sole, along it (toe +)
-        J, I_ = (j + int(y / px)) % S, (i + int(x / px)) % S
-        rough = 0.006 * n2[J, I_]
-        half = np.interp(l, [-0.14, -0.1, -0.03, 0.05, 0.1, 0.145], [0.03, 0.037, 0.032, 0.047, 0.043, 0.018])
-        d = np.maximum(np.abs(w + 0.006 * np.sin(l * 14.0)) - half, np.abs(l) - 0.14)     # how far out of the sole (m)
-        d = np.maximum(d, np.hypot(np.maximum(np.abs(w) - half + 0.022, 0), np.maximum(np.abs(l) - 0.118, 0)) - 0.022) + rough
-        old = H[J, I_]
-        floor = max(float(old[d < 0].mean()) - rg.uniform(0.3, 0.55), -0.75)
-        sole = floor + 0.05 * np.cos(l * 95.0) * (np.abs(l) < 0.12) * 0.35 - 0.09 * (l < -0.045) + 0.12 * rg.uniform(-1, 1) * w / 0.05 + 0.03 * n2[J, I_]
-        k = sstep(0.004, -0.007, d)                                                    # (its walls: steep, half a finger's breadth)
-        rim = np.exp(-np.maximum(d, 0) / 0.011) * sstep(-0.004, 0.004, d) * np.clip(0.55 + 0.5 * n1[J, I_] + 0.4 * n2[J, I_], 0, 1.6) * rg.uniform(0.1, 0.24)
-        on = d < 0.034
-        H[J, I_] = np.where(on, np.where(d < 0.004, old * (1 - k) + sole * k, old) + rim, old)
-        foot = np.exp(-np.maximum(-d, 0) / 0.024) * sstep(0.004, -0.008, d)            # dark along the foot of its walls (a softer dark than a line: that was a drawing in ink)
-        pit[J, I_] = np.where(on, np.clip(pit[J, I_] * (1 - k) + (0.3 + 0.36 * foot) * k * min(1.0, 0.5 + 0.8 * abs(floor)), 0, 1), pit[J, I_])
-        t = 1.0 - (n + rg.uniform(0, 1)) / len(steps)
-        when[J, I_] = np.where(d < 0.022, t, when[J, I_])
     # (snow is soft and light goes through it: with every edge as sharp as it was cut, beside a fire the ground was cracked mud)
     f2 = np.fft.fftfreq(S)[:, None] ** 2 + np.fft.rfftfreq(S)[None, :] ** 2
     soft = lambda a, m: np.fft.irfft2(np.fft.rfft2(a) * np.exp(-2 * (math.pi * m / px) ** 2 * f2), (S, S))
-    return np.stack([np.clip(0.75 + soft(H, 0.0065), 0, 1), np.clip(soft(pit, 0.009), 0, 1), np.clip(when, 0, 1)], -1) * 255.0
+    high, pits = [], []
+    # (how dark their floors are: single prints in white snow are dark all over, or they are taken for loaves lying on it; where step lies on step
+    # the snow between them is gone, and only the foot of a wall is dark; there they are shallower too, and their edges rubbed down by those who
+    # came after)
+    for share, shade, at_foot, uneven, worn in zip(TREAD_STAGES, (0.86, 0.6, 0.24), (0.3, 0.32, 0.26), (1.0, 1.0, 0.62), (0.007, 0.0075, 0.0105)):
+        H, pit = 0.002 * n1 + 0.0012 * n2, np.zeros((S, S))
+        for n in range(int(round(len(steps) * (1.0 - share))), len(steps)):
+            x, y, a = steps[n]
+            rp = np.random.default_rng((seed, n))                                     # (the same foot at every stage)
+            size, press, slant, squeezed, low = rp.uniform(0.92, 1.08), rp.uniform(0.03, 0.052), rp.uniform(-1, 1), rp.uniform(0.004, 0.011), rp.uniform(-0.054, -0.032)
+            u, v = i * px / size, j * px / size
+            c, s = math.cos(a), math.sin(a)
+            w, l = u * c - v * s, u * s + v * c                                       # across the sole, along it (toe +)
+            J, I_ = (j + int(y / px)) % S, (i + int(x / px)) % S
+            rough = 0.006 * n2[J, I_]
+            half = np.interp(l, [-0.14, -0.1, -0.03, 0.05, 0.1, 0.145], [0.03, 0.037, 0.032, 0.047, 0.043, 0.018])
+            d = np.maximum(np.abs(w + 0.006 * np.sin(l * 14.0)) - half, np.abs(l) - 0.14)     # how far out of the sole (m)
+            d = np.maximum(d, np.hypot(np.maximum(np.abs(w) - half + 0.022, 0), np.maximum(np.abs(l) - 0.118, 0)) - 0.022) + rough
+            old = H[J, I_]
+            lies = float(old[d < 0].mean())
+            floor = lies - press if lies > -0.02 else -0.043 + uneven * (low + 0.043)                               # (loose snow is kicked in again: trodden ground is never flat)
+            sole = floor + 0.001 * np.cos(l * 95.0) * (np.abs(l) < 0.12) - 0.005 * (l < -0.045) + 0.006 * slant * w / 0.05 + 0.0018 * n2[J, I_]
+            k = sstep(0.005, -0.013, d)                                                # (its walls: steep, a finger's breadth)
+            rim = np.exp(-np.maximum(d, 0) / 0.011) * sstep(-0.004, 0.004, d) * np.clip(0.55 + 0.5 * n1[J, I_] + 0.4 * n2[J, I_], 0, 1.6) * squeezed
+            on = d < 0.034
+            H[J, I_] = np.where(on, np.where(d < 0.004, old * (1 - k) + sole * k, old) + rim, old)
+            foot = np.exp(-np.maximum(-d, 0) / 0.024) * sstep(0.004, -0.008, d)        # dark along the foot of its walls (a softer dark than a line: that was a drawing in ink)
+            pit[J, I_] = np.where(on, np.clip(pit[J, I_] * (1 - k) + (shade + at_foot * foot) * k, 0, 1), pit[J, I_])
+        high.append(np.clip(0.8 + soft(H, worn) / 0.08, 0, 1))
+        pits.append(np.clip(soft(pit, 0.008), 0, 1))
+    return np.stack(high, -1), np.stack(pits, -1)
 
 
 def build_all(force=False):
@@ -1386,9 +1411,9 @@ def build_all(force=False):
     if need('xumi_rel.png'):
         save(xumi_texture(), 'xumi_rel.png')
     if need('tread.png') or need('tread_hgt.png'):
-        t = trodden_texture()
-        save(t, 'tread.png')
-        Image.fromarray(np.round(t[..., 0] / 255.0 * 65535.0).astype(np.uint16)).save(p('tread_hgt.png'))        # (its slopes in 16 bits: in 8 the flat soles came out terraced)
+        t, dark = trodden_texture()
+        save16(t, 'tread_hgt.png')                                                 # (its slopes in 16 bits: in 8 the flat soles came out terraced)
+        save(dark * 255.0, 'tread.png')
     if need('yulu_hgt.png'):
         # two slabs side by side: for long flights, and for those about as long as the ramp is wide (parts.stairs takes its half)
         slabs = [yulu_texture(), yulu_texture(H=1120, seed=9, short=True)]

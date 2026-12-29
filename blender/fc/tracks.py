@@ -21,6 +21,9 @@ from .mats import NB, new_mat
 
 NVAR = 10
 STEP = 0.55                   # metres between one boot and the next at an easy walk
+LOOSE = 0.31                 # trodden no more than this, the snow is loose, and every print in it is modelled by itself
+PIECES = False                # lay modelled pieces of churned and beaten snow over the ground.  (Since the ground itself is printed where many have
+#                               gone, mats._footprints, they lie half under it, and nothing of them shows but thin black outlines)
 BEATEN = 0.62                 # from this weight on a track is beaten: no single print can be made out down its middle
 
 
@@ -439,7 +442,7 @@ def footfall_prints(r):
         t = np.r_[0.0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]
         for _ in range(n):
             # (most of them within the way, but every third where the snow was still whole beside it)
-            off = r.normal(0, (0.55 if n > 1 else 0.2) * hw) if beaten or r.random() < 0.7 else r.normal(0, 1.5 * hw)
+            off = r.normal(0, (0.55 if n > 1 else 0.2) * hw) if not beaten and r.random() < 0.7 else r.normal(0, 1.5 * hw)
             Q = P
             if n > 2 and t[-1] > 25 and r.random() < 0.35:              # one who joined the others or left them on the way
                 a, b_ = sorted(r.uniform(0, t[-1], 2))
@@ -462,15 +465,15 @@ def footfall_prints(r):
     return P
 
 
-def place(H, G):
-    """Lay the prints on the ground: H top-surface height map (m), G open-sky map (see fc.snowmap)."""
+def place(H, G, B=None):
+    """Lay the prints on the ground: H top-surface height map (m), G open-sky map, B how much it has been trodden (see fc.snowmap)."""
     from . import people, snowmap as sm
     r = rng(23)
     A = footfall_prints(r)
     A = np.c_[A, np.full(len(A), -1e6)]
     if people.PRINTS:
-        B = np.concatenate([q if q.shape[1] == 5 else np.c_[q, np.ones(len(q))] for q in people.PRINTS])       # (x, y, yaw, frame, depth)
-        A = np.concatenate([A, B[:, [0, 1, 2, 4, 3]]])
+        own = np.concatenate([q if q.shape[1] == 5 else np.c_[q, np.ones(len(q))] for q in people.PRINTS])     # (x, y, yaw, frame, depth)
+        A = np.concatenate([A, own[:, [0, 1, 2, 4, 3]]])
     h_, w_ = H.shape
     i = np.floor((A[:, 0] - sm.X0) / sm.RES).astype(int)
     j = np.floor((A[:, 1] - sm.Y0) / sm.RES).astype(int)
@@ -478,6 +481,10 @@ def place(H, G):
     A, i, j = A[ok], i[ok], j[ok]
     level = sm._dmax(H) + sm._dmax(-H)                      # height range over 3x3 cells
     ok = (level[j, i] < 0.06) & (G[j, i] > 0.55) & (np.abs(A[:, 0]) > 4.7) & (H[j, i] > -2.0)
+    # (each stands in a low swell of snow that hides the ground about it.  In loose snow that is as it should be; on a beaten road, thousands of
+    # them one over the other covered it with grey felt: there the ground itself is printed, mats._footprints)
+    trod = sm.trample(w_, h_) if B is None else B
+    ok &= trod[j, i] < np.where(A[:, 4] > 1.0, LOOSE + 0.08, LOOSE)
     A, i, j = A[ok], i[ok], j[ok]
     z = H[j, i] - 0.001
     C = coll('Prints')
@@ -507,6 +514,8 @@ def place(H, G):
         Q, i, j = Q[ok], i[ok], j[ok]
         ok = (wide[j, i] < 0.06) & (G[j, i] > 0.6) & (np.abs(Q[:, 0]) > reach) & (H[j, i] > -2.0)
         return Q[ok], H[j[ok], i[ok]] - 0.001 + r.uniform(-0.003, 0.003, int(ok.sum()))
+    if not PIECES:
+        B, W = B[:0], W[:0]
     B, zb = lie(B, 5.5)
     var = r.integers(0, NCHURN, len(B))
     for k in range(NCHURN):

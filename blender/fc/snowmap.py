@@ -407,7 +407,7 @@ def bake(spp=4, sun_el=30.0):
         print('[snowmap] drifts failed:', e)
     try:
         from . import tracks
-        tracks.place(a[..., 2] * 100.0 - 50.0, melted(R.copy(), blur(np.clip(a[..., 1], 0, 1), 0.2 / RES))[1])
+        tracks.place(a[..., 2] * 100.0 - 50.0, melted(R.copy(), blur(np.clip(a[..., 1], 0, 1), 0.2 / RES))[1], B)
     except Exception as e:
         import traceback
         traceback.print_exc()

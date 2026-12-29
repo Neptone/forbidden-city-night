@@ -344,13 +344,14 @@ def _packed(b):
 
 
 TREAD = 5.12            # how wide the square of trodden snow is that tex.trodden_texture draws (m)
-DEEP = 0.06             # and how deep its prints are: one unit of its heights (m)
+DEEP = 0.08             # and how deep its prints are: one unit of its heights (m), of which untouched snow has 0.8
 
 
 def _footprints(b):
-    """Boot prints pressed into the trodden snow, one over the other (tex.trodden_texture).  Each shows only once the trampling at
-    that spot passes its own threshold, so the edge of a trodden patch is a scatter of single prints that crowd together toward
-    the middle, where step lies on step.  Returns (how high the snow lies there, in the picture's own units; the pits, 1 = as deep as they go; how near)."""
+    """Boot prints pressed into the trodden snow, one over the other (tex.trodden_texture).  They are drawn at three stages, and how
+    much a spot has been trampled takes it from one to the next: along the edge of a trodden patch lie the shallow prints of a few, that
+    grow deeper and crowd together toward the middle, where step lies on step.  Returns (how high the snow lies there, in the
+    picture's own units; the pits, 1 = as deep as they go; how near)."""
     if hasattr(b, '_fp'):
         return b._fp
     pos = b.geom('Position')
@@ -360,25 +361,28 @@ def _footprints(b):
     c, q = math.cos(0.61) / (TREAD * 1.07), math.sin(0.61) / (TREAD * 1.07)
     turned = b.math('GREATER_THAN', b.noise(pos, 0.3, 2, 0.5), 0.5)
     # (where a few have gone their steps are modelled one by one, tracks.footfall_prints: this is for where they lie on one another)
-    gone = b.maprange(_trample(b), 0.27, 0.68, -0.02, 1.02)
+    gone = b.maprange(_trample(b), 0.27, 0.68, 0.0, 3.0)
 
     def square(x, y):
         one = b.comb(b.math('MULTIPLY_ADD', x, 1 / TREAD, 500.0), b.math('MULTIPLY_ADD', y, 1 / TREAD, 500.0), 0.0)
         two = b.comb(b.math('ADD', b.math('MULTIPLY', x, c), b.math('MULTIPLY_ADD', y, q, 500.37)),
                      b.math('ADD', b.math('MULTIPLY', x, -q), b.math('MULTIPLY_ADD', y, c, 500.11)), 0.0)
         return b.mixc(turned, one, two)
-
-    def there(uv):
-        pic = b.sep(b.img(T('tread.png'), uv, colorspace='Non-Color', interp='Linear'))
-        return pic, b.maprange(b.math('SUBTRACT', gone, pic[2]), -0.008, 0.012, 0.0, 1.0)
-    uv = square(s[0], s[1])
-    pic, on = there(uv)
-    # (far off they are smaller than a pixel, and nothing but noise)
+    # (far off they are smaller than a pixel, and nothing but noise.  On a road beaten hard a boot goes in a little less: at half the depth the
+    # prints throw no shadow, and the road is grey felt)
     near = b.maprange(b.n('ShaderNodeCameraData').outputs['View Distance'], 34.0, 90.0, 1.0, 0.0)
-    on = b.math('MULTIPLY', on, near)
-    # (on a road beaten hard a boot goes in only half as far)
-    on = b.math('MULTIPLY', on, b.math('SUBTRACT', 1.0, b.math('MULTIPLY', _packed(b), 0.42)))
-    h = b.math('MULTIPLY', b.math('SUBTRACT', b.sep(b.img(T('tread_hgt.png'), uv, colorspace='Non-Color'))[0], 0.75), on)
+    on = b.math('MULTIPLY', near, b.math('SUBTRACT', 1.0, b.math('MULTIPLY', _packed(b), 0.12)))
+    # how much of each of the three pictures there is: they follow one another as the trampling grows
+    share = [b.math('MULTIPLY', on, b.math('MAXIMUM', b.math('SUBTRACT', 1.0, b.math('ABSOLUTE', b.math('SUBTRACT', gone, k))), 0.0)) for k in (1.0, 2.0)]
+    share.append(b.math('MULTIPLY', on, b.maprange(gone, 2.0, 3.0, 0.0, 1.0)))
+    all_ = b.math('MULTIPLY', b.math('ADD', b.math('ADD', share[0], share[1]), share[2]), 0.8)
+    share = b.comb(*share)
+
+    def high(uv, interp):
+        return b.math('SUBTRACT', b.vmath('DOT_PRODUCT', b.img(T('tread_hgt.png'), uv, colorspace='Non-Color', interp=interp), share, out=1), all_)
+    uv = square(s[0], s[1])
+    h = high(uv, 'Cubic')
+    pits = b.vmath('DOT_PRODUCT', b.img(T('tread.png'), uv, colorspace='Non-Color', interp='Linear'), share, out=1)
     # the shadow that the walls and rims throw into them: is there anything toward the moon that stands higher than its rays?
     from . import env
     md = b.sep(b.n('ShaderNodeGroup', props={'node_tree': env.moon_group()}).outputs[0])
@@ -387,13 +391,11 @@ def _footprints(b):
     ex, ey = b.math('DIVIDE', md[0], flat), b.math('DIVIDE', md[1], flat)
     dark = None
     for d in (0.02, 0.04, 0.07):
-        uv2 = square(b.math('MULTIPLY_ADD', ex, d, s[0]), b.math('MULTIPLY_ADD', ey, d, s[1]))
-        _, on2 = there(uv2)
-        h2 = b.math('MULTIPLY', b.math('SUBTRACT', b.sep(b.img(T('tread_hgt.png'), uv2, colorspace='Non-Color', interp='Linear'))[0], 0.75), on2)
+        h2 = high(square(b.math('MULTIPLY_ADD', ex, d, s[0]), b.math('MULTIPLY_ADD', ey, d, s[1])), 'Linear')
         over = b.math('SUBTRACT', b.math('MULTIPLY', b.math('SUBTRACT', h2, h), DEEP), b.math('MULTIPLY', rise, d))       # (m above the ray that meets this point)
-        k = b.maprange(over, -0.002, 0.014, 0.0, 1.0, 'SMOOTHSTEP')
+        k = b.maprange(over, -0.003, 0.017, 0.0, 1.0, 'SMOOTHSTEP')
         dark = k if dark is None else b.math('MAXIMUM', dark, k)
-    b._fp = h, b.math('MAXIMUM', b.math('MULTIPLY', pic[1], on), b.math('MULTIPLY', b.math('MULTIPLY', dark, near), 0.85)), near
+    b._fp = h, b.math('MAXIMUM', pits, b.math('MULTIPLY', b.math('MULTIPLY', dark, near), 0.75)), near
     return b._fp
 
 
@@ -479,7 +481,7 @@ def _snow_normal(b, m, nrm=None, amp=1.0, joint=None, trample=False, base=None):
         # where many have gone or stood it has also been pushed about, in low lumps a forearm wide
         many = b.maprange(_trample(b), 0.36, 0.72, 0.0, 1.0, 'SMOOTHSTEP')
         sn = b.bump(b.math('MULTIPLY', b.noise(pos, 2.6, 2, 0.5, dist=0.12), many), 0.35, 0.03, normal=sn)
-        sn = b.bump(_footprints(b)[0], 1.0, DEEP, normal=sn)
+        sn = b.bump(_footprints(b)[0], 0.55, DEEP, normal=sn)                              # (their walls are soft: at full strength each print had a white line about it)
         _packed(b)
         sn = b.bump(b.math('SUBTRACT', 1.0, b._pk_lie), 0.5, 0.055, normal=sn)              # (the slope down onto the packed snow)
     if nrm is None:
@@ -563,7 +565,7 @@ def _fresh(b, col, rough, up=(0.7, 0.9), holes=0.0, scale=0.3, joint=None, joint
         sc = b.mixc(b.math('MULTIPLY', fp, 0.75), sc, b.mixc(1.0, sc, (0.42, 0.47, 0.56), 'MULTIPLY'))
         # and packed hard by many it is a duller white, mottled with what fell from their boots
         pk = _packed(b)
-        sc = b.mixc(b.math('MULTIPLY', pk, b.maprange(churn, 0.3, 0.7, 0.1, 0.4)), sc, b.mixc(1.0, sc, (0.7, 0.7, 0.7), 'MULTIPLY'))
+        sc = b.mixc(b.math('MULTIPLY', pk, b.maprange(churn, 0.3, 0.7, 0.05, 0.4)), sc, b.mixc(1.0, sc, (0.8, 0.8, 0.8), 'MULTIPLY'))
         m = b.math('MULTIPLY', m, b.math('SUBTRACT', 1.0, b.math('MULTIPLY', b.maprange(tr, 0.9, 1.0, 0.0, 0.3),
                                                                   b.maprange(n1, 0.45, 0.6, 0.9, 0.0))))
         wet = b.maprange(b.math('ADD', trc, b.math('MULTIPLY', b.math('SUBTRACT', n1, 0.5), 0.3)), 1.1, 1.25, 0.0, 1.0)
