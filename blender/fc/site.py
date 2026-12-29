@@ -593,8 +593,8 @@ def _snow_loaf(mb, a, u, n, s0, s1, d0, d1, z, t, mat, step=0.6):
     mb.add(V, F, mat=mat, smooth=True)
 
 
-def gate_tower(C, name, x, y, rz, plat, tower, arches, plaque=None, plat_mat='wall_red', parapet=True, door_at=0.5):
-    """Platform with arched tunnels + tower hall on top. plat=(hx,hy,h)."""
+def gate_tower(C, name, x, y, rz, plat, tower, arches, plaque=None, plat_mat='wall_red', parapet=True, door_at=0.5, balcony=True):
+    """Platform with arched tunnels + tower hall on top. plat=(hx,hy,h).  balcony: a marble railing round the foot of the tower."""
     hx, hy, h = plat
     mb = MB()
     M = T(x, y, 0, rz)
@@ -610,8 +610,9 @@ def gate_tower(C, name, x, y, rz, plat, tower, arches, plaque=None, plat_mat='wa
     simple_platform(mb2, 0, 0, xs[-1] + 1.6, ys[-1] + 1.6, 0.5, 0, 1, xumi=False)
     ob = mb2.obj(name + '_tplat', M_mat(['marble', 'pave']), C)
     ob.matrix_world = T(x, y, h, rz)
-    parts.railing(name + '_balc', parts.offset_poly(parts.rect(0, 0, xs[-1] + 1.4, ys[-1] + 1.4), 0), h + 0.5, C, M=T(x, y, 0, rz), scale=0.9, snow=False,
-                  chishou=False, gaps=[(-4, 4, -100, -ys[-1] - 0.5)])
+    if balcony:
+        parts.railing(name + '_balc', parts.offset_poly(parts.rect(0, 0, xs[-1] + 1.4, ys[-1] + 1.4), 0), h + 0.5, C, M=T(x, y, 0, rz), scale=0.9, snow=False,
+                      chishou=False, gaps=[(-4, 4, -100, -ys[-1] - 0.5)])
     return hh
 
 
@@ -880,51 +881,281 @@ def south_axis(C):
     return H
 
 
-def zhengyang(C):
-    """正陽門 city gate with 箭樓 and 甕城, and the inner-city south wall."""
-    y = Y['zhengyang']
-    _world['front_gate'] = gate_tower(C, 'Zhengyang_Men', 0, y, 0.0, (50, 16, 13.0),
-               dict(bw=[4.6, 5.6, 6.0, 7.0, 6.0, 5.6, 4.6], bd=[4.6, 6.0, 4.6], ch=7.0, roof='xieshan', double=True, gallery='around',
-                    dg=(2, 0.1), dg2=(2, 0.11), ove=2.0, ove2=2.4, beasts=7, glow=0.1, doors=3, tile='g' if False else 'y'),
-               [(0, 6.0, 7.0)], plaque='zhengyang_men', plat_mat='brick_gray')
-    mb = MB()
-    # 箭樓 fortress block with arrow windows
-    yj = y - 118
-    boxz(mb, -40, yj - 14, 0, 40, yj + 14, 13.0, mat=0)
-    boxz(mb, -31, yj - 10, 13.0, 31, yj + 10, 26.0, mat=0)
-    for row in range(4):
-        for i in range(12):
-            boxz(mb, -28 + i * 5.1, yj - 10.08, 14.0 + row * 3.0, -27.0 + i * 5.1, yj - 9.9, 15.2 + row * 3.0, mat=2)
-    # 甕城 walls
-    wall_pts = [(-50, y - 16), (-70, y - 60), (-50, yj - 14), (50, yj - 14), (70, y - 60), (50, y - 16)]
-    for a, b in zip(wall_pts[:-1], wall_pts[1:]):
-        _wall_piece_gray(mb, a, b)
-    # inner-city south wall east and west
-    _wall_piece_gray(mb, (-50, y), (-3300, y), H=12.0)
-    _wall_piece_gray(mb, (50, y), (3300, y), H=12.0)
-    mb.obj('Zhengyang_misc', M_mat(['brick_gray', 'pave', 'black']), C)
-    rb = MB()
-    roofm.Roof('xieshan', 33.0, 12.0, 27.5, 1.8, scale=0.9, beasts=7).build(rb, M=T(0, yj, 0))
-    rb.obj('Jianlou_roof', roofm.roof_mats('gray'), C)
+# ───────────────────────────────────────────────────────────── 正陽門 and the city's wall
+# As surveyed: the south wall of the inner city 11.6 m high, 19.5 m thick at its foot and 15.5 m at the top; its merlons 1.9 m high and 1.5 m wide,
+# half a metre and more between them; a bastion (墩臺) every hundred and some metres.  The 甕城 of the 正陽門: 108 m from north to south, 85 m across,
+# square where it meets the wall, its two outer corners rounded; in either flank a gate under a small tower (閘樓: one eave, grey tile with a green
+# glazed border, two rows of six arrow windows) - the common people's way, the great arch under the 箭樓 being the emperor's.  Within, against the
+# wall, the chapels of 關帝 (west) and 觀音 (east).
+CITY_WALL = dict(H=11.6, hb=9.75, ht=7.75)
+WARD = dict(X=36.5, H=11.4, hb=7.5, ht=6.0, r=8.0, L=108.0)
+WARD_GATE = Y['zhengyang'] - 16.0 - 41.0                  # where its two side gates stand
+FRONT_ARROW = Y['zhengyang'] - 16.0 - WARD['L'] + 14.0    # the middle of the 箭樓
 
 
-def _wall_piece_gray(mb, a, b, H=11.0, hb=7.0, ht=5.5):
-    a, b = np.array(a, float), np.array(b, float)
-    d = b - a
-    L = np.linalg.norm(d)
-    u = d / L
-    n = np.array([u[1], -u[0]])
-    V = np.array([(*(a + n * hb), 0), (*(b + n * hb), 0), (*(b + n * ht), H), (*(a + n * ht), H),
-                  (*(a - n * hb), 0), (*(b - n * hb), 0), (*(b - n * ht), H), (*(a - n * ht), H)], float)
-    F = [(0, 1, 2, 3), (5, 4, 7, 6), (3, 2, 6, 7), (4, 0, 3, 7), (1, 5, 6, 2)]
-    UV = [(np.dot(V[i][:2] - a, u), V[i][2]) for f in F for i in f]
-    mb.add(V, F, UV=UV, mat=0)
-    o0, o1 = a + n * (ht - 0.3), b + n * (ht - 0.3)
-    parts.beam(mb, o0, o1, H, H + 1.0, 0.6, 0)
-    k = int(L / 4.5)
+def _beside(P, d):
+    """The polyline P (k, 2) moved d metres to its own right, corners mitred."""
+    P = np.asarray(P, float)
+    u = np.diff(P, axis=0)
+    u /= np.linalg.norm(u, axis=1)[:, None]
+    n = np.c_[u[:, 1], -u[:, 0]]
+    m = np.vstack([n[:1], (n[:-1] + n[1:]) / 2, n[-1:]])
+    return P + m / (m ** 2).sum(1)[:, None] * d
+
+
+def _along_edge(mb, a, b, n):
+    """(length, direction, bar): bar(s0, s1, d0, d1, z0, z1, mat) lays a block s0..s1 metres along the edge a-b (it may run any way) and d0..d1
+    metres out over it, n being outward."""
+    a, b, n = np.asarray(a, float), np.asarray(b, float), np.asarray(n, float)
+    L = float(np.linalg.norm(b - a))
+    u = (b - a) / L
+    g = 1.0 if u[0] * n[1] - u[1] * n[0] > 0 else -1.0
+    M = T(a[0], a[1], 0.0, math.atan2(u[1], u[0]))
+
+    def bar(s0, s1, d0, d1, z0, z1, m=0):
+        boxz(mb, s0, min(g * d0, g * d1), z0, s1, max(g * d0, g * d1), z1, mat=m, M=M)
+    return L, u, bar
+
+
+def _crenels(mb, a, b, n, H, r, fine=True):
+    """垛口 of brick along the edge a-b: a breast wall, merlons with a capping course, tonight's snow on each and in the gaps between them."""
+    L, u, bar = _along_edge(mb, a, b, n)
+    a, n = np.asarray(a, float), np.asarray(n, float)
+    bar(0, L, -0.72, 0.0, H, H + 0.95)
+    k = max(1, int(round(L / 2.15)))
+    p_ = L / k
     for i in range(k):
-        s0, s1 = (i + 0.2) / k * L, (i + 0.72) / k * L
-        parts.beam(mb, o0 + u * s0, o0 + u * s1, H + 1.0, H + 1.9, 0.6, 0)
+        s0, s1 = (i + 0.15) * p_, (i + 0.85) * p_
+        t = r.uniform(0.07, 0.15)
+        bar(s0, s1, -0.72, 0.0, H + 0.95, H + 1.82)
+        if fine:
+            bar(s0 - 0.04, s1 + 0.04, -0.77, 0.05, H + 1.82, H + 1.9)
+            _snow_loaf(mb, a, u, n, s0, s1, -0.74, 0.02, H + 1.9, t, 2)
+            _snow_loaf(mb, a, u, n, s1 + 0.02, s1 + 0.3 * p_ - 0.02, -0.66, -0.05, H + 0.95, t * r.uniform(0.6, 1.2), 2)
+        else:
+            bar(s0, s1, -0.72, 0.0, H + 1.82, H + 1.9 + 0.7 * t, 2)
+
+
+def _brick_parapet(mb, a, b, n, H):
+    """女牆 along the inner edge a-b: breast high, a course laid over it, the snow lying all along."""
+    L, u, bar = _along_edge(mb, a, b, n)
+    bar(0, L, -0.5, 0.0, H, H + 1.1)
+    bar(0, L, -0.56, 0.06, H + 1.1, H + 1.2)
+    _snow_loaf(mb, np.asarray(a, float), u, np.asarray(n, float), 0.0, L, -0.55, 0.05, H + 1.2, 0.17, 2, step=2.4)
+
+
+def _town_wall(mb, P, H, hb, ht, r, breaks=(), fine=lambda q: True):
+    """A city wall H high along the polyline P (its middle line), hb and ht half as thick at its foot and at its top: battlements on the right hand
+    of whoever walks along P, a parapet on the left.  breaks: stretches (metres along a straight P) where a bastion stands out and the battlements
+    go round it.  fine(point): is it near enough for modelled snow?  Slots: 0 brick, 1 paving that carries tonight's snow, 2 loose snow."""
+    P = np.asarray(P, float)
+    k = len(P)
+    rows = [np.c_[_beside(P, d), np.full(k, z)] for d, z in ((hb, 0.0), (ht, H), (-ht, H), (-hb, 0.0))]
+    for j, m in ((0, 0), (1, 1), (2, 0)):
+        mb.add(np.vstack([rows[j], rows[j + 1]]), [(i, i + 1, k + i + 1, k + i) for i in range(k - 1)], mat=m)
+    for i in (0, k - 1):
+        mb.add(np.array([q[i] for q in rows]), [(0, 1, 2, 3) if i else (3, 2, 1, 0)], mat=0)
+    for E, sg in ((rows[1][:, :2], 1.0), (rows[2][:, :2], -1.0)):
+        for i in range(k - 1):
+            a, b = E[i], E[i + 1]
+            L = float(np.linalg.norm(b - a))
+            u = (b - a) / L
+            n = sg * np.array([u[1], -u[0]])
+            cut = [(0.0, 0.0)] + sorted(breaks if sg > 0 else ()) + [(L, L)]
+            for (_, s0), (s1, _) in zip(cut[:-1], cut[1:]):
+                if s1 - s0 < 0.4:
+                    continue
+                if sg < 0:
+                    _brick_parapet(mb, a + u * s0, a + u * s1, n, H)
+                    continue
+                m = max(1, int((s1 - s0) / 60.0))         # (sixty metres at a time: the far ones carry a plain slab of snow)
+                for q0, q1 in zip(np.linspace(s0, s1, m + 1)[:-1], np.linspace(s0, s1, m + 1)[1:]):
+                    _crenels(mb, a + u * q0, a + u * q1, n, H, r, fine=fine(a + u * (q0 + q1) / 2))
+
+
+def _mound(mb, cx, ye, H, r, w=10.0, d=17.0, b=2.0, fine=True):
+    """墩臺, one of the bastions, as high as the wall whose outer edge runs at y = ye and standing d metres out to the south of it."""
+    foot = [(cx - w - b, ye), (cx - w - b, ye - d - b), (cx + w + b, ye - d - b), (cx + w + b, ye)]
+    top = [(cx - w, ye), (cx - w, ye - d), (cx + w, ye - d), (cx + w, ye)]
+    V = [(*p, 0.0) for p in foot] + [(*p, H) for p in top]
+    mb.add(V, [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6)], mat=0)
+    mb.add([(*p, H) for p in top], [(0, 1, 2, 3)], mat=1)
+    _crenels(mb, (cx - w, ye), (cx - w, ye - d + 0.72), (-1, 0), H, r, fine)
+    _crenels(mb, (cx - w, ye - d), (cx + w, ye - d), (0, -1), H, r, fine)
+    _crenels(mb, (cx + w, ye), (cx + w, ye - d + 0.72), (1, 0), H, r, fine)
+
+
+def _balcony(C, name, x, y, z, hx, hy):
+    """平座: the deck that runs round an upper storey, its edge boarded, and a red railing of posts, rails and panels (z: its floor)."""
+    mb = MB()
+    M = T(x, y, z)
+    for (o, z0, z1, m) in ((0.0, -0.18, 0.0, 0), (-0.1, -0.5, -0.18, 1), (-0.22, -1.0, -0.5, 0)):
+        boxz(mb, -hx - o, -hy - o, z0, hx + o, hy + o, z1, mat=m, M=M)
+    for (a, b) in (((-hx, -hy), (hx, -hy)), ((hx, -hy), (hx, hy)), ((hx, hy), (-hx, hy)), ((-hx, hy), (-hx, -hy))):
+        a, b = np.array(a, float), np.array(b, float)
+        L = float(np.linalg.norm(b - a))
+        u = (b - a) / L
+        Q = M @ T(a[0], a[1], 0.0, math.atan2(u[1], u[0]))
+        k = int(round(L / 1.75))
+        for i in range(k):
+            s = i * L / k
+            boxz(mb, s - 0.07, 0.03, 0.0, s + 0.07, 0.17, 1.12, mat=0, M=Q)
+            boxz(mb, s - 0.09, 0.01, 1.12, s + 0.09, 0.19, 1.2, mat=1, M=Q)
+            boxz(mb, s + 0.09, 0.085, 0.14, s + L / k - 0.09, 0.115, 0.56, mat=1, M=Q)
+        for z0, z1, w in ((0.94, 1.03, 0.05), (0.56, 0.64, 0.04), (0.06, 0.14, 0.04)):
+            boxz(mb, 0.0, 0.1 - w, z0, L, 0.1 + w, z1, mat=0, M=Q)
+    mb.obj(name, M_mat(['verm', 'paint']), C)
+
+
+def _arrow_tower(C, yj, H):
+    """箭樓: a keep of brick on the outer wall of the 甕城, four rows of arrow windows, thirteen in a row in front and four at either end (ninety-two with
+    those of the annexe behind), two eaves of grey tile with a green glazed border."""
+    mb = MB()
+    zl, zu = H + 11.6, H + 15.2                            # the wall plate under the lower eave, and under the upper
+    boxz(mb, -30.0, yj - 10.0, H, 30.0, yj + 3.4, zl + 0.4, mat=0)
+    boxz(mb, -29.0, yj - 9.2, zl, 29.0, yj + 2.6, zu + 0.6, mat=0)
+    boxz(mb, -21.0, yj + 3.0, H, 21.0, yj + 9.4, zl - 1.6, mat=0)
+    for row, z in enumerate((H + 1.5, H + 4.8, H + 8.1, zl + 1.3)):
+        o = 1.0 if row == 3 else 0.0
+        for i in range(13):
+            boxz(mb, (i - 6) * 4.4 - 0.5, yj - 10.06 + 0.8 * o, z, (i - 6) * 4.4 + 0.5, yj - 9.9 + 0.8 * o, z + 1.25, mat=2)
+        for sx in (-1, 1):
+            for i in range(4):
+                yw = yj - 8.4 + i * 3.25
+                boxz(mb, sx * (29.9 - o), yw - 0.5, z, sx * (30.06 - o), yw + 0.5, z + 1.25, mat=2)
+            if row in (0, 1):
+                for i in range(2):
+                    boxz(mb, sx * 20.9, yj + 5.0 + i * 2.6, z, sx * 21.06, yj + 5.9 + i * 2.6, z + 1.25, mat=2)
+    mb.obj('Jianlou_body', M_mat(['brick_gray', 'pave', 'black']), C)
+    yc = yj - 3.3
+    rb = MB()
+    for kind, A, B, z0, y_, kw in (('skirt', 32.4, 9.1, zl, yc, dict(skirt_t=3.1 / 9.1, slopes=(0.5, 0.58, 0.62), beasts=5)), ('xieshan', 31.6, 8.4, zu, yc, dict(beasts=7)),
+                                   ('xieshan', 23.0, 5.2, zl - 2.4, yj + 6.2, dict(beasts=3))):
+        roofm.Roof(kind, A, B, z0, 2.0, scale=0.85, **kw).build(rb, M=T(0, y_, 0))
+    rb.obj('Jianlou_roof', roofm.roof_mats('trim'), C)
+
+
+def _sluice_tower(C, name, x, y, H, side):
+    """閘樓 over a side gate of the 甕城 (side: +1 on the east): arrow windows outward, a door and two windows to the court."""
+    M = T(x, y, 0.0, side * math.pi / 2)                   # (its front, local -y, looks out: +x on the east)
+    mb = MB()
+    boxz(mb, -5.6, -2.9, H, 5.6, 2.9, H + 6.4, mat=0, M=M)
+    for z in (H + 1.5, H + 4.0):
+        for i in range(6):
+            boxz(mb, (i - 2.5) * 1.75 - 0.4, -2.96, z, (i - 2.5) * 1.75 + 0.4, -2.8, z + 1.1, mat=2, M=M)
+    boxz(mb, -0.95, 2.8, H, 0.95, 2.97, H + 2.7, mat=3, M=M)
+    for sx in (-1, 1):
+        boxz(mb, sx * 3.3 - 0.75, 2.8, H + 1.2, sx * 3.3 + 0.75, 2.96, H + 2.6, mat=3, M=M)
+    mb.obj(name, M_mat(['brick_gray', 'pave', 'black', 'verm']), C)
+    rb = MB()
+    roofm.Roof('xieshan', 7.2, 4.5, H + 6.0, 1.6, scale=0.7, beasts=3).build(rb, M=M)
+    rb.obj(name + '_roof', roofm.roof_mats('trim'), C)
+
+
+def _chapel(mb, r, cx, y0, W, D, big):
+    """A temple's yard against the city wall, its gate to the south: hall, side rooms, a wall round them."""
+    from .city import S_PAVE, house, gate_lanterns, _wall, _tint
+    y1 = y0 + D
+
+    def add(f, *a, lit=0.5, **kw):
+        k0 = len(mb.V)
+        f(mb, *a, **kw)
+        _tint(mb, k0, (lit, 0.0, 0, 1))
+    for (xa, ya, xb, yb) in ((-W / 2, y0, -2.6, y0 + 0.6), (2.6, y0, W / 2, y0 + 0.6), (-W / 2, y0, -W / 2 + 0.6, y1), (W / 2 - 0.6, y0, W / 2, y1), (-W / 2, y1 - 0.6, W / 2, y1)):
+        add(_wall, cx + xa, ya, cx + xb, yb, 2.7)
+    add(mb.add.__func__, [(cx - W / 2 + 0.6, y0 + 0.6, 0.02), (cx + W / 2 - 0.6, y0 + 0.6, 0.02), (cx + W / 2 - 0.6, y1 - 0.6, 0.02), (cx - W / 2 + 0.6, y1 - 0.6, 0.02)],
+        [(0, 1, 2, 3)], mat=S_PAVE)
+    add(house, cx, y0 + 1.6, 5.4, 4.2, 3.5, win=False, rise=2.2, ov=0.8, lit=0.03)
+    add(gate_lanterns, cx, y0 - 0.5, 0.0, z=2.9, sep=2.6, lit=0.95)
+    add(house, cx, y1 - 6.0, 11.0 * big, 7.6 * big, 4.3 * big, rise=3.1 * big, ov=1.1, z=0.5, bays=3, lit=0.95)
+    for sx in (-1, 1):
+        add(house, cx + sx * (W / 2 - 2.6), y0 + 0.42 * D, 7.0, 3.6, 2.9, -sx * math.pi / 2, lit=0.6 if r.random() < 0.6 else 0.03)
+
+
+def front_lamps(L):
+    """Lanterns at the 正陽門: under the eaves of both storeys, in the three passages, on posts before the great gate and inside the two side gates."""
+    y = Y['zhengyang']
+    eave_lanterns(_world['front_gate'], L, back=True, color='red', scale=1.05, level=0.75)
+    eave_lanterns(_world['front_gate_up'], L, back=True, color='red', scale=0.85, level=0.36, every=2, seed=5)
+    dressing.door_lanterns('Zhengyang_door_lan', [(0.0, y - 8.9, 7.0), (0.0, y + 8.9, 7.0)], L, 1.1, 0.7, seed=38, power=95.0, gain=0.9)
+    dressing.lamp_posts('Zhengyang_door', [(-6.6, y - 20.4, 0.0), (6.4, y - 20.6, 0.0)], 0.0, L, seed=37, scale=0.85, power=[84.0, 66.0], pale=True)
+    dressing.lamp_posts('Ward_door', [(sx * (WARD['X'] - 11.6), WARD_GATE + q, 0.0) for sx in (-1, 1) for q in (-4.4, 4.6)], [-math.pi / 2, -math.pi / 2, math.pi / 2, math.pi / 2], L,
+                        seed=39, scale=0.8, power=[58.0, 40.0, 34.0, 62.0], pale=True)
+    dressing.door_lanterns('Ward_door_lan', [(sx * WARD['X'], WARD_GATE, 5.6) for sx in (-1, 1)], L, 0.85, 0.6, seed=43, power=[52.0, 44.0], gain=0.7)
+    dressing.hang('Ward_tower_lan', np.array([(sx * (WARD['X'] - 3.5), WARD_GATE - 1.6 * sx, WARD['H'] + 3.4) for sx in (-1, 1)]), L, 'gongdeng', 'red', 0.7, seed=44, power=[20.0, 26.0])
+
+
+def zhengyang(C):
+    """正陽門: the gate and its two-storeyed tower, the 甕城 before it with the 箭樓 and the two side gates, and the inner city's south wall."""
+    from .city import house, _tint
+    y = Y['zhengyang']
+    r = rng(1439)
+    HP = 13.0
+    # the tower: seven bays by three and a gallery round them, two storeys under three eaves (三滴水)
+    low = gate_tower(C, 'Zhengyang_Men', 0, y, 0.0, (50, 16, HP),
+                     dict(bw=[2.3, 4.6, 5.0, 5.6, 6.5, 5.6, 5.0, 4.6, 2.3], bd=[2.3, 5.1, 6.0, 5.1, 2.3], ch=5.7, double='storey', gallery='around', dg=(1, 0.12), ove=1.7,
+                          beasts=5, glow=0.1, doors=3, tile='trim'), [(0, 6.0, 7.0)], plat_mat='brick_gray', parapet=False, balcony=False)
+    _world['front_gate'] = low
+    zf = HP + 0.5 + low.info['z_w'] + 1.15                 # the floor of the upper storey
+    _balcony(C, 'Zhengyang_Men_balcony', 0, y, zf, 19.9, 9.0)
+    _world['front_gate_up'] = Hall('Zhengyang_Men_upper', 0, y, zf, bw=[1.9, 3.5, 4.8, 5.5, 6.3, 5.5, 4.8, 3.5, 1.9], bd=[1.9, 3.9, 5.0, 3.9, 1.9], ch=4.7, roof='xieshan', double=True,
+                                   gallery='around', dg=(1, 0.11), dg2=(2, 0.12), ove=1.6, ove2=2.2, beasts=7, glow=0.08, doors=5, tile='trim', plaque='zhengyang_men').build(C)
+    mb = MB()
+    S = ['brick_gray', 'pave', 'snow_cap', 'black', 'gate_door', 'marble', 'brick_vault']
+    W, B = CITY_WALL, WARD
+    # its platform: battlements to the south, a parapet on the other sides, steps down to the walk of the wall
+    _crenels(mb, (-50, y - 16), (50, y - 16), (0, -1), HP, r)
+    _brick_parapet(mb, (50, y + 16), (-50, y + 16), (0, 1), HP)
+    for sx in (-1, 1):
+        _brick_parapet(mb, (sx * 50, y - 15.2), (sx * 50, y - 2.2), (sx, 0), HP)
+        _brick_parapet(mb, (sx * 50, y + 2.2), (sx * 50, y + 15.4), (sx, 0), HP)
+        for j in range(4):
+            boxz(mb, sx * (50.4 + 0.36 * j), y - 2.0, W['H'], sx * (50.4 + 0.36 * (j + 1)), y + 2.0, HP - (HP - W['H']) * (j + 1) / 5, mat=1)
+    # the wall, east and west, a bastion every hundred and thirty metres or so
+    near = lambda q: abs(q[0]) < 460
+    huts = []
+    ye = y - W['ht']
+    for sx in (-1, 1):
+        xs, x = [], 50.0 + r.uniform(58, 72)
+        while x < 3240:
+            xs.append(sx * x)
+            x += r.uniform(120, 142)
+        x0 = 50.0 if sx > 0 else -3300.0
+        _town_wall(mb, [(x0, y), (x0 + 3250.0, y)], W['H'], W['hb'], W['ht'], r, breaks=[(q - 10.0 - x0, q + 10.0 - x0) for q in xs], fine=near)
+        for q in xs:
+            _mound(mb, q, ye, W['H'], r, fine=near((q, 0)))
+            if abs(q) < 1500:
+                huts.append((q + r.uniform(-2, 2), ye - 5.0))
+    # the 甕城: down either flank to its gate, on past it, round the corner to the platform of the 箭樓
+    yj, yg, X, R = FRONT_ARROW, WARD_GATE, B['X'], B['r']
+    ys = yj - 14.0 + B['hb']
+    th = np.linspace(0.0, math.radians(67.0), 9)
+    bend = np.c_[-X + R - R * np.cos(th), ys + R - R * np.sin(th)]
+    west = [np.array([(-X, y - 15.9), (-X, yg + 10.9)]), np.vstack([[(-X, yg - 10.9)], bend])]
+    for P in west + [np.array(p)[::-1] * (-1, 1) for p in west]:
+        _town_wall(mb, P, B['H'], B['hb'], B['ht'], r)
+    for sx in (-1, 1):
+        parts.gate_platform(mb, 11.0, 6.9, B['H'], [(0, 5.4, 5.4)], 0, 0, 1, batter=0.5, M=T(sx * X, yg, 0, sx * math.pi / 2), parapet=False, door_at=0.3, mat_door=4, mat_base=5, mat_vault=6)
+        _crenels(mb, (sx * (X + 6.9), yg - 11.0), (sx * (X + 6.9), yg + 11.0), (sx, 0), B['H'], r)
+        _brick_parapet(mb, (sx * (X - 6.9), yg - 11.0), (sx * (X - 6.9), yg + 11.0), (-sx, 0), B['H'])
+        _sluice_tower(C, f'Zhalou_{"e" if sx > 0 else "w"}', sx * X, yg, B['H'], sx)
+    HA = 12.6
+    parts.gate_platform(mb, 34.0, 14.0, HA, [(0, 5.6, 6.2)], 0, 0, 1, batter=0.6, M=T(0, yj, 0), parapet=False, door_at=0.4, mat_door=4, mat_base=5, mat_vault=6)
+    _crenels(mb, (-34, yj - 14), (34, yj - 14), (0, -1), HA, r)
+    _brick_parapet(mb, (-34, yj + 14), (34, yj + 14), (0, 1), HA)
+    for sx in (-1, 1):
+        _crenels(mb, (sx * 34, yj - 13.28), (sx * 34, yj + 13.5), (sx, 0), HA, r)
+    mb.obj('Zhengyang_wall', M_mat(S), C)
+    _arrow_tower(C, yj, HA)
+    # watch huts on the bastions, a lamp still burning in some; the two chapels
+    hb = MB()
+    for (x, y_) in huts:
+        k0 = len(hb.V)
+        house(hb, x, y_, r.uniform(6.6, 8.4), 4.4, 2.8, math.pi, z=W['H'], rise=1.9)
+        _tint(hb, k0, (0.9 if r.random() < 0.45 else 0.03, 0.0, 0, 1))
+    _chapel(hb, r, -20.2, y - 47.0, 16.0, 30.4, 1.0)
+    _chapel(hb, r, 19.8, y - 42.5, 15.0, 25.9, 0.86)
+    hb.obj('Zhengyang_huts', [mats.mat(m) for m in ('house_wall', 'tile_town', 'ridge_gray', 'window_town', 'wood_dark', 'pave', 'lantern_town', 'pool_town')], C)
 
 
 # ───────────────────────────────────────────────────────────── 太廟 / 社稷壇
@@ -1714,10 +1945,7 @@ def festival(C, H, gates):
                       own={'wumen': {1: None, 6: None}, 'chengtian': {2: None, 5: None}, 'duan': {1: None}}.get(k, {}))
     # the city's own front gate, open late on the festival's nights: the women of the town came out to touch the studs of its doors (帝京景物略 2)
     if 'front_gate' in _world:
-        eave_lanterns(_world['front_gate'], L, back=True, color='red', scale=1.15, level=0.75)
-        dressing.door_lanterns('Zhengyang_door_lan', [(0.0, Y['zhengyang'] - 8.9, 7.0), (0.0, Y['zhengyang'] + 8.9, 7.0)], L, 1.1, 0.7, seed=38, power=95.0, gain=0.9)
-        dressing.lamp_posts('Zhengyang_door', [(sx * x, Y['zhengyang'] - 11.6 - 0.2 * sx, 0.0) for x in (6.4, 19.0, 34.0) for sx in (-1, 1)], 0.0, L, seed=37, scale=0.85,
-                            power=[84.0, 70.0, 46.0, 62.0, 30.0, 40.0], pale=True)
+        front_lamps(L)
     # the 千步廊 and the 朝房 galleries: palace lanterns under the eaves every few bays
     for k in ('qianbu_1', 'qianbu_-1', 'chaofang_1', 'chaofang_-1'):
         if k in H:

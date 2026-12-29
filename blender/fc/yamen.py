@@ -122,6 +122,9 @@ def office(mb, r, W, D, grand, bureaus, green, bare, lanes, night=0.0):
                 green.append((sx * (10.5 + r.normal(0, 0.5)), ym + 12.0 + k * (L - 6.0) / max(n, 1) + r.normal(0, 0.8)))
     lanes += [(0.0, y0 - 6.0, r.uniform(-0.6, 0.6), yh - 15.0, 1.5), (hw / 2 + 4.6, yh - 4.0, 1.5, yh - 19.0, 0.7), (c - 7.4, ym + 6.0, c - 7.4, yh - 9.0, 0.6),
               (-c + 7.4, ym + 9.0, -c + 7.4, yh - 9.0, 0.6)]
+    for (wx, wy, _) in WARM:                              # and one who sits up late has been to the gate and back
+        if 3.0 < abs(wx) < c - 2.0:
+            lanes.append((wx * 0.92, wy, 0.0, wy - r.uniform(3.0, 9.0), 0.45))
 
 
 def hanlin(mb, r, W, D, green, bare, lanes):
@@ -186,7 +189,9 @@ def build(C, trees_c=None):
     hanlin(sub, r, HANLIN[1] - HANLIN[0], HANLIN[3] - HANLIN[2], g, b, ln)
     put(sub, (HANLIN[0] + HANLIN[1]) / 2, (HANLIN[2] + HANLIN[3]) / 2, math.pi, g, b, ln)
     mb.obj('Ministries', [mats.mat(m) for m in ('house_wall', 'tile_town', 'ridge_gray', 'window_town', 'wood_dark', 'pave', 'lantern_town', 'pool_town')], C)
-    worn_ways(C, 'Ministry_ways', lanes, [], [], z=0.03)
+    # the streets are strips of worn snow; in the courts, empty for the ten days' holiday but for the porters, the paths go on the snow map (street_ways)
+    worn_ways(C, 'Ministry_ways', [q for q in lanes if q[4] > 1.6], [], [], z=0.03)
+    COURTS[:] = [q for q in lanes if q[4] <= 1.6]
     from . import dressing                                 # a thin thread of smoke from most of the rooms where a lamp still burns
     r_ = rng(1443)
     stoves = np.array([q for q in stoves if r_.random() < 0.7])
@@ -263,6 +268,51 @@ def _stall(k):
 
 
 FOOT = []          # where the market has trodden the snow (joined to fc.people.FOOTFALL once the people are placed)
+
+
+COURTS = []        # the paths in the ministries' courts, (x0, y0, x1, y1, half width), from build()
+
+
+def street_ways():
+    """Where the town has trodden the snow round the square since morning (into FOOT): the wide street east and west of it, the lane at the foot of the city's
+    wall and the doors along both, the mouths of the ministries' streets, the yard of the 甕城 from its side gates to the great one, and the watch's track
+    up on the wall."""
+    from . import city, site
+    r = rng(1370)
+
+    def way(P, hw, w):
+        P = np.asarray(P, float)
+        for a, b in zip(P[:-1], P[1:]):
+            FOOT.append(('line', *a, *b, hw * r.uniform(0.82, 1.2), w))
+    for sx in (-1, 1):
+        for (y0, amp, hw, w) in ((-1862.5, 1.7, 2.5, 0.85), (-1868.6, 2.2, 1.0, 0.5), (-1857.4, 1.4, 0.8, 0.42), (-1941.5, 1.1, 1.9, 0.8), (-1947.0, 1.5, 0.8, 0.44)):
+            x = np.arange(68.0, 452.0, 16.0)
+            way(np.c_[sx * x, y0 + amp * np.sin(x / 39.0 + r.uniform(0, 6.3)) + r.normal(0, 0.35, len(x))], hw, w)
+        for x, hw in ((sum(STREET) / 2, 2.6), (sum(BACK) / 2, 2.2), (346.0, 1.6)):
+            way([(sx * (x - 9.0), -1862.0), (sx * (x - 1.5), -1855.0), (sx * x, Y_S)], 0.7 * hw, 0.7)
+            way([(sx * (x + 11.0), -1862.5), (sx * (x + 1.5), -1855.0), (sx * x, Y_S)], 0.5 * hw, 0.55)
+    for (x0, y0, x1, y1, hw) in COURTS:
+        a, d = np.array((x0, y0), float), np.array((x1 - x0, y1 - y0), float)
+        L = float(np.linalg.norm(d))
+        s = np.array([-d[1], d[0]]) / max(L, 1e-6)
+        k = max(2, int(L / 11.0) + 1)
+        off = np.cumsum(r.normal(0, 0.45, k)) * np.sin(np.linspace(0, math.pi, k))
+        t = np.linspace(0, 1, k)
+        way(a + d * t[:, None] + s * off[:, None], max(0.45, 0.72 * hw), 0.64 if hw > 1.2 else 0.52)
+        if hw > 1.2 and L > 40:                            # beside the way to the hall a second, thinner one that has lost it here and there
+            way(a + d * t[:, None] + s * (off + r.choice([-1, 1]) * (1.4 + 0.9 * np.sin(t * 5.0 + x0)))[:, None], 0.45, 0.45)
+    for (x, y, yaw) in city.DOORS:                        # from their doors to the middle of the street before them
+        d = np.array([math.sin(yaw), -math.cos(yaw)])
+        s = np.array([-d[1], d[0]]) * r.choice([-1, 1])
+        far = r.uniform(8.0, 14.0)
+        way([(x, y), np.array([x, y]) + d * 0.45 * far + s * r.uniform(0, 1.5), np.array([x, y]) + d * far + s * r.uniform(3.0, 7.0)], 0.7, 0.62)
+    X, g, y = site.WARD['X'] - site.WARD['hb'], site.WARD_GATE, site.Y['zhengyang'] - 16.5
+    for sx in (-1, 1):
+        way([(sx * (X + 1.0), g), (sx * 17.0, g + 3.0), (sx * 7.0, g + 12.0), (sx * 2.6, g + 28.0), (sx * 1.6, y)], 2.0, 0.86)
+        way([(sx * (X + 1.0), g + 1.2), (sx * 20.0, g + 7.0), (sx * 9.0, g + 21.0), (sx * 3.6, y)], 0.8, 0.5)
+        way([(sx * 13.0, g + 5.0), (sx * 19.0, g + 8.6)], 1.2, 0.75)       # to the chapel's gate
+        way([(sx * (X + 14.0), g), (sx * (X + 27.0), g - 9.0), (sx * (X + 33.0), g - 34.0), (sx * (X + 20.0), g - 70.0)], 2.0, 0.84)
+        way([(sx * 54.0, site.Y['zhengyang'] + 2.0), (sx * 230.0, site.Y['zhengyang'] + 2.6), (sx * 440.0, site.Y['zhengyang'] + 1.4)], 0.5, 0.52)
 
 
 def market(C, L):
@@ -346,6 +396,7 @@ def market(C, L):
         for x in np.linspace(x0 + 2, x1 - 2, 4):
             FOOT.append(('line', x, -1945.0, x + r.normal(0, 1.5), -1846.0, 1.9, w_))
     FOOT.extend([('line', -76.0, -1857.5, 76.0, -1857.0, 4.0, 0.9), ('line', -72.0, -1938.0, 72.0, -1938.5, 2.5, 0.8)])
+    street_ways()
     for k, (ob, *_) in enumerate(protos):
         q = np.array([s[1:] for s in S if s[0] == k])
         if len(q):

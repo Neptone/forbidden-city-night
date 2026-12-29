@@ -290,6 +290,7 @@ def compound_mb(W, D, seed=0):
             house(mb, -W / 2 + 0.5 + n / 2, -D / 2 + 0.5 + 2.4, n, r.uniform(4.2, 5.2), r.uniform(2.9, 3.3) * hh, math.pi, win=True)
     house(mb, gx, -D / 2 + 0.5 + 2.6, gw, 5.2, 3.5 * hh, 0.0, win=False, ridge_ends=False)
     gate_lanterns(mb, gx, -D / 2 + 0.5, 0.0)
+    mb.door = (gx, -D / 2)
     if two:
         # middle wall with 垂花门, and what stands in the front court
         boxz(mb, -W / 2, c0 - t / 2, 0, -1.6, c0 + t / 2, 2.6, mat=S_WALL)
@@ -311,6 +312,7 @@ def temple_mb(W, D, seed=0):
     _yard(mb, W, D, 0.6, 3.2)
     house(mb, 0, -D / 2 + 2.6, 9.0, 5.0, 4.0, 0.0, win=False)
     gate_lanterns(mb, 0, -D / 2 + 0.2, 0.0, z=3.0, sep=2.4)
+    mb.door = (0.0, -D / 2)
     boxz(mb, -9.5, -5.5, 0, 9.5, 7.0, 0.7, mat=S_PAVE)
     house(mb, 0, 1.0, 16.5, 10.5, 5.2, 0.0, ov=1.1, rise=4.0, z=0.7)
     house(mb, 0, D / 2 - 5.6, min(W - 4, 20.0), 8.6, 4.6, 0.0, ov=0.9, rise=3.2)
@@ -330,8 +332,12 @@ def compound_protos(seed=3):
     ml = city_mats()
     big = [(27, 70), (31, 70), (36, 70), (44, 70)]
     for k, (W, D) in enumerate([sz for sz in SIZES for _ in range(NVAR)] + big):
-        out.append((compound_mb(W, D, seed * 31 + k).obj(f'proto_court_{k}', ml, proto_coll()), W, D))
-    out.append((temple_mb(42, 70, 9).obj('proto_court_temple', ml, proto_coll()), 42, 70))
+        mb = compound_mb(W, D, seed * 31 + k)
+        out.append((mb.obj(f'proto_court_{k}', ml, proto_coll()), W, D))
+        out[-1][0]['door'] = mb.door
+    mb = temple_mb(42, 70, 9)
+    out.append((mb.obj('proto_court_temple', ml, proto_coll()), 42, 70))
+    out[-1][0]['door'] = mb.door
     return out
 
 
@@ -408,6 +414,9 @@ def _streets(r, a, b, avenues, lo, hi):
         out.append((x, w))
         prev = x
     return out
+
+
+DOORS = []                                            # the gates of the houses along the foot of the city wall: (x, y, yaw), filled by build()
 
 
 def layout(zones, lakes, extent=(-2600, 2600, -2700, 2800), seed=17):
@@ -599,6 +608,7 @@ def build(C, zones, lakes, seed=17, more=None):
         G[k] = list(G[k]) + list(q)
     G['green'], G['bare'] = (np.array(G[k], float).reshape(-1, 3) for k in ('green', 'bare'))
     protos = compound_protos()
+    DOORS.clear()
     P, K, A, D, lanes = layout(zones + [(I['x0'], I['x1'], I['y0'], I['y1'])], lakes, seed=seed)
     worn_ways(C, 'City_lanes', lanes, zones + [(I['x0'], I['x1'], I['y0'], I['y1'])], lakes)
     # (the streets proper, not the lanes between the rows of houses; and those that run past the ministries)
@@ -616,6 +626,12 @@ def build(C, zones, lakes, seed=17, more=None):
         # (mirrored plans, depth by the row, heights a little apart)
         S = np.c_[r.choice([-1.0, 1.0], m), D[sel], r.uniform(0.8, 1.25, m)]
         instance(f'City_court_{k}', ob, P[sel], quat_z(A[sel]), S, C, attrs={'wrnd': r.random(m)})
+        if ob.get('door'):
+            gx, gy = ob['door']
+            for (x, y, _), a, (mx, my, _) in zip(P[sel], A[sel], S):
+                if abs(x) < 440 and -1955 < y < -1860:
+                    lx, ly = gx * mx, gy * my
+                    DOORS.append((float(x + lx * math.cos(a) - ly * math.sin(a)), float(y + lx * math.sin(a) + ly * math.cos(a)), float(a)))
     print(f'[city] compounds {n}')
     # old Beijing from the air is half trees: a big bare 槐 or 榆 in most courtyards, a second
     # one in many, overtopping the roofs

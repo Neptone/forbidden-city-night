@@ -21,7 +21,7 @@ import bpy
 from mathutils import Vector
 from . import tex
 
-X0, X1, Y0, Y1 = -430.0, 430.0, -2000.0, 900.0
+X0, X1, Y0, Y1 = -430.0, 430.0, -2110.0, 900.0
 RES = 0.5                     # metres per pixel
 NAME = os.environ.get('FC_MAP', 'shade_map') + '.png'      # (a test run beside another gives itself a map of its own)
 OCCLUDE_ONLY = ('_roof', '_roofsnow', '_pavroof', '_cross', '_dg1', '_dg2')

@@ -484,6 +484,15 @@ class Hall:
             plaque_z = (zbb + z_dt) / 2
             plaque_y = ys[0] - dep * 0.6
             plaque_top = z_dt + 0.2
+        elif s['double'] == 'storey':
+            # the ground floor of a tower: an eave round it, up to the walls that go on into the storey above (a hall of its own, standing at info['z_w'] and more)
+            marg = min(A - xs[-2] - tw * 0.5, B - ys[-2] - tw * 0.5)
+            r1 = roofm.Roof('skirt', A, B, z0, ove, s0=s['s0'], slopes=(0.5, 0.58, 0.62), scale=sc, skirt_t=marg / B, beasts=max(3, s['beasts'] - 2))
+            r1.build(rb, M=None, snow=False)
+            r1.shelter = 1.2
+            for (a, b) in parts.ring_edges(xs[1:-1], ys[1:-1]):
+                parts.beam(mb, a, b, r1.ztop - 1.0, r1.ztop + 1.0, tw * 0.8, B_RED)
+            self.info.update(z_eave=z0, z_top=r1.ztop, roof=r1, roof1=r1, roofs=[r1], z_w=r1.ztop)
         else:
             # lower skirt from outer ring to inner ring
             ix, iy = xs[1], ys[1]

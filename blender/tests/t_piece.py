@@ -188,6 +188,11 @@ if piece == 'citywall':                       # eighty metres of the palace wall
     mb = core.MB()
     site._wall_piece(mb, (45.0, -628.0), (-45.0, -628.0), 4.3, 3.33)
     mb.obj('Palace_Wall', site.M_mat(['city_brick', 'brick_gray', 'ridge_y', 'pave', 'snow_cap', 'stone_gray']), C)
+if piece == 'front':                          # the city's front gate with its 甕城 and the wall, in its own place (cam and tgt as in shot 1)
+    from fc import site
+    site.zhengyang(C)
+    site.front_lamps(C)
+    g_ = core.MB(); core.boxz(g_, -900, -2400, -0.3, 900, -1600, 0.0); g_.obj('ground', [mats.mat('ground')], C)
 if piece == 'huabiao':
     dressing.objects('Hb', 'huabiao', [(0.0, -628.0, 0.0)], 0.0, C)
 if piece == 'stones':                         # the garden's lake stones on their bases

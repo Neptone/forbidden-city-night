@@ -1028,5 +1028,8 @@ def roof_mats(tile='y'):
     if tile == 'g':
         return [mats.mat('tile_green_pan'), mats.mat('tile_green'), mats.mat('ridge_green'), mats.mat('rafter'), mats.mat('paint'),
                 mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_green_drip'), mats.mat('snow'), mats.mat('roof_snow_g'), mats.mat('eave_ice')]
+    if tile == 'trim':                                     # the gates of the city: grey tile, its ridges and the border of its eaves glazed green (綠剪邊)
+        return [mats.mat('tile_gray'), mats.mat('tile_gray'), mats.mat('ridge_green'), mats.mat('rafter'), mats.mat('paint'),
+                mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_green_drip'), mats.mat('snow'), mats.mat('roof_snow_gray'), mats.mat('eave_ice')]
     return [mats.mat('tile_gray'), mats.mat('tile_gray'), mats.mat('ridge_gray'), mats.mat('rafter'), mats.mat('paint'),
             mats.mat('vcol'), mats.mat('gold'), mats.mat('shanhua'), mats.mat('tile_gray'), mats.mat('snow'), mats.mat('roof_snow_gray'), mats.mat('eave_ice')]
