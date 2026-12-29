@@ -20,7 +20,7 @@ Options
   --jobs N         how many frames inbetween.py makes at a time (default: one for every processor)
   --keep-keys      do not delete the key frames
   --cut-only       only the sound and the cut, of whatever shots are there
-  --codec, --crf   as for assemble.py
+  --codec, --crf, --preset   as for assemble.py
 """
 import argparse
 import glob
@@ -116,6 +116,7 @@ def main():
     ap.add_argument('--cut-only', action='store_true')
     ap.add_argument('--codec', default='libx265')
     ap.add_argument('--crf', type=int, default=16)
+    ap.add_argument('--preset', default='medium')
     a = ap.parse_args()
     keys, frames, t0 = os.path.join(a.out, 'keys'), os.path.join(a.out, 'frames'), time.time()
     every = [f'S{i:02d}' for i in range(1, 12)]
@@ -131,7 +132,7 @@ def main():
     sound = os.path.join(a.out, 'sound.wav')
     if not os.path.exists(sound) and run(sys.executable, os.path.join(HERE, 'soundtrack.py'), sound):
         sys.exit('[film] no sound')
-    sys.exit(run(sys.executable, os.path.join(HERE, 'assemble.py'), frames, os.path.join(a.out, 'film.mp4'), '--audio', sound, '--codec', a.codec, '--crf', a.crf))
+    sys.exit(run(sys.executable, os.path.join(HERE, 'assemble.py'), frames, os.path.join(a.out, 'film.mp4'), '--audio', sound, '--codec', a.codec, '--crf', a.crf, '--preset', a.preset))
 
 
 if __name__ == '__main__':

@@ -3,11 +3,12 @@ render handles, optional motion interpolation (for 12 fps previews), title and e
 caption with the place and the hour at the start of every shot, light film grain and the ambient soundtrack, encoded with ffmpeg.
 
   python render/assemble.py <frames_dir> <out.mp4> [--size 3840x2160] [--crf 16] [--codec libx265]
-                            [--no-titles] [--no-captions] [--audio render/soundtrack.wav]
+                            [--no-titles] [--no-captions] [--audio render/soundtrack.wav] [--keep-parts]
 
 Reads <frames_dir>/shots.json written by render_film.py, and each shot either as pictures or as the video that inbetween.py --pack
-makes of them.  Needs ffmpeg and, for the lettering, Pillow and the
-Noto Serif CJK fonts (without them the film is cut without it).
+makes of them.  The film is encoded shot by shot, each part from one cut to the next, and the parts are joined without encoding them
+again: what is finished is kept beside the film (<out>.parts), so a run that was cut short goes on where it was with the same command.
+Needs ffmpeg and, for the lettering, Pillow and the Noto Serif CJK fonts (without them the film is cut without it).
 """
 import os
 import json
@@ -84,6 +85,106 @@ def grain(path, w, h, strength):
     Image.fromarray((np.clip(a, 0, 1) * 65535).astype(np.uint16)).save(path)
 
 
+def probe(path):
+    out = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', '-i', path], capture_output=True, text=True, check=True)
+    return [int(v) for v in out.stdout.strip().split(',')[:2]]
+
+
+def sources(folder, meta, tmp):
+    """The shots that are there: {src: a video or a row of pictures, n: frames up to the next cut, cap: its caption}."""
+    out = []
+    ext = 'png' if any(f.endswith('.png') for f in os.listdir(folder)) else 'exr'
+    for i, s in enumerate(meta['shots']):
+        src = os.path.join(folder, s['name'] + '.mkv')
+        if not os.path.exists(src):
+            d, k = os.path.join(tmp, f's{i:02d}'), 0
+            os.makedirs(d)
+            for f in range(s['first'], s['first'] + s['n'], 1):
+                p = os.path.join(folder, f'f_{f:04d}.{ext}')
+                if (f - 1) % meta['step'] == 0 and os.path.exists(p) and os.path.getsize(p):
+                    os.symlink(os.path.abspath(p), os.path.join(d, f'{k:05d}.{ext}'))
+                    k += 1
+            if not k:
+                print('missing frames for', s['name'])
+                continue
+            src = os.path.join(d, f'%05d.{ext}')
+        out.append({'src': src, 'name': s['name'], 'n': s['nominal'], 'cap': s.get('caption')})
+    return out
+
+
+def cards(a, shots, fps, H, tmp):
+    """The lettering, each as (picture, x, y, from, to, fade), in seconds of the film: title and end card stand in the empty sky of the
+    first and the last shot, the captions low on the left."""
+    text, start = [], [sum(s['n'] for s in shots[:j]) / fps for j in range(len(shots) + 1)]
+    if not os.path.exists(FONT % 'Bold'):
+        return text
+
+    def card(im, *rest):
+        p = os.path.join(tmp, f'text_{len(text):02d}.png')
+        im.save(p)
+        text.append((p, *rest))
+    if not a.no_titles:
+        for lines, y, t0, t1 in ((TITLE, 0.062, 1.0, 7.4), (END, 0.055, start[-1] - 8.6, start[-1] - 0.7)):
+            im, pad = lettering(lines, H, True)
+            card(im, '(W-w)/2', int(y * H) - pad, t0, t1, 1.2)
+    for j, s in enumerate(shots if not a.no_captions else ()):
+        if s['cap']:
+            b = start[j] + (8.4 if j == 0 and not a.no_titles else 1.5)           # (the first waits for the title to go)
+            im, pad = lettering([(s['cap'][0], 0.032, 0.14, 0.0, 1.0), (s['cap'][1], 0.0212, 0.03, 0.007, 1.0)], H, False, 0.5)
+            last = 8.6 if j == len(shots) - 1 and not a.no_titles else 0.0
+            card(im, int(0.075 * H) - pad, int(0.862 * H) - pad, b, min(b + 5.5, start[j + 1] - 0.4 - last), 0.8)
+    return text
+
+
+def piece(a, shots, j, meta, text, sheet, size, out):
+    """Encode the film from the beginning of shot j to the next cut: ffmpeg's arguments.  The dissolve out of the shot before belongs to it."""
+    fps, step, handle = meta['fps'], meta['step'], meta['handle']
+    s, t0 = shots[j], sum(q['n'] for q in shots[:j]) / fps
+    n, W, H = s['n'], *size
+    inputs, fc = [], []
+    even = f'settb=1/{fps},setpts=N,fps={fps}'
+
+    def clip(q, name, first=0):                               # a shot from its frame `first` on
+        k = inputs.count('-i')
+        if q['src'].endswith('.mkv'):                         # (sought half a frame early: the stamps in the file are whole milliseconds)
+            inputs.extend((['-ss', f'{(first - 0.5) / fps:.4f}'] if first else []) + ['-i', q['src']])
+            fc.append(f'[{k}:v]{even},{YUV}[{name}]')
+            return
+        inputs.extend(['-framerate', f'{fps / step}', '-i', q['src']])
+        smooth = f',format=yuv444p,minterpolate=fps={fps}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,format=yuv444p10le' if step > 1 else ''
+        fc.append(f'[{k}:v]{YUV}{smooth},trim=start_frame={first},{even}[{name}]')
+
+    def still(path, how):                                     # a picture held as long as it is wanted (and read only once)
+        inputs.extend(['-i', path])
+        return f'[{inputs.count("-i") - 1}:v]{how},loop=loop=-1:size=1:start=0,{even}'
+    clip(s, 'own')
+    cur = '[own]'
+    if j and handle:
+        clip(shots[j - 1], 'left', shots[j - 1]['n'])
+        fc.append(f'[left]trim=end_frame={handle}[gone];[gone][own]xfade=transition=fade:duration={handle / fps:.6f}:offset=0[mixed]')
+        cur = '[mixed]'
+    fc.append(f'{cur}trim=end_frame={n}{f",scale={W}:{H}:flags=lanczos" if a.size else ""}[t0]')
+    k = 0
+    for (p, x, y, b, e, fade) in text:
+        b, e = b - t0, e - t0
+        if e <= 0 or b >= n / fps or e - b < 2 * fade:
+            continue
+        cut = f',trim=start={-b:.3f},setpts=PTS-STARTPTS' if b < 0 else ''
+        fc.append(still(p, YUV.replace('yuv444', 'yuva444')) + f',trim=duration={e - b:.3f},fade=t=in:st=0:d={fade}:alpha=1,fade=t=out:st={e - b - fade:.3f}:d={fade}:alpha=1{cut},setpts=PTS+{max(b, 0.0):.3f}/TB[c{k}]')
+        fc.append(f"[t{k}][c{k}]overlay=x={x}:y={y}:format=yuv444p10:eof_action=pass:enable='between(t,{max(b, 0.0):.3f},{e:.3f})'[t{k + 1}]")
+        k += 1
+    cur = f'[t{k}]'
+    if sheet:
+        at = lambda v, w: f"'if(eq(n,0)*lt({v},2),st(1,{1 + 7 * j})*0)+2*floor(random({v})*{w}/2)'"
+        fc.append(still(sheet, YUV) + f",trim=end_frame={n},crop={W}:{H}:x={at(1, '(iw-ow)')}:y={at(2, '(ih-oh)')}[grain]")
+        fc.append(f'{cur}[grain]blend=c0_mode=grainmerge:c1_mode=normal:c2_mode=normal[g]')
+        cur = '[g]'
+    ends = ('fade=t=in:st=0:d=1.2,' if j == 0 else '') + (f'fade=t=out:st={n / fps - 1.2:.2f}:d=1.2,' if j == len(shots) - 1 else '')
+    fc.append(f'{cur}{ends}format={"yuv420p10le" if a.codec == "libx265" else "yuv420p"}[vout]')
+    return (['ffmpeg', '-y', '-v', 'error', '-stats'] + inputs + ['-filter_complex', ';'.join(fc), '-map', '[vout]', '-frames:v', str(n), '-c:v', a.codec, '-crf', str(a.crf), '-preset', a.preset, '-r', str(fps)]
+            + ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv'] + (['-tag:v', 'hvc1', '-x265-params', 'log-level=error'] if a.codec == 'libx265' else []) + [out])
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('frames')
@@ -96,100 +197,41 @@ def main():
     ap.add_argument('--audio', default='')
     ap.add_argument('--grain', type=float, default=2.2)            # its spread, in 255ths
     ap.add_argument('--preset', default='slow')
+    ap.add_argument('--keep-parts', action='store_true')
     a = ap.parse_args()
     meta = json.load(open(os.path.join(a.frames, 'shots.json')))
-    fps, step, handle = meta['fps'], meta['step'], meta['handle']
-    ext = 'exr' if not any(f.endswith('.png') for f in os.listdir(a.frames)) else 'png'
-    tmp = tempfile.mkdtemp(prefix='fc_cut_')
-    inputs, chains = [], []
-    total = 0.0
-    offsets, captions = [], []
-    for i, s in enumerate(meta['shots']):
-        d = os.path.join(tmp, f's{i:02d}')
-        os.makedirs(d)
-        k, whole = 0, os.path.join(a.frames, s['name'] + '.mkv')
-        for f in range(s['first'], s['first'] + s['n']) if not os.path.exists(whole) else ():
-            if (f - 1) % step:
-                continue
-            src = os.path.join(a.frames, f'f_{f:04d}.{ext}')
-            if not os.path.exists(src) or os.path.getsize(src) == 0:
-                continue
-            os.symlink(os.path.abspath(src), os.path.join(d, f'{k:05d}.{ext}'))
-            k += 1
-        if os.path.exists(whole):
-            inputs += ['-r', f'{fps / step}', '-i', whole]
-        elif k:
-            inputs += ['-framerate', f'{fps / step}', '-i', os.path.join(d, f'%05d.{ext}')]
-        else:
-            print('missing frames for', s['name'])
-            continue
-        idx = len(inputs) // 4 - 1
-        f = f'[{idx}:v]{YUV}'
-        if step > 1:
-            f += f',format=yuv444p,minterpolate=fps={fps}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,format=yuv444p10le'
-        f += f',fps={fps},setpts=PTS-STARTPTS[v{idx}]'
-        chains.append(f)
-        captions.append(s.get('caption'))
-        offsets.append(s['nominal'] / fps)
-    n = len(chains)
-    fc = chains[:]
-    cur = '[v0]'
-    t = 0.0
-    dis = handle / fps
-    for j in range(1, n):
-        t += offsets[j - 1]
-        fc.append(f'{cur}[v{j}]xfade=transition=fade:duration={dis:.3f}:offset={t - 0.0:.3f}[x{j}]')
-        cur = f'[x{j}]'
-    total = sum(offsets)
-    if a.size:
-        W, H = (int(v) for v in a.size.lower().split('x'))
-        fc.append(f'{cur}scale={W}:{H}:flags=lanczos[t0]')
-    else:
-        out = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', '-i', inputs[3].replace('%05d', '00000')], capture_output=True, text=True, check=True)
-        W, H = (int(v) for v in out.stdout.strip().split(',')[:2])
-        fc.append(f'{cur}null[t0]')
-    # title and end card stand in the empty sky of the first and the last shot; the captions low on the left
-    text = []                                                                 # (picture, x, y, from, to, fade)
-    can = os.path.exists(FONT % 'Bold')
-    if not a.no_titles and can:
-        for lines, y, t0, t1 in ((TITLE, 0.062, 1.0, 7.4), (END, 0.055, total - 8.6, total - 0.7)):
-            im, pad = lettering(lines, H, True)
-            text.append((im, '(W-w)/2', int(y * H) - pad, t0, t1, 1.2))
-    if not a.no_captions and can:
-        t0 = 0.0
-        for j, (cap, sec) in enumerate(zip(captions, offsets)):
-            if cap:
-                b = t0 + (8.4 if j == 0 and not a.no_titles else 1.5)             # (the first waits for the title to go)
-                im, pad = lettering([(cap[0], 0.032, 0.14, 0.0, 1.0), (cap[1], 0.0212, 0.03, 0.007, 1.0)], H, False, 0.5)
-                text.append((im, int(0.075 * H) - pad, int(0.862 * H) - pad, b, min(b + 5.5, t0 + sec - 0.4 - (8.6 if j == n - 1 and not a.no_titles else 0.0)), 0.8))
-            t0 += sec
-    for k, (im, x, y, t0, t1, fade) in enumerate(text):
-        p = os.path.join(tmp, f'text_{k:02d}.png')
-        im.save(p)
-        inputs += ['-loop', '1', '-framerate', str(fps), '-t', f'{t1 - t0:.3f}', '-i', p]
-        fc.append(f'[{n + k}:v]{YUV.replace("yuv444", "yuva444")},fade=t=in:st=0:d={fade}:alpha=1,fade=t=out:st={t1 - t0 - fade:.3f}:d={fade}:alpha=1,setpts=PTS+{t0:.3f}/TB[c{k}]')
-        fc.append(f"[t{k}][c{k}]overlay=x={x}:y={y}:format=yuv444p10:eof_action=pass:enable='between(t,{t0:.3f},{t1:.3f})'[t{k + 1}]")
-    cur, more = f'[t{len(text)}]', len(text)
-    if a.grain > 0:
-        p = os.path.join(tmp, 'grain.png')
-        grain(p, W, H, a.grain)
-        inputs += ['-loop', '1', '-framerate', str(fps), '-t', f'{total:.3f}', '-i', p]
-        fc.append(f"[{n + more}:v]{YUV},crop={W}:{H}:x='2*floor(random(1)*(iw-ow)/2)':y='2*floor(random(2)*(ih-oh)/2)'[grain]")
-        fc.append(f'{cur}[grain]blend=c0_mode=grainmerge:c1_mode=normal:c2_mode=normal[g]')
-        cur, more = '[g]', more + 1
-    deep = 'yuv420p10le' if a.codec == 'libx265' else 'yuv420p'
-    fc.append(f'{cur}fade=t=in:st=0:d=1.2,fade=t=out:st={total - 1.2:.2f}:d=1.2,format={deep}[vout]')
-    cmd = ['ffmpeg', '-y'] + inputs
-    if a.audio and os.path.exists(a.audio):
-        cmd += ['-i', a.audio]
-    cmd += ['-filter_complex', ';'.join(fc), '-map', '[vout]']
-    if a.audio and os.path.exists(a.audio):
-        cmd += ['-map', f'{n + more}:a', '-c:a', 'aac', '-b:a', '192k', '-shortest']
-    cmd += ['-c:v', a.codec, '-crf', str(a.crf), '-preset', a.preset, '-r', str(fps), '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv']
-    cmd += (['-tag:v', 'hvc1'] if a.codec == 'libx265' else []) + ['-movflags', '+faststart', a.out]
-    print(' '.join(cmd[:6]), '...', f'({n} shots, {total:.1f}s)')
+    tmp, parts = tempfile.mkdtemp(prefix='fc_cut_'), a.out + '.parts'
+    os.makedirs(parts, exist_ok=True)
     try:
+        shots = sources(a.frames, meta, tmp)
+        size = tuple(int(v) for v in a.size.lower().split('x')) if a.size else probe(shots[0]['src'].replace('%05d', '00000'))
+        text, sheet = cards(a, shots, meta['fps'], size[1], tmp), ''
+        if a.grain > 0:
+            sheet = os.path.join(tmp, 'grain.png')
+            grain(sheet, *size, a.grain)
+        made = []
+        for j, s in enumerate(shots):
+            p = os.path.join(parts, f'{j:02d}_{s["name"]}.mp4')
+            cmd = piece(a, shots, j, meta, text, sheet, size, p[:-4] + '.new.mp4')
+            # a part made before is used again if it was made in the same way from the same videos
+            key = json.dumps([[c.replace(tmp, '') for c in cmd], [[os.path.getsize(q['src']), int(os.path.getmtime(q['src']))] for q in shots[max(j - 1, 0):j + 1] if os.path.exists(q['src'])]])
+            note = p[:-4] + '.json'
+            if not (os.path.exists(p) and os.path.exists(note) and open(note).read() == key):
+                print(f'{s["name"]}: {s["n"]} frames', flush=True)
+                subprocess.run(cmd, check=True)
+                os.replace(p[:-4] + '.new.mp4', p)
+                with open(note, 'w') as fh:
+                    fh.write(key)
+            made.append(p)
+        with open(os.path.join(tmp, 'list.txt'), 'w') as fh:
+            fh.writelines(f"file '{os.path.abspath(p)}'\n" for p in made)
+        sound = ['-i', a.audio] if a.audio and os.path.exists(a.audio) else []
+        cmd = ['ffmpeg', '-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', os.path.join(tmp, 'list.txt')] + sound + ['-map', '0:v', '-c:v', 'copy']
+        cmd += (['-map', '1:a', '-c:a', 'aac', '-b:a', '192k', '-shortest'] if sound else []) + (['-tag:v', 'hvc1'] if a.codec == 'libx265' else []) + ['-movflags', '+faststart', a.out]
         subprocess.run(cmd, check=True)
+        print(f'{a.out}: {len(shots)} shots, {sum(s["n"] for s in shots) / meta["fps"]:.1f} s')
+        if not a.keep_parts:
+            shutil.rmtree(parts)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

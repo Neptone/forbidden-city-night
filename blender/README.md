@@ -146,7 +146,8 @@ which knows nothing of the scene, joins and grades them (`render/strips.py`; ten
 picture being blurred once and not for each). `--keep-raw` keeps the layers, so that a changed
 grade costs seconds a frame and no rendering. `assemble.py` adds a title and an end card and, at
 the start of each shot, a small caption with the place and the hour; `--no-titles` and `--no-captions` leave
-them out. `--grain 2.2` sets the film grain, `--size 3840x2160` scales the cut.
+them out. `--grain 2.2` sets the film grain, `--size 3840x2160` scales the cut. It encodes the film shot by shot and joins the parts, so that
+the same command goes on where a run was cut short.
 
 ### Render cost (measured on this machine, estimated for GPUs)
 
