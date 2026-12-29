@@ -900,7 +900,7 @@ def stairs(mb, cx, y_top, z0, z1, width, run_per_step=0.32, rise=0.15, direction
     for xi, o in ((cx - width / 2, -1.0), (cx + width / 2, 1.0)):
         xo = xi + o * W
         _hexa(mb, xi, xo + o * 0.04, y_top, yf + direction * 0.06, z0, z0, z0 + 0.08, z0 + 0.08, sm, M)           # 土衬
-        _hexa(mb, xi, xo - o * 0.055, y_top, yf, z0 + 0.08, z0 + 0.08, zt0 - tv, zt1 - tv, rm, M)               # 象眼 field
+        _hexa(mb, xi, xo - o * 0.055, y_top, yf, z0 + 0.08, z0 + 0.08, zt0 - tv, zt1 - tv, sm, M)               # 象眼 field (of the same stone: in the dark stone of the risers it was an olive block)
         bw = 0.09
         _hexa(mb, xo - o * 0.055, xo - o * 0.03, y_top, yf, z0 + 0.08, z0 + 0.08, z0 + 0.08 + bw, z0 + 0.08 + bw, sm, M)
         _hexa(mb, xo - o * 0.055, xo - o * 0.03, y_top, y_top + direction * bw, z0 + 0.08, z0 + 0.08, zt0 - tv,

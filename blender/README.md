@@ -82,7 +82,7 @@ Ubuntu: `fonts-noto-cjk` for the film's titles, and `fonts-arphic-ukai` for the 
 /opt/bpyenv/bin/python build.py --out cache/fc_full.blend
 ```
 
-About five and a half minutes and 13.6 GB of memory on 4 CPU cores (the peak is the snow map, which looks at everything that
+About six and a half minutes and 13.1 GB of memory on 4 CPU cores (the peak is the snow map, which looks at everything that
 can shade the ground at once); the saved `.blend` is about 1.5 GB and is not committed. The first build also drapes the 35 cloth
 figures, which takes about half an hour on four cores; they are kept in `cache/cloth/`. To run that step on its own:
 
@@ -142,7 +142,7 @@ again with the same command: finished frames are kept, and empty ones it left be
 `fc/shots.py` or `fc/look.py`, `--rebake` uses it without building the scene again.
 
 Every shot is rendered by a process of its own, from a copy of the scene stripped of what it cannot see (`fc/cull.py`: whole
-objects, single boot prints out of 120 000, tiles and folds finer than a pixel): 7 to 10 GB of memory instead of
+objects, single boot prints out of 190 000, tiles and folds finer than a pixel): 7 to 10 GB of memory instead of
 more than 14. `--whole` keeps everything. A 4K picture would still not fit beside the scene
 in 16 GB, so without a GPU it is rendered in strips (`--strips`, three for 4K) whose raw layers go to disk; a last process,
 which knows nothing of the scene, joins and grades them (`render/strips.py`; ten seconds for a 4K frame, the dark corners of the

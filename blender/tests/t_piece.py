@@ -188,6 +188,11 @@ if piece == 'citywall':                       # eighty metres of the palace wall
     mb = core.MB()
     site._wall_piece(mb, (45.0, -628.0), (-45.0, -628.0), 4.3, 3.33)
     mb.obj('Palace_Wall', site.M_mat(['city_brick', 'brick_gray', 'ridge_y', 'pave', 'snow_cap', 'stone_gray']), C)
+    if 'moat' in kw:                          # moat=1: with the strip before it and the near bank of the frozen moat (the common ground laid lower)
+        bpy.data.objects['ground'].location.z = -30.0
+        g_ = core.MB(); core.boxz(g_, -60, -700, -0.3, 60, -608, 0.0); g_.obj('strip', [mats.mat('ground')], C)
+        g_ = core.MB(); core.boxz(g_, -60, -608, site.MOAT_Z - 0.3, 60, -550, site.MOAT_Z); g_.obj('ice', [mats.mat('ice')], C)
+        g_ = core.MB(); g_.add([(-60, -607.99, site.MOAT_Z - 0.5), (60, -607.99, site.MOAT_Z - 0.5), (60, -607.99, 0.0), (-60, -607.99, 0.0)], [(3, 2, 1, 0)]); g_.obj('bank', [mats.mat('bank_stone')], C)
 if piece == 'front':                          # the city's front gate with its 甕城 and the wall, in its own place (cam and tgt as in shot 1)
     from fc import site
     site.zhengyang(C)

@@ -694,15 +694,10 @@ def m_snow_clod(name):
     crumb = b.math('MULTIPLY', b.maprange(b.n('ShaderNodeCameraData').outputs['View Distance'], 4.0, 13.0, 1.0, 0.0), b.noise(pos, 170.0, 2, 0.7))
     nrm = b.bump(b.math('ADD', b.math('ADD', n, b.math('MULTIPLY', b.noise(pos, 40.0, 2, 0.6), 0.34)), b.math('MULTIPLY', crumb, 0.13)), 0.6, 0.02)
     cw, cn = _sparkle(b, 1.0, 0.5)
-    bs = b.principled(base=c, rough=0.85, normal=nrm, coat=cw, coat_rough=GLINT, **{'Coat Normal': cn})
-    tr = b.n('ShaderNodeBsdfTranslucent')
-    b.link(c, tr.inputs['Color'])
-    b.link(nrm, tr.inputs['Normal'])
-    mx = b.n('ShaderNodeMixShader')
-    mx.inputs[0].default_value = 0.42
-    b.link(bs.outputs[0], mx.inputs[1])
-    b.link(tr.outputs[0], mx.inputs[2])
-    b.out(mx)
+    # (light goes a hand deep into loose snow, wanders about and comes out on every side: no face of a clod is much darker than the snow it lies on.
+    # Lit by its slopes alone, each lump that leaned from the low moon was a pebble, each plate a slate.)
+    b.out(b.principled(base=c, rough=0.85, normal=nrm, coat=cw, coat_rough=GLINT, sss=0.9,
+                       **{'Coat Normal': cn, 'Subsurface Radius': (1.0, 1.0, 1.0), 'Subsurface Scale': 0.035}))
     return m
 
 
@@ -1309,15 +1304,21 @@ def m_city_brick(name):
     pack = mul(pack, b.math('MULTIPLY_ADD', holds, 0.95, 0.05))
     ledge = b.maprange(v, 0.0, 0.3, 1.0, 0.0)
     frost = b.maprange(sub(b.maprange(b.noise(pos, 0.8, 4, 0.65), 0.3, 0.7, 0.05, 1.0), z), 0.0, 0.25, 0.0, 0.9)
-    # the storm came down from the north, and what looks that way was driven full of snow: on the ledge of brick after brick it has piled up,
-    # here a finger high, there over half the brick, most of it under the parapet and near the foot, long lengths hardly any.
-    # (Brick by brick, so it stays masonry; without it the wall was one black slab from end to end of the last picture.  Whole bricks painted white were a mosaic.)
+    # the storm came down from the north, and what looks that way keeps some of it: a dusting in the joints and on the rough of the brick, thick
+    # at the foot where the drift was banked up, going up the wall in long uneven tongues and scoured away between them; and where the spouts let
+    # down the thaw of a milder day, a pale skin of ice.  (Upright, all of it.  Caught on the ledge of brick after brick, in lying dashes of one
+    # length, it made a choppy sea of the whole wall from the hill.)
     north = b.maprange(b.sep(b.geom('Normal'))[1], 0.25, 0.75, 0.0, 1.0)
-    much = add(mul(b.noise(b.comb(mul(h, 0.052), mul(row, 0.045), 7.0), 1.0, 4, 0.62), 0.72), mul(b.noise(b.comb(mul(h, 0.9), mul(row, 0.16), 3.0), 1.0, 3, 0.6), 0.28))
-    much = add(b.maprange(much, 0.36, 0.64, -0.06, 0.5), add(b.maprange(r_, 0.72, 0.97, 0.0, 0.14), b.maprange(z, 0.6, 3.2, 0.24, 0.0)))
-    high = add(b.maprange(sub(much, mul(b.white(b.comb(which, row, 11.0)), 0.75)), -0.1, 0.45, 0.0, 0.8), mul(sub(b.noise(pos, 11.0, 2, 0.6), 0.5), 0.5))
-    caught = mul(sub(1.0, b.maprange(v, sub(high, 0.22), add(high, 0.001), 0.0, 1.0)), mul(north, 0.52))
-    c = b.mixc(b.math('MAXIMUM', b.math('MAXIMUM', mul(ledge, pack), caught), frost), c, SNOW['col'])
+    reach = b.math('MAXIMUM', add(b.maprange(line(0.085, 21.0, 4, 0.62), 0.34, 0.68, 0.8, 9.0), mul(sub(line(0.3, 23.0, 3, 0.55), 0.5), 3.0)), 0.5)
+    up = b.maprange(b.math('DIVIDE', z, reach), -0.1, 1.25, 1.0, 0.0, 'SMOOTHSTEP')
+    worn = mul(b.maprange(b.noise(b.comb(mul(h, 0.5), mul(z, 0.16), 7.0), 1.0, 4, 0.62), 0.34, 0.66, 0.45, 1.0), b.maprange(b.noise(pos, 0.6, 4, 0.64), 0.36, 0.62, 0.32, 1.0))
+    grain = add(b.maprange(b.noise(pos, 7.0, 4, 0.72), 0.36, 0.66, 0.3, 1.0), mul(joint, 0.35))
+    caught = mul(mul(add(mul(mul(up, worn), 0.7), 0.07), grain), north)
+    seep = line(1.1, 31.0, 3, 0.7)
+    ice = mul(mul(tail(b.maprange(seep, 0.58, 0.76, 0.1, 8.0), 0.2), b.maprange(seep, 0.58, 0.64, 0.0, 1.0)), mul(north, under))
+    c = b.mixc(mul(ice, b.mixf(grain, 0.25, 0.6)), c, (0.47, 0.5, 0.53))
+    c = b.mixc(caught, c, (0.66, 0.635, 0.59))                                                  # (rime and brick dust: greyer than the snow on the ground)
+    c = b.mixc(b.math('MAXIMUM', mul(mul(ledge, pack), sub(1.0, mul(north, 0.8))), frost), c, SNOW['col'])
     lie = add(sub(1.0, joint), sub(mul(b.white(b.comb(which, row, 8.0)), 0.5), mul(lost, 1.5)))
     b.out(b.principled(base=c, rough=0.86, normal=b.bump(lie, 0.5, 0.014)))
     return m
@@ -1568,15 +1569,25 @@ def m_bank_stone(name, foot=0.0):
     c = b.mixc(b.maprange(b.math('ADD', z, b.math('MULTIPLY', n, 0.8)), -3.1, -2.2, 0.6, 0.0), c, (0.05, 0.052, 0.05))
     c = b.mixc(1.0, c, CLAY, 'MULTIPLY')
     v = b.math('FRACT', b.math('DIVIDE', z, 0.42))
-    # (the bank that looks north has been driven full by the storm: on every course a wedge of snow, on some stones half their height, and a drift on the ice)
+    # The bank that looks north took the storm in the face: a drift lies against it on the ice in long smooth rises, dust goes up the stones from
+    # there, here and there water has frozen on its way down them.  (Upright again: with a wedge of snow on every course and a ragged edge
+    # below, the bank was a strip of rippling water with surf along it.)
+    add, sub, mul = (lambda p, q: b.math('ADD', p, q)), (lambda p, q: b.math('SUBTRACT', p, q)), (lambda p, q: b.math('MULTIPLY', p, q))
+    along = lambda k_, seed, dt=3, rg=0.6: b.noise(b.comb(mul(h, k_), seed, 0.0), 1.0, dt, rg)
     north = b.maprange(b.sep(b.geom('Normal'))[1], 0.25, 0.75, 0.0, 1.0)
-    much = b.noise(b.comb(b.math('MULTIPLY', h, 0.6), b.math('MULTIPLY', z, 1.3), 2.0), 1.0, 4, 0.66)
-    much = b.math('ADD', much, b.math('MULTIPLY', north, b.maprange(b.noise(b.comb(b.math('MULTIPLY', h, 0.06), 0.0, 9.0), 1.0, 3, 0.6), 0.35, 0.65, 0.0, 0.14)))
-    pack = b.maprange(much, 0.5, 0.66, 0.0, 0.9)
-    high = b.math('MULTIPLY_ADD', north, b.maprange(much, 0.45, 0.8, 0.0, 0.5), 0.16)
-    lie = b.maprange(n, 0.3, 0.7, -4.35, b.mixf(north, -3.6, -2.5))
-    sm = b.math('MAXIMUM', b.math('MULTIPLY', b.maprange(v, 0.0, high, 1.0, 0.0), pack),
-                b.maprange(b.math('SUBTRACT', lie, z), 0.0, 0.2, 0.0, 0.95))
+    much = b.noise(b.comb(mul(h, 0.6), mul(z, 1.3), 2.0), 1.0, 4, 0.66)
+    pack = mul(b.maprange(much, 0.5, 0.66, 0.0, 0.9), sub(1.0, mul(north, 0.85)))
+    drift = add(b.maprange(along(0.075, 4.0, 2, 0.5), 0.3, 0.7, -4.4, -2.7), mul(sub(along(0.8, 5.0, 2, 0.5), 0.5), 0.3))
+    lie = b.mixf(north, b.maprange(n, 0.3, 0.7, -4.35, -3.6), drift)
+    climb = b.math('MAXIMUM', add(b.maprange(along(0.1, 14.0, 4, 0.62), 0.32, 0.7, 0.5, 3.8), mul(sub(along(0.35, 15.0), 0.5), 1.6)), 0.3)
+    dust = mul(b.maprange(b.math('DIVIDE', sub(z, lie), climb), -0.1, 1.2, 1.0, 0.0, 'SMOOTHSTEP'), b.maprange(b.noise(pos, 5.0, 4, 0.7), 0.36, 0.66, 0.2, 1.0))
+    dust = mul(dust, b.maprange(b.noise(pos, 0.8, 4, 0.64), 0.36, 0.62, 0.3, 1.0))
+    seep = along(0.8, 31.0, 4, 0.72)
+    drop = b.maprange(b.math('DIVIDE', b.math('MULTIPLY', z, -1.0), b.maprange(seep, 0.58, 0.76, 0.4, 4.4)), 0.3, 1.0, 1.0, 0.0, 'SMOOTHSTEP')
+    ice = mul(mul(b.maprange(seep, 0.57, 0.66, 0.0, 1.0), drop), mul(north, b.maprange(b.noise(b.comb(mul(h, 7.0), mul(z, 0.6), 1.0), 1.0, 3, 0.6), 0.4, 0.62, 0.2, 1.0)))
+    c = b.mixc(mul(ice, 0.55), c, (0.47, 0.5, 0.53))
+    c = b.mixc(mul(add(mul(dust, 0.66), 0.06), north), c, (0.66, 0.635, 0.59))
+    sm = b.math('MAXIMUM', mul(b.maprange(v, 0.0, 0.16, 1.0, 0.0), pack), b.maprange(sub(lie, z), 0.0, 0.2, 0.0, 0.95))
     c = b.mixc(sm, c, SNOW['col'])
     b.out(b.principled(base=c, rough=0.85, normal=b.bump(b.math('SUBTRACT', 1, br.outputs['Factor']), 0.5, 0.015)))
     return m

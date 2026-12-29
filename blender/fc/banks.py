@@ -239,7 +239,7 @@ def _proto_clod(v):
         r = rng(4100 + v)
         p = r.normal(size=(46, 3))
         p = p / (np.sum(np.abs(p) ** 3.6, 1) ** (1 / 3.6))[:, None]               # (toward a box)
-        p = p * r.uniform(0.86, 1.04, (46, 1)) * ((1.35, r.uniform(0.8, 1.15), r.uniform(0.26, 0.36)) if slab else (1.0, r.uniform(0.62, 0.95), r.uniform(0.45, 0.72)))
+        p = p * r.uniform(0.86, 1.04, (46, 1)) * ((1.25, r.uniform(0.8, 1.1), r.uniform(0.34, 0.46)) if slab else (1.0, r.uniform(0.62, 0.95), r.uniform(0.5, 0.75)))
         for _ in range(2):                                                          # broken corners (a third cut, or a deeper one, made splinters of rock of them)
             u = r.normal(size=3)
             u /= np.linalg.norm(u)
@@ -252,15 +252,15 @@ def _proto_clod(v):
         # it is snow and not stone: the arrises crumble a little, the faces are grainy - but they stay faces (rounded any further, a
         # bank of them was a row of dollops of cream)
         bmesh.ops.dissolve_limit(bm, angle_limit=0.42, verts=bm.verts, edges=bm.edges)
-        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=0.035, segments=1, affect='EDGES', clamp_overlap=True)
+        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=0.06, segments=2, affect='EDGES', clamp_overlap=True)
         bmesh.ops.triangulate(bm, faces=bm.faces)
         for _ in range(2):
             bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if e.calc_length() > 0.26], cuts=1)
             bmesh.ops.triangulate(bm, faces=bm.faces)
         V = np.array([w.co[:] for w in bm.verts])
         K, ph = r.normal(size=(9, 3)) * np.r_[[2.5] * 3, [7.0] * 3, [15.0] * 3][:, None], r.uniform(0, 6.3, 9)
-        g = np.sin(V @ K.T + ph) @ np.r_[[0.02] * 3, [0.016] * 3, [0.014] * 3]
-        V = V * (1.0 + g + r.normal(0, 0.014, len(V)))[:, None]
+        g = np.sin(V @ K.T + ph) @ np.r_[[0.03] * 3, [0.028] * 3, [0.018] * 3]
+        V = V * (1.0 + g + r.normal(0, 0.016, len(V)))[:, None]
         if slab:
             a, c = r.uniform(0.15, 0.75), r.uniform(-0.3, 0.3)
             V = V @ np.array([[1, 0, 0], [0, math.cos(a), math.sin(a)], [0, -math.sin(a), math.cos(a)]]) @ np.array([[math.cos(c), 0, math.sin(c)], [0, 1, 0], [-math.sin(c), 0, math.cos(c)]])
@@ -268,7 +268,7 @@ def _proto_clod(v):
         mb = MB()
         mb.add(V, [tuple(w.index for w in f.verts) for f in bm.faces], mat=0, smooth=True)
         bm.free()
-        return crisp(mb.obj(f'proto_clod_{v}', [mats.mat('snow_clod')], proto_coll()), 0.4)
+        return crisp(mb.obj(f'proto_clod_{v}', [mats.mat('snow_clod')], proto_coll()), 0.75)
     return dressing._p(('clod', v), make)
 
 
@@ -277,7 +277,7 @@ def clods(name, L, C, seed=5):
     from .core import quat_z
     L = np.asarray(L, float).reshape(-1, 4)
     r = rng(seed)
-    k = r.integers(0, 11, len(L))
+    k = r.choice(11, len(L), p=[0.13] * 7 + [0.0225] * 4)                    # (few plates of the crust: many of them were a heap of slates)
     for v in range(11):
         S = L[k == v]
         if len(S):
