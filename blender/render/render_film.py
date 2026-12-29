@@ -446,7 +446,7 @@ def main():
     a = args_()
     addon_utils.enable('cycles', default_set=True)
     blend = os.path.abspath(a.blend or bpy.data.filepath)
-    from fc import shots
+    from fc import env, shots
     ext = 'exr' if a.format.upper() == 'EXR' else 'png'
     os.makedirs(a.out, exist_ok=True)
     edit = [dict(name=n, first=f, n=c, nominal=shots.frames_for(s), dissolve=s[4] > 0, caption=shots.CAPTIONS.get(n))
@@ -498,6 +498,7 @@ def main():
                     continue
                 open(os.path.join(a.out, f'f_{f:04d}.{ext}'), 'wb').close()
                 sc.frame_set(f)
+                env.set_pixel(sc)
                 t1 = time.time()
                 if a.strips > 1:
                     strips.render(sc, os.path.abspath(a.out), f, a.strips)
@@ -515,6 +516,7 @@ def main():
             print(f'[render] {len(parts)} times the part round the people near the camera', flush=True)
         for f, box, n in parts:
             sc.frame_set(f)
+            env.set_pixel(sc)
             t1 = time.time()
             strips.render(sc, os.path.abspath(a.out), f, n, box)
             print(f'[render] part {f} {box[2] - box[0]}x{box[3] - box[1]} at {box[0]},{box[1]} {time.time() - t1:.1f}s', flush=True)

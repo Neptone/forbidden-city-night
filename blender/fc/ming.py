@@ -316,6 +316,33 @@ def footpaths():
         way([(sx * 26, WALL_Y + 6.2), (sx * 200, WALL_Y + 6.4), (sx * (WALL_X + 6.4), WALL_Y + 6.4), (sx * (WALL_X + 6.4), 0),
              (sx * (WALL_X + 6.4), -312)], 0.8, 0.5, 0.35)
         way([(sx * (WALL_X + 6.4), -358), (sx * (WALL_X + 6.4), -WALL_Y - 6.4), (sx * 200, -WALL_Y - 6.4), (sx * 70, -WALL_Y - 6.4)], 0.8, 0.5, 0.35)
+    # and everybody else, one here and two there: from any door of a court to any other, each by his own line and none of them straight, so that trails
+    # part and cross and fall in with one another (an errand to the lamp masts, the vats, the men on guard; the way back with the wind behind)
+    q = rng(53)
+
+    def errands(places, n, near=26.0, bow=0.14):
+        places = np.asarray(places, float)
+        done = 0
+        while done < n:
+            a, b = places[q.choice(len(places), 2, replace=False)]
+            d = b - a
+            L = float(np.hypot(*d))
+            if L < near:
+                continue
+            side = np.array([-d[1], d[0]]) / L
+            t = np.array([0.0, q.uniform(0.2, 0.38), q.uniform(0.55, 0.8), 1.0])
+            off = np.r_[0.0, q.normal(0, bow, 2) * min(L, 60.0), 0.0]
+            P = a + d * t[:, None] + side * off[:, None]
+            P[[0, -1]] += q.normal(0, 0.9, (2, 2))
+            way(P, q.uniform(0.3, 0.75), q.uniform(0.17, 0.215), 0.9)                        # (loose snow: one to four of them, every step a print of its own)
+            done += 1
+    errands([(-72, -290), (72, -290), (-18, -274), (18, -274), (-31, -157), (31, -157), (-93, -226), (93, -226), (-92, -106), (92, -106), (-104, -190), (104, -190), (-21, -172), (21, -170),
+             (-9, -200), (9, -214), (-50, -161), (50, -161)], 30)                                             # the great court
+    errands([(-13, -468), (13, -468), (-38, -470), (38, -470), (-79, -392), (79, -392), (-21, -323), (21, -323), (-70, -312), (70, -312), (-24, -372), (24, -372), (-60, -430), (60, -430),
+             (-9, -420), (9, -440)], 22)                                                                      # before the 皇極門
+    errands([(-16, 80), (16, 80), (-88, 34), (88, 34), (-60, 90), (60, 90), (-110, 92), (110, 92), (-30, 42), (30, 42), (-12, 48), (12, 48)], 14)      # before the 乾清門
+    errands([(-24, -114), (24, -114), (-37, -90), (37, -90), (-28, -52), (28, -52), (-30, 14), (30, 14), (-10, 22), (10, 22)], 8, near=20.0)         # up on the terrace
+    errands([(-9, -1204), (9, -1204), (-60, -1190), (60, -1190), (-22, -1161), (22, -1161), (-74, -1161), (74, -1161), (-150, -1198), (150, -1198), (-30, -1132), (30, -1132)], 16)   # before the 承天門
     # out by the 玄武門, over its bridge, through the 北上門 to the 萬歲門 and the hill; along the outer bank
     # (the 玄武門 is the household's own door: a broad beaten road over the bridge, that frays into tracks at either end)
     way([(-1.2, 491), (-2.0, 507), (-1.1, 530), (-1.6, 552), (-0.4, 564)], 2.3, 0.64, 0.25)

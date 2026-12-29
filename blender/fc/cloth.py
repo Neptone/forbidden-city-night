@@ -516,6 +516,15 @@ FIGURES['shoulder_w'] = dict(eun(z0=0.24, hem=0.8, chest=0.29, skirt=(0.93, 0.3)
 FIGURES['shoulder_s'] = dict(eun(z0=0.24, hem=0.8, chest=0.29, skirt=(0.93, 0.3), tuck=(0, 0.6)), pose=_p(**_sho, girth=1.16, lean=-0.02, head=(-0.3, -0.12, 0.0), footL=(0.14, -0.05, 0, 0),
                                                                                          footR=(-0.12, 0.03, 0, 0), turnL=0.4, turnR=-0.3))
 
+# one with the butt of his pole against his belly, both elbows in, stepping out; one who holds his out before him in one hand to light the ground, the
+# other arm swinging
+_upright = dict(cuffL=-0.12, cuffR=-0.12, handL=(0.1, -0.33, 1.24), handR=(0.03, -0.25, 0.99), elbL=(0.7, 0.55, -0.6), elbR=(-0.8, 0.5, -0.5))
+_before = dict(cuffR=-0.12, handR=(-0.2, -0.37, 1.16), handL=(0.3, -0.08, 0.86), elbR=(-0.8, 0.5, -0.5), elbL=(0.8, 0.6, -0.1))
+FIGURES['upright_w'] = dict(eun(z0=0.16, hem=0.74, chest=0.283), walk=True, pose=_p(**_upright, girth=1.12, lean=-0.02, head=(-0.24, -0.08, 0.03), stride=0.34))
+FIGURES['upright_s'] = dict(eun(z0=0.16, hem=0.74, chest=0.283), pose=_p(**_upright, girth=1.12, lean=-0.04, head=(-0.2, -0.12, 0.0), footL=(0.13, -0.04, 0, 0), footR=(-0.11, 0.05, 0, 0), turnL=0.35))
+FIGURES['before_w'] = dict(eun(z0=0.26, hem=0.72, tuck=(0, 0.6)), walk=True, pose=_p(**_before, lean=0.1, head=(0.16, 0.16, -0.03), stride=0.3))
+FIGURES['before_s'] = dict(eun(z0=0.26, hem=0.72, tuck=(0, 0.6)), pose=_p(**_before, lean=0.05, side=-0.03, head=(0.3, 0.06, 0.0), footL=(0.12, 0.03, 0, 0), footR=(-0.12, -0.06, 0, 0)))
+
 
 # the boys of the palace, in their first years of service: one points, one stands with his mouth open
 FIGURES['boy'] = dict(eun(z0=0.24, hem=0.7), pose=_p(cuffL=-0.12, handL=(0.24, -0.4, 1.66), handR=(-0.2, -0.16, 0.95), elbL=(0.9, 0.0, -0.6), elbR=(-1.0, 0.5, -0.2), lean=-0.05, side=-0.06, head=(0.1, -0.42, 0.0),

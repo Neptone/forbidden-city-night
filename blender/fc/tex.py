@@ -1063,10 +1063,12 @@ def lantern_silks(W=960, H=560, seed=5):
 
 
 def yulu_texture(W=960, H=1536, seed=4, short=False):
-    """The carved 御路 slab: a dragon climbs after the flaming pearl among 如意 clouds, above 海水江崖 (the sea and its cliffs), inside a plain raised
+    """The carved 御路 slab: dragons among 如意 clouds, each after its flaming pearl, above 海水江崖 (the sea and its cliffs), inside a plain raised
     border.  u across the slab, v down it (v=0 at the top of the flight, where the dragon's head points).  Red: the relief, 0 its ground .. 1, every
     form swelling from its edge as a chisel leaves it (drawn in lines alone it was chalk on a slate); green: the fine carving by itself, 0.5: none.
-    short: for a flight about as long as its ramp is wide, the dragon in one bend."""
+    Five of them, each curled in its own place (one alone, as big as the slab, was a fat snake), and the clouds nearly as proud as they are, so that
+    from across the court the whole stone is carved.
+    short: for a flight about as long as its ramp is wide, two that face each other with one pearl between them (二龍戲珠)."""
     S = 2
     pt = _Paint(W, H, S, (90, 90, 90))
     rg = np.random.default_rng(seed)
@@ -1110,19 +1112,24 @@ def yulu_texture(W=960, H=1536, seed=4, short=False):
             dragon.cloud(pt, u, v, R, gold=dragon.GOLD, sd=1 if rg.random() < 0.5 else -1)
     c0 = cut()
     if short:
-        path = [(U * 0.1, 0.85), (U * 0.46, 0.81), (U * 0.84, 0.69), (U * 0.7, 0.52), (U * 0.3, 0.46), (U * 0.17, 0.28), (U * 0.4, 0.2)]
-        dragon.draw(pt, _catmull(path, 60), 0.041, seed=seed, head=1.3)
-        dragon.pearl(pt, U * 0.78, 0.16, 0.042)
+        for sx in (1, -1):
+            path = [(0.075, 0.85), (0.30, 0.815), (0.405, 0.71), (0.25, 0.615), (0.115, 0.5), (0.17, 0.36), (0.315, 0.275)]
+            dragon.draw(pt, _catmull([(U * (0.5 + sx * (a_ - 0.5)), b_) for a_, b_ in path], 60), 0.0215, seed=seed + sx, head=1.5)
+        dragon.pearl(pt, U * 0.5, 0.19, 0.036)
     else:
-        path = [(U * 0.86, 0.86), (U * 0.42, 0.80), (U * 0.18, 0.685), (U * 0.52, 0.585), (U * 0.82, 0.475), (U * 0.5, 0.385), (U * 0.22, 0.29), (U * 0.42, 0.19)]
-        dragon.draw(pt, _catmull(path, 60), 0.031, seed=seed, head=1.35)
-        dragon.pearl(pt, U * 0.78, 0.105, 0.03)
+        grow = min(1.17, (U / 0.625) ** 0.9)
+        path = [(0.44, 0.47), (0.1, 0.5), (-0.33, 0.37), (-0.24, 0.08), (0.2, 0.02), (0.4, -0.19), (0.16, -0.41), (-0.12, -0.34)]
+        for i, (u0, v0, sx, sc, turn) in enumerate(((0.3, 0.165, 1, 0.215, 0.1), (0.72, 0.285, -1, 0.21, -0.25), (0.285, 0.435, -1, 0.205, 0.2), (0.7, 0.55, 1, 0.215, -0.1), (0.3, 0.69, 1, 0.19, 0.3))):
+            c_, s_ = sc * grow * math.cos(turn), sc * grow * math.sin(turn)
+            dragon.draw(pt, _catmull([(U * u0 + sx * (a_ * c_ - b_ * s_), v0 + a_ * s_ + b_ * c_) for a_, b_ in path], 60), 0.0112 * grow, seed=seed + i, head=1.6)
+        for u0, v0 in ((0.76, 0.12), (0.17, 0.3), (0.84, 0.44), (0.72, 0.735)):
+            dragon.pearl(pt, U * u0, v0, 0.0135 * grow)
     c1 = cut()
     mc = np.clip(blur((np.abs(c0 - ground).max(-1) > 14).astype(float), 1.2), 0, 1)
     md = np.clip(blur((np.abs(c1 - c0).max(-1) > 10).astype(float), 1.8) * 1.6 - 0.3, 0, 1)
     h = np.maximum(sea, rock)
-    h = np.maximum(h, mc * (0.12 + 0.3 * swell(mc, (4, 9, 16)) + 0.22 * (lum(c0) - 0.62)))
-    hd = 0.26 + 0.62 * swell(md, (8, 18, 32)) + 0.26 * (lum(c1) - 0.62)
+    h = np.maximum(h, mc * (0.17 + 0.36 * swell(mc, (4, 9, 16)) + 0.24 * (lum(c0) - 0.62)))
+    hd = 0.3 + 0.52 * swell(md, (6, 13, 24)) + 0.26 * (lum(c1) - 0.62)
     h = h * (1 - md) + hd * md
     # the border: a flat band, a bead, and the ground sunk behind it
     e = np.minimum(np.minimum(x, U - x), np.minimum(y, 1 - y))
@@ -1305,15 +1312,17 @@ TREAD_STAGES = (0.27, 0.58, 1.0)        # the shares of all its prints that are 
 
 def trodden_texture(S=2048, side=5.12, seed=6):
     """Snow that many have walked on: a square of `side` metres that repeats, every print of a boot pressed into it one after the other - a flat
-    sole with a deeper heel, what it squeezed out standing round it as a low, broken rim.  Drawn at three stages (TREAD_STAGES: the prints of a
-    few, of many, of a whole evening), each stage with every print of the one before it, on top; between two of them the shader goes over from the
-    one picture to the other.  (With one picture and a mark on each print, when it appears, those that showed were cut off hard at those that did
-    not yet: thin black outlines all along the edge of a road.)
+    sole, a groove where the toe dragged coming out, what it squeezed out standing round it as a low, broken rim, crumbs kicked about.  Drawn at three
+    stages (TREAD_STAGES: the prints of a few, of many, of a whole evening), each stage with every print of the one before it, on top; between two of
+    them the shader goes over from the one picture to the other.  (With one picture and a mark on each print, when it appears, those that showed were
+    cut off hard at those that did not yet: thin black outlines all along the edge of a road.)
+    What was trodden first has been trodden down again: before the next prints come the old ones are worn to dimples and packed, so that only the last
+    ones are sharp.  (All as sharp as one another they were, seen low over the court, the ripples that wind makes in sand.)
     Returns how high it lies at each stage (S, S, 3; 0.8: untouched, one unit = 8 cm), and the pits alone (S, S, 3), 1 where they are darkest."""
     px = side / S
     rg = np.random.default_rng(seed)
-    n1, n2 = fbm(S, S, seed, 4, 24), fbm(S, S, seed + 1, 4, 90)
-    n1, n2 = (n1 - n1.mean()) / n1.std(), (n2 - n2.mean()) / n2.std()
+    unit = lambda a: (a - a.mean()) / a.std()
+    n1, n2, n0 = unit(fbm(S, S, seed, 4, 24)), unit(fbm(S, S, seed + 1, 4, 90)), unit(fbm(S, S, seed + 2, 3, 5))
     steps = []
     for _ in range(120):                                                             # people crossing it, most of them along the way
         a = rg.normal(0.0, 0.3) + math.pi * rg.integers(0, 2) if rg.random() < 0.72 else rg.uniform(0, 2 * math.pi)
@@ -1324,40 +1333,77 @@ def trodden_texture(S=2048, side=5.12, seed=6):
             steps.append((x + math.sin(q) * k * gait + math.cos(q) * f * 0.1, y + math.cos(q) * k * gait - math.sin(q) * f * 0.1, q + f * rg.uniform(0.05, 0.25)))
     steps += [(rg.uniform(0, side), rg.uniform(0, side), rg.uniform(0, 2 * math.pi)) for _ in range(420)]        # and some who stood about
     rg.shuffle(steps)
-    R = int(0.24 / px)
+    N = len(steps)
+    R = int(0.3 / px)
     j, i = np.mgrid[-R:R + 1, -R:R + 1]
     # (snow is soft and light goes through it: with every edge as sharp as it was cut, beside a fire the ground was cracked mud)
     f2 = np.fft.fftfreq(S)[:, None] ** 2 + np.fft.rfftfreq(S)[None, :] ** 2
     soft = lambda a, m: np.fft.irfft2(np.fft.rfft2(a) * np.exp(-2 * (math.pi * m / px) ** 2 * f2), (S, S))
-    high, pits = [], []
-    # (how dark their floors are: single prints in white snow are dark all over, or they are taken for loaves lying on it; where step lies on step
-    # the snow between them is gone, and only the foot of a wall is dark; there they are shallower too, and their edges rubbed down by those who
-    # came after)
-    for share, shade, at_foot, uneven, worn in zip(TREAD_STAGES, (0.86, 0.6, 0.24), (0.3, 0.32, 0.26), (1.0, 1.0, 0.62), (0.007, 0.0075, 0.0105)):
-        H, pit = 0.002 * n1 + 0.0012 * n2, np.zeros((S, S))
-        for n in range(int(round(len(steps) * (1.0 - share))), len(steps)):
+
+    def prints(H, pit, first, last, shade, at_foot, hard):
+        """Those from `first` to `last` pressed into it, their floors `shade` dark.  hard: how much of the ground they meet is packed already - there a boot
+        leaves only its outline and a few crumbs."""
+        for n in range(first, last):
             x, y, a = steps[n]
             rp = np.random.default_rng((seed, n))                                     # (the same foot at every stage)
-            size, press, slant, squeezed, low = rp.uniform(0.92, 1.08), rp.uniform(0.03, 0.052), rp.uniform(-1, 1), rp.uniform(0.004, 0.011), rp.uniform(-0.054, -0.032)
+            size, press, slant, squeezed, drag, dl = rp.uniform(0.92, 1.08), rp.uniform(0.03, 0.055), rp.uniform(-1, 1), rp.uniform(0.004, 0.012), rp.uniform(0.0, 0.02), rp.uniform(0.05, 0.14)
             u, v = i * px / size, j * px / size
             c, s = math.cos(a), math.sin(a)
             w, l = u * c - v * s, u * s + v * c                                       # across the sole, along it (toe +)
             J, I_ = (j + int(y / px)) % S, (i + int(x / px)) % S
-            rough = 0.006 * n2[J, I_]
-            half = np.interp(l, [-0.14, -0.1, -0.03, 0.05, 0.1, 0.145], [0.03, 0.037, 0.032, 0.047, 0.043, 0.018])
+            q2, q1 = n2[J, I_], n1[J, I_]
+            half = np.interp(l, [-0.14, -0.1, -0.03, 0.05, 0.1, 0.145], [0.031, 0.039, 0.031, 0.049, 0.045, 0.018])
             d = np.maximum(np.abs(w + 0.006 * np.sin(l * 14.0)) - half, np.abs(l) - 0.14)     # how far out of the sole (m)
-            d = np.maximum(d, np.hypot(np.maximum(np.abs(w) - half + 0.022, 0), np.maximum(np.abs(l) - 0.118, 0)) - 0.022) + rough
+            d = np.maximum(d, np.hypot(np.maximum(np.abs(w) - half + 0.022, 0), np.maximum(np.abs(l) - 0.118, 0)) - 0.022) + 0.006 * q2
             old = H[J, I_]
             lies = float(old[d < 0].mean())
-            floor = lies - press if lies > -0.02 else -0.043 + uneven * (low + 0.043)                               # (loose snow is kicked in again: trodden ground is never flat)
-            sole = floor + 0.001 * np.cos(l * 95.0) * (np.abs(l) < 0.12) - 0.005 * (l < -0.045) + 0.006 * slant * w / 0.05 + 0.0018 * n2[J, I_]
+            loose = float(np.clip((lies + 0.045) / 0.035, 0.0, 1.0)) * (1.0 - hard) + 0.12 * (1.0 - hard) + 0.1        # (1: nobody has stood here yet)
+            sole = lies - press * min(loose, 1.0) + 0.001 * np.cos(l * 95.0) * (np.abs(l) < 0.12) - 0.007 * loose * (l < -0.045) + 0.006 * slant * w / 0.05 + 0.0018 * q2
             k = sstep(0.005, -0.013, d)                                                # (its walls: steep, a finger's breadth)
-            rim = np.exp(-np.maximum(d, 0) / 0.011) * sstep(-0.004, 0.004, d) * np.clip(0.55 + 0.5 * n1[J, I_] + 0.4 * n2[J, I_], 0, 1.6) * squeezed
-            on = d < 0.034
-            H[J, I_] = np.where(on, np.where(d < 0.004, old * (1 - k) + sole * k, old) + rim, old)
+            rim = np.exp(-np.maximum(d, 0) / 0.011) * sstep(-0.004, 0.004, d) * np.clip(0.4 + 0.6 * q1 + 0.5 * q2, 0, 1.8) * squeezed * (0.35 + 0.65 * loose)
+            on = d < 0.036
+            new = np.where(on, np.where(d < 0.004, old * (1 - k) + sole * k, old) + rim, old)
+            if drag * loose > 0.004:                                                   # the toe drags on the way out
+                g = np.exp(-(w / 0.026) ** 2) * sstep(0.09, 0.13, l) * sstep(0.13 + dl, 0.13 + 0.2 * dl, l) * drag * loose
+                new = new - g * (d > -0.004)
+            H[J, I_] = new
             foot = np.exp(-np.maximum(-d, 0) / 0.024) * sstep(0.004, -0.008, d)        # dark along the foot of its walls (a softer dark than a line: that was a drawing in ink)
-            pit[J, I_] = np.where(on, np.clip(pit[J, I_] * (1 - k) + (shade + at_foot * foot) * k, 0, 1), pit[J, I_])
-        high.append(np.clip(0.8 + soft(H, worn) / 0.08, 0, 1))
+            pit[J, I_] = np.where(on, np.clip(pit[J, I_] * (1 - k) + (shade * (0.35 + 0.65 * min(loose, 1.0)) + at_foot * foot) * k, 0, 1), pit[J, I_])
+        return H, pit
+
+    def crumbs(H, n, sd):
+        """What the boots have kicked out and dropped: lumps of a finger's to a walnut's size, more in some places than in others."""
+        rc = np.random.default_rng((seed, 99, sd))
+        m = int(0.03 / px)
+        jj, ii = np.mgrid[-m:m + 1, -m:m + 1]
+        for x, y, r, keep in zip(rc.integers(0, S, n), rc.integers(0, S, n), rc.uniform(0.005, 0.02, n) ** 1.0, rc.normal(0, 1, n)):
+            if n1[y, x] + 0.5 * keep < 0.2:
+                continue
+            J, I_ = (jj + y) % S, (ii + x) % S
+            q = np.hypot(ii, jj) * px / r + 0.22 * n2[J, I_]
+            H[J, I_] += 0.62 * r * np.sqrt(np.clip(1.0 - q * q, 0.0, 1.0))
+        return H
+
+    def worn(H, pit, m, keep):
+        """Trodden over by all who came after: the edges gone, half of it filled with powder, the rest pressed flat."""
+        wide = soft(H, 0.11)
+        return wide + keep * (soft(H, m) - wide) + 0.0014 * n2, soft(pit, m) * keep * 0.75
+
+    high, pits = [], []
+    at = [int(round(N * (1.0 - q))) for q in TREAD_STAGES]                           # where in the row of all prints each stage begins (they all end with the last)
+    for stage in range(3):
+        # (how dark their floors are: single prints in white snow are dark all over, or they are taken for loaves lying on it; where step lies on step
+        # the snow between them is gone, and only the foot of a wall is dark)
+        H, pit = 0.002 * n1 + 0.0012 * n2 + (0.0, 0.002, 0.007)[stage] * n0, np.zeros((S, S))
+        if stage == 2:
+            H, pit = prints(H, pit, at[2], at[1], 0.4, 0.25, 0.0)
+            H, pit = worn(crumbs(H, 700, 1), pit, 0.022, 0.5)
+        if stage >= 1:
+            H, pit = prints(H, pit, at[1], at[0], (0.0, 0.62, 0.45)[stage], 0.3, (0.0, 0.0, 0.3)[stage])
+            H, pit = worn(crumbs(H, (0, 260, 700)[stage], 2), pit, (0.0, 0.010, 0.015)[stage], (0.0, 0.86, 0.66)[stage])
+        H, pit = prints(H, pit, at[0], N, (0.86, 0.74, 0.6)[stage], 0.3, (0.0, 0.1, 0.45)[stage])
+        H = crumbs(H, (130, 300, 650)[stage], 3)
+        high.append(np.clip(0.8 + soft(H, 0.006) / 0.08, 0, 1))
         pits.append(np.clip(soft(pit, 0.008), 0, 1))
     return np.stack(high, -1), np.stack(pits, -1)
 
@@ -1415,8 +1461,8 @@ def build_all(force=False):
         save16(t, 'tread_hgt.png')                                                 # (its slopes in 16 bits: in 8 the flat soles came out terraced)
         save(dark * 255.0, 'tread.png')
     if need('yulu_hgt.png'):
-        # two slabs side by side: for long flights, and for those about as long as the ramp is wide (parts.stairs takes its half)
-        slabs = [yulu_texture(), yulu_texture(H=1120, seed=9, short=True)]
+        # three slabs side by side: for long flights, and two for those not much longer than the ramp is wide (parts._ramp takes its third)
+        slabs = [yulu_texture(), yulu_texture(H=1120, seed=9, short=True), yulu_texture(H=1286, seed=23)]
         save(np.concatenate([np.asarray(Image.fromarray(np.clip(s_, 0, 255).astype(np.uint8)).resize((960, 1536), Image.LANCZOS)).astype(float) for s_ in slabs], 1), 'yulu_hgt.png')
     for ch, nm in [('福', 'lan_fu'), ('壽', 'lan_shou'), ('喜', 'lan_xi')]:
         if need(nm + '.png'):

@@ -292,6 +292,32 @@ def moon_group():
     return g
 
 
+PIXEL = 36.0 / (30.0 * 1600.0)              # a pixel of a picture 1600 wide through a 30 mm lens, a metre away (m): what distances in the materials were tried with
+
+
+def pixel_group():
+    """Shader group: how far off a thing looks for each metre it is away, next to a picture 1600 wide through a 30 mm lens.  By it the ground
+    knows from where on a boot print is lost: that is a question of the picture, not of metres - at 4K the prints of a whole court can be made out."""
+    g = bpy.data.node_groups.get('FC_Pixel')
+    if not g:
+        g = bpy.data.node_groups.new('FC_Pixel', 'ShaderNodeTree')
+        g.use_fake_user = True
+        g.interface.new_socket('Far', in_out='OUTPUT', socket_type='NodeSocketFloat')
+        v = g.nodes.new('ShaderNodeValue')
+        v.name = 'far'
+        v.outputs[0].default_value = 1.0
+        g.links.new(v.outputs[0], g.nodes.new('NodeGroupOutput').inputs[0])
+    return g
+
+
+def set_pixel(sc):
+    """Fit pixel_group() to the picture about to be made: its width, and the lens the camera has at this frame."""
+    v = pixel_group().nodes['far'].outputs[0]
+    k = 36.0 / (sc.camera.data.lens * sc.render.resolution_x * sc.render.resolution_percentage / 100.0) / PIXEL
+    if abs(v.default_value - k) > 1e-3 * k:                             # (touched, every material that asks is made ready anew)
+        v.default_value = k
+
+
 def sheet_light(moon, sky, fill=1.0):
     """How bright a white sheet is that is turned full to the moon, under a sky of this strength."""
     return 0.236 * moon + 0.034 * sky * fill

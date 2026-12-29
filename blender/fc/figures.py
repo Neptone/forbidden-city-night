@@ -325,16 +325,18 @@ def pingjin(f, M, sway=0.0, tuck=0.0):
     _shell(f.mb, [(0.034, 0.08, -0.101, 0.105), (0.052, 0.0835, -0.105, 0.108), (0.074, 0.083, -0.102, 0.108), (0.092, 0.078, -0.09, 0.106), (0.106, 0.066, -0.066, 0.099),
                   (0.114, 0.047, -0.037, 0.082), (0.117, 0.022, -0.006, 0.05)], S_HAT, M, square=2.35)
     _shell(f.mb, [(0.03, 0.0825, -0.104, 0.108), (0.032, 0.0865, -0.109, 0.112), (0.05, 0.0865, -0.11, 0.112), (0.052, 0.083, -0.106, 0.109)], S_HAT, M, cap=(False, False))
-    # a stiff flat ribbon no wider than the neck, sewn under the band behind; it falls clear of the nape and lies on the back
+    # a flat panel as broad as the cap, sewn under the band behind; it falls clear of the nape and lies on the back, a crease down its middle where it is
+    # folded when it is put away, its foot swinging out a little.  (Narrower than the neck it was taken for a plait of hair, which no one wore before 1644)
     t = np.linspace(0, 1, 20)[:, None]
     x = np.linspace(-1, 1, 9)[None, :]
-    ln = 0.37 * (1 - 0.6 * tuck)
+    ln = 0.34 * (1 - 0.6 * tuck)
     G = np.zeros((20, 9, 3))
-    G[..., 0] = np.interp(t, [0, 0.25, 1], [0.054, 0.056, 0.066]) * x + (0.012 + 0.03 * sway) * t ** 2
-    G[..., 1] = np.interp(t, [0, 0.1, 0.28, 0.5, 0.75, 1], [0.109, 0.119, 0.127, 0.136, 0.151, 0.161]) - 0.006 * x ** 2 * (1 - t) - 0.004 * np.abs(x) * np.sin(5 * t + sway)
+    G[..., 0] = np.interp(t, [0, 0.25, 1], [0.072, 0.082, 0.098]) * x + (0.016 + 0.035 * sway) * t ** 2
+    G[..., 1] = (np.interp(t, [0, 0.1, 0.28, 0.5, 0.75, 1], [0.109, 0.121, 0.13, 0.14, 0.158, 0.176]) - 0.034 * x ** 2 * (1 - t) ** 1.5 - 0.008 * np.exp(-(x / 0.16) ** 2) * t
+                 + 0.008 * np.sin(3.0 * x + 4.0 * t + 2.0 * sway) * t)
     G[..., 2] = 0.046 - ln * t
     A = np.array(M)
-    UV = np.stack(np.broadcast_arrays(0.5 + 0.5 * x, t * ln / 0.37), -1)
+    UV = np.stack(np.broadcast_arrays(0.5 + 0.5 * x, t * ln / 0.34), -1)
     grid(f.mb, G @ A[:3, :3].T + A[:3, 3], mat=S_GAUZE, UV=UV, smooth=True)
     f.mark((0.0, 0.0, 2.0))
 
@@ -871,10 +873,10 @@ def guard(v=0):
 # how each man of the lantern party carries his: where the lantern hangs, how the pole bows; the draped figure walking and
 # standing; how much of the cap's gauze is tucked away, whether he has fur over his ears; the lantern's size
 POLES = {0: ((0.55, -0.85, 2.45), 0.10), 1: ((0.66, -1.1, 2.2), 0.16), 2: ((0.46, -0.72, 2.7), 0.06), 3: ((0.72, -1.0, 2.32), 0.2),
-         4: ((-0.3, -0.93, 0.93), 0.02), 5: ((-0.21, 0.92, 2.02), 0.07)}
-BODY = {4: ('low_w', 'low_s'), 5: ('shoulder_w', 'shoulder_s')}
-CAP = {0: (0.0, 0), 1: (None, 0), 2: (None, 0), 3: (0.1, 1), 4: (0.45, 1), 5: (None, 0)}         # how far the gauze is tucked away (None: a round cap), fur over the ears (of those in the emperor's red alone: the others may not wear it)
-SIZE = {4: (0.15, 0.33)}
+         4: ((-0.3, -0.93, 0.93), 0.02), 5: ((-0.21, 0.92, 2.02), 0.07), 6: ((0.3, -0.66, 2.56), 0.09), 7: ((-0.36, -1.24, 1.42), 0.05)}
+BODY = {4: ('low_w', 'low_s'), 5: ('shoulder_w', 'shoulder_s'), 6: ('upright_w', 'upright_s'), 7: ('before_w', 'before_s')}
+CAP = {0: (0.0, 0), 1: (None, 0), 2: (None, 0), 3: (0.1, 1), 4: (0.45, 1), 5: (None, 0), 6: (None, 0), 7: (0.0, 0)}         # how far the gauze is tucked away (None: a round cap), fur over the ears (of those in the emperor's red alone: the others may not wear it)
+SIZE = {4: (0.15, 0.33), 7: (0.165, 0.37)}
 
 
 def lantern_pos(v=0):
@@ -935,7 +937,7 @@ def _bearer(v, rank, name, phase):
         f.mark((0.0, 0.0, 2.0))
     collar(f, J, 'wrap')
     boots(f, p, J, tall=0.32, full=True)
-    tie(f, p, fig['belt'], seed=v, V=V, at=(1.95, 2.35, 1.15, 0.7, -0.35, 2.2)[v])
+    tie(f, p, fig['belt'], seed=v, V=V, at=(1.95, 2.35, 1.15, 0.7, -0.35, 2.2, 0.35, 2.75)[v])
     hi, lo = (J[k] + cloth._unit(J[k] - J[e]) * 0.07 for k, e in (('wrL', 'elL'), ('wrR', 'elR')))
     c, bend = POLES[v]
     c = np.array(c)
@@ -949,8 +951,13 @@ def _bearer(v, rank, name, phase):
         cord, hi, lo = 0.14, lo, hi
         tip = np.array([c[0], c[1], c[2] + hgt / 2 + cord])
         grips = (('L', lo), ('R', hi))
+    elif v == 7:                                              # held out before him in the right hand, the butt of it along his forearm
+        cord = 0.15
+        tip = np.array([c[0], c[1], c[2] + hgt / 2 + cord])
+        hi = lo + cloth._unit(tip - lo) * 0.12
+        grips = grips[1:]
     else:
-        cord = 0.32 + 0.1 * v
+        cord = 0.32 + 0.1 * (v % 6)
         tip = np.array([c[0], c[1] - 0.04, c[2] + 0.2 + cord])
     u = cloth._unit(tip - lo)
     for s, h in grips:
@@ -959,9 +966,9 @@ def _bearer(v, rank, name, phase):
     t = np.linspace(0, 1, 7)
     base = hi[None, :] * (1 - t[:, None]) + tip[None, :] * t[:, None]
     base[:, 2] += bend * np.sin(math.pi * t) * 0.7 - bend * t ** 2 * 0.25                # a slight bow under the lantern's weight
-    pole = np.vstack([lo + (lo - hi) * (0.5 if v != 4 else 0.8), lo, base])
+    pole = np.vstack([lo + (lo - hi) * {4: 0.8, 7: 2.7}.get(v, 0.5), lo, base])
     sweep(f.mb, [(0.02 * math.cos(a), 0.02 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 8)[:-1]], pole, mat=S_WOOD, caps=True)
-    cyl(f.mb, (c[0], c[1] - (0.02 if v < 4 else 0.0), c[2] + hgt / 2 - 0.02), 0.005, float(pole[-1][2]) - c[2] - hgt / 2 + 0.02, n=4, mat=S_WOOD)
+    cyl(f.mb, (c[0], c[1] - (0.02 if v < 4 or v == 6 else 0.0), c[2] + hgt / 2 - 0.02), 0.005, float(pole[-1][2]) - c[2] - hgt / 2 + 0.02, n=4, mat=S_WOOD)
     lantern(f.mb, c, rad, hgt)
     f.mark()
     return f

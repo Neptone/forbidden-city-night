@@ -658,8 +658,10 @@ def build(name, x, y, coll_, seed=11, wash=1.0):
         # (the upper storeys shine far over the heads of the crowd: long shadows come toward the lens, and the foot is not flooded for it)
         _wash(name + '_wash_key_s', C, (x, y - b0 - 1.7, 15.5), (math.radians(80), 0, math.pi), 3.0, 2.2, 7000.0 * wash, warm, spread=115.0)
         # (to the north mostly on the snow: let run on level as far as the 午門 it made that whole wall a flat red board)
-        _wash(name + '_wash_n', C, (x, y + b0 + 1.7, 8.6), (math.radians(40), 0, 0), 25.0, 12.5, 2400.0 * wash, warm, spread=120.0)
-        _wash(name + '_wash_key_n', C, (x, y + b0 + 1.7, 13.0), (math.radians(58), 0, 0), 3.0, 2.2, 1500.0 * wash, warm, spread=130.0)
+        _wash(name + '_wash_n', C, (x, y + b0 + 1.7, 8.6), (math.radians(38), 0, 0), 25.0, 12.5, 2600.0 * wash, warm, spread=104.0)
+        # (and the stronger light of the upper tiers here too, on the snow and on the backs of whoever goes toward the gate, spent before it gets there:
+        # with as little of it as there was, one step past the mountain the court was steel grey, as if somebody had put it out)
+        _wash(name + '_wash_key_n', C, (x, y + b0 + 1.7, 13.5), (math.radians(50), 0, 0), 3.0, 2.2, 6000.0 * wash, warm, spread=78.0)
         for sx in (-1, 1):
             _wash(name + f'_wash_{"we"[sx > 0]}', C, (x + sx * (a0 + 1.9), y, 7.5), (down, 0, -sx * math.pi / 2), 9.0, 10.0, 1300.0 * wash, warm)
             _wash(name + f'_wash_key_{"we"[sx > 0]}', C, (x + sx * (a0 + 1.9), y - 1.5, 13.5), (down, 0, -sx * math.pi / 2), 2.4, 2.0, 2000.0 * wash, warm, spread=125.0)

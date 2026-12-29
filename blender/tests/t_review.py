@@ -87,6 +87,7 @@ for name, (tag, ov) in ((n, v) for n in sel for v in vary):
     cam.location = loc
     cam.rotation_euler = (Vector(tgt) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
     cam.data.lens = lens
+    env.set_pixel(sc)
     sky = SKY.get(name, (P0['moon_az'], P0['moon_el'], 1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0))
     if 'look.moon_az' in kw:
         sky = (P0['moon_az'], P0['moon_el'], 1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0)

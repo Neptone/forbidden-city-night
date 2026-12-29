@@ -45,6 +45,7 @@ for (s, t) in at:
     f0, k = F[n]
     f = int(round(f0 + float(t) * (k - 1)))
     sc.frame_set(f)
+    env.set_pixel(sc)
     nm = f'{s}_{int(float(t) * 100):03d}'
     sc.render.filepath = os.path.join(out, nm + '.png')
     t0 = time.time()

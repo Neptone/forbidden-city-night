@@ -136,6 +136,8 @@ def dougong_proto(steps=3, dk=0.12, corner=False):
     d = dk
     lv = 1.4 * d  # height per tier (拱 height)
     ARM, BLK = BLUE, GREEN
+    # (the fourth value of a colour is how far out a piece stands: those behind lie in the shade of those before them, or a set is a heap of equal scales)
+    back = lambda c, n: (*c[:3], (1.0, 0.42, 0.26, 0.2)[min(n, 3)])
     _dou(mb, (0, 0, 0), 3.2 * d, 3.2 * d, 2.3 * d, BLK)                        # 大斗
     z = 2.0 * d
     for k in range(steps + 1):
@@ -151,18 +153,18 @@ def dougong_proto(steps=3, dk=0.12, corner=False):
             _painted(mb, V[:5], ARM, 0.42 * d)
             _painted(mb, V[5:][::-1], ARM, 0.42 * d)
         if 1 <= k < steps:
-            _ang(mb, -out + 0.2 * d, z, d, lv, ARM)
+            _ang(mb, -out + 0.2 * d, z, 1.12 * d, lv, ARM, reach=3.1, drop=1.45)
         for s in range(k + 1):
             y = -s * 3.0 * d
             if k - s >= 2:
-                _tie(mb, y, z + lv * 0.5, 11.0 * d, 0.9 * d, lv * 0.92, d)
+                _tie(mb, y, z + lv * 0.5, 11.0 * d, 0.9 * d, lv * 0.92, d, col=back(TIE, k - s - 1))
                 continue
             ln = (6.2 if k - s == 0 else 9.2) * d
-            _gong(mb, 0, y, z, ln, 1.0 * d, lv * 0.9, ARM)
+            _gong(mb, 0, y, z, ln, 1.0 * d, lv * 0.9, back(ARM, k - s))
             for sx in (-1, 1):                                                 # small blocks (升) at the arm ends
-                _dou(mb, (sx * (ln / 2 - 0.65 * d), y, z + lv * 0.9), 1.35 * d, 1.5 * d, 0.74 * d, BLK, 0.74)
+                _dou(mb, (sx * (ln / 2 - 0.68 * d), y, z + lv * 0.88), 1.42 * d, 1.58 * d, 0.86 * d, back(BLK, k - s), 0.7)
         if k < steps:                                                          # the block that carries the next tier out
-            _dou(mb, (0, -out + 0.55 * d, z + lv * 0.9), 1.5 * d, 1.5 * d, 0.74 * d, BLK, 0.74)
+            _dou(mb, (0, -out + 0.55 * d, z + lv * 0.88), 1.85 * d, 1.62 * d, 0.88 * d, BLK, 0.7)
         z += lv + 0.6 * d
     # 挑檐枋 / 正心枋
     _tie(mb, -steps * 3.0 * d, z + 0.6 * d, 11.0 * d, 1.2 * d, 1.2 * d, d)
@@ -180,6 +182,40 @@ def dougong_proto(steps=3, dk=0.12, corner=False):
     ob['proj'] = (steps + 1) * 3.0 * d
     _protos[key] = ob
     return ob
+
+
+def purlin(mb, p0, p1, z, r, mat, n=16):
+    """挑檐桁, the round purlin that the outermost beams of the bracket sets carry and on which the rafters lie: from p0 to p1, its underside at z.
+    UV: once along it, and once round the half of it that looks outward (to the right of p0-p1), as parts.beam has it."""
+    p0, p1 = np.array(p0, float), np.array(p1, float)
+    t = (p1 - p0) / max(float(np.linalg.norm(p1 - p0)), 1e-6)
+    o = np.array([t[1], -t[0]])
+    V, F, UV = [], [], []
+    for i in range(n + 1):
+        a = -math.pi / 2 - 0.35 * math.pi + 2 * math.pi * i / n                          # from low on its inner side round by the front to the top
+        q = o * r * math.cos(a)
+        V += [(*(p0 + q), z + r + r * math.sin(a)), (*(p1 + q), z + r + r * math.sin(a))]
+    for i in range(n):
+        v0, v1 = np.clip([(i / n) / 0.62, ((i + 1) / n) / 0.62], 0, 1)
+        F.append((2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2))
+        UV += [(0, v0), (1, v0), (1, v1), (0, v1)]
+    mb.add(np.array(V), F, UV=UV, mat=mat, smooth=True)
+    for k in (0, 1):
+        ring = [2 * i + k for i in range(n)]
+        mb.add(np.array(V)[ring], [tuple(range(n))[::1 if k else -1]], UV=[(0.0, 0.5)] * n, mat=mat)
+
+
+def eave_purlins(mb, xs, ys, z, steps, dk, mat):
+    """The purlin all round over the outermost arms of a ring of bracket sets whose tops are at z; at the corners the two cross and run on a little."""
+    o, r = steps * 3.0 * dk, 1.45 * dk
+    for a, b in ring_edges(xs, ys):
+        a, b = np.array(a, float), np.array(b, float)
+        t = (b - a) / max(float(np.linalg.norm(b - a)), 1e-6)
+        n = np.array([t[1], -t[0]])
+        if float(np.dot(n, (a + b) / 2 - np.array([(xs[0] + xs[-1]) / 2, (ys[0] + ys[-1]) / 2]))) < 0:
+            a, b, t, n = b, a, -t, -n
+        end = lambda p: min(abs(p[0] - xs[0]), abs(p[0] - xs[-1])) < 1e-3 and min(abs(p[1] - ys[0]), abs(p[1] - ys[-1])) < 1e-3
+        purlin(mb, a + n * o - t * ((o + 2.6 * r) if end(a) else 0.0), b + n * o + t * ((o + 2.6 * r) if end(b) else 0.0), z - 0.01, r, mat)
 
 
 def dougong_height(steps, dk):
@@ -897,15 +933,18 @@ _SLAB = {}
 
 def _ramp(mb, x0, x1, ya, yb, za, zb, mat, M=None, cell=0.034, deep=0.115):
     """The carved face of a 御路 from its top edge (ya, za) down to its foot (yb, zb): tex.yulu_texture in stone.  Its raised border lies in the
-    plane of the slab, the ground of the carving sunk behind it, the dragon a little proud of it.  UV: the half of the texture that fits its shape."""
+    plane of the slab, the ground of the carving sunk behind it, the dragons a little proud of it.  UV: the third of the texture that fits its shape;
+    every other slab is the mirror of the last (u + 4), and those that fall to the north are marked as well (u + 2): mats.m_yulu."""
     run = math.hypot(yb - ya, zb - za)
     nx, ny = max(8, int(round((x1 - x0) / cell))), max(8, int(round(run / cell)))
-    half = 0 if run / (x1 - x0) > 1.38 else 1
-    key = (half, nx, ny)
+    k = _SLAB['k'] = _SLAB.get('k', -1) + 1                                          # (the five dragons and the pair by turns down a stair of three flights)
+    turned = k % 4 in (2, 3)
+    part = 0 if run / (x1 - x0) > 1.45 else 2 - k % 2
+    key = (part, nx, ny)
     if key not in _SLAB:
         with Image.open(mats.T('yulu_hgt.png')) as im:
-            w = im.width // 2
-            red = im.split()[0].crop((half * w, 0, (half + 1) * w, im.height)).resize((nx, ny), Image.BOX)
+            w = im.width // 3
+            red = im.split()[0].crop((part * w, 0, (part + 1) * w, im.height)).resize((nx, ny), Image.BOX)
         R = np.asarray(red, float) / 255.0
         # (from the middles of the cells to their corners, the rim kept flat)
         R = np.pad(R, 1, mode='edge')
@@ -913,10 +952,12 @@ def _ramp(mb, x0, x1, ya, yb, za, zb, mat, M=None, cell=0.034, deep=0.115):
         R[[0, -1], :] = R[:, [0, -1]] = 0.62
         _SLAB[key] = R
     R = _SLAB[key]
+    if turned:
+        R = R[:, ::-1]
     s, u = np.meshgrid(np.linspace(0, 1, ny + 1), np.linspace(0, 1, nx + 1), indexing='ij')
     nrm = np.array([0.0, (za - zb) / run * (1 if yb > ya else -1), abs(yb - ya) / run])
     P = np.stack([x0 + (x1 - x0) * u, ya + (yb - ya) * s, za + (zb - za) * s], -1) + (R - 0.62)[..., None] * deep * nrm
-    grid(mb, P if M is None else xform(P.reshape(-1, 3), M).reshape(P.shape), mat=mat, UV=np.stack([(half + u) / 2 + (2.0 if yb > ya else 0.0), 1 - s], -1), smooth=True, flip=yb < ya)
+    grid(mb, P if M is None else xform(P.reshape(-1, 3), M).reshape(P.shape), mat=mat, UV=np.stack([(part + (1 - u if turned else u)) / 3 + (2.0 if yb > ya else 0.0) + (4.0 if turned else 0.0), 1 - s], -1), smooth=True, flip=yb < ya)
 
 
 def flight(mb, sb, cx, y_top, z0, z1, width, direction=-1, run=0.32, rise=0.15, yulu=0.0, lane=None, **k):

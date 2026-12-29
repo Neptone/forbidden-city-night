@@ -193,6 +193,9 @@ if piece == 'front':                          # the city's front gate with its ç
     site.zhengyang(C)
     site.front_lamps(C)
     g_ = core.MB(); core.boxz(g_, -900, -2400, -0.3, 900, -1600, 0.0); g_.obj('ground', [mats.mat('ground')], C)
+    if 'men' in kw:                           # men=1: the people of the opening shot, as at frame=
+        from fc import people
+        people.opening(core.coll('People', C), C, site.Y, (1, 397))
 if piece == 'huabiao':
     dressing.objects('Hb', 'huabiao', [(0.0, -628.0, 0.0)], 0.0, C)
 if piece == 'stones':                         # the garden's lake stones on their bases
@@ -236,6 +239,16 @@ if piece == 'plume':                          # chimney smoke over a few dark ho
     one = kw.get('one') == '1'                # (one=1: a single plume to look at closely)
     dressing.plumes('Pl', np.array([(-20.0, -630.0, 5.0)]) if one else np.c_[r_.uniform(-110, 90, 14), r_.uniform(-690, -500, 14), np.full(14, 5.0)], C,
                     scale=(1.0, 1.001) if one else (0.5, 1.15))
+if piece == 'offices':                        # the ministries with their trees, in their own place (cam and tgt as in shot 1)
+    from fc import yamen, city
+    G_ = yamen.build(C)
+    g_ = core.MB(); core.boxz(g_, -900, -2400, -0.3, 900, -1100, 0.0); g_.obj('ground', [mats.mat('ground')], C)
+    r_ = np.random.default_rng(4)
+    q_ = np.array(G_['bare'], float).reshape(-1, 3)
+    for v_ in range(3):
+        k_ = np.arange(len(q_)) % 3 == v_
+        core.instance(f'Off_trees_{v_}', city.proto_tree_lite(v_), q_[k_], core.quat_z(r_.uniform(0, 6.28, k_.sum())), r_.uniform(0.9, 1.6, k_.sum()) ** 1.7, C)
+    dressing.trees('Off_green', np.array(G_['green'], float).reshape(-1, 3), 'juniper', C, seed=5, scale=(0.6, 1.0), variants=2)
 if piece == 'trees':
     dressing.trees('T_cyp', [(-7, -622, 0), (9, -617, 0)], 'cypress', C, seed=3, scale=(0.8, 0.8), variants=2)
     dressing.trees('T_pine', [(1, -608, 0), (-15, -604, 0)], 'pine', C, seed=4, scale=(0.8, 0.8), variants=2)
@@ -390,6 +403,7 @@ tgt = Vector([float(v) for v in kw.get('tgt', '0,-628,13').split(',')])
 cam.location = loc
 cam.rotation_euler = (tgt - loc).to_track_quat('-Z', 'Y').to_euler()
 bpy.context.scene.render.filepath = out
+env.set_pixel(bpy.context.scene)
 if 'raw' in kw:                               # raw=1: the layers for tests/t_grade.py beside the picture
     env.raw_layers(bpy.context.scene, os.path.dirname(os.path.abspath(out)), os.path.splitext(os.path.basename(out))[0])
 t0 = time.time()

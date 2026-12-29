@@ -140,8 +140,9 @@ def m_robe_dark(name):
     b = NB(m.node_tree)
     pc = b.attr('pcol', 'INSTANCER', 'Fac')
     rnd = b.n('ShaderNodeObjectInfo').outputs['Random']
-    # indigo dyed many times over: almost no red in it, or an amber lamp makes it grey
-    blue = b.ramp(rnd, [(0.0, (0.005, 0.038, 0.1)), (0.4, (0.007, 0.052, 0.135)), (0.7, (0.005, 0.05, 0.115)), (1.0, (0.009, 0.066, 0.155))])          # (nor without its share of green, or it is violet)
+    # indigo dyed many times over: almost no red in it, or an amber lamp makes it grey.  A new one is next to black, one worn for years has gone pale
+    old = b.math('FRACT', b.math('MULTIPLY', rnd, 7.7))
+    blue = b.ramp(old, [(0.0, (0.0025, 0.017, 0.046)), (0.3, (0.004, 0.034, 0.092)), (0.55, (0.004, 0.05, 0.088)), (0.75, (0.008, 0.06, 0.15)), (1.0, (0.022, 0.105, 0.205))])          # (nor without its share of green, or it is violet)
     _gown(b, b.mixc(b.math('GREATER_THAN', pc, 0.5), blue, (0.27, 0.02, 0.014)), 1, skirt=True)
     return m
 
@@ -404,7 +405,7 @@ def m_hat_gauze(name):
     u, v, _ = b.sep(b.coord('UV'))
     rim = b.math('MAXIMUM', b.math('GREATER_THAN', b.math('ABSOLUTE', b.math('SUBTRACT', u, 0.5)), 0.42), b.math('LESS_THAN', b.math('ABSOLUTE', b.math('SUBTRACT', v, 0.93)), 0.012))
     weave = b.maprange(b.noise(b.comb(b.math('MULTIPLY', u, 6.0), b.math('MULTIPLY', v, 150.0), 0.0), 1.0, 2, 0.6), 0.3, 0.7, 0.75, 1.15)
-    base = b.mixc(1.0, b.mixc(rim, (0.05, 0.066, 0.115), (0.01, 0.012, 0.02)), b.comb(weave, weave, weave), 'MULTIPLY')
+    base = b.mixc(1.0, b.mixc(rim, (0.05, 0.075, 0.135), (0.11, 0.135, 0.19)), b.comb(weave, weave, weave), 'MULTIPLY')
     p = b.principled(base=base, rough=0.8, sheen=0.05, spec=0.12)
     t = b.n('ShaderNodeBsdfTranslucent', Color=(0.03, 0.036, 0.055, 1.0))
     mx = b.n('ShaderNodeMixShader')
@@ -652,7 +653,7 @@ def _place(C, name, items, r, snow=False):
     for proto, L in by.items():
         A = np.array([q[:5] for q in L], float)
         n = len(A)
-        g, hgt = r.normal(1.0, 0.055, n).clip(0.88, 1.15), r.normal(0.995, 0.052, n).clip(0.875, 1.1)
+        g, hgt = r.normal(1.005, 0.078, n).clip(0.85, 1.2), r.normal(0.988, 0.06, n).clip(0.855, 1.1)
         S = np.c_[g * np.where(A[:, 4] > 0, -1.0, 1.0), g, hgt]
         tx, ty = r.normal(0, 0.012, n), r.normal(0, 0.012, n)
         Q = _tilted(A[:, 3], tx, ty)
@@ -788,7 +789,7 @@ def press(x, y, target, n, r, wide=2.2, deep=1.25):
 # three men at the fire nearest the way, as chance has set them and not as for a picture: a blue robe bent over the coals with
 # his back half to whoever comes up the way, a red one across from him holding out one hand, and an old man in cloak and hood who
 # stays a step behind and has something to say to the second.  Between the two the flames stand clear against the snow
-WARMING = (('warm', 3.72, 1.3, 0.0, 0, 1), ('warm2', -0.3, 1.36, 0.06, 0, 0), ('cloaked2', 2.05, 1.72, 0.4, 2, 1))        # (seen from the south-west: one from behind, one from the side, one across the fire)
+WARMING = (('warm', 3.72, 1.3, 0.0, 0, 1), ('warm2', -0.3, 1.36, 0.06, 0, 0), ('cold', 2.25, 1.7, -0.42, 1, 2))        # (seen from the south-west: one from behind, one from the side, one across the fire with his face to us - in a cloak and turned away he was a sack)
 
 
 def round_fire(x, y, r, who, gap=None):
@@ -909,7 +910,7 @@ def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, fi
     poles: which of the ways to carry a lantern (figures.POLES) are to be seen among them, if not all.
     drill: they go in ranks, abreast, all with the same red band about the waist, the men of a rank with the same pole."""
     from . import dressing
-    r = rng(seed)
+    r, own = rng(seed), rng(seed + 9100)
     turn = rng(seed + 77).uniform(0, 2 * math.pi)
 
     def bent(t):
@@ -926,20 +927,23 @@ def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, fi
         for fx in files:
             v = int(r.choice([k for k in poles or range(len(figures.POLES)) if k not in last[-3:] or poles]))        # no two alike near each other
             if drill:
-                v = poles[i % len(poles)]
+                v = poles[(2 * i + (fx > 0)) % len(poles)]
             last.append(v)
             proto = figures.bearer(v, rank) if who == 'bearer' else figures.walker(v % 3)
             ob = bpy.data.objects.new(f'{name}_{i}_{"L" if fx < 0 else "R"}', proto.data.copy())    # (his own shape keys)
             C.objects.link(ob)
             ob['pcol'] = (0.8 if rank else 0.2) if who == 'bearer' else float(r.choice([k for k, _ in RANKS]))
-            if drill:
+            if drill and own.random() < 0.7:
                 ob['livery'] = 0.65
             ob.rotation_euler = (0, 0, yaw + r.normal(0, 0.05))
             mir = fx > 0 or (fx == 0 and r.random() < 0.5)
+            if drill and own.random() < 0.3:                       # (one in three has his pole on the other side)
+                mir = not mir
             hs = r.uniform(0.95, 1.05) if not drill else r.uniform(0.92, 1.065)
             if who == 'bearer':                                    # one looks at his feet, one at his lantern, one at the gate they are coming to
                 _look_aside(ob.data, float(np.clip(r.normal(0, 0.24), -0.5, 0.5)), float(r.uniform(-0.04, 0.2)))
-            ob.scale = (-hs if mir else hs, hs, hs * r.uniform(0.98, 1.02))        # each file carries its poles out to its own side
+            wide = own.uniform(0.92, 1.12)                          # thin ones and stout ones
+            ob.scale = ((-hs if mir else hs) * wide, hs * wide, hs * r.uniform(0.98, 1.02))        # each file carries its poles out to its own side
             # not drilled soldiers: the gaps close and open, a man walks a little out of his file
             loose = 0.55 if drill else 1.0                          # (drilled or not, nobody walks along a ruler)
             p0 = np.array(start, float) + d * (-i * spacing + loose * r.normal(0, 0.2 * spacing) + (0.5 * spacing if fx > 0 and not drill else 0.0)) + side * (fx + loose * r.normal(0, 0.2))
@@ -1158,6 +1162,30 @@ def gate_ways():
         FOOTFALL.append(('line', sx * 14.0, -852.0, sx * 5.0, -842.0, 0.8, 0.4))
 
 
+def opening(C, L, Y, s1):
+    """正陽門, as the film opens: twos and threes making their way through the market and along the wide street with a lantern, up from the side
+    gates of the 甕城 to the great one, and the watch on the city's wall.  s1: the frames of the shot."""
+    from .site import WARD, WARD_GATE, CITY_WALL
+    wd = {'x': WARD['X'] - 9.5, 'y': WARD_GATE}
+    for k, (nm, x, y, hd, n_, sp_, lamp) in enumerate((
+            ('mk1', -58.0, -1921.4, -math.pi / 2, 2, 0.7, 0), ('mk2', 61.0, -1920.8, math.pi / 2, 1, 0.8, 1), ('mk3', 22.0, -1897.6, -math.pi / 2, 2, 0.62, 0), ('mk4', -20.0, -1896.8, math.pi / 2, 1, 0.75, 1),
+            ('mk5', 47.0, -1873.4, math.pi / 2, 2, 0.66, 0), ('mk6', -3.4, -1933.0, 0.0, 2, 0.85, 1), ('mk7', 3.6, -1868.0, math.pi, 1, 0.8, 0), ('mk8', -5.8, -1889.0, math.pi, 2, 0.72, 0),
+            ('st1', 96.0, -1862.0, -math.pi / 2, 1, 0.95, 1), ('st2', 150.0, -1863.6, math.pi / 2, 2, 0.9, 1), ('st3', -92.0, -1862.6, math.pi / 2, 1, 0.9, 1), ('st4', -171.0, -1861.8, -math.pi / 2, 2, 0.95, 1),
+            ('st5', 118.0, -1941.0, math.pi / 2, 1, 0.9, 1), ('st6', -104.0, -1941.8, -math.pi / 2, 1, 0.85, 1),
+            ('wd1', wd['x'], wd['y'], 1.02, 2, 0.8, 1), ('wd2', -wd['x'] + 9.0, wd['y'] + 5.0, -0.7, 1, 0.75, 1), ('wd3', 4.0, wd['y'] + 27.0, 0.12, 1, 0.7, 0))):
+        q = (x, y, 0.0)
+        sd = 210 + 7 * k
+        bk = {'mk': (8.0, 14.0), 'st': (45.0, 70.0), 'wd': (2.0, 3.0) if nm == 'wd1' else (8.0, 10.0)}[nm[:2]]        # (their prints begin where they came round a corner, not under a house or a wall)
+        if lamp:                                           # (the one with the lantern a pace and a half ahead)
+            procession(C, L, f'Lamp_{nm}', (x - 1.7 * math.sin(hd), y + 1.7 * math.cos(hd), 0.0), hd, 1, s1, speed=sp_, files=(0.0,), power=26.0, seed=sd, back=bk)
+        for i_, ob in enumerate(procession(C, L, f'Walk_{nm}', q, hd, n_, s1, speed=sp_, spacing=1.7, files=(-0.45, 0.5), seed=sd + 3, who='official', back=bk)):
+            ob['pcol'] = (0.55, 0.62, 0.85, 0.5)[(i_ + k) % 4]                              # (townsfolk's blue and grey)
+    for nm, x, hd in (('e', 74.0, -math.pi / 2), ('w', -81.0, math.pi / 2)):
+        procession(C, L, f'Watch_wall_{nm}', (x, Y['zhengyang'] + 2.0, 0.0), hd, 2, s1, speed=0.9, spacing=2.2, files=(0.0,), z=CITY_WALL['H'], power=26.0, seed=171 + int(x) % 7)
+    # (and two on the wall of the 甕城, in the middle of the first picture)
+    procession(C, L, 'Watch_ward', (WARD['X'], WARD_GATE + 10.0, 0.0), 0.0, 2, s1, speed=0.9, spacing=2.2, files=(0.0,), z=WARD['H'], power=26.0, seed=177)
+
+
 def populate(root, Y):
     """All people in the scene."""
     C = coll('People', root)
@@ -1367,27 +1395,9 @@ def populate(root, Y):
             procession(C, L, f'Lamp_ao_{nm}', (x - lamp * math.sin(hd), y + lamp * math.cos(hd), 0.0), hd, 1, s4, speed=sp_, files=(0.0,), power=24.0, seed=sd)
         procession(C, L, f'Walk_ao_{nm}', (x, y, 0.0), hd, n_, s4, speed=sp_, spacing=1.9, files=files, seed=sd + 10, who='official')
     # beside the 御路 (the axial way itself is the emperor's), on its west side
-    # 正陽門, as the film opens: twos and threes making their way through the market and along the wide street with a lantern, up from the side gates of the
-    # 甕城 to the great one, and the watch on the city's wall
-    from .site import WARD, WARD_GATE, CITY_WALL
-    s1, wd = (1, F['S01'][1]), {'x': WARD['X'] - 9.5, 'y': WARD_GATE}
-    for k, (nm, x, y, hd, n_, sp_, lamp) in enumerate((
-            ('mk1', -58.0, -1921.4, -math.pi / 2, 2, 0.7, 0), ('mk2', 61.0, -1920.8, math.pi / 2, 1, 0.8, 1), ('mk3', 22.0, -1897.6, -math.pi / 2, 2, 0.62, 0), ('mk4', -20.0, -1896.8, math.pi / 2, 1, 0.75, 1),
-            ('mk5', 47.0, -1873.4, math.pi / 2, 2, 0.66, 0), ('mk6', -3.4, -1933.0, 0.0, 2, 0.85, 1), ('mk7', 3.6, -1868.0, math.pi, 1, 0.8, 0), ('mk8', -5.8, -1889.0, math.pi, 2, 0.72, 0),
-            ('st1', 96.0, -1862.0, -math.pi / 2, 1, 0.95, 1), ('st2', 150.0, -1863.6, math.pi / 2, 2, 0.9, 1), ('st3', -92.0, -1862.6, math.pi / 2, 1, 0.9, 1), ('st4', -171.0, -1861.8, -math.pi / 2, 2, 0.95, 1),
-            ('st5', 118.0, -1941.0, math.pi / 2, 1, 0.9, 1), ('st6', -104.0, -1941.8, -math.pi / 2, 1, 0.85, 1),
-            ('wd1', wd['x'], wd['y'], 1.02, 2, 0.8, 1), ('wd2', -wd['x'] + 9.0, wd['y'] + 5.0, -0.7, 1, 0.75, 1), ('wd3', 4.0, wd['y'] + 27.0, 0.12, 1, 0.7, 0))):
-        q = (x, y, 0.0)
-        sd = 210 + 7 * k
-        bk = {'mk': (8.0, 14.0), 'st': (45.0, 70.0), 'wd': (2.0, 3.0) if nm == 'wd1' else (8.0, 10.0)}[nm[:2]]        # (their prints begin where they came round a corner, not under a house or a wall)
-        if lamp:                                           # (the one with the lantern a pace and a half ahead)
-            procession(C, L, f'Lamp_{nm}', (x - 1.7 * math.sin(hd), y + 1.7 * math.cos(hd), 0.0), hd, 1, s1, speed=sp_, files=(0.0,), power=26.0, seed=sd, back=bk)
-        for i_, ob in enumerate(procession(C, L, f'Walk_{nm}', q, hd, n_, s1, speed=sp_, spacing=1.7, files=(-0.45, 0.5), seed=sd + 3, who='official', back=bk)):
-            ob['pcol'] = (0.55, 0.62, 0.85, 0.5)[(i_ + k) % 4]                              # (townsfolk's blue and grey)
-    for nm, x, hd in (('e', 74.0, -math.pi / 2), ('w', -81.0, math.pi / 2)):
-        procession(C, L, f'Watch_wall_{nm}', (x, Y['zhengyang'] + 2.0, 0.0), hd, 2, s1, speed=0.9, spacing=2.2, files=(0.0,), z=CITY_WALL['H'], power=26.0, seed=171 + int(x) % 7)
+    opening(C, L, Y, (1, F['S01'][1]))
     procession(C, L, 'Bearers_qianbu', (-7.3, Y['daming'] + 127, 0.0), 0.0, 9, (1, F['S03'][0]), speed=1.0, spacing=3.4, files=(-1.2, 1.2),
-               power=22.0, seed=7, drill=True, poles=(2, 5, 0))          # (a seed that leaves nobody cut in half by the edge of the shot's last frame)
+               power=22.0, seed=7, drill=True, poles=(2, 5, 6, 0, 7, 6, 5))          # (a seed that leaves nobody cut in half by the edge of the shot's last frame)
     # (two of rank at their head, in red)
     procession(C, L, 'Leaders_qianbu', (-7.3, Y['daming'] + 131.2, 0.0), 0.0, 1, (1, F['S03'][0]), speed=1.0, files=(-0.8, 0.9), power=20.0, seed=41, rank=1, poles=(0, 1, 3))
     # and on the east side a few officials on their way in to see the lanterns, a servant lighting them along from beside and behind (ahead of them his
@@ -1431,8 +1441,8 @@ def night_watch(C, L):
             # (and those that are seen over the wall from the hill, before dawn)
             ('Watch_garden_e', (40.6, 351.0, 0.0), 0.0, 2, s11, (0.0,)),
             ('Watch_garden_w', (-40.4, 371.0, 0.0), math.pi, 2, s11, (0.0,)),
-            ('Watch_yard_nw', (-101.0, 349.0, 0.0), -math.pi / 2, 2, s11, (-0.5, 0.5)),         # (the open ground north of the six palaces on either side:
-            ('Watch_yard_ne', (112.0, 343.0, 0.0), math.pi / 2, 3, s11, (0.0,)),                # of all inside the walls the hill sees only this)
+            ('Watch_yard_nw', (-103.0, 321.5, 0.0), -math.pi / 2, 2, s11, (-0.5, 0.5)),         # (the open ground north of the six palaces on either side:
+            ('Watch_yard_ne', (107.0, 329.0, 0.0), math.pi / 2, 3, s11, (0.0,)),                # of all inside the walls the hill sees only this; whole, or they are lamps adrift over a roof)
             ('Watch_moat_n1', (-92.0, 486.6, 0.0), -math.pi / 2, 3, s11, (0.0,)),
             ('Watch_moat_n2', (196.0, 486.8, 0.0), math.pi / 2, 2, s11, (0.0,)),
             ('Watch_bridge_n', (-1.6, 511.0, 0.0), 0.0, 4, s11, (-0.6, 0.65)),

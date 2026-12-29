@@ -465,6 +465,7 @@ class Hall:
             for (a, b) in parts.ring_edges(xs, ys):
                 parts.beam(mb, a, b, z_cur, z_cur + hdg * 0.8, 0.12, B_RED)
             parts.dougong_boards(mb, xs, ys, z_cur, dk, B_DGB)
+            parts.eave_purlins(mb, xs, ys, z_cur + hdg, st, dk, B_HEXB)
         else:
             hdg, pdg = 0.25, 0.25
             boxz(mb, xs[0] - 0.2, ys[0] - 0.2, z_cur, xs[-1] + 0.2, ys[-1] + 0.2, z_cur + 0.25, mat=B_RED) if False else None
@@ -523,6 +524,7 @@ class Hall:
             for (a, b) in parts.ring_edges(ixs, iys):
                 parts.beam(mb, a, b, ch2 + pb, ch2 + pb + hdg2 * 0.8, 0.12, B_RED)
             parts.dougong_boards(mb, ixs, iys, ch2 + pb, dk2, B_DGB)
+            parts.eave_purlins(mb, ixs, iys, ch2 + pb + hdg2, st2, dk2, B_HEXB)
             z_dt2 = ch2 + pb + hdg2
             ove2 = s['ove2'] if s['ove2'] else ove * 1.1
             A2 = ixs[-1] + pdg2 + ove2

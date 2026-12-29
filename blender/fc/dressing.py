@@ -952,8 +952,8 @@ def proto_cypress(seed=0):
 
 
 def proto_juniper(seed=0):
-    """Juniper (檜柏): a tall dark flame of a tree, its sprays pressed close and climbing, the snow only
-    dabbed on their shoulders."""
+    """Juniper (檜柏): a tall dark flame of a tree, its sprays pressed close and climbing, the snow lying
+    on the shoulder of each."""
     def make():
         r = rng(150 + seed)
         mb = MB()
@@ -972,7 +972,7 @@ def proto_juniper(seed=0):
             iz = min(8, int(z / (h * 0.9) * 8))
             c = (wob[iz][0] + R * 0.62 * math.cos(a), wob[iz][1] + R * 0.62 * math.sin(a), z)
             k = R * r.uniform(0.42, 0.7) + 0.16
-            _clump(mb, c, (k, k, k * r.uniform(1.3, 1.9)), r, mat=0, load=0.55)
+            _clump(mb, c, (k, k, k * r.uniform(1.3, 1.9)), r, mat=0, load=0.95)
         return mb.obj(f'proto_juniper_{seed}', [mats.mat('foliage'), mats.mat('bark'), mats.mat('snow')], proto_coll())
     return _p(('juniper', seed), make)
 

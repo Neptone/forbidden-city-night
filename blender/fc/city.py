@@ -566,29 +566,40 @@ def worn_ways(C, name, lanes, zones, lakes, z=0.012, step=16.0):
 
 
 def proto_tree_lite(seed=0):
-    """Low-poly bare winter tree (槐/枣) for courtyards seen from afar (~250 verts)."""
+    """A bare winter tree (槐/枣) for courtyards seen from afar: a short trunk and a broad crown of boughs, branches and twigs down to a
+    finger's thickness (some 280 of them; with a tenth of that, from the air, it was a stick with three arms)."""
     from .core import sweep
     r = rng(900 + seed)
     mb = MB()
+    wide = (1.0, 0.72, 1.2)[seed % 3]
 
     def branch(p, d, L, rad, depth):
+        k = 3 if depth > 1 else 2
         pts = [np.array(p, float)]
         dd = np.array(d, float)
-        for i in range(2):
-            dd = dd + r.normal(0, 0.2, 3)
-            dd[2] += 0.08
+        for i in range(k):
+            dd = dd + r.normal(0, 0.1 if depth == 4 else 0.2, 3)
+            dd[2] += 0.05
             dd /= np.linalg.norm(dd)
-            pts.append(pts[-1] + dd * L / 2)
-        prof = [(rad * math.cos(a), rad * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 5)[:-1]]
+            pts.append(pts[-1] + dd * L / k)
+        n = 6 if depth == 4 else 4 if depth == 3 else 3
+        prof = [(rad * math.cos(a), rad * math.sin(a)) for a in np.linspace(0, 2 * math.pi, n + 1)[:-1]]
         sweep(mb, prof, np.array(pts), up=(1, 0.3, 0.2), mat=0, caps=False)
         if depth == 0:
             return
-        for j in range(3 if depth > 1 else 4):
-            nd = dd + r.normal(0, 0.7, 3)
-            nd[2] = abs(nd[2]) + 0.35
+        turn = r.uniform(0, 2 * math.pi)
+        for j in range(3 if depth == 1 else 4):
+            # (each its own way round the bough, the one at its end going on much as the bough went)
+            side = np.cross(dd, (0.31, 0.2, 0.93))
+            side /= np.linalg.norm(side)
+            a = turn + j * 2.4 + r.normal(0, 0.3)
+            side = side * math.cos(a) + np.cross(dd, side) * math.sin(a)
+            lean = (0.3 if j == 0 else r.uniform(0.6, 1.05)) * wide
+            nd = dd * math.cos(lean) + side * math.sin(lean)
+            nd[2] += 0.16
             nd /= np.linalg.norm(nd)
-            branch(pts[-1] if j == 0 else pts[1], nd, L * r.uniform(0.55, 0.75), rad * 0.55, depth - 1)
-    branch((0, 0, 0), (0, 0, 1), 3.6, 0.22, 2)
+            branch(pts[-1] if j == 0 else pts[k - 1 - (j > 2)], nd, L * r.uniform(0.58, 0.8), rad * 0.56, depth - 1)
+    branch((0, 0, 0), (0, 0, 1), 2.7, 0.2, 4)
     return mb.obj(f'proto_tree_lite_{seed}', [mats.mat('bark')], proto_coll())
 
 
@@ -680,9 +691,12 @@ def m_tile_town(name):
     col = b.mixc(b.math('ADD', b.math('MULTIPLY', cr, 0.4), b.math('MULTIPLY', n, 0.6)), (0.040, 0.042, 0.046), (0.09, 0.091, 0.093))
     col = b.mixc(cg, col, b.mixc(n, (0.04, 0.12, 0.055), (0.08, 0.22, 0.1)))
     # what the wind and the hearths have taken off this roof
-    k = b.math('ADD', b.math('ADD', b.noise(pos, 0.13, 4, 0.62), b.math('MULTIPLY', b.math('SUBTRACT', b.noise(pos, 0.9, 3, 0.6), 0.5), 0.4)),
+    # (it slides and thaws down the slope, channel by channel, from the ridge or up from the eave: with patches as wide as they were high these roofs had
+    # clouds on them)
+    run = b.noise(b.comb(b.math('MULTIPLY', b.math('FLOOR', b.math('DIVIDE', uv[0], 0.135)), 0.43), b.math('MULTIPLY', uv[1], 0.16), b.math('MULTIPLY', cr, 31.0)), 1.0, 3, 0.6)
+    k = b.math('ADD', b.math('ADD', b.noise(b.comb(b.math('MULTIPLY', uv[0], 0.15), b.math('MULTIPLY', uv[1], 0.09), b.math('MULTIPLY', cr, 17.0)), 1.0, 3, 0.55), b.math('MULTIPLY', b.math('SUBTRACT', run, 0.5), 0.55)),
                b.math('MULTIPLY', b.math('SUBTRACT', cr, 0.5), 0.4))
-    lost = b.maprange(k, 0.46, 0.64, 0.0, 1.0)
+    lost = b.maprange(k, 0.5, 0.6, 0.0, 1.0)
     keep = b.math('MAXIMUM', b.math('MULTIPLY', b.maprange(rib, 0.35, 0.75, 0.9, 0.0), b.maprange(k, 0.6, 0.74, 1.0, 0.15)), b.math('SUBTRACT', 1.0, lost))
     col, rough, _ = mats._fresh(b, col, 0.8, up=(0.3, 0.55), scale=0.06, sheltered=False, extra=keep)
     b.out(b.principled(base=col, rough=rough, normal=b.bump(rib, 0.35, 0.02)))

@@ -1315,6 +1315,8 @@ def build(C):
     K.smoke = []
     live(K)
     K.finish()
+    # (none along the north wall: from the hill, against the dark of the walls there, a thread of smoke was a mauve smear across the picture)
+    K.smoke = [p for p in K.smoke if p[1] < 345.0]
     # late fires: the great kitchen, the dowagers' and the heir's cooks, the guards along the west wall; and the stoves of the rooms
     dressing.plumes('Palace_smoke', late + [(-318, 30, 7.0), (206, -186, 6.5), (-352, 148, 5.6), (-352, -62, 5.6), (176, 344, 6.0)], C, seed=8)
     dressing.plumes('Stove_smoke', K.smoke, C, scale=(0.34, 0.6), seed=9)

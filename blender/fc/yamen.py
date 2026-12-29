@@ -319,6 +319,9 @@ def street_ways():
         way([(sx * (X + 1.0), g + 1.2), (sx * 20.0, g + 7.0), (sx * 9.0, g + 21.0), (sx * 3.6, y)], 0.8, 0.5)
         way([(sx * 13.0, g + 5.0), (sx * 19.0, g + 8.6)], 1.2, 0.75)       # to the chapel's gate
         way([(sx * (X + 14.0), g), (sx * (X + 27.0), g - 9.0), (sx * (X + 33.0), g - 34.0), (sx * (X + 20.0), g - 70.0)], 2.0, 0.84)
+        for off, hw, w in ((0.0, 1.0, 0.68), (-1.9, 0.5, 0.5)):               # out of the side gate and off along the outside of the wall, clear of its bastions
+            u = np.arange(140.0, 452.0, 24.0)
+            way(np.r_[[(sx * (X + 16.0), g + 0.6), (sx * (X + 34.0), g + 5.0 + off), (sx * (X + 62.0), g + 11.0 + off)], np.c_[sx * u, g + 15.0 + off + 1.6 * np.sin(u / 23.0 + sx + off)]], hw, w)
         way([(sx * 54.0, site.Y['zhengyang'] + 2.0), (sx * 230.0, site.Y['zhengyang'] + 2.6), (sx * 440.0, site.Y['zhengyang'] + 1.4)], 0.5, 0.52)
 
 
@@ -365,18 +368,19 @@ def market(C, L):
                             if r.random() < 0.85:
                                 g = np.array([cx, cy]) + f * (d / 2 - 0.05 + r.normal(0, 0.05)) + s * q * w
                                 goods.append((*g, zz))
-                elif k in (3, 4, 5) and r.random() < 0.7:    # a cook-stall
-                    steam.append((cx + 0.6 * f[0], cy + 0.6 * f[1], 1.1))
+                elif k in (3, 4, 5) and r.random() < 0.7:    # a cook-stall: its pots stand out before the counter, and their steam goes up past the edge of the mats
+                    e = np.array([cx, cy]) + f * (d / 2 + 0.95) + s * r.choice([-0.4, 0.4]) * w
+                    steam.append((*e, 1.0))
                 # the seller, and whoever has stopped before his stall
                 q = np.array([cx, cy]) - f * 0.35 + s * r.uniform(-0.25, 0.25) * w
                 items.append((figures.townsman(int(r.integers(0, 3))), q[0], q[1], 0.0, yaw + r.normal(0, 0.3), int(r.random() < 0.5)))
-                for _ in range(int(r.choice([0, 1, 2, 3, 4], p=[0.12, 0.25, 0.3, 0.2, 0.13]))):
-                    q = np.array([cx, cy]) + f * (d / 2 + r.uniform(0.75, 1.9)) + s * r.uniform(-0.5, 0.5) * w
+                for _ in range(int(r.choice([0, 1, 2, 4, 6], p=[0.05, 0.14, 0.29, 0.3, 0.22]))):
+                    q = np.array([cx, cy]) + f * (d / 2 + r.uniform(0.75, 2.6)) + s * r.uniform(-0.55, 0.55) * w
                     items.append((figures.townsman(int(r.integers(0, 6))), q[0], q[1], 0.0, yaw + math.pi + r.normal(0, 0.5), int(r.random() < 0.5)))
                 x += w + r.uniform(0.3, 1.4)
             FOOT.append(('line', sx * 10.0, y0 + (-4.6 if up else 4.6), sx * 70.0, y0 + (-4.6 if up else 4.6), 3.4, 0.95))
     # hawkers who have no stall: set down anywhere in the lanes and by the way, a lantern on a stick beside them, a few folk round each
-    for _ in range(34):
+    for _ in range(46):
         x, y = r.choice([-1, 1]) * r.uniform(7, 66), ys[int(r.choice([0, 2, 4]))] + 5.8 + r.normal(0, 2.0)
         if r.random() < 0.3:
             x, y = r.choice([-1, 1]) * r.uniform(5.5, 74), r.choice([-1856.0, -1941.0]) + r.normal(0, 2.5)
@@ -388,9 +392,10 @@ def market(C, L):
             c_, s_ = math.sin(a + q), -math.cos(a + q)
             items.append((figures.townsman(int(r.integers(0, 6))), x + c_ * 1.45, y + s_ * 1.45, 0.0, a + q + math.pi + r.normal(0, 0.3), int(r.random() < 0.5)))
     # people in twos, threes and longer strings between the rows and across the square: women in white silk in files of their own
-    for _ in range(150):
+    # (some fifteen hundred in all: with half as many, from over the gate, it was a row of lit sheds with nobody there)
+    for _ in range(290):
         sx = r.choice([-1, 1])
-        lane = r.random() < 0.74
+        lane = r.random() < 0.7
         x, y = (sx * r.uniform(9, 68), ys[int(r.choice([0, 2, 4]))] + 5.8 + r.normal(0, 1.2)) if lane else (r.uniform(-9, 9) if r.random() < 0.6 else sx * r.uniform(9, 70), r.uniform(-1938, -1851))
         a = r.choice([-1, 1]) * math.pi / 2 if lane else r.choice([0.0, math.pi]) + r.normal(0, 0.4)
         n = int(r.choice([1, 2, 3, 4, 7], p=[0.16, 0.36, 0.26, 0.12, 0.1]))
@@ -428,7 +433,7 @@ def market(C, L):
             q = (c == col) & (high[:, 3] == lead)
             dressing.hang(f'Market_high_{col}_{int(lead)}', high[q, :3], L, 'shadeng', col, 0.6, seed=len(col) + 40 + int(lead), power=30.0 * lead, gain=1.0)
     if steam:                                             # the breath of the cook-stalls, white over the lamps
-        dressing.plumes('Market_steam', np.array(steam), C, scale=(0.16, 0.3), seed=31, lit=0.5)
+        dressing.plumes('Market_steam', np.array(steam), C, scale=(0.24, 0.46), seed=31, lit=0.9)
     # 東江米巷 and 西江米巷: lanterns in clusters on poles before the houses, no higher than a man can reach to light them,
     # thinning out away from the square
     P, posts = [], MB()

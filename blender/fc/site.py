@@ -207,7 +207,7 @@ def huangji_dian(C):
 
 # the lanterns of the 皇極殿's porch.  (As the camera comes to rest on it, the lanterns of two of its bays would hang about the head of the lamp post before it.)
 # Two strides from the doors the deep ones throw a pool each, the one in the middle, out at the eave, lights the columns and the steps.
-HUANGJI_LAMPS = dict(back=True, level=0.7, inside=True, reach=1.9, share=(0.24, 0.2), own={6: ('gongdeng', 'b', True), 7: None})
+HUANGJI_LAMPS = dict(back=True, level=0.7, inside=True, reach=1.9, share=(0.24, 0.2), own={6: ('gongdeng', 'b', True), 7: None, 8: ('gongdeng', 'c', False)}, even=True, seed=1)
 
 
 def build_halls(C):
@@ -1075,8 +1075,9 @@ def _chapel(mb, r, cx, y0, W, D, big):
 def front_lamps(L):
     """Lanterns at the 正陽門: under the eaves of both storeys, in the three passages, on posts before the great gate and inside the two side gates."""
     y = Y['zhengyang']
-    eave_lanterns(_world['front_gate'], L, back=True, color='red', scale=1.05, level=0.75)
-    eave_lanterns(_world['front_gate_up'], L, back=True, color='red', scale=0.85, level=0.36, every=2, seed=5)
+    # (a lamp to every other bay, each a pool on the red doors behind it: hung from end to end at twice the strength the whole storey was a strip of neon)
+    eave_lanterns(_world['front_gate'], L, back=True, color='red', scale=1.05, level=0.4, even=True, seed=6, own={1: None, 3: None})
+    eave_lanterns(_world['front_gate_up'], L, back=True, color='red', scale=0.85, level=0.26, every=2, seed=5)
     dressing.door_lanterns('Zhengyang_door_lan', [(0.0, y - 8.9, 7.0), (0.0, y + 8.9, 7.0)], L, 1.1, 0.7, seed=38, power=95.0, gain=0.9)
     dressing.lamp_posts('Zhengyang_door', [(-6.6, y - 20.4, 0.0), (6.4, y - 20.6, 0.0)], 0.0, L, seed=37, scale=0.85, power=[84.0, 66.0], pale=True)
     dressing.lamp_posts('Ward_door', [(sx * (WARD['X'] - 11.6), WARD_GATE + q, 0.0) for sx in (-1, 1) for q in (-4.4, 4.6)], [-math.pi / 2, -math.pi / 2, math.pi / 2, math.pi / 2], L,
@@ -1749,7 +1750,7 @@ def moat_and_ground(C):
     for k, (y0, y1) in enumerate([(-471, Y['huangji_men'] - 24.4), (Y['huangji_men'] + 24.4, Y['santai_s'] - 13.3),
                                   (Y['santai_n'] + 13.3, Y['qianqing_men'] - 12.8), (290, 335)]):
         for q in _cut([(-3.2, y0, 3.2, y1)], (-4.0, -378.0, 4.0, -362.0)):
-            swept_way(mb, *q, 0.01)
+            swept_way(mb, *q, 0.036 if y0 == 290 else 0.01)               # (the garden's own ground lies at 0.02: under it the way that had been swept was gone)
         bankm.bank(mb, 3.2, y0, y1, 0.0, 2, seed=k, skip=[(-381, -359)], lumps=loose, close=BANKS_CLOSE, crumbs=BANKS_NEAR)
     bankm.crisp(mb.obj('Ground_palace', M_mat(['pave', 'imperial_path', 'snow_bank']), C))
     # southern approach paving
@@ -1847,8 +1848,9 @@ def city(C, seed=17):
     return P
 
 
-def eave_lanterns(h, L, back=False, kind='gongdeng', color='red', scale=None, every=1, seed=0, level=1.0, inside=False, own={}, reach=None, share=(0.24, 0.42)):
-    """The lanterns of a porch, one to a bay or two; what the arguments mean is written where they are given (festival)."""
+def eave_lanterns(h, L, back=False, kind='gongdeng', color='red', scale=None, every=1, seed=0, level=1.0, inside=False, own={}, reach=None, share=(0.24, 0.42), even=False):
+    """The lanterns of a porch, one to a bay or two; what the arguments mean is written where they are given (festival).
+    even: the bays on one side of the middle hung as those on the other."""
     I = h.info
     if level > 0.4 and h.name + '_body' in bpy.data.objects:
         bpy.data.objects[h.name + '_body']['porch'] = 0.05 * level          # what little of it reaches the coffers (mats.m_ceiling)
@@ -1871,6 +1873,8 @@ def eave_lanterns(h, L, back=False, kind='gongdeng', color='red', scale=None, ev
                     continue
                 k = i + every + int(rr.integers(-1, 2))
             centre = abs(i - (nb - 1) / 2) < 1.6
+            if even:
+                rr = rng(9000 + 100 * seed + 10 * len(h.name) + (1000 if side > 0 else 0) + int(round(2 * abs(i - (nb - 1) / 2))))
             if not centre and every == 1 and rr.random() < 0.22:
                 continue                                     # not every bay is hung
             # the central bays carry big palace lanterns, the rest smaller ones of mixed kinds; and no
@@ -1888,10 +1892,11 @@ def eave_lanterns(h, L, back=False, kind='gongdeng', color='red', scale=None, ev
             yy = y_deep if deep else y_eave
             key += (deep, side)
             drop = rr.uniform(-0.12, 0.2) * sc + (0.85 * sc if out < 0.6 else 0.0)          # (the middle one well below the name board)
-            if side < 0 and i in own:
+            hand = i if i in own or not even else nb - 1 - i
+            if side < 0 and hand in own:
                 rr.random()
-                if own[i]:
-                    kd, burn, deep = own[i]
+                if own[hand]:
+                    kd, burn, deep = own[hand]
                     groups.setdefault((kd, color, round(sc * 0.95, 2), burn, deep, side), []).append(((a + b) / 2, y_deep if deep else y_eave, zb - drop))
                 continue
             if every == 1 and not centre and rr.random() < 0.3:
@@ -1941,8 +1946,9 @@ def festival(C, H, gates):
     for k, g in gates.items():
         lv = {'wumen': 0.62, 'chengtian': 0.68, 'duan': 0.5}.get(k, 0.22)      # 玄武 / 東華 / 西華: a few lamps for the guard
         # (every other one in the depth of the gallery, and here and there a bay without: under one even row at the eave the whole front was a lit screen)
-        eave_lanterns(g, L, back=lv > 0.3, kind='shadeng', color='red', level=lv, every=1 if lv > 0.3 else 3, inside=lv > 0.3,
-                      own={'wumen': {1: None, 6: None}, 'chengtian': {2: None, 5: None}, 'duan': {1: None}}.get(k, {}))
+        # (and what hangs left of the middle door hangs right of it too: nothing on this axis is lopsided)
+        eave_lanterns(g, L, back=lv > 0.3, kind='shadeng', color='red', level=lv, every=1 if lv > 0.3 else 3, inside=lv > 0.3, even=lv > 0.3, seed={'wumen': 4, 'chengtian': 6, 'duan': 4}.get(k, 0),
+                      own={'wumen': {1: None}, 'chengtian': {2: None}, 'duan': {1: None}}.get(k, {}))
     # the city's own front gate, open late on the festival's nights: the women of the town came out to touch the studs of its doors (帝京景物略 2)
     if 'front_gate' in _world:
         front_lamps(L)
