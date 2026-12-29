@@ -1146,28 +1146,37 @@ def _fronds(mb, C, L, N, snow, tone, r, mat=0, twigs=11, droop=0.22):
     mb.add(V.reshape(-1, 3), F, mat=mat, smooth=True, col=vcol)
 
 
-def _loaves(mb, S, W, H, r, mat=2, sec=6, rag=0.2):
+def _loaves(mb, S, W, H, r, mat=2, sec=8, rag=0.2):
     """Snow lying along twigs: over each spine S[i] (k points) a long soft loaf, W[i] wide and H[i] high at its thickest, its
-    two edges wandering each on its own, running out to nothing at both ends."""
+    two edges wandering each on its own, round at both ends and a little below.  (Open below and cut off square it was a broken plaster cast.)"""
     S = np.asarray(S, float)
     if len(S) == 0:
         return
-    m, k = S.shape[:2]
+    m, k0 = S.shape[:2]
+    k = max(7, k0 + 2)                                              # stations along it, closest where it rounds off
+    u = 0.5 - 0.5 * np.cos(np.pi * np.linspace(0.0, 1.0, k))
+    i = np.minimum((u * (k0 - 1)).astype(int), k0 - 2)
+    f = (u * (k0 - 1) - i)[None, :, None]
+    S = S[:, i] * (1 - f) + S[:, i + 1] * f
     side = np.cross(np.gradient(S, axis=1), (0.0, 0.0, 1.0))
     side /= np.maximum(np.linalg.norm(side, axis=2, keepdims=True), 1e-6)
-    u = np.linspace(0.0, 1.0, k)
-    prof = np.clip(np.sin(np.pi * (0.03 + 0.94 * u)), 0, 1) ** 0.55
-    prof[0], prof[-1] = 0.12, 0.12
+    prof = np.clip(1 - (2 * u - 1) ** 2, 0, 1) ** 0.42
+    prof[0], prof[-1] = 0.04, 0.04
     W, H = (np.broadcast_to(np.asarray(v, float), (m,))[:, None] * prof for v in (W, H))
-    lim = lambda q: np.clip(1 + r.normal(0, rag, (m, k)), 0.45, 1.6) * q  # noqa: E731
-    a = np.linspace(0, np.pi, sec)
-    ca, sa = np.cos(a), np.sin(a) ** 0.75
-    half = np.where(ca[None, None, :] >= 0, lim(0.5 * W)[:, :, None], lim(0.5 * W)[:, :, None])
+
+    def lim(q):                                                     # (it swells and narrows softly from station to station)
+        g = r.normal(0, 1, (m, k + 2))
+        return np.clip(1 + 1.6 * rag * (0.25 * g[:, :-2] + 0.5 * g[:, 1:-1] + 0.25 * g[:, 2:]), 0.5, 1.6) * q
+    a = np.arange(sec) * 2 * np.pi / sec
+    ca, sa = np.cos(a), np.sin(a)
+    rise = np.where(sa > 0, np.abs(sa) ** 0.8, 0.45 * sa)
+    half = np.where(ca[None, None, :] >= 0, lim(0.5 * W)[:, :, None], lim(0.5 * W)[:, :, None]) * (1 + r.normal(0, 0.05, (m, k, sec)))
     P = S[:, :, None, :] + side[:, :, None, :] * (half * ca)[..., None]
-    P[..., 2] += lim(H)[:, :, None] * sa - 0.03 * (1 - sa)
+    P[..., 2] += lim(H)[:, :, None] * rise * (1 + r.normal(0, 0.07, (m, k, sec))) - 0.012
     n = k * sec
-    j, q = np.meshgrid(np.arange(k - 1), np.arange(sec - 1), indexing='ij')
-    f = np.stack([j * sec + q, (j + 1) * sec + q, (j + 1) * sec + q + 1, j * sec + q + 1], -1).reshape(-1, 4)
+    j, q = np.meshgrid(np.arange(k - 1), np.arange(sec), indexing='ij')
+    q1 = (q + 1) % sec
+    f = np.stack([j * sec + q, (j + 1) * sec + q, (j + 1) * sec + q1, j * sec + q1], -1).reshape(-1, 4)
     F = (f[None] + (np.arange(m) * n)[:, None, None]).reshape(-1, 4)
     mb.add(P.reshape(-1, 3), F, mat=mat, smooth=True, col=(1.0, 1.0, 1.0, 1.0))
 

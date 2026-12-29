@@ -1645,7 +1645,9 @@ def m_pave(name):
     thin = M_('MULTIPLY', b.maprange(M_('ADD', b.noise(b.comb(M_('MULTIPLY', al, 2.6), M_('MULTIPLY', ac, 0.55), 5.0), 1.0, 4, 0.6), M_('MULTIPLY', M_('SUBTRACT', b.noise(pos, 0.35, 3, 0.6), 0.5), 0.3)), 0.47, 0.62, 0.0, 1.0, 'SMOOTHSTEP'),
               b.maprange(b._foot, 0.15, 0.4, 1.0, 0.0))
     seam = M_('MULTIPLY', M_('MAXIMUM', b.maprange(M_('SUBTRACT', ed, M_('MULTIPLY', M_('SUBTRACT', b.noise(pos, 3.0, 3, 0.6), 0.4), 0.05)), 0.0, 0.075, 1.0, 0.0, 'SMOOTHSTEP'), M_('MULTIPLY', r1, 0.3)), thin)
-    c, rough, sm = _fresh(b, c, rough, up=(0.7, 0.9), scale=0.06, trample=True, swept=_swept(b), dust=0.92, extra=b.maprange(worn, 0.55, 0.78, 1.0, 0.84, 'SMOOTHSTEP'), joint=seam, joint_dark=0.24)
+    # (and never the whole net of them: a stretch of joint here, a corner there, the rest drifted level)
+    seam = M_('MULTIPLY', seam, b.maprange(M_('ADD', M_('MULTIPLY', b.noise(pos, 0.55, 3, 0.6), 0.5), M_('MULTIPLY', b.noise(pos, 2.1, 4, 0.68), 0.5)), 0.44, 0.6, 0.0, 1.0, 'SMOOTHSTEP'))
+    c, rough, sm = _fresh(b, c, rough, up=(0.7, 0.9), scale=0.06, trample=True, swept=_swept(b), dust=0.92, extra=b.maprange(worn, 0.55, 0.78, 1.0, 0.84, 'SMOOTHSTEP'), joint=seam, joint_dark=0.26)
     if sm is not None:
         sw = _swept(b)
         jn = b.math('MULTIPLY', jt, b.maprange(b.noise(pos, 0.75, 4, 0.66), 0.5, 0.68, 0.0, 0.55))              # (snow left packed in a stretch of joint here and there, not a white net over it all)
@@ -2662,8 +2664,8 @@ def m_bark(name):
     s = [b.math('ADD', q, b.math('MULTIPLY', b.math('SUBTRACT', b.noise(b.vmath('ADD', pos, (k, k, 0.0)), 1.6, 2, 0.5), 0.5), 0.3)) for q, k in ((s[0], 0.0), (s[1], 17.0))] + [s[2]]
     v = b.N.new('ShaderNodeTexVoronoi')
     v.feature = 'DISTANCE_TO_EDGE'
-    b.set(v.inputs['Vector'], b.comb(s[0], s[1], b.math('MULTIPLY', s[2], 0.09)))
-    v.inputs['Scale'].default_value = 13.0
+    b.set(v.inputs['Vector'], b.comb(s[0], s[1], b.math('MULTIPLY', s[2], 0.034)))
+    v.inputs['Scale'].default_value = 18.0
     strip = b.maprange(v.outputs['Distance'], 0.02, 0.22, 0.0, 1.0, 'SMOOTHSTEP')
     wood = b.mixc(b.math('MULTIPLY', strip, b.maprange(n, 0.25, 0.75, 0.35, 1.0)), (0.02, 0.016, 0.013), (0.115, 0.094, 0.074))
     col, rough, sm = _snow(b, wood, 0.9, cover=1.0, up=(0.25, 0.6), scale=1.4, edge=0.1)
