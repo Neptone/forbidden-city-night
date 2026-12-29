@@ -24,11 +24,18 @@ def moon_dir(az=MOON_AZ, el=MOON_EL):
     return Vector((math.sin(a) * math.cos(e), math.cos(a) * math.cos(e), math.sin(e)))
 
 
+SHEETS = 64             # so many see-through sheets a line of sight may cross
+
+
 def light_sampling(w):
     """The sky is a smooth dome: the rays that leave a surface at random find its light well enough, and every sample not spent on
-    it goes to the lamps (nor has a map of it to be made afresh for each frame)."""
+    it goes to the lamps (nor has a map of it to be made afresh for each frame).  And how deep a line of sight goes: each smoke has a
+    front and a back, and low over the town a dozen of them stand behind one another; where the count ran out the ray came back
+    black, a dark splinter on the horizon."""
     try:
         w.cycles.sampling_method = 'NONE'
+        for sc in bpy.data.scenes:
+            sc.cycles.transparent_max_bounces = SHEETS
     except Exception:
         pass
 
@@ -241,7 +248,7 @@ def render_settings(engine='CYCLES', res=(1920, 1080), samples=64, pct=100, fps=
         c.diffuse_bounces = 2
         c.glossy_bounces = 2
         c.transmission_bounces = 2
-        c.transparent_max_bounces = 14          # (low over the city a line of sight goes through many smokes)
+        c.transparent_max_bounces = SHEETS
         c.min_transparent_bounces = 8           # (left to chance, what lies behind a flame or a smoke comes out speckled in the passes the grade reads)
         c.volume_bounces = 0
         c.caustics_reflective = False

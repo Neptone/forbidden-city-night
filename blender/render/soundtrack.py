@@ -381,6 +381,15 @@ def place(r):
             m.add(b, t0 + j * r.uniform(0.05, 0.11), 0.03 * far * r.uniform(0.5, 1.2), p, 1.1)
     for t in (4.2, 13.7, 24.5, 37.9):
         m.add(band(drum(70, r, 1.5, 2.0), 40, 500), t, 0.05, r.uniform(0.2, 0.8), 1.2)
+    # the night market on the square, from high above: a murmur that swells as we come over it
+    q = np.random.default_rng(1435)
+    a, b = S['S01']
+    v = voices(q, b - a + 2, 34)
+    e = np.interp(np.arange(len(v)) / SR, [0, 3, 8, 12, 15, 18], [0, 0.35, 1.0, 0.9, 0.4, 0.0])
+    i = int(a * SR)
+    v = np.stack([band(v[:, c], 200, 1500, 1) for c in range(2)], 1) * e[:, None] * 0.011
+    m.dry[i:i + len(v)] += v * 0.7
+    m.wet[i:i + len(v)] += v
     # boots in the snow: the procession up the avenue, the one before 乾清宮, two men ahead of us in the garden
     for (a, b), men, g, near in ((S['S02'], 16, 0.05, 1.0), ((S['S03'][0], S['S03'][0] + 7), 9, 0.018, 0.5), ((S['S09'][0] + 5, S['S09'][1]), 12, 0.026, 0.7), (S['S10'], 3, 0.06, 1.0), ((S['S07'][0], S['S07'][0] + 9), 1, 0.035, 0.8)):
         for _ in range(men):
