@@ -1123,9 +1123,10 @@ def m_wall_red(name):
     # iron-oxide red, a little deeper than fresh paint: by moonlight alone it should sink toward
     # oxblood, keeping its vermilion only where a lantern reaches it
     slow = b.maprange(b.noise(b.comb(mul(h, 0.05), mul(z, 0.07), 3.0), 1.0, 3, 0.5), 0.3, 0.7, 0.86, 1.13)
-    # laid on with a broad brush, down and then across
-    down = b.maprange(b.noise(b.comb(mul(h, 3.4), mul(z, 0.42), 1.0), 1.0, 4, 0.62), 0.3, 0.7, 0.88, 1.1)
-    across = b.maprange(b.noise(b.comb(mul(h, 0.45), mul(z, 4.6), 8.0), 1.0, 4, 0.62), 0.3, 0.7, 0.93, 1.06)
+    # laid on with a broad brush, here a little thinner and there a little thicker; and the grain of the plaster under it
+    # (strokes down and strokes across, all of one strength, wove the wall into a hanging of red linen)
+    down = b.maprange(b.noise(b.comb(mul(h_, 1.9), mul(z_, 0.35), 1.0), 1.0, 2, 0.5), 0.3, 0.7, 0.93, 1.06)
+    across = mul(b.maprange(b.noise(pos, 6.5, 5, 0.72), 0.32, 0.68, 0.9, 1.09), b.maprange(b.noise(b.comb(mul(h_, 0.7), mul(z_, 1.3), 8.0), 1.0, 2, 0.5), 0.3, 0.7, 0.96, 1.04))
     # (earth red, not vermilion: purer than this, a wall with a lantern on it glowed like a sign)
     c = b.mixc(1.0, (0.212, 0.05, 0.0345), grey(mul(slow, mul(down, across))), 'MULTIPLY')
     # so many paces of wall to a gang and a year, one stage of the scaffold above the other

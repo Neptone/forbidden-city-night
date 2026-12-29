@@ -605,9 +605,10 @@ def streamer(mb, x, y, z, w, L, yaw, r, col=(0.4, 0.235, 0.05), edge=(0.2, 0.024
     # never quite still: what wind there is comes from the north-west, bellies it out and carries its foot off to the south-east, as it
     # does with the lanterns on the same mast; the foot turns a little on itself
     along, out = 0.72 * c - 0.69 * s_, -0.72 * s_ - 0.69 * c
-    sway = out * (0.75 + 0.35 * abs(math.sin(f[3]))) * V ** 1.7 + 0.22 * V * np.sin(4.6 * V + f[4])
-    swing = along * (0.6 + 0.35 * abs(math.cos(f[5]))) * V ** 1.5 + 0.15 * V * np.sin(5.2 * V + f[2])
-    twist = 0.95 * V ** 1.3 * np.sin(2.3 * V + f[1])
+    # (edgewise it can only lean as a whole: bent in its own plane it was a strip of card)
+    sway = out * (0.4 + 0.2 * abs(math.sin(f[3]))) * V ** 1.5 + 0.16 * V * np.sin(4.6 * V + f[4])
+    swing = along * (0.2 + 0.12 * abs(math.cos(f[5]))) * V + 0.03 * V * np.sin(5.2 * V + f[2])
+    twist = 1.1 * V ** 1.2 * np.sin(2.6 * V + f[1])
     p, q = (U - 0.5) * 2 * half, fold
     P = W(p * np.cos(twist) - q * np.sin(twist) + swing, p * np.sin(twist) + q * np.cos(twist) + sway, -L * V)
     # three tails: the hem cut up between the points

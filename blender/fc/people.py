@@ -733,7 +733,7 @@ PARTIES = [
     (('gong', -0.25, 1.0, -2.65), ('beard', 0.42, 0.1, 0.35), ('cloaked', -0.7, 0.0, -0.3)),
     # seven or eight round one who knows the story of the pictures; a father of the court and the two who hold back for him
     (('point', 0.0, 1.35, 2.2), ('gaze', -0.95, 0.35, -0.5), ('behind', -0.3, -0.15, -0.1), ('talk', 0.55, 0.0, 0.25), ('cloaked2', 1.3, 0.5, 0.9), ('stout', -1.55, -0.25, -0.35), ('ear', 1.15, -0.45, 0.3)),
-    (('old', 0.0, 0.0, 0.15), ('cloaked2', -1.02, -0.55, -0.5), ('belt', 0.92, 0.3, 1.45), ('cold', 2.35, -0.85, 0.75)),
+    (('old', 0.0, 0.0, 0.15), ('cloaked2', -0.7, -0.66, -0.5), ('belt', 0.72, 0.44, 1.45), ('cold', 2.75, -0.35, 1.1)),
     # 14: one with an arm about his friend's shoulders, a third at his ease beside them
     (('arm', 0.29, 0.0, 0.0), ('gaze', -0.31, 0.04, 0.05), ('belt', -1.22, -0.12, 0.3)),
     # 15: two who have just met bow to each other over joined sleeves, a companion waits
@@ -1015,6 +1015,8 @@ def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, fi
             L.objects.link(lo)
             lo.parent = ob
             lo.location = figures.lantern_pos(v)
+            # (a globe carried low burnt a small hot patch into the snow, one held over his head left nothing at all: the taller the pole, the bigger the candle)
+            lt.energy *= min(1.3, max(0.66, (lo.location.z / 1.7) ** 0.7))
             lo['base_energy'] = lt.energy
             for_people(lo, C, L)
     return out
