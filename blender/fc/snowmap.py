@@ -234,13 +234,18 @@ def store(R, G, B):
     return p
 
 
-def _near_map(ob, margin=70.0):
-    """Does any of it lie on the map, or near enough to shade it?"""
-    if ob.modifiers:                                         # (copies scattered by a modifier: the box may not know of them)
-        return True
+def _extent(ob):
+    """The ground an object stands on: x and y from and to (None where a modifier scatters copies: the box may not know of them)."""
+    if ob.modifiers:
+        return None
     P = [ob.matrix_world @ Vector(c) for c in ob.bound_box]
     x, y = [p.x for p in P], [p.y for p in P]
-    return max(x) > X0 - margin and min(x) < X1 + margin and max(y) > Y0 - margin and min(y) < Y1 + margin
+    return min(x), max(x), min(y), max(y)
+
+
+def _near_map(e, y0=Y0, y1=Y1, margin=70.0):
+    """Does anything of this extent lie on the map (or on this length of it), or near enough to shade it?"""
+    return e is None or e[1] > X0 - margin and e[0] < X1 + margin and e[3] > y0 - margin and e[2] < y1 + margin
 
 
 def bake(spp=4, sun_el=30.0):
@@ -274,17 +279,29 @@ def bake(spp=4, sun_el=30.0):
             vis[ob.name] = ('visible_camera', ob.visible_camera)
             ob.visible_camera = False
     # The whole palace at once is more than any picture of the film has to hold: what cannot change the map stays out of it
-    left = 0
+    left, stays = 0, []
     for ob in sc.objects:
         if ob.type != 'MESH' or ob.name in vis and vis[ob.name][0] == 'hide_render' or ob.hide_render:
             continue
-        if any(t in ob.name for t in SHADED) or not _near_map(ob):
+        e = _extent(ob)
+        if any(t in ob.name for t in SHADED) or not _near_map(e):
             if ob.name in vis:                               # (seen again by the camera when all is put back)
                 setattr(ob, *vis[ob.name])
             vis[ob.name] = ('hide_render', ob.hide_render)
             ob.hide_render = True
             left += len(ob.data.vertices)
+        else:
+            stays.append((ob, e))
     print(f'[snowmap] left out: {left / 1e6:.1f} million points')
+    # and it is taken in two halves with as much to show in each (all at once, it was more than fourteen gigabytes)
+    span = sorted((0.5 * (e[2] + e[3]), len(ob.data.vertices)) for ob, e in stays if e)
+    half, mid = 0.5 * sum(n for _, n in span), 0.5 * (Y0 + Y1)
+    for y, n in span:
+        half -= n
+        if half <= 0:
+            mid = y
+            break
+    cut = int(round((min(max(mid, Y0 + 300), Y1 - 300) - Y0) / RES))                          # (in rows)
     C = bpy.data.collections.new('ShadeBake')
     sc.collection.children.link(C)
     k = math.pi / (3 * math.sin(math.radians(sun_el)))         # flat open ground in full sun -> R = 1
@@ -339,7 +356,8 @@ def bake(spp=4, sun_el=30.0):
         white.cycles.emission_sampling = 'NONE'      # or every triangle becomes a light
     except Exception as e:
         print('[snowmap] height pass unavailable:', e)
-    raw = os.path.join(tex.CACHE, NAME[:-4] + '_raw.exr')
+    raws = [os.path.join(tex.CACHE, f'{NAME[:-4]}_raw{k}.exr') for k in (0, 1)]
+    border = r.use_border, r.use_crop_to_border, r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y
     try:
         sc.camera = cam
         sc.world = wd
@@ -361,9 +379,18 @@ def bake(spp=4, sun_el=30.0):
         r.image_settings.file_format = 'OPEN_EXR'
         r.image_settings.color_depth = '32'
         r.image_settings.color_mode = 'RGB'
-        r.filepath = raw
-        bpy.ops.render.render(write_still=True)
+        r.use_border = r.use_crop_to_border = True
+        r.border_min_x, r.border_max_x = 0.0, 1.0
+        for k, (j0, j1) in enumerate(((0, cut), (cut, r.resolution_y))):
+            r.border_min_y, r.border_max_y = (j0 + 0.25 * (j0 > 0)) / r.resolution_y, min((j1 + 0.25) / r.resolution_y, 1.0)
+            for ob, e in stays:
+                ob.hide_render = not _near_map(e, Y0 + j0 * RES, Y0 + j1 * RES)
+            r.filepath = raws[k]
+            bpy.ops.render.render(write_still=True)
     finally:
+        for ob, _ in stays:
+            ob.hide_render = False
+        r.use_border, r.use_crop_to_border, r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = border
         sc.camera = saved['cam']
         sc.world = saved['world']
         vl.material_override = saved['override']
@@ -390,12 +417,16 @@ def bake(spp=4, sun_el=30.0):
         bpy.data.worlds.remove(wd)
         bpy.data.materials.remove(white)
     # post-process: soften (the sun moves through the day), store as an 8-bit data PNG
-    im = bpy.data.images.load(raw)
-    w, h = im.size
-    buf = np.empty(w * h * 4, np.float32)
-    im.pixels.foreach_get(buf)
-    bpy.data.images.remove(im)
-    a = buf.reshape(h, w, 4)
+    parts = []
+    for raw in raws:
+        im = bpy.data.images.load(raw)
+        buf = np.empty(im.size[0] * im.size[1] * 4, np.float32)
+        im.pixels.foreach_get(buf)
+        parts.append(buf.reshape(im.size[1], im.size[0], 4))
+        bpy.data.images.remove(im)
+    a = np.concatenate(parts)
+    h, w = a.shape[:2]
+    assert (w, h) == (int(W / RES), int(H / RES)), (w, h)
     R = blur(np.clip(a[..., 0], 0, 1), 2.0 / RES)
     G = blur(np.clip(a[..., 1], 0, 1), 0.6 / RES)
     B = trample(w, h)
@@ -413,10 +444,11 @@ def bake(spp=4, sun_el=30.0):
         traceback.print_exc()
         print('[snowmap] boot prints failed:', e)
     p = store(*melted(R, G), B)
-    try:
-        os.remove(raw)
-    except OSError:
-        pass
+    for raw in raws:
+        try:
+            os.remove(raw)
+        except OSError:
+            pass
     print(f'[snowmap] baked {w}x{h} in {__import__("time").time() - t_:.1f}s  sunlit {float((R > 0.5).mean()):.2f}  open {float((G > 0.5).mean()):.2f}')
     return p
 
