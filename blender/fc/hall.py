@@ -197,7 +197,7 @@ class Hall:
         # and on its steps: brushed off the middle of a hall in use, a line of feet up the others
         rs = np.random.default_rng(int(abs(self.x * 13.7 + self.y * 3.1)) % 100003)
         for (turn, ed, th, at, w) in self.info.get('steps', ()):
-            used = not at and self.name in ('Huangji_Dian', 'Zhongji_Dian', 'Jianji_Dian', 'Qianqing_Gong', 'Qianqing_Men', 'Huangji_Men')      # (hundreds went up these today)
+            used = not at and self.name in ('Huangji_Dian', 'Jianji_Dian', 'Qianqing_Gong', 'Qianqing_Men', 'Huangji_Men')      # (hundreds went up these today; the small hall between the two great ones saw few)
             lane = w * rs.uniform(0.38, 0.42) if used else None if (self.s['glow'] <= 0 or at) and rs.random() < 0.7 else w * rs.uniform(0.2, 0.3)
             one = MB()
             parts.tread_snow(one, at, -ed, -th, 0.0, w, run=0.34, rise=0.15, direction=-1, lane=lane, t=rs.uniform(0.03, 0.045) if used else rs.uniform(0.045, 0.08), mat=roofm.S_SNOW, seed=int(rs.integers(0, 9999)))
