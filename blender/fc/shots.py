@@ -15,9 +15,9 @@ HANDLE = 12  # extra frames rendered at each shot end for dissolves
 # One walk through the palace as a small crew would film it: at eye level wherever there is something to walk up to, off the axis more often than on
 # it (the buildings are symmetrical enough), a crane over each great gate, and three views from the air to show the plan.
 SHOTS = [
-    ('S01_zhengyang_aerial', 16.0, 32, [       # over the front gate of the inner city, sliding in toward the axis
-        (0.00, (92, Y['zhengyang'] - 266, 118), (4, Y['zhengyang'] + 330, 14)),
-        (0.55, (48, Y['zhengyang'] - 66, 93), (0, Y['daming'] + 290, 8)),
+    ('S01_zhengyang_aerial', 16.0, 32, [       # up from behind the barbican of the city's front gate, past its tower and over the market, swinging round into the axis
+        (0.00, (100, Y['zhengyang'] - 211, 76), (-6, Y['zhengyang'] + 114, 16)),
+        (0.55, (48, Y['zhengyang'] - 66, 90), (0, Y['daming'] + 290, 8)),
         (1.00, (9, Y['zhengyang'] + 118, 66), (-2, Y['tianjie'] + 120, 10))], 1.0),
     ('S02_qianbulang', 14.0, 30, [            # down onto the 天街 and in behind a lantern procession going under its archway
         (0.00, (-2.0, Y['daming'] + 82, 6.6), (-0.6, Y['daming'] + 330, 4.6)),
@@ -92,7 +92,7 @@ SKY = {                                               # local mean time
 
 # what the picture shows and when, for the captions of the cut (render/assemble.py)
 CAPTIONS = {
-    'S01_zhengyang_aerial': ('正陽門　戌初', 'The Front Gate of Beijing · 7 pm'),
+    'S01_zhengyang_aerial': ('正陽門內　戌初', 'Inside the Front Gate of Beijing · 7 pm'),
     'S02_qianbulang': ('千步廊', 'The Thousand-Pace Gallery · 7.20 pm'),
     'S03_chengtian': ('承天門', 'The Gate of Heavenly Succession, today Tiananmen · 7.45 pm'),
     'S04_duanmen_aoshan': ('午門前　鰲山燈', 'The lantern mountain before the Meridian Gate · 8.10 pm'),
