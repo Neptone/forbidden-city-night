@@ -5,7 +5,8 @@ built entirely from Python. Every building, ornament, texture, person and sound 
 in code (Blender 5.x `bpy` + numpy + PIL). Nothing is downloaded, scanned or modelled by hand.
 
 See [RESEARCH.md](RESEARCH.md) for the historical sources, the Ming-vs-Qing differences that
-were modelled, and the list of assumptions.
+were modelled, and the list of assumptions, and [FILM.md](FILM.md) for the film shot by shot: what in each picture is
+on record and what was staged.
 
 ## What is in the scene
 
