@@ -211,7 +211,8 @@ def mat(name):
 
 
 NO_EMISSION_SAMPLING = {'palace_silk', 'lantern_silk', 'lantern_yellow', 'lantern_white', 'lantern_green', 'lantern_panel', 'candle',
-                        'window_warm', 'moon', 'window_city', 'lantern_city', 'leaf_door', 'leaf_win', 'geshan', 'gate_silk', 'scroll_silk', 'puppet', 'lantern_cap'}
+                        'window_warm', 'moon', 'window_city', 'lantern_city', 'leaf_door', 'leaf_win', 'geshan', 'gate_silk', 'scroll_silk', 'puppet', 'puppet_face',
+                        'puppet_glory', 'puppet_scarf', 'puppet_white', 'lantern_cap'}
 
 
 def reset():
@@ -609,7 +610,7 @@ def _swept(b):
         row = b.math('FLOOR', b.math('MULTIPLY', v, 0.62))
         arc = b.math('ADD', u, b.math('MULTIPLY', b.math('SINE', b.math('ADD', b.math('MULTIPLY', v, 1.9), b.math('MULTIPLY', b.white(row), 1.3))), 0.1))
         comb = b.noise(b.comb(b.math('MULTIPLY', arc, 21.0), b.math('ADD', b.math('MULTIPLY', v, 0.5), b.math('MULTIPLY', row, 3.7)), 0.0), 1.0, 4, 0.62)
-        left = b.math('MULTIPLY', b.maprange(comb, 0.56, 0.74, 0.0, 0.5), b.maprange(b.noise(pos, 0.45, 4, 0.62), 0.42, 0.62, 0.0, 1.0))
+        left = b.math('MULTIPLY', b.maprange(comb, 0.5, 0.78, 0.0, 0.34), b.maprange(b.noise(pos, 0.45, 4, 0.62), 0.42, 0.62, 0.0, 1.0))
         t = b.math('MULTIPLY', t, b.math('SUBTRACT', 1.0, left))
         acc = t if acc is None else b.math('MAXIMUM', acc, t)
     b._sw = acc
@@ -1285,8 +1286,8 @@ def m_city_brick(name):
     # snow on the ledges of the courses - fine level lines, some courses holding more than others, each line thinning out and
     # coming back over many metres - and against the foot.  (Patches as wide as they were high looked like worn cloth from the hill.)
     holds = b.maprange(b.white(b.comb(row, 4.0, 2.0)), 0.25, 1.0, 0.0, 1.0)
-    pack = b.maprange(b.noise(b.comb(mul(h, 0.11), mul(row, 0.83), 2.0), 1.0, 4, 0.7), 0.42, 0.74, 0.0, 0.62)
-    pack = mul(pack, b.math('MULTIPLY_ADD', holds, 0.8, 0.2))
+    pack = b.maprange(b.noise(b.comb(mul(h, 0.11), mul(row, 0.83), 2.0), 1.0, 4, 0.7), 0.46, 0.8, 0.0, 0.4)
+    pack = mul(pack, b.math('MULTIPLY_ADD', holds, 0.95, 0.05))
     ledge = b.maprange(v, 0.0, 0.3, 1.0, 0.0)
     frost = b.maprange(sub(b.maprange(b.noise(pos, 0.8, 4, 0.65), 0.3, 0.7, 0.05, 1.0), z), 0.0, 0.25, 0.0, 0.9)
     c = b.mixc(b.math('MAXIMUM', mul(ledge, pack), frost), c, SNOW['col'])
@@ -1314,13 +1315,13 @@ def m_marble(name):
     faces, soot and lichen in every hollow, edges chipped; snow lies only on what is truly level, and is swept off
     the lanes that are walked (SWEPT)."""
     # (warm enough to stay stone beside the snow: a neutral one took the moon's blue like it, and the whole terrace was one plaster)
-    return _marble(name, (0.68, 0.635, 0.545), (0.5, 0.463, 0.39), 0.72, blocks=True)
+    return _marble(name, (0.75, 0.7, 0.6), (0.57, 0.528, 0.445), 0.62, blocks=True)
 
 
 def m_marble_base(name):
     """須彌座, the base of a terrace: the same stone carved with lotus leaves above and below a drawn-in waist, knots of ribbons on the waist
     (tex.xumi_texture; the UV of parts.poly_profile with a span), black in the ground of the carving, stained where the spouts drip."""
-    return _marble(name, (0.62, 0.575, 0.48), (0.47, 0.43, 0.35), 0.72, blocks=True, base=True)
+    return _marble(name, (0.73, 0.68, 0.575), (0.57, 0.525, 0.435), 0.6, blocks=True, base=True)
 
 
 def m_marble_rail(name):
@@ -1339,11 +1340,12 @@ def m_marble_shaft(name):
 IVORY = (1.12, 0.96, 0.805)
 
 
-def _marble(name, hi, lo, grime, heads=None, reach=(9.0, 30.0), deep=0.034, blocks=False, base=False):
+def _marble(name, hi, lo, grime, heads=None, reach=(9.0, 30.0), deep=0.034, blocks=False, base=False, hollow=0.35, steps=False):
     """heads: the relief (tex) of what is carved of it, laid on where u > 49.5: the posts' heads (parts._carved_post), the shafts
     of the 華表; reach: its fine lines are drawn to the first distance and gone at the second; deep: how deep they are cut.
     blocks: upright faces are laid up of blocks, each of its own bed and tone, with open joints.
-    base: carved as the base of a terrace; its blocks are the members of the profile."""
+    base: carved as the base of a terrace; its blocks are the members of the profile.
+    hollow: how wide a corner must be for the soot to keep out of it.  steps: laid in long slabs, one row to a step."""
     m = new_mat(name)
     b = NB(m.node_tree)
     pos = b.geom('Position')
@@ -1395,7 +1397,15 @@ def _marble(name, hi, lo, grime, heads=None, reach=(9.0, 30.0), deep=0.034, bloc
         c = b.mixc(wall, c, b.mixc(1.0, c, b.comb(bed, bed, bed), 'MULTIPLY'))
         c = b.mixc(b.math('MULTIPLY', b.math('MULTIPLY', wall, open_), 0.75), c, (0.1, 0.092, 0.08))
     ao = b.n('ShaderNodeAmbientOcclusion', props={'samples': 8, 'only_local': True})
-    ao.inputs['Distance'].default_value = 0.35
+    if steps:                                       # every step two or three long slabs, no two alike, their ends open by a finger
+        row = b.math('FLOOR', b.math('ADD', b.math('DIVIDE', s[1], 0.32), b.math('MULTIPLY', s[2], 0.02)))
+        row = b.mixf(b.maprange(b.math('ABSOLUTE', nz), 0.5, 0.6, 0.0, 1.0), b.math('FLOOR', b.math('DIVIDE', b.math('ADD', s[2], 0.02), 0.15)), row)
+        u = b.math('ADD', b.math('DIVIDE', s[0], 1.9), b.math('MULTIPLY', b.white(b.comb(row, 0.0, 9.0)), 7.0))
+        bed = b.mixf(b.white(b.comb(b.math('FLOOR', u), row, 5.0)), 0.84, 1.1)
+        c = b.mixc(1.0, c, b.comb(bed, bed, bed), 'MULTIPLY')
+        f = b.math('FRACT', u)
+        c = b.mixc(b.maprange(b.math('MULTIPLY', b.math('MINIMUM', f, b.math('SUBTRACT', 1.0, f)), 1.9), 0.003, 0.011, 0.8, 0.0), c, (0.1, 0.092, 0.08))
+    ao.inputs['Distance'].default_value = hollow
     c = b.mixc(b.maprange(ao.outputs['AO'], 0.2, 0.95, 0.8 * (0.3 + 0.7 * grime), 0.0), c, (0.12, 0.112, 0.098))
     # patches of lichen and old repairs
     c = b.mixc(b.maprange(b.noise(pos, 0.33, 5, 0.68), 0.6, 0.7, 0.0, 0.5 * grime), c, (0.27, 0.262, 0.235))
@@ -1423,6 +1433,12 @@ def _marble(name, hi, lo, grime, heads=None, reach=(9.0, 30.0), deep=0.034, bloc
     return m
 
 
+def m_marble_tread(name):
+    """The treads: the same marble laid flat and rubbed pale by the feet, soot only in the corner under the next riser.  (Made of the terrace's
+    weathered stone, with a hand's width of soot along every corner, a swept flight was black, and with the snow left at its sides a grating.)"""
+    return _marble(name, (0.66, 0.62, 0.535), (0.52, 0.485, 0.415), 0.4, hollow=0.06, steps=True)
+
+
 def m_marble_riser(name):
     """Stair risers: the same marble, but shaded, dirtier and rougher than the treads, so the
     tread/riser rhythm survives at a distance."""
@@ -1431,12 +1447,12 @@ def m_marble_riser(name):
     pos = b.geom('Position')
     n = b.noise(pos, 0.8, 6, 0.6)
     n2 = b.noise(pos, 7.0, 4, 0.6)
-    # in the shadow of the snow-laden nosing above, damp from the snow melting off it: the dark
-    # stripe of each riser against the white treads is what makes a flight read as steps
-    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.385, 0.35, 0.285), (0.29, 0.262, 0.212))
+    # in the shadow of the nosing above, damp from the snow melting off it: half a stop darker than the treads, no more.
+    # (Twice as dark as that, a flight under snow was drawn in black and white stripes)
+    c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.53, 0.49, 0.41), (0.42, 0.388, 0.322))
     s = b.sep(pos)
     streak = b.noise(b.comb(b.math('MULTIPLY', s[0], 3.0), b.math('MULTIPLY', s[1], 3.0), b.math('MULTIPLY', s[2], 0.4)), 4.0, 3, 0.5)
-    c = b.mixc(b.maprange(streak, 0.45, 0.75, 0, 0.5), c, (0.12, 0.115, 0.11))
+    c = b.mixc(b.maprange(streak, 0.5, 0.8, 0, 0.4), c, (0.19, 0.175, 0.15))
     c = b.mixc(1.0, c, IVORY, 'MULTIPLY')
     b.out(b.principled(base=c, rough=b.maprange(n2, 0, 1, 0.55, 0.75), normal=b.bump(n2, 0.15, 0.01)))
     return m
@@ -1450,17 +1466,37 @@ def m_yulu(name):
     b = NB(m.node_tree)
     mul = lambda p, q: b.math('MULTIPLY', p, q)  # noqa: E731
     pos = b.geom('Position')
-    t = b.n('ShaderNodeSeparateColor', b.img(T('yulu_hgt.png'), b.coord('UV'), colorspace='Non-Color', ext='EXTEND'))
-    h, fine = t.outputs[0], t.outputs[1]
+    uv = b.sep(b.coord('UV'))
+    north = b.math('GREATER_THAN', uv[0], 1.5)                          # (parts._ramp: a ramp that falls to the north)
+    uv = b.comb(b.math('SUBTRACT', uv[0], mul(north, 2.0)), uv[1], 0.0)
+    at = lambda p: b.n('ShaderNodeSeparateColor', b.img(T('yulu_hgt.png'), p, colorspace='Non-Color', ext='EXTEND')).outputs  # noqa: E731
+    h, fine = at(uv)[0], at(uv)[1]
+    # The modelling.  The moon stands almost square before these ramps, and square light shows no relief at all: the carving was a flat print.  So
+    # it is painted in, from the side the moon does stand on (across the slab, and up or down it), the way a draughtsman would shade a rubbing.
+    from . import env
+    mx, my, mz = b.sep(b.n('ShaderNodeGroup', props={'node_tree': env.moon_group()}).outputs[0])
+    lv = b.math('ADD', mul(mul(my, b.mixf(north, 1.0, -1.0)), 0.906), mul(mz, 0.4226))
+    way = b.vmath('NORMALIZE', b.comb(mx, lv, 0.0))
+    turn = lambda d: b.vmath('MULTIPLY', way, (0.5 * d, 0.625 * d, 0.0))  # noqa: E731
+    model = 0.0
+    for d, g in ((0.009, 1.5), (0.03, 1.1)):
+        o = turn(d)
+        model = b.math('ADD', model, mul(b.math('SUBTRACT', at(b.vmath('SUBTRACT', uv, o))[0], at(b.vmath('ADD', uv, o))[0]), g))
     n = b.noise(pos, 0.8, 6, 0.6)
     n2 = b.noise(pos, 7.0, 4, 0.6)
     c = b.mixc(b.maprange(n, 0.3, 0.7, 0, 1), (0.62, 0.575, 0.485), (0.47, 0.432, 0.36))
     c = b.mixc(b.maprange(n2, 0.55, 0.8, 0, 0.35), c, (0.36, 0.335, 0.285))
     c = b.mixc(b.maprange(h, 0.05, 0.5, 0.55, 0.0), c, (0.23, 0.208, 0.168))                      # the ground of the carving, never rubbed
     c = b.mixc(b.maprange(fine, 0.36, 0.49, 0.75, 0.0), c, (0.115, 0.1, 0.08))                    # soot in the cut lines and at the foot of every form
-    lies = b.maprange(b.math('ADD', b.noise(pos, 0.55, 5, 0.62), mul(b.math('SUBTRACT', n2, 0.5), 0.25)), 0.47, 0.56, 0.0, 1.0)
+    lies = b.maprange(b.math('ADD', b.noise(pos, 0.55, 5, 0.62), mul(b.math('SUBTRACT', n2, 0.5), 0.25)), 0.36, 0.5, 0.25, 1.0)
     held = b.maprange(b.math('SUBTRACT', h, mul(b.math('SUBTRACT', b.noise(pos, 5.0, 4, 0.65), 0.5), 0.18)), 0.03, 0.09, 1.0, 0.0)
-    c = b.mixc(mul(mul(lies, held), 0.93), c, SNOW['col'])
+    c = b.mixc(1.0, c, IVORY, 'MULTIPLY')
+    k = b.maprange(model, -0.55, 0.55, 0.42, 1.5)
+    c = b.mixc(1.0, c, b.comb(k, k, k), 'MULTIPLY')
+    # snow in the whole ground of it, thin where the broom went twice: what stands proud of that is drawn dark on white, line for line.  (It used
+    # to lie in patches of its own that had nothing to do with the carving, and hid it like camouflage)
+    ks = b.maprange(model, -0.4, 0.4, 0.62, 1.06)
+    c = b.mixc(mul(mul(lies, held), 0.85), c, b.mixc(1.0, SNOW['col'], b.comb(ks, ks, ks), 'MULTIPLY'))
     nm = b.bump(fine, 1.0, 0.09, normal=b.bump(n2, 0.12, 0.012))
     b.out(b.principled(base=c, rough=b.mixf(mul(lies, held), b.maprange(h, 0.3, 0.9, 0.66, 0.46), 0.9), normal=nm))
     return m
@@ -1549,7 +1585,7 @@ def m_pave(name):
     c = b.mixc(jt, c, (0.042, 0.041, 0.04))
     # worn hollows: smoother, slightly darker
     c = b.mixc(b.maprange(wear, 0.55, 0.75, 0.0, 0.35), c, (0.06, 0.06, 0.06))
-    rough = b.maprange(wear, 0.35, 0.7, 0.5, 0.88)
+    rough = b.maprange(wear, 0.35, 0.7, 0.66, 0.9)
     # uneven slabs: arrises worn round, each at its own height and tipped a little its own way
     h = M_('ADD', M_('ADD', b.maprange(ed, 0.0, 0.045, 0.0, 1.0, 'SMOOTHSTEP'), M_('MULTIPLY', lum, 2.0)),
            M_('ADD', M_('MULTIPLY', M_('SUBTRACT', r2, 0.5), M_('MULTIPLY', fx, 2.2)), M_('ADD', M_('MULTIPLY', M_('SUBTRACT', r3, 0.5), M_('MULTIPLY', fy, 1.4)), M_('MULTIPLY', wear, 0.8))))
@@ -1571,9 +1607,9 @@ def m_pave(name):
     c, rough, sm = _fresh(b, c, rough, up=(0.7, 0.9), scale=0.06, trample=True, swept=_swept(b), dust=0.92, extra=b.maprange(worn, 0.55, 0.78, 1.0, 0.84, 'SMOOTHSTEP'))
     if sm is not None:
         sw = _swept(b)
-        jn = b.math('MULTIPLY', jt, b.maprange(b.noise(pos, 0.75, 4, 0.66), 0.47, 0.6, 0.0, 0.85))              # (snow left packed in a stretch of joint here and there, not a white net over it all)
-        film = b.math('MULTIPLY', b.maprange(b.math('ADD', b.noise(pos, 0.55, 5, 0.68), b.math('MULTIPLY', b.math('SUBTRACT', lum, 0.13), -1.6)), 0.5, 0.64, 0.0, 0.5),
-                      b.maprange(b.noise(b.vmath('MULTIPLY', pos, (3.0, 26.0, 1.0)), 1.0, 3, 0.6), 0.38, 0.6, 0.25, 1.0))
+        jn = b.math('MULTIPLY', jt, b.maprange(b.noise(pos, 0.75, 4, 0.66), 0.5, 0.68, 0.0, 0.55))              # (snow left packed in a stretch of joint here and there, not a white net over it all)
+        film = b.math('MULTIPLY', b.maprange(b.math('ADD', b.noise(pos, 0.55, 5, 0.68), b.math('MULTIPLY', b.math('SUBTRACT', lum, 0.13), -1.6)), 0.48, 0.68, 0.0, 0.42),
+                      b.maprange(b.noise(b.vmath('MULTIPLY', pos, (3.0, 9.0, 1.0)), 1.0, 5, 0.68), 0.3, 0.66, 0.3, 1.0))
         dust_ = b.math('MULTIPLY', sw, b.math('MAXIMUM', jn, film))
         c = b.mixc(dust_, c, b.mixc(1.0, SNOW['col'], (0.86, 0.86, 0.87), 'MULTIPLY'))
         rough = b.mixf(dust_, rough, 0.7)
@@ -1781,40 +1817,40 @@ def m_brick_rubbed(name):
 
 
 def m_brick_vault(name):
-    """The passages of the gates: great grey bricks in lime, two centuries of torch and lamp smoke up the vault, the old
-    limewash left in scabs, damp and salt climbing from the foot, the arrises worn by carts and sleeves."""
+    """The passages of the gates: great grey bricks in lime, their courses running into the dark, two centuries of torch and lamp smoke
+    up the vault, the old limewash left in scabs through which the courses still show, damp and salt climbing from the foot.
+    UV = (metres along the passage, metres round it).  (Limed all over it was a smooth khaki shell with nothing to tell its size.)"""
     m = new_mat(name)
     b = NB(m.node_tree)
-    uv = b.coord('UV')
-    u, v, _ = b.sep(uv)
-    br = b.N.new('ShaderNodeTexBrick')
-    br.offset = 0.5
-    b.set(br.inputs['Vector'], uv)
-    br.inputs['Color1'].default_value = (0.115, 0.108, 0.098, 1)
-    br.inputs['Color2'].default_value = (0.07, 0.066, 0.062, 1)
-    br.inputs['Mortar'].default_value = (0.2, 0.185, 0.16, 1)
-    br.inputs['Scale'].default_value = 1.0
-    br.inputs['Mortar Size'].default_value = 0.011
-    br.inputs['Mortar Smooth'].default_value = 0.3
-    br.inputs['Bias'].default_value = -0.1
-    br.inputs['Brick Width'].default_value = 0.5
-    br.inputs['Row Height'].default_value = 0.14
+    u, v, _ = b.sep(b.coord('UV'))
     pos = b.geom('Position')
     z = b.sep(pos)[2]
+    add, sub, mul = (lambda p, q: b.math('ADD', p, q)), (lambda p, q: b.math('SUBTRACT', p, q)), (lambda p, q: b.math('MULTIPLY', p, q))
+    row = b.math('FLOOR', b.math('DIVIDE', v, 0.14))
+    along = add(b.math('DIVIDE', u, 0.48), mul(b.white(b.comb(row, 0.0, 3.0)), 5.0))
+    unit, f = b.math('FLOOR', along), b.math('FRACT', along)
+    g = b.math('FRACT', b.math('DIVIDE', v, 0.14))
+    joint = b.math('MAXIMUM', b.maprange(b.math('MINIMUM', f, sub(1.0, f)), 0.008, 0.022, 1.0, 0.0), b.maprange(b.math('MINIMUM', g, sub(1.0, g)), 0.03, 0.09, 1.0, 0.0))
     n = b.noise(pos, 0.45, 5, 0.65)
     n2 = b.noise(pos, 5.0, 4, 0.62)
-    c = br.outputs['Color']
-    # whole courses made good with other brick, so that the wall is not one even grey
-    k = b.maprange(b.noise(b.comb(b.math('MULTIPLY', u, 0.5), b.math('MULTIPLY', v, 1.6), 0.0), 1.0, 4, 0.66), 0.3, 0.7, 0.55, 1.5)
+    c = b.ramp(b.white(b.comb(unit, row, 5.0)), [(0.0, (0.05, 0.044, 0.041)), (0.35, (0.088, 0.076, 0.07)), (0.8, (0.13, 0.112, 0.101)), (1.0, (0.18, 0.146, 0.124))])
+    # no two courses alike, and lengths of the wall made good with other brick
+    k = mul(b.maprange(b.white(b.comb(row, 2.0, 7.0)), 0.0, 1.0, 0.62, 1.3), b.maprange(b.noise(b.comb(mul(u, 0.4), mul(v, 0.9), 0.0), 1.0, 4, 0.66), 0.32, 0.68, 0.55, 1.45))
     c = b.mixc(1.0, c, b.comb(k, k, k), 'MULTIPLY')
-    scab = b.maprange(b.math('ADD', n, b.math('MULTIPLY', n2, 0.35)), 0.66, 0.76, 0.0, 0.62)
-    c = b.mixc(scab, c, (0.27, 0.245, 0.205))
-    damp = b.maprange(b.math('ADD', z, b.math('MULTIPLY', n, -1.6)), -0.2, 1.7, 0.75, 0.0)
-    c = b.mixc(damp, c, (0.05, 0.047, 0.043))
-    soot = b.maprange(b.math('ADD', z, b.math('MULTIPLY', n, 2.4)), 3.6, 8.4, 0.0, 0.85)
-    c = b.mixc(soot, c, (0.022, 0.02, 0.018))
-    h = b.math('SUBTRACT', b.math('MULTIPLY', n2, 0.5), br.outputs['Factor'])
-    b.out(b.principled(base=c, rough=b.maprange(n2, 0.0, 1.0, 0.78, 0.95), normal=b.bump(h, 0.8, 0.014)))
+    c = b.mixc(mul(joint, 0.65), c, (0.19, 0.165, 0.142))
+    # limewash, brushed on course by course: it has held on some bricks and gone from their neighbours
+    hold = add(add(n, mul(n2, 0.3)), mul(sub(b.white(b.comb(unit, row, 9.0)), 0.5), 0.12))
+    lime = mul(b.maprange(hold, 0.72, 0.8, 0.0, 0.8), b.maprange(z, 4.0, 7.5, 1.0, 0.35))
+    c = b.mixc(lime, c, b.mixc(joint, (0.31, 0.268, 0.226), (0.2, 0.17, 0.142)))
+    # the damp of the ground, and the white line of salt it leaves
+    rise = b.maprange(n, 0.3, 0.7, 0.5, 2.0)
+    c = b.mixc(b.maprange(sub(rise, z), 0.0, 0.7, 0.0, 0.7), c, (0.045, 0.04, 0.036))
+    c = b.mixc(mul(b.maprange(b.math('ABSOLUTE', sub(z, rise)), 0.0, 0.28, 0.5, 0.0), b.maprange(n2, 0.45, 0.65, 0.0, 1.0)), c, (0.34, 0.3, 0.26))
+    # smoke: from the height of a man's torch up, all but black under the crown
+    soot = b.maprange(add(z, mul(sub(n, 0.5), 5.0)), 3.2, 8.4, 0.0, 0.88)
+    c = b.mixc(soot, c, (0.017, 0.0145, 0.013))
+    h = add(sub(mul(n2, 0.35), joint), mul(b.white(b.comb(unit, row, 11.0)), 0.6))
+    b.out(b.principled(base=c, rough=b.maprange(n2, 0.0, 1.0, 0.8, 0.95), normal=b.bump(h, 0.9, 0.012)))
     return m
 
 
@@ -2145,8 +2181,8 @@ def m_geshan(name):
     # paper
     s = b.sep(at)
     sheet = b.white(b.comb(M_('FLOOR', M_('DIVIDE', s[0], 0.47)), 0.0, M_('FLOOR', M_('DIVIDE', s[2], 0.62))))
-    p = b.mixc(sheet, (0.40, 0.35, 0.265), (0.53, 0.475, 0.375))
-    p = b.mixc(b.maprange(b.noise(at, 2.2, 5, 0.65, 0.4), 0.52, 0.72, 0.0, 0.7), p, (0.27, 0.19, 0.11))
+    p = b.mixc(sheet, (0.6, 0.53, 0.41), (0.74, 0.67, 0.54))
+    p = b.mixc(b.maprange(b.noise(at, 2.2, 5, 0.65, 0.4), 0.52, 0.72, 0.0, 0.6), p, (0.4, 0.29, 0.17))
     seam = b.maprange(M_('ABSOLUTE', M_('SUBTRACT', M_('FRACT', M_('DIVIDE', s[2], 0.62)), 0.5)), 0.47, 0.485, 1.0, 0.7)
     p = b.mixc(1.0, p, b.comb(seam, seam, seam), 'MULTIPLY')
     c = b.mixc(paper, c, p)
@@ -2154,7 +2190,8 @@ def m_geshan(name):
     grain = b.noise(b.vmath('MULTIPLY', at, (7.0, 7.0, 0.5)), 9.0, 3, 0.6)
     n = b.bump(b.mixf(paper, M_('MULTIPLY', grain, 0.05), crease), 0.65, 0.012)
     low = b.maprange(b.noise(at, 0.9, 2, 0.5), 0.35, 0.65, 0.5, 1.4)
-    lit = M_('MULTIPLY', M_('MULTIPLY', b.attr('lit', 'INSTANCER', 'Fac'), paper), M_('MULTIPLY', low, b.maprange(sheet, 0, 1, 0.8, 1.15)))
+    # (and the paper glows a little of itself: some lamp is always burning in there, and black holes behind a lattice are a lattice in the open air)
+    lit = M_('MULTIPLY', M_('MULTIPLY', M_('MAXIMUM', b.attr('lit', 'INSTANCER', 'Fac'), 0.03), paper), M_('MULTIPLY', low, b.maprange(sheet, 0, 1, 0.8, 1.15)))
     b.out(b.principled(base=c, metal=metal, rough=b.mixf(paper, rough, 0.92), coat=M_('MULTIPLY', M_('SUBTRACT', 1.0, M_('MAXIMUM', paper, gilt)), 0.1), normal=n,
                        emit=(1.0, 0.52, 0.18), emit_s=lit))
     return m

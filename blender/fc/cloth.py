@@ -526,7 +526,7 @@ FIGURES['guard'] = dict(kind='robe', cut=dict(hem=0.4, z0=0.34, chest=0.255, cuf
                         pose=_p(cuffL=-0.12, cuffR=-0.12, handR=(-0.29, -0.27, 1.17), handL=(0.255, -0.07, 0.94), elbR=(-0.55, 0.8, -0.5), elbL=(0.3, 1.0, 0.0), lean=-0.03, side=0.03,
                                 hip=(0.038, 0.0, -0.012), head=(-0.18, 0.03, 0.03), footL=(0.11, 0.02, 0, 0), footR=(-0.17, -0.12, 0, 0), turnL=0.25, turnR=-0.5))
 # the same man deep in a winter night's watch: a heavy cloak over the armour, the pole held before him, his weight on one leg
-FIGURES['guard_cloak'] = dict(kind='robe', cut=dict(hem=0.4, z0=0.34, chest=0.255, cuff=0.76, bag=0.3, wrist=0.13, nz=40), belt=(0.03, 0.025, 1.0, 0.0), cloak=dict(z0=0.36, flare=0.76, folds=10),
+FIGURES['guard_cloak'] = dict(kind='robe', cut=dict(hem=0.4, z0=0.34, chest=0.255, cuff=0.76, bag=0.3, wrist=0.13, nz=40), belt=(0.03, 0.025, 1.0, 0.0), cloak=dict(z0=0.36, flare=0.57, folds=11),
                               pose=_p(cuffL=-0.12, cuffR=-0.12, handR=(-0.13, -0.41, 1.24), handL=(0.06, -0.25, 1.06), elbR=(-0.7, 0.2, -0.8), elbL=(0.8, 0.4, -0.5), lean=0.06, side=0.05, shrug=0.02,
                                       hip=(0.04, 0.0, -0.012), head=(0.22, 0.08, 0.05), footL=(0.09, 0.0, 0, 0), footR=(-0.19, -0.12, 0, 0), turnR=-0.55))
 for _f in FIGURES.values():

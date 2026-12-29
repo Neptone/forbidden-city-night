@@ -98,7 +98,7 @@ def apply(**over):
             c0 = L.get('base_col')
             if c0 is None:
                 L['base_col'] = c0 = list(L.color)
-            if c0[0] > 0.95 and c0[2] < 0.6:
+            if c0[0] > 0.95 and c0[2] < 0.6 and not L.get('deep'):
                 L.color = [a + (b - a) * P['lamp_pale'] for a, b in zip(c0, (1.0, 0.72, 0.46))]
         if L.type in ('POINT', 'SPOT') and L.get('lantern', _is_lantern(L.name)):
             # a lantern's lid and base plate stop most of the light going up: the eaves above

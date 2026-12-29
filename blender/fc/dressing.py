@@ -1529,7 +1529,7 @@ def proto_incense():
 BRAZIER_LOW = 0.72                    # how much lower the brazier stands than the numbers of its parts
 # the flames over the coals (heaped to 0.79 m): place, foot, radius and height of each
 FLAMES = [(x, y, 1.1 * BRAZIER_LOW - 0.1 - 0.13 * math.hypot(x, y), R, H) for x, y, R, H in
-          ((0.02, -0.02, 0.3, 0.66), (-0.2, 0.1, 0.2, 0.4), (0.21, -0.13, 0.2, 0.46), (0.06, 0.25, 0.17, 0.32), (-0.1, -0.28, 0.17, 0.33), (0.36, 0.16, 0.1, 0.17),
+          ((0.02, -0.02, 0.31, 0.5), (-0.2, 0.1, 0.22, 0.33), (0.21, -0.13, 0.22, 0.37), (0.06, 0.25, 0.18, 0.27), (-0.1, -0.28, 0.18, 0.28), (0.36, 0.16, 0.11, 0.16),
            (-0.38, -0.08, 0.1, 0.16), (0.25, -0.35, 0.09, 0.15), (-0.29, 0.29, 0.09, 0.14))]
 
 
@@ -1636,12 +1636,16 @@ def proto_brazier_smoke():
     return _p('brazier_smoke', make)
 
 
+FIRE_ON_MEN = 0.75      # how much more of a brazier's fire falls on the people about it than on the snow (which else is bleached while they stay blue)
+
+
 def braziers(name, XY, coll_, power=52.0):
     """Charcoal braziers at XY [(x, y)], each with its fire light, a smoke plume and a ring of
     trodden, half-melted snow where people have stood round it."""
     from . import people
     XY = np.asarray(XY, float).reshape(-1, 2)
     C = coll(name, coll_)
+    men = bpy.data.collections.get('People')
     r = rng(78)
     P = np.c_[XY, np.zeros(len(XY))]
     power = np.broadcast_to(np.asarray(power, float), (len(XY),))
@@ -1667,6 +1671,8 @@ def braziers(name, XY, coll_, power=52.0):
             lo = bpy.data.objects.new(f'{name}_fire_{i}{"ab"[q]}', Ls[power[i], q])
             C.objects.link(lo)
             lo.location = (x + 0.03, y - 0.04, z)
+            if men:                                     # and the same again, unsoftened, for those who stand round it alone
+                people.for_people(lo, men, C, (FIRE_ON_MEN, 0.6 * FIRE_ON_MEN)[q], near=lambda L: near_softened(L, 0.5), col=(1.0, 0.34, 0.09))
         people.FOOTFALL.append(('spot', float(x), float(y), 2.3, 0.95))
         people.MELTED.append((float(x), float(y), 1.9))
     return C
@@ -1882,7 +1888,7 @@ def m_brazier_flame(name):
     c = b.math('ADD', mid, b.math('MULTIPLY', b.math('SUBTRACT', n, 0.5), b.maprange(t, 0.0, 0.45, 0.9, 2.9)))
     c = b.math('SUBTRACT', c, b.math('MULTIPLY', b.math('POWER', t, 2.0), 1.05))
     rim = b.math('SUBTRACT', 1.0, b.math('POWER', b.math('ABSOLUTE', s), 6.0))
-    dens = b.math('MULTIPLY', b.math('MULTIPLY', b.maprange(c, 0.0, 0.55, 0.0, 1.0, 'SMOOTHSTEP'), rim), b.maprange(t, 0.0, 0.1, 0.25, 1.0))
+    dens = b.math('MULTIPLY', b.math('MULTIPLY', b.maprange(c, 0.0, 0.8, 0.0, 1.0, 'SMOOTHSTEP'), rim), b.maprange(t, 0.0, 0.1, 0.25, 1.0))
     dens = b.math('MULTIPLY', b.math('MULTIPLY', dens, b.maprange(t, 0.8, 1.0, 1.0, 0.0)), b.math('MULTIPLY', b.math('SUBTRACT', 1.0, b.geom('Backfacing')), 1.35))
     heat = b.math('SUBTRACT', b.maprange(c, 0.1, 1.05, 0.0, 1.0), b.math('MULTIPLY', t, 0.3))
     col = b.mixc(b.maprange(heat, 0.0, 0.42, 0.0, 1.0), (0.8, 0.07, 0.003), (1.0, 0.255, 0.01))

@@ -12,7 +12,7 @@ lanterns (燈景補子) - and the tall 官帽.
 Local frame of a figure: front -y, up +z, standing at the origin; its left hand is at +x."""
 import math
 import numpy as np
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 from .core import MB, lathe, sweep, box, cyl, grid, proto_coll, rng
 from . import mats, cloth
 
@@ -1028,25 +1028,118 @@ def walker(look=0):
     return ob
 
 
-def immortal(v=0, halo=False):
-    """神仙: a life-size image of painted silk and paper for the lantern mountain - the draped robes in bright colours,
-    hair in a topknot under a gilt crown, long whiskers on some; halo: the round glory of the higher deities."""
-    key = ('imm', v, halo)
+def _bow(P, n=40):
+    """A smooth line through the points P."""
+    P = np.asarray(P, float)
+    Q = np.r_[[2 * P[0] - P[1]], P, [2 * P[-1] - P[-2]]]
+    t = np.linspace(0, 1, max(2, n // (len(P) - 1)), endpoint=False)[:, None]
+    out = [0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t ** 2 + (3 * b - a - 3 * c + d) * t ** 3) for a, b, c, d in zip(Q, Q[1:], Q[2:], Q[3:])]
+    return np.r_[np.concatenate(out), P[-1:]]
+
+
+# pose, whiskers, white hair, what he holds: the marks by which the Eight Immortals are known
+# (曹國舅, 何仙姑, 張果老, 藍采和, 呂洞賓, 鐵拐李, 韓湘子, 鍾離權)
+IMMORTALS = (('gong', 2, False, 'tablet'), ('wide', 0, False, 'lotus'), ('old', 2, True, 'drum'), ('arm', 0, False, 'basket'),
+             ('point', 1, False, 'sword'), ('crane', 3, False, 'gourd'), ('yi', 0, False, 'flute'), ('stout', 2, False, 'fan'))
+
+
+def _mark_of(f, J, what):
+    """The thing an immortal is known by, bigger than life: it is to be read from the far end of the court."""
+    mb, L, R = f.mb, np.array(J['wrL'], float), np.array(J['wrR'], float)
+    mid = (L + R) / 2
+    stick = lambda p, q, r, mat: sweep(mb, [(r * math.cos(t), r * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 7)[:-1]], np.array([p, q], float), up=(0.3, 0.9, 0.2), mat=mat, caps=True, smooth=True)
+    ball = lambda c, r, mat, k=1.0: lathe(mb, [(r * math.sin(t), -r * k * math.cos(t)) for t in np.linspace(0, math.pi, 7)], n=10, c=tuple(c), mat=mat)
+    if what == 'tablet':
+        box(mb, tuple(mid + (0.0, -0.075, 0.2)), (0.075, 0.012, 0.46), mat=S_LIN)
+    elif what == 'lotus':
+        P = _bow([R + (0.02, -0.03, -0.42), R + (0.0, -0.05, 0.0), R + (-0.1, -0.04, 0.34), R + (-0.04, -0.03, 0.62)], 18)
+        sweep(mb, [(0.012 * math.cos(t), 0.012 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 6)[:-1]], P, up=(0, 1, 0), mat=S_WOOD, smooth=True)
+        # the open flower: three rings of pointed petals about a yellow heart, white at the root and rose at the tip; and a leaf like a plate lower on the stalk
+        f.mark()
+        c = P[-1] + (0.0, 0.0, -0.02)
+        for (n, out, up_, w, ph) in ((9, 0.25, 0.1, 0.075, 0.0), (8, 0.19, 0.2, 0.07, 0.35), (6, 0.1, 0.25, 0.06, 0.1)):
+            for k in range(n):
+                a = 2 * math.pi * k / n + ph
+                er, et = np.array((math.sin(a), -math.cos(a), 0.0)), np.array((math.cos(a), math.sin(a), 0.0))
+                X, tint = [], []
+                for t in (0.0, 0.22, 0.45, 0.68, 0.87, 1.0):
+                    r_, z_ = out * (0.25 * t + 0.75 * t ** 1.8), up_ * (1.6 * t - 0.6 * t * t)                       # (they rise first and lean out with the tip)
+                    ww = w * math.sin(math.pi * min(1.0, 0.1 + 0.9 * t) ** 0.85) * (1.0 if t < 1.0 else 0.0)
+                    for s_ in (-1.0, 0.0, 1.0):
+                        X.append(c + er * (r_ + 0.02 * abs(s_) * t) + et * (ww * s_) + (0.0, 0.0, z_ + 0.018 * abs(s_)))
+                        tint.append((0.15 + 0.85 * t ** 1.5, 0.0, 0.0))
+                mb.add(np.array(X), [(3 * i + j, 3 * i + j + 1, 3 * i + j + 4, 3 * i + j + 3) for i in range(5) for j in range(2)], mat=S_LIN, smooth=True)
+                f.mark(np.array(tint))
+        ball(c + (0.0, 0.0, 0.07), 0.05, S_GOLD, 0.8)
+        lathe(mb, [(0.0, 0.0), (0.09, 0.02), (0.17, 0.055), (0.21, 0.05)], n=16, c=tuple(P[7] + (0.06, -0.02, 0.0)), mat=S_WOOD)
+        f.mark()
+    elif what == 'gourd':
+        x, y = R[0] - 0.02, R[1] - 0.04
+        stick((x, y, 0.0), (x, y, 2.12), 0.021, S_WOOD)
+        for (dz, r_) in ((-0.2, 0.105), (-0.05, 0.066), (0.02, 0.02)):
+            ball((x - 0.11, y - 0.02, 1.98 + dz), r_, S_GOLD, 1.05)
+        stick((x, y, 2.05), (x - 0.11, y - 0.02, 2.02), 0.01, S_BUZI)
+    elif what == 'basket':
+        c = L + (0.05, -0.02, -0.4)
+        lathe(mb, [(0.09, -0.11), (0.15, -0.02), (0.18, 0.06), (0.165, 0.06), (0.0, 0.0)], n=14, c=tuple(c), mat=S_HEMP)
+        a = np.linspace(0, math.pi, 13)
+        sweep(mb, [(0.012 * math.cos(t), 0.012 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 6)[:-1]], np.c_[c[0] + 0.17 * np.cos(a), np.full(13, c[1]), c[2] + 0.05 + 0.34 * np.sin(a)], up=(0, 1, 0), mat=S_HEMP, smooth=True)
+        for i in range(9):
+            q = i * 2.4
+            ball(c + (0.12 * math.sqrt(i / 9) * math.cos(q), 0.12 * math.sqrt(i / 9) * math.sin(q), 0.11 + 0.05 * (i % 3)), 0.062, (S_BUZI, S_LIN, S_GOLD)[i % 3])
+    elif what == 'sword':
+        hilt, tip = np.array([-0.3, 0.2, 1.88]), np.array([0.3, 0.24, 0.92])
+        u = (tip - hilt) / np.linalg.norm(tip - hilt)
+        sweep(mb, [(-0.034, -0.01), (0.034, -0.01), (0.034, 0.01), (-0.034, 0.01)], np.array([hilt + u * 0.2, tip]), up=(0, 1, 0), mat=S_WOOD, caps=True)
+        stick(hilt, hilt + u * 0.19, 0.02, S_GOLD)
+        box(mb, tuple(hilt + u * 0.19), (0.13, 0.03, 0.045), mat=S_GOLD)
+        ball(hilt - u * 0.02, 0.035, S_GOLD)
+        sweep(mb, [(-0.03, 0.0), (0.03, 0.0), (0.03, 0.006), (-0.03, 0.006)], _bow([hilt, hilt + (-0.09, -0.02, -0.08), hilt + (-0.1, -0.02, -0.24), hilt + (-0.14, -0.02, -0.4)], 12), up=(0, 1, 0), mat=S_BUZI)
+    elif what == 'fan':
+        c = L + (0.24, -0.06, 0.13)                                                  # (held off to one side: in front of the chin it hid his face)
+        stick(L + (-0.03, -0.05, -0.05), c, 0.013, S_WOOD)
+        a = np.linspace(0, 2 * math.pi, 29)[:-1]
+        rim = np.c_[c[0] + 0.2 * np.sin(a) * (1 - 0.18 * np.cos(a)), np.full(28, c[1]), c[2] + 0.04 + 0.22 * np.cos(a)]
+        mb.add(np.r_[[c], rim], [(0, k + 1, (k + 1) % 28 + 1) for k in range(28)], mat=S_LIN)
+        sweep(mb, [(0.012 * math.cos(t), 0.012 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 6)[:-1]], np.r_[rim, rim[:1]], up=(0, 1, 0), mat=S_GOLD, smooth=True)
+    elif what == 'flute':
+        stick(mid + (-0.17, -0.1, 0.1), mid + (0.56, -0.12, 0.16), 0.02, S_GOLD)
+        sweep(mb, [(-0.02, 0.0), (0.02, 0.0), (0.02, 0.006), (-0.02, 0.006)], _bow([mid + (0.5, -0.12, 0.15), mid + (0.53, -0.12, 0.0), mid + (0.5, -0.12, -0.2)], 8), up=(0, 1, 0), mat=S_BUZI)
+    else:                                                                            # 漁鼓: a bamboo pipe as long as an arm with a skin over one end, and its two long clappers
+        a, b = mid + (-0.3, -0.09, -0.3), mid + (0.3, -0.12, 0.52)
+        stick(a, b, 0.046, S_HEMP)
+        u = (b - a) / np.linalg.norm(b - a)
+        stick(a - u * 0.012, a + u * 0.03, 0.053, S_LIN)
+        stick(b - u * 0.03, b + u * 0.012, 0.053, S_GOLD)
+        for dx in (0.05, 0.085):
+            sweep(mb, [(-0.02, -0.004), (0.02, -0.004), (0.02, 0.004), (-0.02, 0.004)], np.array([b + (dx, -0.02, 0.1), b + (dx + 0.02, -0.05, -0.62)]), up=(0, 1, 0), mat=S_GOLD, caps=True)
+
+
+def immortal(v=0, back=0):
+    """神仙: a life-size image of painted silk and paper for the lantern mountain - the draped robes in bright colours, a head a fifth larger than a man's,
+    its face painted white and pink and lit from within, hair in a topknot under a gilt crown, a long scarf that floats round the shoulders.
+    back: what stands behind the head and lets the face be seen from afar before all that light - 1 the shining glory of the higher deities,
+    2 a board cut and painted as a bank of clouds, 3 a dark round glory with a gilt rim."""
+    key = ('imm', v, back)
     if key in _PROTOS:
         return _PROTOS[key]
-    name = ('gong', 'beard', 'old', 'talk', 'point', 'gaze', 'behind', 'stout')[v]
-    bd, white = ((2, False), (2, True), (2, True), (1, False), (0, False), (0, False), (2, False), (3, False))[v]
+    name, bd, white, what = IMMORTALS[v]
     fig, d, p, V, F, pat = _dressed(name, 0)
     f = Fig()
     gown(f, V, F, pat)
     J = cloth.joints(p)
-    M = _skull(J)
+    M = _skull(J, up=0.03, s=1.2)
     head(f, M, seed=300 + v, gaunt=0.6 if white else 0.0, jowl=float(v == 7))
     if bd:
         beard(f, M, bd, seed=300 + v, white=white)
-    _shell(f.mb, [(0.03, 0.079, -0.094, 0.104), (0.06, 0.08, -0.092, 0.107), (0.09, 0.07, -0.07, 0.1), (0.112, 0.045, -0.035, 0.075), (0.12, 0.02, 0.0, 0.05)], S_HAT, M)
-    lathe(f.mb, [(math.sin(t), -math.cos(t)) for t in np.linspace(0, math.pi, 7)], n=10, mat=S_HAT, M=M @ Matrix.Translation((0, 0.02, 0.15)) @ Matrix.Diagonal((0.036, 0.036, 0.042, 1.0)))
-    lathe(f.mb, [(0.046, 0.0), (0.052, 0.02), (0.045, 0.045), (0.05, 0.07), (0.03, 0.05)], n=10, mat=S_GOLD, M=M @ Matrix.Translation((0, 0.02, 0.115)))
+    if v == 0:                                                                       # the emperor's kinsman, in the cap of an official
+        wusha(f, M, 0)
+    else:
+        _shell(f.mb, [(0.03, 0.079, -0.094, 0.104), (0.06, 0.08, -0.092, 0.107), (0.09, 0.07, -0.07, 0.1), (0.112, 0.045, -0.035, 0.075), (0.12, 0.02, 0.0, 0.05)], S_HAT, M)
+        knots_ = ((0.0, 0.15, 1.0),) if v not in (1, 3) else ((-0.055, 0.13, 0.95), (0.055, 0.13, 0.95), (0.0, 0.17, 1.0))       # (the maiden's hair and the boy's in two buns)
+        for (kx, kz, ks) in knots_:
+            lathe(f.mb, [(math.sin(t), -math.cos(t)) for t in np.linspace(0, math.pi, 7)], n=10, mat=S_HAT, M=M @ Matrix.Translation((kx, 0.02, kz)) @ Matrix.Diagonal((0.042 * ks, 0.042 * ks, 0.05 * ks, 1.0)))
+        lathe(f.mb, [(0.05, 0.0), (0.058, 0.02), (0.05, 0.05), (0.056, 0.085), (0.03, 0.06)], n=10, mat=S_GOLD, M=M @ Matrix.Translation((0, 0.0, 0.1)))
     f.mark((0.0, 0.0, 2.0))
     collar(f, J, 'robe')
     boots(f, p, J)
@@ -1054,10 +1147,33 @@ def immortal(v=0, halo=False):
         tie(f, p, fig['belt'], seed=v)
     for s, kind, th in LOOKS[name][3]:
         hand(f, J['wr' + s], J['wr' + s] - J['el' + s], th, kind, 1.0 if s == 'L' else -1.0)
-    if halo:
-        H = M @ Matrix.Translation((0, 0.15, 0.03)) @ Matrix.Rotation(math.pi / 2, 4, 'X')
-        lathe(f.mb, [(0.0, 0.0), (0.27, 0.0), (0.285, 0.012), (0.3, 0.0), (0.285, -0.012), (0.27, -0.004), (0.0, -0.004)], n=32, mat=S_GOLD, M=H)
+    _mark_of(f, J, what)
+    c = np.array(M @ Vector((0.0, 0.0, 0.02)))
+    if v not in (2, 5):                                                              # 飄帶: over the arms, up behind the shoulders and out to either side
+        L, R = np.array(J['wrL'], float), np.array(J['wrR'], float)
+        side = lambda W, k: [W + (0.36 * k, 0.03, -0.86), W + (0.44 * k, 0.05, -0.6), W + (0.24 * k, 0.03, -0.3), W + (0.13 * k, 0.05, -0.02),
+                             np.array([c[0] + 0.5 * k, c[1] + 0.13, c[2] - 0.34]), np.array([c[0] + 0.56 * k, c[1] + 0.2, c[2] + 0.06])]
+        P = _bow(side(L, 1.0) + [np.array([c[0], c[1] + 0.24, c[2] + 0.53])] + side(R, -1.0)[::-1], 78)
+        sweep(f.mb, [(-0.058, 0.0), (0.058, 0.0), (0.058, 0.006), (-0.058, 0.006)], P, up=(0, 1, 0), mat=S_SASH, smooth=False)
+    f.mark()
+    if back:
+        n, y = 64, c[1] + 0.17
+        q = np.array((0.0, 0.3, 0.52, 0.7, 0.78, 0.86, 0.93, 1.0))
+        a = np.linspace(0, 2 * math.pi, n, endpoint=False)
+        if back == 2:                                                                # (a bank of cloud, scalloped, wider than high)
+            Rr = 0.5 * (1.0 + 0.13 * np.abs(np.sin(a * 3.5)) + 0.05 * np.sin(a * 2 + v))
+            cx, cz, kx = c[0], c[2] - 0.12, 1.12
+        else:
+            Rr, cx, cz, kx = np.full(n, 0.42 if back == 1 else 0.33), c[0], c[2] + 0.02, 1.0
+        X = np.array([(cx + kx * u * r_ * math.sin(t), y + 0.02 * u, cz + u * r_ * math.cos(t)) for u in q for r_, t in zip(Rr, a)])
+        f.mb.add(X, [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k) for i in range(len(q) - 1) for k in range(n)], mat=S_CLOAK)
+        f.mark(np.array([(u, back / 4.0, t / (2 * math.pi)) for u in q for t in a]))
+        rim = X[-n:]
+        sweep(f.mb, [(0.013 * math.cos(t), 0.013 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 7)[:-1]], np.r_[rim, rim[:1]], up=(0, 1, 0), mat=S_GOLD, smooth=True)
         f.mark()
-    ob = f.obj(f'proto_immortal_{v}_{int(halo)}', slots('puppet'))
+    ms = slots('puppet')
+    for k, nm in ((S_SKIN, 'puppet_face'), (S_CLOAK, 'puppet_glory'), (S_SASH, 'puppet_scarf'), (S_LIN, 'puppet_white')):
+        ms[k] = mats.mat(nm)
+    ob = f.obj(f'proto_immortal_{v}_{back}', ms)
     _PROTOS[key] = ob
     return ob

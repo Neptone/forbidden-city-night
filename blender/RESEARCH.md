@@ -197,7 +197,9 @@ round, and twelve rows of lanterns under a summit pavilion: thirteen tiers of li
 fifteenth century, one of which burned in 1415; later ones moved to the western park, and the memoir
 places them at 壽皇殿. Putting it in the forecourt is a staging choice for the film. Its size (30 × 12 m,
 23 m high), the silk swags, the paintings on the piers, the two vertical inscriptions and the guy ropes
-are the model's own.
+are the model's own. So is the look of the images: painted silk and paper with a lamp inside, white faces, long scarves,
+painted clouds and round glories behind their heads. The Eight carry the emblems they are commonly known by (tablet,
+lotus, bamboo drum, flower basket, sword, gourd and crutch, flute, fan).
 
 Of the seven-storey archway before 乾清宮 the memoir gives only the number of storeys. Its timber frame, the canopies, the
 rows of painted silk boxes that take turns with open storeys of hanging lanterns, the pine and the silk are the model's own.
@@ -249,3 +251,5 @@ rows of painted silk boxes that take turns with open storeys of hanging lanterns
 8. **Name boards, painted borders and carved ramps.** The boards are written in a modern free brush-script font, not copied from any calligrapher, and their dragon frames follow later surviving boards. The beast-mask knockers on the great doors (鋪首) are drawn after the common later type. The painted borders of the porch walls, the flaming jewels between the brackets, the lines painted on the brackets, and the dragon, clouds and cliffs of the carved ramps follow later surviving buildings in general. So does the carving of the terraces' bases (lotus leaves above and below, ribbon knots on the waist, scrolls at the foot): it was drawn from general knowledge of surviving 須彌座, no measured drawing was consulted, and which of the lesser platforms carried it is assumed.
 9. **Doors of the great hall.** The lattice pattern is the documented one for halls of this rank. The number of leaves in each bay, the dragon and cloud carving of the lower boards, the size of the copper plates and the pattern painted on the undersides of the porch beams follow later surviving work or are this model's own.
 10. **Wear.** Roofs, lacquer and steps are weathered by eye. The three great halls were seventeen years old, most others much older.
+11. **Gate passages.** No source was found that says how the walls of the long passages through the gate platforms were finished. They are shown as brick with the remains of old limewash and the soot of lamps.
+12. **Light added for the eye.** Lanterns carried in the hand light the people beside them some three times as strongly as they light the snow, braziers not quite twice; otherwise faces and dark robes would be lost beside the bright snow. The relief of the carved ramps is drawn a little stronger than the moon alone would show it.

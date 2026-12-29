@@ -166,10 +166,17 @@ def frame(bays, r):
                 xs_ = np.arange(x0 - 0.35, x1 + 0.36, st) + r.normal(0, 0.05, len(np.arange(x0 - 0.35, x1 + 0.36, st)))
                 P = np.stack([xs_, np.full(len(xs_), sy * off), z + r.normal(0, 0.05, len(xs_))], 1)
                 N_ = np.c_[r.normal(0, 0.35, len(xs_)), np.full(len(xs_), sy)]
+                keep = np.ones(len(xs_), bool)
+                hang_ = np.full(len(xs_), sg)
+                if sg > 0.3:                                      # (tied on in bunches, some long and drooping, with the poles bare between them: hung evenly they were a fringe of thatch)
+                    q = rng(int(97 * abs(x0) + 13 * z) + (sy > 0))
+                    lump = np.sin(xs_ * 3.7 + q.uniform(0, 6.3)) + 0.7 * np.sin(xs_ * 6.9 + q.uniform(0, 6.3))
+                    keep = lump > q.normal(-0.35 if sg > 0.8 else -0.8, 0.3, len(xs_))
+                    P[:, 2] += 0.07 * lump + q.normal(0, 0.05, len(xs_))
+                    hang_ = sg * q.uniform(0.35, 1.45, len(xs_))
                 if tall and sy < 0 and sg > 0.1:                  # (kept off the board: whoever hung it wanted it read)
-                    clear = np.abs(xs_ - mid) > 1.55
-                    P, N_ = P[clear], N_[clear]
-                boughs.append((P, N_, sn, sg))
+                    keep &= np.abs(xs_ - mid) > 1.55
+                boughs.append((P[keep], N_[keep], sn, hang_[keep]))
         snow_roll(mb, x0 - 0.42, x1 + 0.42, 0.0, h + 0.27, 0.62, 0.17, r)
         # silk from knot to knot along the lower beam, front and back; a rosette at every knot
         m = max(2, int(round(w / 2.15)))

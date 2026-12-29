@@ -80,7 +80,7 @@ SKY = {                                               # local mean time
     'S02_qianbulang': (94.6, 19.4, 0.8, 1.7, 0.0, 0.85, 0.0, 1.5),            # 19:20; frost haze down the avenue, the gate at its end behind it
     'S03_chengtian': (98.7, 24.0, 0.85, 1.0, 0.0, 0.8, 0.0, 1.5),             # 19:45
     'S04_duanmen_aoshan': (103.1, 28.6, 0.6, 1.0, 0.0, 0.75, 0.0, 1.4),       # 20:10; the lantern mountain lights its square, and toward the camera the snow goes over to the moon
-    'S05_wumen_over': (108.7, 34.0, 0.75, 1.3, 0.0, 0.7, 0, 2.3, 7.0),    # 20:40
+    'S05_wumen_over': (108.7, 34.0, 0.75, 1.8, 0.0, 0.7, 0, 2.3, 7.0),    # 20:40; air enough that the inner court lies behind the gate's deck, not on it
     'S06_huangji_plaza': (117.5, 40.9, 0.82, 1.3, -0.1, 0.75, 0.0, 1.7, 7.0),        # 21:20
     'S07_yulu_porch': (147.5, 54.7, 0.44, 1.0, -0.05, 0.9, 0.0, 1.5),           # 23:00, the moment of full moon
     'S08_over_three_halls': (239.7, 41.8, 1.37, 2.4, -0.4, 0.5, 0.0, 3.8, 11.0),  # 03:00; crisp shadows between the halls, blue but not black

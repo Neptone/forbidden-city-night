@@ -833,14 +833,14 @@ def _company(name, x, y, C, r):
         for i in range(8):                                    # 八仙慶壽, on the terrace under the fourth stage, in a shallow arc
             px = (i - 3.5) * 1.12
             py = sg * float(front(4, px * 0.9, 0.62))
-            items.append((figures.immortal(i), px, py, seat(px, py, STAGES[3][3] + 0.05, 0.42, 0.36), yaw - 0.05 * (i - 3.5) * -sg, 1.1, i / 8 + 0.03))
+            items.append((figures.immortal(i, back=2), px, py, seat(px, py, STAGES[3][3] + 0.05, 0.42, 0.36), yaw - 0.05 * (i - 3.5) * -sg + (0.22, -0.3, 0.16, -0.12, 0.2, -0.2, 0.3, -0.24)[i], 1.1, i / 8 + 0.03))
         for i, px in enumerate((-4.75, -2.5, 0.0, 2.5, 4.75)):           # five deities with round haloes
             py = sg * float(front(3, px, 0.68))
-            items.append((figures.immortal((i * 3 + 1) % 8, halo=True), px, py, seat(px, py, STAGES[2][3] + 0.05, 0.46, 0.46), yaw, 1.32 if px else 1.42, ((i * 5) % 8) / 8 + 0.03))
+            items.append((figures.immortal((i * 3 + 1) % 8, back=1), px, py, seat(px, py, STAGES[2][3] + 0.05, 0.46, 0.46), yaw, 1.32 if px else 1.42, ((i * 5) % 8) / 8 + 0.03))
         for px in (-6.75, -4.05, -1.35, 1.35, 4.05, 6.75):          # and a company of immortals, some turned to their neighbour
             px += r.normal(0, 0.1)
             py = sg * float(front(2, px, 0.74))
-            items.append((figures.immortal(int(r.integers(0, 8))), px, py, seat(px, py, STAGES[1][3] + 0.05, 0.55, 0.42), yaw + r.normal(0, 0.3), 1.25, float(r.random())))
+            items.append((figures.immortal((0, 6, 4, 1, 3, 5)[int(round((px + 6.75) / 2.7)) % 6], back=3), px, py, seat(px, py, STAGES[1][3] + 0.05, 0.55, 0.42), yaw + float(np.clip(r.normal(0, 0.35), -0.6, 0.6)), 1.25, float(r.random())))
     o = tb.obj(name + '_thrones', [mats.mat('gold'), mats.mat('verm')], C)
     o.location = (x, y, 0.0)
     by = {}
@@ -887,6 +887,6 @@ def _summit(name, x, y, C, r):
     dressing.hang(name + '_lan_pav', P, C, 'gongdeng', 'red', 0.42, 21, power=0.0, gain=1.0)
     dressing.hang(name + '_lan_pav_in', [(x, y, zf + 2.25 * k)], C, 'shadeng', 'yellow', 0.6, 22, power=0.0, gain=1.0)
     dressing.light_rig(name + '_pav_in', np.array([(x, y, zf + 1.6 * k)]), C, (1.0, 0.52, 0.22), 70.0)
-    items = [(figures.immortal(2, halo=True), (x, y + 0.1, zf), 1.05, 0.4), (figures.immortal(0), (x - 0.95, y - 0.35, zf), 0.9, 0.7), (figures.immortal(5), (x + 0.95, y - 0.35, zf), 0.9, 0.2)]
+    items = [(figures.immortal(2, back=1), (x, y + 0.1, zf), 1.05, 0.4), (figures.immortal(0, back=3), (x - 0.95, y - 0.35, zf), 0.9, 0.7), (figures.immortal(5, back=3), (x + 0.95, y - 0.35, zf), 0.9, 0.2)]
     for i, (pr, p, s, c) in enumerate(items):
         instance(f'{name}_summit_{i}', pr, [p], quat_z(np.zeros(1)), np.full(1, s), C, attrs={'pcol': np.full(1, c)})

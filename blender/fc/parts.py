@@ -825,7 +825,7 @@ def _quad(mb, pts, want, mat, M=None, UV=None):
 
 
 def stairs(mb, cx, y_top, z0, z1, width, run_per_step=0.32, rise=0.15, direction=-1, mat=0, side_mat=None, yulu=0.0, yulu_mat=None,
-           riser_mat=None, M=None):
+           riser_mat=None, tread_mat=None, M=None):
     """Straight stair descending from y_top (at z1) toward direction (-1: -y) down to z0.
     Each step is a tread with a 3 cm nosing over a recessed, darker riser (so the flight reads
     as steps rather than a ramp), closed by 垂带 side walls.
@@ -837,6 +837,7 @@ def stairs(mb, cx, y_top, z0, z1, width, run_per_step=0.32, rise=0.15, direction
     L = n * run
     dv = np.array([0.0, float(direction), 0.0])
     rm = mat if riser_mat is None else riser_mat
+    tm = mat if tread_mat is None else tread_mat
     nose, nt = 0.03, 0.045
     if yulu > 0:
         parts = [(cx - width / 2, cx - yulu / 2), (cx + yulu / 2, cx + width / 2)]
@@ -848,9 +849,9 @@ def stairs(mb, cx, y_top, z0, z1, width, run_per_step=0.32, rise=0.15, direction
             y0 = y_top + direction * i * run
             y1 = y0 + direction * run
             yn = y1 + direction * nose
-            _quad(mb, [(xa, y0, zt), (xb, y0, zt), (xb, yn, zt), (xa, yn, zt)], (0, 0, 1), mat, M)                 # tread
-            _quad(mb, [(xa, yn, zt - nt), (xb, yn, zt - nt), (xb, yn, zt), (xa, yn, zt)], dv, mat, M)              # nosing
-            _quad(mb, [(xa, y1, zt - nt), (xb, y1, zt - nt), (xb, yn, zt - nt), (xa, yn, zt - nt)], (0, 0, -1), mat, M)
+            _quad(mb, [(xa, y0, zt), (xb, y0, zt), (xb, yn, zt), (xa, yn, zt)], (0, 0, 1), tm, M)                  # tread
+            _quad(mb, [(xa, yn, zt - nt), (xb, yn, zt - nt), (xb, yn, zt), (xa, yn, zt)], dv, tm, M)               # nosing
+            _quad(mb, [(xa, y1, zt - nt), (xb, y1, zt - nt), (xb, yn, zt - nt), (xa, yn, zt - nt)], (0, 0, -1), tm, M)
             _quad(mb, [(xa, y1, zt - rh), (xb, y1, zt - rh), (xb, y1, zt - nt), (xa, y1, zt - nt)], dv, rm, M)     # riser
             for xs, sd in ((xa, -1.0), (xb, 1.0)):                                                                  # step ends
                 _quad(mb, [(xs, y0, z0), (xs, y1, z0), (xs, y1, zt), (xs, y0, zt)], (sd, 0, 0), mat, M)
@@ -915,7 +916,7 @@ def _ramp(mb, x0, x1, ya, yb, za, zb, mat, M=None, cell=0.034, deep=0.115):
     s, u = np.meshgrid(np.linspace(0, 1, ny + 1), np.linspace(0, 1, nx + 1), indexing='ij')
     nrm = np.array([0.0, (za - zb) / run * (1 if yb > ya else -1), abs(yb - ya) / run])
     P = np.stack([x0 + (x1 - x0) * u, ya + (yb - ya) * s, za + (zb - za) * s], -1) + (R - 0.62)[..., None] * deep * nrm
-    grid(mb, P if M is None else xform(P.reshape(-1, 3), M).reshape(P.shape), mat=mat, UV=np.stack([(half + u) / 2, 1 - s], -1), smooth=True, flip=yb < ya)
+    grid(mb, P if M is None else xform(P.reshape(-1, 3), M).reshape(P.shape), mat=mat, UV=np.stack([(half + u) / 2 + (2.0 if yb > ya else 0.0), 1 - s], -1), smooth=True, flip=yb < ya)
 
 
 def flight(mb, sb, cx, y_top, z0, z1, width, direction=-1, run=0.32, rise=0.15, yulu=0.0, lane=None, **k):

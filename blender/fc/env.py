@@ -440,12 +440,15 @@ def mist_light(moon, el):
 
 MOONLIGHT, LAMPLIGHT = (0.6, 0.76, 1.0), (1.0, 0.64, 0.33)         # the lights of the scene, as look.apply colours them
 LAMPLIT = (0.9, 1.9, 0.4)                                              # red to blue in the light on a thing (moon 0.6, lamp 3): from where on it counts as lamplit, where it does wholly, and how much of the greying is left then
+FIR = (0.85, 1.03, 0.82)                                             # the grey that green things go to by night: blackish green, where all else leans blue
+FIR_AT = (0.0, 0.06)                                                  # how green a thing must be for that: needles dusted with snow are hardly green any more
+INDIGO = 0.55                                                         # how far the blue goes out of blue cloth beside a flame
 LAMP_GREY = (1.3, 1.02, 0.72)                                         # and that grey
 LAMP_PALE = (1.35, 0.95, 0.5)                                          # what its colour goes over to where the lamplight is strong
 LAMP_GOLD = (1.36, 0.82, 0.19)                                         # gilding and yellow glaze: these stay what they are, close to a lamp too
 LAMP_KNEE = (0.12, 0.12)                                               # and from the first brightness on it is held back as an eye or a film does it: every doubling adds the same step (the second figure x 0.7), so near a flame stays brighter than a little way off
 SNOW_MOON, SNOW_FAINT, SNOW_LAMP = (0.76, 0.9, 1.18), (1.02, 0.98, 0.88), (1.0, 0.72, 0.39)       # and snow under them: moon, weak lamp, strong lamp
-SNOW_SHADE = (0.4, 0.8, 1.72)                                         # snow the moon does not reach, under the open sky: blue beside its silver
+SNOW_SHADE = (0.48, 0.84, 1.52)                                        # snow the moon does not reach, under the open sky: blue beside its silver
 SNOW_OWN = (0.03, 0.24, 0.7)                                          # an eye that looks at a lamp's pool sees less of the moonlight in it: by the last figure where the pool is strong
 SNOW_WARM = (0.05, 0.34)                                              # how much lamplight counts as weak, and as strong
 SNOW_RATIO = (0.3, 0.92)                                              # and where it outshines the moon by this share, it is seen as lamplight however weak
@@ -523,6 +526,9 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, halo=0
     top = mth('MAXIMUM', mth('MAXIMUM', mth('MAXIMUM', ar, ag), ab), 1e-3)
     low = mth('MINIMUM', mth('MINIMUM', ar, ag), ab)
     white = mth('MULTIPLY', ramp(low, *PALE), ramp(mth('DIVIDE', low, top), 0.66, 0.82))
+    # (needles dusted with snow are neither: taken for snow in the shade they made ultramarine trees)
+    green = mth('MULTIPLY', ramp(mth('DIVIDE', mth('SUBTRACT', ag, mth('MAXIMUM', ar, ab)), top), FIR_AT[0], FIR_AT[1]), ramp(top, 0.006, 0.02))
+    white = mth('MULTIPLY', white, mth('SUBTRACT', 1.0, green))
     yellow = mth('MULTIPLY', ramp(mth('DIVIDE', mth('SUBTRACT', ag, ab), top), 0.24, 0.42), ramp(top, 0.01, 0.04))
     red = mth('MULTIPLY', ramp(mth('DIVIDE', mth('SUBTRACT', ar, mth('MAXIMUM', ag, ab)), top), 0.55, 0.74), ramp(top, 0.02, 0.06))
     # and what shines by itself is known by the share of its light that is its own (the sky seen through it counted in: thin
@@ -553,9 +559,15 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, halo=0
         # What a lamp lights, however dimly, goes less grey, and to a warm grey, not a blue one.  (What the light itself was,
         # before the surface coloured it, shows in how much more red than blue comes back than the surface alone accounts for.)
         r_, _, b_ = split(img)[:3]
-        glow_ = mth('DIVIDE', mth('MULTIPLY', r_, mth('MAXIMUM', ab, 0.004)), mth('MAXIMUM', mth('MULTIPLY', b_, mth('MAXIMUM', ar, 0.004)), 1e-6))
+        # (indigo has next to no red of its own; the little that comes back is the light on the nap of the cloth, and is reckoned as such)
+        own_ = mth('MAXIMUM', mth('MAXIMUM', ar, 0.004), mth('MULTIPLY', ab, 0.15))
+        glow_ = mth('DIVIDE', mth('MULTIPLY', r_, mth('MAXIMUM', ab, 0.004)), mth('MAXIMUM', mth('MULTIPLY', b_, own_), 1e-6))
         byl = ramp(glow_, LAMPLIT[0], LAMPLIT[1])
         fac = mth('MULTIPLY', fac, mth('MULTIPLY_ADD', byl, LAMPLIT[2] - 1.0, 1.0))
+        # But blue cloth by a flame is no longer blue.  Left as the lamp's colour times the dye's it came out as slate or as teal, and the men who
+        # carry the lanterns looked cut out of the moonlight and pasted in beside them.
+        blue = mth('MULTIPLY', ramp(mth('DIVIDE', ab, mth('MAXIMUM', ar, 0.002)), 1.8, 4.0), ramp(top, 0.02, 0.05))
+        fac = mth('MAXIMUM', fac, mth('MULTIPLY', mth('MULTIPLY', byl, blue), INDIGO))
         if snow_cool > 0:
             # snow and marble take their colour from how brightly they are lit: pale gold close under a lamp, neutral a little
             # farther off, blue again beyond.  Left alone, the thin edge of a lamp's pool goes through brown, and reads as earth.
@@ -570,8 +582,9 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, halo=0
         grey.inputs[0].default_value = 1.0
         L.new(rod, grey.inputs[6])
         cool_, warm_ = N.new('CompositorNodeCombineColor'), N.new('CompositorNodeCombineColor')
-        for i, (c0, c1) in enumerate(zip(desat_tint, LAMP_GREY)):
-            cool_.inputs[i].default_value, warm_.inputs[i].default_value = c0, c1
+        for i, (c0, c1, c2) in enumerate(zip(desat_tint, LAMP_GREY, FIR)):
+            L.new(mth('MULTIPLY_ADD', green, c2 - c0, c0), cool_.inputs[i])
+            warm_.inputs[i].default_value = c1
         L.new(blend(byl, cool_.outputs[0], warm_.outputs[0]), grey.inputs[7])
         img = blend(fac, img, grey.outputs[2])
     # and as a thing grows bright its colour pales, as film and the eye have it: lamplit snow goes to pale gold; red things do

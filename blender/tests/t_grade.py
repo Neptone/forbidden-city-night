@@ -114,7 +114,8 @@ def grade(img, col, P, lamp=0.0, own=0.0):
     ar, ag, ab = f(col)
     top = np.maximum(col[..., :3].max(-1), 1e-3)
     low = col[..., :3].min(-1)
-    white = ramp(low, *P['E']['PALE']) * ramp(low / top, 0.66, 0.82)
+    green = ramp((ag - np.maximum(ar, ab)) / top, *P['E']['FIR_AT']) * ramp(top, 0.006, 0.02)
+    white = ramp(low, *P['E']['PALE']) * ramp(low / top, 0.66, 0.82) * (1 - green)
     yellow = ramp((ag - ab) / top, 0.24, 0.42) * ramp(top, 0.01, 0.04)
     red = reds(col)
     L = lum(img)
@@ -122,12 +123,15 @@ def grade(img, col, P, lamp=0.0, own=0.0):
     fac = P['shadow_desat'] * (1 - t)
     fac = fac * (1 - yellow * P['amber']) * (1 - 0.9 * lamp)
     t = P['E']['LAMPLIT']
-    byl = ramp(img[..., 0] * np.maximum(ab, 0.004) / np.maximum(img[..., 2] * np.maximum(ar, 0.004), 1e-6), t[0], t[1])
+    byl = ramp(img[..., 0] * np.maximum(ab, 0.004) / np.maximum(img[..., 2] * np.maximum(np.maximum(ar, 0.004), 0.15 * ab), 1e-6), t[0], t[1])
     fac = fac * (1 - (1 - t[2]) * byl)
+    fac = np.maximum(fac, byl * ramp(ab / np.maximum(ar, 0.002), 1.8, 4.0) * ramp(top, 0.02, 0.05) * P['E']['INDIGO'])
     fac = np.maximum(fac, white * ramp(L, P.get('cool_lo', 0.04), P.get('cool_hi', 0.25), P['snow_cool'], 0.0))
     r, g, b = f(img)
     rod = b * 0.35 + g * 0.6 + r * 0.05
-    grey = rod[..., None] * (np.array(P['desat_tint']) * (1 - byl[..., None]) + np.array(P['E']['LAMP_GREY']) * byl[..., None])
+    green = green[..., None]
+    cool = np.array(P['desat_tint']) * (1 - green) + np.array(P['E']['FIR']) * green
+    grey = rod[..., None] * (cool * (1 - byl[..., None]) + np.array(P['E']['LAMP_GREY']) * byl[..., None])
     img = img * (1 - fac[..., None]) + grey * fac[..., None]
     L = lum(img)
     fac = ramp(L, 0.12, 0.8, 0.0, P['pale']) * (1 - red - 0.8 * lamp)

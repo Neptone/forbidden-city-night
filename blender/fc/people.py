@@ -175,6 +175,65 @@ def m_puppet(name):
     return m
 
 
+def m_puppet_face(name):
+    """The painted faces and hands of those images: white and pink on paper, brows, eyes and hair in black, lit from within (see m_skin for the frame)."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    x, y, z = b.sep(b.attr('rest', 'GEOMETRY', 'Vector'))
+    ax = b.math('ABSOLUTE', x)
+    front = b.maprange(y, -0.045, -0.08, 0.0, 1.0)
+
+    def ell(cx, cz, rx, rz, xx=ax):
+        dx, dz = b.math('DIVIDE', b.math('SUBTRACT', xx, cx), rx), b.math('DIVIDE', b.math('SUBTRACT', z, cz), rz)
+        return b.math('MULTIPLY', b.maprange(b.math('ADD', b.math('MULTIPLY', dx, dx), b.math('MULTIPLY', dz, dz)), 0.7, 1.0, 1.0, 0.0), front)
+    ink = b.math('MAXIMUM', ell(0.032, 1.6125, 0.017, 0.006), ell(0.034, 1.637, 0.024, 0.005))
+    head = b.math('MULTIPLY', b.math('LESS_THAN', ax, 0.13), b.math('LESS_THAN', b.math('ABSOLUTE', y), 0.14))
+    hair = b.math('MULTIPLY', b.math('MAXIMUM', b.math('MULTIPLY', b.math('GREATER_THAN', y, 0.0), b.math('GREATER_THAN', z, 1.54)), b.math('GREATER_THAN', z, 1.655)), head)
+    skin = b.mixc(ell(0.044, 1.582, 0.028, 0.022), (0.85, 0.68, 0.56), (0.8, 0.4, 0.32))
+    skin = b.mixc(ell(0.0, 1.5535, 0.02, 0.009, x), skin, (0.55, 0.05, 0.04))
+    col = b.mixc(b.math('MAXIMUM', ink, hair), skin, (0.008, 0.007, 0.007))
+    b.out(b.principled(base=col, rough=0.6, emit=b.mixc(1.0, col, (1.0, 0.8, 0.58), 'MULTIPLY'), emit_s=0.3))
+    return m
+
+
+def m_puppet_glory(name):
+    """What stands behind their heads (figures.immortal: 'rest' holds the share of the radius, the kind in quarters, the angle in turns): 1 a glory
+    of gilt silk with the lamp behind it, 2 a bank of clouds in ink blue and white, 3 a dark round glory, red or green."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    q, kind, turn = b.sep(b.attr('rest', 'GEOMETRY', 'Vector'))
+    pc = b.attr('pcol', 'INSTANCER', 'Fac')
+    rays = b.maprange(b.math('SINE', b.math('MULTIPLY', turn, 2 * math.pi * 24.0)), -0.4, 0.4, 0.78, 1.0)
+    gold = b.ramp(q, [(0.0, (1.0, 0.83, 0.5)), (0.5, (1.0, 0.72, 0.33)), (0.7, (0.95, 0.52, 0.16)), (0.72, (0.5, 0.045, 0.02)), (0.85, (0.5, 0.045, 0.02)), (0.87, (1.0, 0.68, 0.28)), (1.0, (1.0, 0.6, 0.2))])
+    gold = b.mixc(1.0, gold, b.comb(rays, rays, rays), 'MULTIPLY')
+    curl = b.math('SINE', b.math('ADD', b.math('MULTIPLY', q, 30.0), b.math('MULTIPLY', b.math('SINE', b.math('MULTIPLY', turn, 2 * math.pi * 7.0)), 1.6)))
+    cloud = b.mixc(b.math('MAXIMUM', b.math('GREATER_THAN', q, 0.93), b.math('GREATER_THAN', curl, 0.93)), b.mixc(q, (0.012, 0.045, 0.07), (0.035, 0.14, 0.17)), (0.6, 0.56, 0.42))
+    dark = b.mixc(b.math('GREATER_THAN', pc, 0.5), (0.03, 0.12, 0.09), (0.2, 0.02, 0.014))
+    dark = b.mixc(b.math('MULTIPLY', b.math('GREATER_THAN', q, 0.76), b.math('LESS_THAN', q, 0.84)), dark, (0.62, 0.38, 0.09))
+    col = b.mixc(b.math('GREATER_THAN', kind, 0.375), gold, b.mixc(b.math('GREATER_THAN', kind, 0.625), cloud, dark))
+    lit = b.mixf(b.math('GREATER_THAN', kind, 0.375), 0.85, 0.12)
+    b.out(b.principled(base=col, rough=0.6, emit=col, emit_s=lit))
+    return m
+
+
+def m_puppet_scarf(name):
+    """Their long scarves: silk of another colour than the robe."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    t = b.math('FRACT', b.math('MULTIPLY_ADD', b.attr('pcol', 'INSTANCER', 'Fac'), 2.0, 0.55))
+    col = b.ramp(t, [(0.0, (0.55, 0.05, 0.03)), (0.25, (0.55, 0.05, 0.03)), (0.26, (0.05, 0.3, 0.2)), (0.5, (0.05, 0.3, 0.2)), (0.51, (0.75, 0.5, 0.12)), (0.75, (0.75, 0.5, 0.12)), (0.76, (0.08, 0.2, 0.45)), (1.0, (0.08, 0.2, 0.45))])
+    b.out(b.principled(base=col, rough=0.55, emit=b.mixc(1.0, col, (1.0, 0.75, 0.5), 'MULTIPLY'), emit_s=0.22))
+    return m
+
+
+def m_puppet_white(name):
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    rose = b.sep(b.attr('rest'))[0]                                                  # (the petals of the lotus)
+    b.out(b.principled(base=b.mixc(rose, (0.85, 0.74, 0.62), (0.78, 0.2, 0.26)), rough=0.6, emit=b.mixc(rose, (0.85, 0.62, 0.42), (0.85, 0.2, 0.2)), emit_s=0.3))
+    return m
+
+
 def _dust(b, col, rough, thr=0.6, cover=0.5, scale=40.0):
     """A patchy dusting of the evening's snow on whatever faces up - hat crowns, shoulders - on
     people who stood out through the fall: each person a different scatter (object random)."""
@@ -258,7 +317,8 @@ def m_cloak(name):
     k = b.maprange(n, 0.3, 0.7, 0.8, 1.1)
     col = b.mixc(1.0, col, b.comb(k, k, k), 'MULTIPLY')
     col, rough = _dust(b, col, b.mixf(wool, 0.52, 0.88), thr=0.6, cover=0.45)
-    b.out(b.principled(base=col, rough=rough, sheen=b.mixf(wool, 0.05, 0.4), normal=b.bump(n, 0.3, 0.01)))
+    # (a dull gloss: by a fire anything smoother than this is satin)
+    b.out(b.principled(base=col, rough=b.maprange(rough, 0.5, 0.9, 0.74, 0.92), spec=b.mixf(wool, 0.3, 0.15), sheen=b.mixf(wool, 0.05, 0.25), normal=b.bump(n, 0.3, 0.01)))
     return m
 
 
@@ -390,7 +450,7 @@ def m_linen(name):
     return m
 
 
-for _f in (m_puppet, m_robe, m_robe_plain, m_robe_dark, m_skin, m_hat_black, m_hat_gauze, m_armor, m_buzi, m_cloak, m_linen, m_sash, m_band, m_hemp, m_fur):
+for _f in (m_puppet, m_puppet_face, m_puppet_glory, m_puppet_scarf, m_puppet_white, m_robe, m_robe_plain, m_robe_dark, m_skin, m_hat_black, m_hat_gauze, m_armor, m_buzi, m_cloak, m_linen, m_sash, m_band, m_hemp, m_fur):
     setattr(mats, _f.__name__, _f)
 
 
@@ -673,7 +733,7 @@ PARTIES = [
     (('gong', -0.25, 1.0, -2.65), ('beard', 0.42, 0.1, 0.35), ('cloaked', -0.7, 0.0, -0.3)),
     # seven or eight round one who knows the story of the pictures; a father of the court and the two who hold back for him
     (('point', 0.0, 1.35, 2.2), ('gaze', -0.95, 0.35, -0.5), ('behind', -0.3, -0.15, -0.1), ('talk', 0.55, 0.0, 0.25), ('cloaked2', 1.3, 0.5, 0.9), ('stout', -1.55, -0.25, -0.35), ('ear', 1.15, -0.45, 0.3)),
-    (('old', 0.0, 0.0, 0.15), ('cloaked2', -1.02, -0.55, -0.5), ('talk', 0.92, 0.3, 1.45), ('cold', 2.35, -0.85, 0.75)),
+    (('old', 0.0, 0.0, 0.15), ('cloaked2', -1.02, -0.55, -0.5), ('belt', 0.92, 0.3, 1.45), ('cold', 2.35, -0.85, 0.75)),
     # 14: one with an arm about his friend's shoulders, a third at his ease beside them
     (('arm', 0.29, 0.0, 0.0), ('gaze', -0.31, 0.04, 0.05), ('belt', -1.22, -0.12, 0.3)),
     # 15: two who have just met bow to each other over joined sleeves, a companion waits
@@ -956,7 +1016,31 @@ def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, fi
             lo.parent = ob
             lo.location = figures.lantern_pos(v)
             lo['base_energy'] = lt.energy
+            for_people(lo, C, L)
     return out
+
+
+FOR_PEOPLE = 2.4        # how much of a carried lantern's light, over and above its own, falls on the people alone
+
+
+def for_people(lo, C, L, k=None, near=None, col=None):
+    """A second lamp in the place of the lamp lo that lights only the people (all that is in the collection C).  A lantern an arm's length off lights
+    a man's cap and shoulders ten times as strongly as the snow at his feet; but his gown is dark blue, blue gives back little of an orange light,
+    and what was left was the grey of the moon: men who looked pasted in beside their own lanterns."""
+    lt = lo.data.copy()
+    lt.name = lo.data.name + '_own'
+    lt.energy *= FOR_PEOPLE if k is None else k
+    if col:                                                # (as deep as given: look.apply pales the others, for the snow's sake)
+        lt.color, lt['deep'] = col, True
+    if 'base_energy' in lt:
+        lt['base_energy'] = lt.energy
+    o = bpy.data.objects.new(lo.name + '_own', lt)
+    L.objects.link(o)
+    o.parent, o.location = lo.parent, lo.location
+    if near is not None:
+        near(lt)
+    o.light_linking.receiver_collection = C
+    return o
 
 
 def attendants(C, L, name, P, target, seed, power=9.0, sd=0.5):
@@ -988,6 +1072,7 @@ def attendants(C, L, name, P, target, seed, power=9.0, sd=0.5):
         lo.parent = ob
         lo.location = figures.lantern_pos(v)
         lo['base_energy'] = lt.energy
+        for_people(lo, C, L)
 
 
 def knots(zones, r, size=(4, 15), sigma=1.0, min_d=0.62, src=()):

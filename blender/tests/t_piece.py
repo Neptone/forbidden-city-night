@@ -10,8 +10,8 @@ kw = dict(a.split('=') for a in args[2:])
 addon_utils.enable('cycles', default_set=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 addon_utils.enable('cycles', default_set=True)
-if piece in ('brazier', 'ways'):              # (they paint a snow map of their own: not over the one of the last build)
-    os.environ['FC_MAP'] = 'shade_piece'
+if piece in ('brazier', 'ways', 'prints'):    # (they paint a snow map of their own: not over the one of the last build, nor over each other's)
+    os.environ['FC_MAP'] = 'shade_' + piece
 from fc import tex, mats, env, core, dressing, look, city
 from mathutils import Vector
 tex.build_all()
@@ -89,10 +89,13 @@ if piece == 'prints':                         # a walking party and the boot pri
     import numpy as np
     for q in (people.FOOTFALL, people.WALKED, people.PRINTS, people.GROWING):
         q.clear()
-    people.procession(C, C, 'Walk', (50.0, -432, 0), 0.0, int(kw.get('n', 4)), (1, 400), files=(-1.2, 1.2), seed=3, spacing=3.0, power=14.0)
+    if 'own' in kw:
+        people.FOR_PEOPLE = float(kw['own'])
+    people.procession(core.coll('People', C), C, 'Walk', (50.0, -432, 0), 0.0, int(kw.get('n', 4)), (1, 400), files=(-1.2, 1.2), seed=3, spacing=3.0, power=14.0)
     people.FOOTFALL += [('line', 40.0, -470.0, 60.0, -410.0, 0.5, 0.4), ('spot', 54.5, -440.0, 1.6, 0.9),
                         ('line', 57.0, -470.0, 63.0, -410.0, 0.6, 0.52), ('line', 45.0, -470.0, 38.0, -410.0, 1.3, 0.68)]      # and two beaten tracks
     sh = (int((sm.Y1 - sm.Y0) / sm.RES), int((sm.X1 - sm.X0) / sm.RES))
+    sm.store(np.full(sh, 0.6, np.float32), np.ones(sh, np.float32), sm.trample(sh[1], sh[0]))
     tracks.place(np.zeros(sh, np.float32), np.ones(sh, np.float32))
     if 'lamp' in kw:                          # a low warm light from behind the camera, as from the lantern mountain
         lt = bpy.data.lights.new('l', 'POINT'); lt.energy = float(kw['lamp']); lt.color = (1.0, 0.5, 0.2); lt.shadow_soft_size = 2.5
@@ -207,11 +210,13 @@ if piece == 'vat':
     dressing.vats('Vats', [(-1.6, -628, 0), (2.2, -626.5, 0)], C)
 if piece == 'brazier':
     from fc import snowmap as sm
+    men_ = core.coll('People', C)
+    dressing.FIRE_ON_MEN = float(kw.get('own', dressing.FIRE_ON_MEN))
     dressing.braziers('Bz', [(-1.5, -630), (2.5, -627.5)], C, power=float(kw.get('power', 24)))
     if 'men' in kw:                           # men=1: some who warm themselves at it, as at the first of those before the lantern mountain
         from fc import people
         r_ = np.random.default_rng(int(kw['men']))
-        people._place(C, 'Men', people.round_fire(-1.5, -630, r_, people.WARMING), r_)
+        people._place(men_, 'Men', people.round_fire(-1.5, -630, r_, people.WARMING), r_)
         sh = (int((sm.Y1 - sm.Y0) / sm.RES), int((sm.X1 - sm.X0) / sm.RES))
         sm.store(*sm.melted(np.full(sh, 0.6, np.float32), np.ones(sh, np.float32)), sm.trample(sh[1], sh[0]))
     if 'racks' in kw:
@@ -271,9 +276,9 @@ if piece == 'stairs':                         # a flight of the great terrace wi
     from fc import parts
     mb, sb = core.MB(), core.MB()
     for cx, w, yl, lane in ((0.0, 15.0, 5.0, 1.75), (-14.0, 8.0, 0.0, None)):
-        parts.flight(mb, sb, cx, -628.0, 0, 2.71, w, run=0.34, yulu=yl, lane=lane, mat=0, yulu_mat=3, riser_mat=2)
+        parts.flight(mb, sb, cx, -628.0, 0, 2.71, w, run=0.34, yulu=yl, lane=lane, mat=0, yulu_mat=3, riser_mat=2, tread_mat=4)
     core.boxz(mb, -22, -628, 0, 12, -616, 2.71, mat=0)
-    mb.obj('T_stairs', [mats.mat(n) for n in ('marble', 'pave', 'marble_riser', 'yulu')], C)
+    mb.obj('T_stairs', [mats.mat(n) for n in ('marble', 'pave', 'marble_riser', 'yulu', 'marble_tread')], C)
     sb.obj('T_stair_snow', [mats.mat('snow')], C)
 if piece == 'hall':
     from fc.hall import Hall
@@ -330,6 +335,18 @@ if piece == 'gate':                           # a hall of the axis alone, with i
     g_ = core.MB()
     core.boxz(g_, -60, H_[want].y - 60, H_[want].z - 0.6, 60, H_[want].y + 40, H_[want].z - 0.5)
     g_.obj('ground3', [mats.mat('pave')], C)
+if piece == 'vault':                          # the platform of the 承天門 with its five passages, the lanterns in them and the posts before it, in its own place
+    from fc import site, parts
+    mb = core.MB()
+    y_ = site.Y['chengtian']
+    ar_ = [(0, 6.5, 7.5), (-14, 5.5, 6.5), (14, 5.5, 6.5), (-27, 4.5, 5.5), (27, 4.5, 5.5)]
+    parts.gate_platform(mb, 60, 20, 13.0, ar_, 0, 1, 2, batter=0.39, M=core.T(0, y_, 0), parapet=True, mat_cap=3, door_at=0.2, mat_door=4, mat_base=5, mat_snow=6, mat_vault=7)
+    mb.obj('platform', [mats.mat(m) for m in ('wall_red', 'brick_gray', 'pave', 'ridge_y', 'gate_door', 'marble', 'snow', 'brick_vault')], C)
+    core.boxz(mb2_ := core.MB(), -90, y_ - 120, -0.3, 90, y_ + 40, 0.0); mb2_.obj('ground', [mats.mat('pave')], C)
+    k_ = np.array([1.0, 0.4, 0.62, 0.3, 0.16])
+    dressing.door_lanterns('Chengtian_door_lan', [(cx, y_ - 16.2, zc) for cx, zc in ((0, 10.75), (-14, 9.25), (14, 9.25), (-27, 7.75), (27, 7.75))], C, 0.95, 0.9, seed=49, power=0.6 * 108.0 * k_, gain=0.1 + 0.8 * k_)
+    x_ = np.array([(-33.0, 0.55), (-20.4, 0.75), (-7.2, 1.0), (7.0, 0.75), (20.7, 0.9), (32.6, 0.45)])
+    dressing.lamp_posts('Chengtian_door', [(x, y_ - 23.5, 0.0) for x in x_[:, 0]], 0.0, C, seed=41, scale=0.8, power=66.0 * x_[:, 1], gain=0.8 + 1.2 * x_[:, 1], pale=True)
 if piece == 'porch':                          # the front of the 皇極殿 as shot 7 comes to rest on it: the hall alone on its deck, its lanterns, the posts and the guards
     from fc import site, people
     hh = site.huangji_dian(C)
