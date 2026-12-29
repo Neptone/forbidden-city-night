@@ -150,18 +150,19 @@ them out. `--grain 2.2` sets the film grain, `--size 3840x2160` scales the cut.
 
 ### Render cost (measured on this machine, estimated for GPUs)
 
-Measured: 8.2 s per frame at 960×540, 8 samples, on 4 CPU cores (the heaviest 鳌山 shot).
-That is about 2 s per sample per megapixel. Peak memory is about 10 GB.
+Measured on 4 CPU cores at 2.1 GHz with 16 GB of memory:
 
-| Target | Per frame | 4 440 frames |
+- A 4K picture (3840×2160) of the finished scene takes about 53 s for each sample, so 160 s with the film's 3 samples and the
+  denoiser: 6.4 s per sample and megapixel. It holds 8.2 GB of memory; putting its strips together and grading them takes 6 to 12 s more.
+- `inbetween.py` makes a 4K frame in about a second.
+- The first shot, 396 frames at 4K, took 49 minutes from beginning to end: 12 key frames, the frames between them, the check.
+
+| Target | Per picture | The whole film |
 |---|---|---|
-| Preview 960×540, 8 spp, 12 fps + interpolation (4 CPU cores) | 8 s | about 5 h |
-| 1080p, 32 spp, 4 CPU cores | about 2.2 min | about 6.5 days |
-| **4K, 128 spp, 4 CPU cores** | about 35 min | about 3.5 months |
-| 4K, 128 spp, one RTX 4090 (OptiX, est. 30–50× a 4-core CPU) | 40–70 s | 50–85 h |
-| 4K, 64 spp + OIDN, four RTX 4090s | 20–35 s ÷ 4 | 6–11 h |
-
-The 4K master is therefore a GPU job. This repository includes everything needed to run it.
+| **4K from key frames (`make_film.py`, 3 samples), 4 CPU cores** | 160 s for each of about 250 key frames, 1 s for each of the others | 12 to 15 h (estimate from the first shot) |
+| 1080p, every frame rendered, 32 samples, 4 CPU cores | about 7 min | about 3 weeks |
+| 4K, every frame rendered, 64 samples, one RTX 4090 (OptiX, estimated at 30 to 50 times these 4 cores) | 70 to 110 s | 85 to 140 h |
+| 4K from key frames, 128 samples, the same card (estimate) | 140 to 230 s | 10 to 16 h |
 
 ## Layout
 
