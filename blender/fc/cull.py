@@ -396,9 +396,11 @@ FIELD = {'FLOAT_VECTOR': ('vector', 3), 'FLOAT2': ('vector', 2), 'FLOAT': ('valu
          'BYTE_COLOR': ('color_srgb', 4), 'FLOAT_COLOR': ('color', 4), 'QUATERNION': ('value', 4)}
 
 
-def _clustered(me, cell):
+def _clustered(me, cell, only=None):
     """A copy of a mesh in which all that lies in one cell of a grid is drawn together into one point, without the faces that
-    vanish by it and without doubles; walking men keep the poses of their stride.  None where little would be won."""
+    vanish by it and without doubles; walking men keep the poses of their stride.  None where little would be won.
+    cell: the grid's width in metres, or one for every point (a large thing, of which one end is near and the other far: no seam
+    opens between two widths, for the points are drawn together and the faces between them stay).  only: which faces are wanted at all."""
     n, m, l = len(me.vertices), len(me.polygons), len(me.loops)
     keys = list(me.shape_keys.key_blocks) if me.shape_keys else []
     P = np.empty(n * 3, np.float32)
@@ -408,14 +410,17 @@ def _clustered(me, cell):
     me.loops.foreach_get('vertex_index', cv)
     me.polygons.foreach_get('loop_start', ls)
     me.polygons.foreach_get('loop_total', lt)
-    cell = min(cell, 0.1 * float(np.ptp(P, 0).max()))        # (however far off, ten cells are left to the longest side)
-    g = np.floor((P - P.min(0)) / cell).astype(np.int64)
+    own = np.zeros(n, bool) if np.ndim(cell) == 0 else cell <= 0.0       # (0: these points stay by themselves, as they are)
+    cell = np.minimum(np.where(own, 1.0, cell) if np.ndim(cell) else cell, 0.1 * float(np.ptp(P, 0).max()))        # (however far off, ten cells are left to the longest side)
+    g = np.floor((P - P.min(0)).astype(np.float64) / (cell[:, None] if np.ndim(cell) else cell)).astype(np.int64)
     d = g.max(0) + 1
     key = (g[:, 0] * d[1] + g[:, 1]) * d[2] + g[:, 2]
+    if np.ndim(cell):
+        key += np.unique(cell, return_inverse=True)[1].ravel() * (int(key.max()) + 1)
     big = lt > 4                                    # faces of many sides keep all their points: a wall with an arch in it must not fold over itself
     if big.any():
-        own = np.zeros(n, bool)
         own[cv[np.repeat(big, lt)]] = True
+    if own.any():
         key[own] = key.max() + 1 + np.arange(own.sum())
     _, first, inv, cnt = np.unique(key, return_index=True, return_inverse=True, return_counts=True)
     c, face = inv.ravel()[cv], np.repeat(np.arange(m), lt)
@@ -437,7 +442,10 @@ def _clustered(me, cell):
     o = np.lexsort((-z, h))
     ok[:] = False
     ok[i[o[np.r_[True, h[o][1:] != h[o][:-1]]]]] = True
-    if ok.sum() > 0.7 * m:
+    if only is not None:
+        ok &= only
+        ok[i[0]] |= not ok.any()                    # (nothing of it wanted: one face, for a mesh without any is no mesh)
+    if ok.sum() > (0.7 if only is None else 0.95) * m:
         return None
     ck = keep & ok[face]
     used = np.zeros(len(cnt), bool)
@@ -475,18 +483,67 @@ def _clustered(me, cell):
 
 
 # what one looks through: drawn together it changes its colour (the doors' red lattice went, and left the lit paper and the gilding: a hall of brass)
-PIERCED = r'cypress|ancient|juniper|pine|tree|twig|bough|hill|_(door|win|top)_\d+$'
+TREES = r'cypress|ancient|juniper|pine|tree|twig|bough|hill'
+PIERCED = TREES + r'|_(door|win|top)_\d+$'
 # (people carry the lantern's silk among their materials, whether they hold one or not: for its sake every one of them, a mile off too, was
 # kept to the last fold, a hundred thousand triangles each)
 FIGURES = r'proto_(official|towns|eunuch|guard|bearer|walker)'
 
 
-def coarsen(cams, width, px=0.4, least=1500):
+def sheets(cams, aspect, tree, tile=16.0):
+    """{mesh: which of its faces may be seen} for the sheets that lie over the whole palace in one piece, some millions of triangles in every
+    shot.  The drifts are looked for square by square; of the ground goes only what lies outside every view: a hole in it would show."""
+    V, out = [_view(c, aspect) for c in cams], {}
+    for ob in _shown():
+        me = ob.data
+        if ob.type != 'MESH' or not re.match(r'Snow_drifts|Ground_', ob.name) or me.users != 1 or len(me.polygons) < 20000 or _proto(ob):
+            continue
+        M, drift = np.array(ob.matrix_world), ob.name.startswith('Snow_drifts')
+        P = _co(me) @ M[:3, :3].T + M[:3, 3]
+        g = np.floor((P[:, :2] - P[:, :2].min(0)) / tile).astype(int) + 2                       # (two empty rows all round)
+        W, H = g.max(0) + 3
+        key = g[:, 1] * W + g[:, 0]
+        order = np.argsort(key, kind='stable')
+        u, at = np.unique(key[order], return_index=True)
+        parts = np.split(order, at[1:])
+
+        def one(k):
+            r, q = np.random.default_rng(k), parts[k]
+            p = P[q if len(q) <= 400 else r.choice(q, 400, replace=False)] + (0, 0, 0.1)
+            for v in V:
+                i = np.nonzero(_inside(p, *v, slack=1.06))[0]
+                if not len(i):
+                    continue
+                if not drift or np.linalg.norm(p[i[0]] - v[1]) < 80.0:
+                    return True
+                o = Vector(v[1])
+                for a in p[i if len(i) <= 14 else r.choice(i, 14, replace=False)]:
+                    d = Vector(a) - o
+                    if tree.ray_cast(o, d, 0.997 * d.length - 0.5)[0] is None:
+                        return True
+            return False
+        S = np.zeros((H, W), bool)
+        S.ravel()[u[np.array(_shared(one, range(len(parts))), bool)]] = True
+        for _ in range(1 if drift else 2):                                                      # and the squares round these
+            S = np.any([np.roll(S, (dj, di), (0, 1)) for dj in (-1, 0, 1) for di in (-1, 0, 1)], 0)
+        cv, ls = np.empty(len(me.loops), np.int32), np.empty(len(me.polygons), np.int32)
+        me.loops.foreach_get('vertex_index', cv)
+        me.polygons.foreach_get('loop_start', ls)
+        size = np.maximum.reduceat(P[cv, :2], ls) - np.minimum.reduceat(P[cv, :2], ls)
+        out[me.name] = np.logical_or.reduceat(S.ravel()[key][cv], ls) | (size.max(1) > 0.5 * tile)      # (a large face may be seen though none of its corners is)
+    return out
+
+
+def coarsen(cams, width, px=0.4, least=1500, unseen=(), dim=2.5, wide=60.0, only={}):
     """Thin every mesh whose detail is smaller than `px` pixels wherever the shot shows it.  Trees are left as they are: their leaves
-    would go; so are the carved doors.  Returns (meshes thinned, millions of triangles before, after)."""
+    would go; so are the carved doors.  unseen: the names of things that are in the scene for their shadow or their light alone, no camera
+    looks at them: `dim` pixels will do for those.  A thing that stands still and is more than `wide` metres across is thinned place by
+    place, each by its own distance: the snow drifts, the ground, long walls and roofs.  only: see sheets().  Returns (meshes thinned,
+    millions of triangles before, after)."""
     f = width * max(l for _, l in cams) / 36.0
     C = np.array([np.asarray(M)[:3, 3] for M, _ in cams])
-    D = {}                                                  # mesh -> the largest cell that can be allowed
+    D, G = {}, {}                                           # mesh -> the largest cell that can be allowed; or one for every point of it
+    shown = set()                                           # the meshes a camera looks at
 
     def near(P, slack):
         d = np.inf
@@ -496,6 +553,8 @@ def coarsen(cams, width, px=0.4, least=1500):
 
     def allow(me, cell):
         D[me.name] = min(D.get(me.name, np.inf), cell)
+        if ob.name not in unseen:
+            shown.add(me.name)
     for ob in _shown():
         if ob.type != 'MESH' or not len(ob.data.vertices):
             continue
@@ -504,7 +563,13 @@ def coarsen(cams, width, px=0.4, least=1500):
             W = np.array(ob.bound_box, float) @ M[:3, :3].T + M[:3, 3]
             lo, hi = W.min(0), W.max(0)
             d = np.linalg.norm(np.maximum(np.maximum(lo - C, C - hi), 0), axis=1).min() - (25.0 if _moves(ob) else 0.0)
-            allow(me, px * max(d, 0.0) / f / max(np.linalg.norm(M[:3, :3], axis=0).max(), 1e-6))
+            p_, k = dim if ob.name in unseen else px, max(np.linalg.norm(M[:3, :3], axis=0).max(), 1e-6)
+            allow(me, p_ * max(d, 0.0) / f / k)
+            if np.max((hi - lo)[:2]) > wide and len(me.polygons) > 8 * least and me.users == 1 and not me.shape_keys and not _moves(ob):
+                P, dv = _co(me) @ M[:3, :3].T + M[:3, 3], np.full(len(me.vertices), np.inf)
+                for q in C.astype(np.float32):
+                    dv = np.minimum(dv, np.linalg.norm(P - q, axis=1))
+                G[me.name] = p_ * dv / f / k
             continue
         s = np.ones(1)
         if 'scl' in me.attributes:
@@ -515,7 +580,7 @@ def coarsen(cams, width, px=0.4, least=1500):
         d, k = near(_co(me) @ M[:3, :3].T + M[:3, 3], size), float(s.max())
         while proto is not None:                            # (copies made of copies stand no farther off than this)
             if proto.type == 'MESH':
-                allow(proto.data, px * d / f / max(k, 1e-6))
+                allow(proto.data, (dim if ob.name in unseen else px) * d / f / max(k, 1e-6))
             proto = _proto(proto)
             d = max(d - 30.0, 0.0)
     users = {}
@@ -525,10 +590,15 @@ def coarsen(cams, width, px=0.4, least=1500):
     n, before, after = 0, 0, 0
     for nm, cell in D.items():
         me = bpy.data.meshes[nm]
-        if len(me.polygons) < least or cell < 0.004 or re.search(PIERCED, nm, re.I) or not re.match(FIGURES, nm) and any(_clear(t) for t in me.materials):
+        if len(me.polygons) < least or cell < 0.004 and nm not in G or re.search(TREES, nm, re.I):
             continue
-        cell = 0.004 * 2 ** (math.floor(2 * math.log2(cell / 0.004)) / 2)                    # (in steps, so that men of one kind stay alike)
-        got = _clustered(me, cell)
+        if nm in shown and (re.search(PIERCED, nm, re.I) or not re.match(FIGURES, nm) and any(_clear(t) for t in me.materials)):
+            continue
+        if nm in G:
+            cell = np.where(G[nm] < 0.004, 0.0, 0.004 * 2 ** (np.floor(2 * np.log2(np.maximum(G[nm], 0.004) / 0.004)) / 2))
+        else:
+            cell = 0.004 * 2 ** (math.floor(2 * math.log2(cell / 0.004)) / 2)                # (in steps, so that men of one kind stay alike)
+        got = _clustered(me, cell, only.get(nm))
         if got is None:
             continue
         new, poses = got
@@ -549,6 +619,34 @@ def coarsen(cams, width, px=0.4, least=1500):
     return n, before / 1e6, after / 1e6
 
 
+def few_kinds(cams, far=90.0):
+    """Of the three trees of a kind one will do for a shot that never comes near any of them: every copy is turned and sized its own way.
+    (Their leaves cannot be thinned, and the originals weigh half a million points apiece.)  Returns how many originals were let go."""
+    C, K = np.array([np.asarray(M)[:3, 3] for M, _ in cams]), {}
+    for ob in _shown():
+        proto = _proto(ob) if ob.type == 'MESH' else None
+        kind = re.match(r'(proto_(?:cypress|juniper|ancient|pine)\w*?)_\d+$', proto.name) if proto else None
+        if kind and len(ob.data.vertices):
+            M = np.array(ob.matrix_world)
+            P = _co(ob.data) @ M[:3, :3].T + M[:3, 3]
+            d = min(float(np.min(np.linalg.norm(P - q, axis=1))) for q in C)
+            K.setdefault(kind.group(1), []).append((d, ob, proto))
+    n = 0
+    for q in K.values():
+        names = {p.name for _, _, p in q}
+        if len(names) < 2 or min(d for d, _, _ in q) < far:
+            continue
+        one = min((p for _, _, p in q), key=lambda p: (len(p.data.vertices), p.name))
+        group = next(m.node_group for _, ob, p in q if p == one for m in ob.modifiers if m.type == 'NODES' and m.node_group)
+        for _, ob, p in q:
+            for m in ob.modifiers:
+                if m.type == 'NODES' and m.node_group and p != one:
+                    m.node_group = group
+        n += len(names) - 1
+    return n
+
+
+FLAT = r'^(Trodden|Prints|Churned|Beaten|Marks)_'                                 # what lies on the ground no higher than a hand: its shadow falls on itself
 SMALL = r'^(Prints|Churned|Beaten|Marks|\w*Clods|\w*crumbs)(_|$)'                # clouds of copies of small, dull things
 
 
@@ -612,12 +710,16 @@ def _fit(cams, az, el):
     n0, v0 = len(bpy.data.objects), sum(len(m.vertices) for m in bpy.data.meshes)
     tree, asp = occluders(), r.resolution_x / r.resolution_y
     T, keep, near_seen, sight = seen(cams, moon(az, el), asp, tree=tree)
+    keep &= sight | ~np.array([bool(re.match(FLAT, nm)) for nm in T.names]) | near_seen(T.lo, T.hi, 4.0)
+    unseen = {nm for nm, k, s in zip(T.names, keep, sight) if k and not s}
     lit = Lit(tree, cams, asp) if WALLS else None
     width = min(r.resolution_x * r.resolution_percentage / 100, FINE)
     far = lighten(cams, width)
+    if THIN:
+        few_kinds(cams)                                     # (before strip(), which lets go of what nothing is copied from any more)
     strip(T, keep, near_seen, lit)
     c0, c1 = sparse(cams, width, near_seen) if THIN else (0, 0)
-    n1, t0, t1 = coarsen(cams, width) if THIN else (0, 0, 0)
+    n1, t0, t1 = coarsen(cams, width, unseen=unseen, only=sheets(cams, asp, tree) if WALLS else {}) if THIN else (0, 0, 0)
     lamps = sum(len(o.parent.data.vertices) if o.parent and o.parent.instance_type == 'VERTS' else 1 for o in bpy.data.objects if o.type == 'LIGHT')
     print(f'[cull] {n0} objects -> {len(bpy.data.objects)}, {v0 / 1e6:.1f} M vertices -> {sum(len(m.vertices) for m in bpy.data.meshes) / 1e6:.1f} M '
           f'({int(sight.sum())} in sight, {int(keep.sum() - sight.sum())} for their shadow or light, {far} roofs by their light mesh, {n1} meshes thinned from {t0:.1f} to {t1:.1f} M triangles; {c1} of {c0} small copies; {lamps} lamps) in {time.time() - t:.0f}s', flush=True)

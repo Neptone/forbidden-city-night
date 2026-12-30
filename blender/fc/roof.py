@@ -476,7 +476,8 @@ class Roof:
             for j in range(int(big.choice([0, 1, 1, 2, 2, 3])) + int(uh / 27.0)):
                 form = big.random()
                 if form < 0.36:
-                    wd, up_ = big.uniform(0.6, 1.5), run * big.uniform(0.3, 0.75)
+                    wd, up_ = big.uniform(1.35, 2.3), run * big.uniform(0.26, 0.6)
+                    up_ = min(up_, 2.5 * wd)                         # (narrower and taller, with the thick edge of the snow on either side, it was the mark of a claw)
                 elif form < 0.74:
                     wd, up_ = big.uniform(1.7, 4.4) * (1.2 if uh > 22 else 1.0), run * big.uniform(0.13, 0.4)
                 else:

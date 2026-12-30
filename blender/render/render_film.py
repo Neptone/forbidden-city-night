@@ -77,10 +77,29 @@ def args_():
     ap.add_argument('--stage', default='', help=argparse.SUPPRESS)      # (how the script calls itself: 'scene', then 'frames')
     a = ap.parse_args(argv)
     w, h = (int(v) for v in a.res.lower().split('x'))
-    a.strips = a.strips or (-(-w * h // 3000000) if a.device == 'CPU' else 1)
+    a.given, a.strips = a.strips, a.strips or (-(-w * h // 3000000) if a.device == 'CPU' else 1)
     if a.men and a.keys:
         a.strips = max(a.strips, 2)                     # (a part is graded in the whole picture's place, which only the strips' way can)
     return a
+
+
+def strips_for(a, size):
+    """Into how many strips the pictures of a shot are cut whose scene is a file of `size` bytes.  What the scene leaves free of the memory is all
+    there is for a strip's passes and its denoising (measured: 5.8 bytes for each of the file, 960 for each pixel of a strip)."""
+    w, h = (int(v) for v in a.res.lower().split('x'))
+    if a.given or a.device != 'CPU' or a.strips < 2 or not hasattr(os, 'sysconf'):
+        return a.strips
+    room = 0.73 * os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') - 5.8 * size
+    return min(max(a.strips, -(-h // max(int(room / 960 / w) - 2 * strips.OVER, 1))), 8)
+
+
+def strips_of(a, e):
+    """The number of strips for a shot, as it was settled when its scene was cut."""
+    p = scene_file(a, e) + '.json'
+    if a.given or not os.path.exists(p):
+        return a.strips
+    with open(p) as fh:
+        return json.load(fh).get('strips', a.strips)
 
 
 def gpu(device):
@@ -292,7 +311,8 @@ def parts_to_do(a, e, lo, hi, ext):
                 if not (strips.part(a.out, f) and os.path.exists(os.path.join(a.out, f'z_{f:04d}.exr'))
                         and (strips.there(a.out, f, 1) or (os.path.exists(pic) and os.path.getsize(pic)))):
                     b = boxes[f]
-                    out.append((f, b, max(1, -(-(b[2] - b[0]) * (b[3] - b[1]) // 3000000))))
+                    w, h = (int(v) for v in a.res.lower().split('x'))
+                    out.append((f, b, max(1, -(-(b[2] - b[0]) * (b[3] - b[1]) * a.strips // (w * h)))))
     return out
 
 
@@ -379,8 +399,9 @@ def cut_scene(a, blend, e):
     bpy.ops.wm.save_as_mainfile(filepath=tmp, copy=True, compress=False)
     os.replace(tmp, p)
     with open(p + '.json', 'w') as fh:
-        json.dump(dict(blend=os.path.getmtime(blend), width=min(sc.render.resolution_x, cull.FINE), rebake=a.rebake, made=made), fh)
-    print(f"[render] {e['name']}: scene of {os.path.getsize(p) / 1e9:.2f} GB in {time.time() - made:.0f}s", flush=True)
+        n = strips_for(a, os.path.getsize(p))
+        json.dump(dict(blend=os.path.getmtime(blend), width=min(sc.render.resolution_x, cull.FINE), rebake=a.rebake, made=made, strips=n), fh)
+    print(f"[render] {e['name']}: scene of {os.path.getsize(p) / 1e9:.2f} GB in {time.time() - made:.0f}s; pictures in {n} strips", flush=True)
 
 
 def to_do(a, e, lo, hi, ext):
@@ -404,7 +425,10 @@ def one_by_one(a, blend, shots_, lo, hi, ext):
     if bpy.data.filepath:
         bpy.ops.wm.read_factory_settings(use_empty=True)
     failed = []
+    usual = a.strips
     for e in shots_:
+        a.strips = usual
+        a.strips = strips_of(a, e)
         stages = [] if not (to_do(a, e, lo, hi, ext) or parts_to_do(a, e, lo, hi, ext)) else ['frames'] if a.whole or is_cut(a, blend, e) else ['scene', 'frames']
         if a.strips > 1 and (stages or to_grade(a, e, ext)):
             stages.append('grade')
@@ -414,6 +438,7 @@ def one_by_one(a, blend, shots_, lo, hi, ext):
             if subprocess.run(start + argv + ['--blend', blend, '--shots', e['name'], '--stage', stage]).returncode:
                 failed.append(e['name'])
                 break
+            a.strips = strips_of(a, e)
         else:
             if not a.whole and not a.keep_scenes and not to_do(a, e, 1, 10 ** 9, ext) and not parts_to_do(a, e, 1, 10 ** 9, ext):
                 for p in (scene_file(a, e), scene_file(a, e) + '.json', scene_file(a, e, '_grade')):
@@ -464,6 +489,7 @@ def main():
         print(f'[render] all done in {time.time() - t0:.0f}s')
         return
     for e in mine:
+        a.strips = strips_of(a, e)
         if a.stage == 'scene':
             cut_scene(a, blend, e)
             continue
