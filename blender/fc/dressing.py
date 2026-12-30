@@ -1220,7 +1220,7 @@ def _tufts(mb, C, R, N, snow, tone, r, mat=0, k=13, inner=(0.13, 0.24), droop=0.
     mb.add(V, F, mat=mat, smooth=True, col=vcol[F.ravel()])
 
 
-def _fronds(mb, C, L, N, snow, tone, r, mat=0, twigs=11, droop=0.22):
+def _fronds(mb, C, L, N, snow, tone, r, mat=0, twigs=15, droop=0.22):
     """Sprays of cypress: from each point C a twig L long, going the way of N and up, with side twigs set by turns to its left and right, shorter
     and shorter toward its end - a feather, bowed at the tip, each turned its own way about its stalk.  Corner colours as in _tufts.  (Drawn
     as stars of needles, close to the lens the old cypresses had the leaves of a maple.)"""
@@ -1241,7 +1241,7 @@ def _fronds(mb, C, L, N, snow, tone, r, mat=0, twigs=11, droop=0.22):
     phi = r.uniform(0.62, 0.98, (m, twigs)) * sg
     ln = L[:, None] * (0.44 * (1 - u) ** 0.7 + 0.1) * r.uniform(0.78, 1.2, (m, twigs))
     u, phi = np.c_[u, np.full(m, 0.0)], np.c_[phi, r.normal(0, 0.06, m)]
-    ln, half = np.c_[ln, L * 1.04], np.c_[ln * r.uniform(0.075, 0.125, (m, twigs)), L * 0.03]
+    ln, half = np.c_[ln, L * 1.04], np.c_[ln * r.uniform(0.045, 0.08, (m, twigs)), L * 0.03]
     out = np.c_[r.normal(0, 0.24, (m, twigs)), np.zeros(m)]
     c, s = np.cos(phi)[..., None], np.sin(phi)[..., None]
     T, Q = c * D[:, None] + s * S[:, None] + out[..., None] * W[:, None], -s * D[:, None] + c * S[:, None]
@@ -1382,24 +1382,25 @@ def _pads(mb, c, s, r, mat=2):
     """What lies on a cloud of an old cypress.  Its needles stand so close that the snow does not fall through: it has built one flat pad over the top
     of the cloud, a hand thick, its rim ragged and hanging down a little, and a smaller one or two on the shoulders below.  (In lumps, each on a tip
     of its own, it was popcorn.)"""
-    nv = 30
+    nv = 46
     v = np.linspace(0, 2 * math.pi, nv, endpoint=False)
     big = max(s[0], s[1])
-    for k in range(1 + (int(r.integers(1, 4)) if big > 0.5 else 0)):
+    for k in range(1 + (int(r.integers(2, 6)) if big > 0.5 else 1)):
         if k == 0:
-            x0, y0, R = r.normal(0, 0.08), r.normal(0, 0.08), r.uniform(0.68, 0.9)
+            x0, y0, R = r.normal(0, 0.12), r.normal(0, 0.12), r.uniform(0.46, 0.7)
         else:
             a, off = r.uniform(0, 2 * math.pi), r.uniform(0.66, 0.9)
             x0, y0, R = math.cos(a) * off, math.sin(a) * off, r.uniform(0.2, 0.36)
         ph = r.uniform(0, 2 * math.pi, 5)
-        rim = R * (1 + 0.2 * np.sin(2 * v + ph[0]) + 0.17 * np.sin(3 * v + ph[1]) + 0.12 * np.sin(5 * v + ph[2]) + 0.09 * np.sin(9 * v + ph[3]) + r.normal(0, 0.05, nv))
-        T = r.uniform(0.055, 0.1) * min(1.0, 0.55 + 0.5 * big) * (1.0 if k == 0 else 0.8)
+        rim = R * (1 + 0.2 * np.sin(2 * v + ph[0]) + 0.17 * np.sin(3 * v + ph[1]) + 0.12 * np.sin(5 * v + ph[2]) + 0.12 * np.sin(9 * v + ph[3]) + 0.1 * np.sin(14 * v + ph[4]) + r.normal(0, 0.1, nv))
+        # (two fingers thick, sunk into the needles, their tips standing through it: a hand thick and smooth, it was the cap of a mushroom)
+        T = r.uniform(0.03, 0.058) * min(1.0, 0.55 + 0.5 * big) * (1.0 if k == 0 else 0.8)
         V = []
         for q, up in ((0.0, 1.0), (0.3, 1.02), (0.58, 1.0), (0.8, 0.94), (0.93, 0.72), (1.0, 0.24), (0.985, -0.5)):
             x, y = x0 + q * rim * np.cos(v), y0 + q * rim * np.sin(v)
             z = s[2] * np.sqrt(np.clip(1.0 - 0.9 * (x * x + y * y), 0.05, 1.0))
             swell = 0.4 * T * np.sin(3.1 * x / max(R, 0.3) + ph[4]) * np.sin(2.7 * y / max(R, 0.3) + ph[0]) * (up > 0.5)
-            V.append(np.c_[c[0] + x * s[0], c[1] + y * s[1], c[2] + z + 0.05 + T * up + swell])
+            V.append(np.c_[c[0] + x * s[0], c[1] + y * s[1], c[2] + z - 0.012 + T * up + swell + r.normal(0, 0.09 * T, nv)])
         nr = len(V)
         i = np.arange(nr - 1)[:, None] * nv + np.arange(nv)[None, :]
         j = np.arange(nr - 1)[:, None] * nv + (np.arange(nv)[None, :] + 1) % nv

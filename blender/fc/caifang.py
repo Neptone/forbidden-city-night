@@ -26,6 +26,88 @@ def _round(r, n=9, sx=1.0):
     return [(sx * r * math.cos(a), r * math.sin(a)) for a in np.linspace(0, 2 * math.pi, n + 1)[:-1]]
 
 
+def m_needles(name):
+    """Pine needles, cut some days ago ('Col': tone, place between twig and tip): dark at the twig, a dull gloss on their backs, and a little of the lanterns' light
+    through them.  No snow is painted on them: a needle white from end to end is a feather."""
+    m = mats.new_mat(name)
+    b = mats.NB(m.node_tree)
+    a = b.sep(b.attr('Col'))
+    c = b.mixc(a[0], (0.011, 0.034, 0.016), (0.036, 0.072, 0.03))
+    c = b.mixc(b.math('GREATER_THAN', a[0], 0.955), c, (0.11, 0.055, 0.018))                       # (here and there one that has withered)
+    v = b.maprange(a[1], 0.0, 0.7, 0.3, 1.0)
+    c = b.mixc(1.0, c, b.comb(v, v, v), 'MULTIPLY')
+    tr = b.n('ShaderNodeBsdfTranslucent')
+    b.link(b.mixc(1.0, c, (0.8, 1.0, 0.5), 'MULTIPLY'), tr.inputs['Color'])
+    mx = b.n('ShaderNodeMixShader')
+    mx.inputs[0].default_value = 0.25
+    b.link(b.principled(base=c, rough=0.42, spec=0.35).outputs[0], mx.inputs[1])
+    b.link(tr.outputs[0], mx.inputs[2])
+    b.out(mx)
+    return m
+
+
+setattr(mats, 'm_needles', m_needles)
+_sprigs = {}
+
+
+def proto_sprig(v=0):
+    """A cut bough of 油松 as aoshan.proto_bough, for where the lens goes by at arm's length: twigs to either side of the stem, and round the outer half of each
+    its needles one by one, as long as a hand, brushed forward.  v 3 and 4 carry snow, caught in small lumps in the tufts."""
+    if v in _sprigs:
+        return _sprigs[v]
+    r = rng(5880 + v)
+    mb = MB()
+    t = np.linspace(0, 1, 7)
+    bend = r.normal(0, 0.06)
+    stem = np.stack([0.8 * t, bend * np.sin(2.6 * t), 0.06 * np.sin(math.pi * t) - 0.1 * t ** 2], 1)
+    sweep(mb, [(0.013, 0.0), (-0.0065, 0.0113), (-0.0065, -0.0113)], stem, mat=1, smooth=True)
+    tufts = []
+    for i in range(9):
+        q = 0.16 + 0.84 * i / 8
+        p = np.array([np.interp(q, t, stem[:, k]) for k in range(3)])
+        sg = (1 if i % 2 else -1) * (i < 8)
+        a = sg * r.uniform(0.6, 1.0)
+        d = np.array([math.cos(a), math.sin(a), r.uniform(0.0, 0.4)])
+        d /= np.linalg.norm(d)
+        ln = r.uniform(0.15, 0.3) * (1.1 - 0.5 * q) + 0.05
+        twig = p + d * np.linspace(0, ln, 4)[:, None] + np.array([0, 0, 1.0]) * (0.25 * np.linspace(0, ln, 4)[:, None]) ** 1.5
+        sweep(mb, [(0.0075, 0.0), (-0.0037, 0.0065), (-0.0037, -0.0065)], twig, mat=1, smooth=True)
+        tufts.append((twig, ln))
+    for twig, ln in tufts:
+        n = int(150 + 260 * ln)
+        s = 1 - (1 - r.uniform(0.0, 1.0, n)) ** 1.6 * 0.72                                        # (thickest at the tip)
+        base = np.stack([np.interp(s, np.linspace(0, 1, 4), twig[:, k]) for k in range(3)], 1)
+        ax = twig[-1] - twig[-2]
+        ax /= np.linalg.norm(ax)
+        u = np.cross(ax, (0.0, 0.0, 1.0))
+        u /= np.linalg.norm(u)
+        w = np.cross(u, ax)
+        ph, op = r.uniform(0, 2 * math.pi, n), r.uniform(0.35, 1.0, n) * (1.15 - 0.45 * s)
+        out = np.cos(ph)[:, None] * u + np.sin(ph)[:, None] * w
+        dr = np.cos(op)[:, None] * ax + np.sin(op)[:, None] * out
+        L = r.uniform(0.11, 0.185, n)[:, None]
+        wd = np.cross(dr, r.normal(0, 1, (n, 3)))
+        wd /= np.linalg.norm(wd, axis=1, keepdims=True)
+        mid, tip = base + dr * L * 0.55, base + dr * L + np.array([0, 0, -1.0]) * L ** 2 * 0.6
+        V = np.stack([base - wd * 0.0022, base + wd * 0.0022, mid - wd * 0.0026, mid + wd * 0.0026], 1).reshape(-1, 3)
+        k = 4 * np.arange(n)[:, None]
+        tone = r.uniform(0, 1, n)
+        T = np.stack([mid - wd * 0.0026, mid + wd * 0.0026, tip], 1).reshape(-1, 3)
+        for X, F, at in ((V, k + [0, 1, 3, 2], (0.0, 0.0, 0.55, 0.55)), (T, 3 * np.arange(n)[:, None] + [0, 1, 2], (0.55, 0.55, 1.0))):
+            C = np.ones((n, len(at), 4))
+            C[..., 0], C[..., 1] = tone[:, None], np.array(at)
+            mb.add(X, F, col=C.reshape(-1, 4), mat=0)
+        if v >= 3:
+            for q in r.uniform(0.35, 1.0, int(r.integers(1, 4))):
+                c = np.array([np.interp(q, np.linspace(0, 1, 4), twig[:, j]) for j in range(3)])
+                z = r.uniform(0.028, 0.052)
+                dressing._snow_load(mb, c + (0.0, 0.0, z * 0.7), z * r.uniform(0.9, 1.7), z, 0.03, r, mat=2, reach=(0.35, 1.1), lift=r.uniform(0.014, 0.03), flat=True)
+    from .core import proto_coll
+    ob = mb.obj(f'proto_sprig_{v}', [mats.mat('needles'), mats.mat('twig'), mats.mat('snow')], proto_coll())
+    _sprigs[v] = ob
+    return ob
+
+
 def pole(mb, p0, p1, r0, r1, r, mat=POLE, sag=0.0):
     """A trunk from p0 to p1, never quite straight."""
     p0, p1 = np.asarray(p0, float), np.asarray(p1, float)
@@ -214,7 +296,7 @@ def build(name, places, C, L, bays, seed=78, power=20.0):
         ob = mb.obj(nm + '_frame', _slots(), C)
         ob.location = (x, y, 0.0)
         ob.rotation_euler = (0, 0, yaw)
-        B = Boughs(r)
+        B = Boughs(r, proto_sprig)
         R = np.array([[c, -s], [s, c]])
         for q in boughs:
             P, N, snow = q[0], q[1], q[2]
@@ -348,7 +430,7 @@ def stand(name, x, y, z, C, seed=77):
         canopy(mb, boughs, a, b, Z[n - 1] + 0.1, r)
     ob = mb.obj(name + '_frame', _slots(), C)
     ob.location = (x, y, z)
-    B = Boughs(r)
+    B = Boughs(r, proto_sprig)
     for q in boughs:
         B.lay(q[0] + (x, y, z), q[1], down=q[3] if len(q) > 3 else 0.1, scale=(0.42, 0.7), snow=q[2])
     B.build(name, C)

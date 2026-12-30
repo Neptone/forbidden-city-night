@@ -200,20 +200,22 @@ def m_puppet_face(name):
 
 def m_puppet_glory(name):
     """What stands behind their heads (figures.immortal: 'rest' holds the share of the radius, the kind in quarters, the angle in turns): 1 a glory
-    of gilt silk with the lamp behind it, 2 a bank of clouds in ink blue and white, 3 a dark round glory, red or green."""
+    painted in rings, 2 a bank of clouds in ink blue and white, 3 a dark round glory, red or green."""
     m = new_mat(name)
     b = NB(m.node_tree)
     q, kind, turn = b.sep(b.attr('rest', 'GEOMETRY', 'Vector'))
     pc = b.attr('pcol', 'INSTANCER', 'Fac')
     rays = b.maprange(b.math('SINE', b.math('MULTIPLY', turn, 2 * math.pi * 24.0)), -0.4, 0.4, 0.78, 1.0)
-    gold = b.ramp(q, [(0.0, (1.0, 0.83, 0.5)), (0.5, (1.0, 0.72, 0.33)), (0.7, (0.95, 0.52, 0.16)), (0.72, (0.5, 0.045, 0.02)), (0.85, (0.5, 0.045, 0.02)), (0.87, (1.0, 0.68, 0.28)), (1.0, (1.0, 0.6, 0.2))])
+    # (stone green round the head, a vermilion ring, gilt between them and at the rim, as in the temple paintings of the time.  All of gilt silk with the
+    # lamp behind it, it was a white ball, and the face in front of it gone)
+    gold = b.ramp(q, [(0.0, (0.02, 0.11, 0.095)), (0.62, (0.035, 0.17, 0.14)), (0.64, (0.8, 0.5, 0.16)), (0.69, (0.8, 0.5, 0.16)), (0.71, (0.42, 0.035, 0.018)), (0.87, (0.42, 0.035, 0.018)), (0.89, (0.9, 0.58, 0.2)), (1.0, (0.9, 0.58, 0.2))])
     gold = b.mixc(1.0, gold, b.comb(rays, rays, rays), 'MULTIPLY')
     curl = b.math('SINE', b.math('ADD', b.math('MULTIPLY', q, 30.0), b.math('MULTIPLY', b.math('SINE', b.math('MULTIPLY', turn, 2 * math.pi * 7.0)), 1.6)))
     cloud = b.mixc(b.math('MAXIMUM', b.math('GREATER_THAN', q, 0.93), b.math('GREATER_THAN', curl, 0.93)), b.mixc(q, (0.012, 0.045, 0.07), (0.035, 0.14, 0.17)), (0.6, 0.56, 0.42))
     dark = b.mixc(b.math('GREATER_THAN', pc, 0.5), (0.03, 0.12, 0.09), (0.2, 0.02, 0.014))
     dark = b.mixc(b.math('MULTIPLY', b.math('GREATER_THAN', q, 0.76), b.math('LESS_THAN', q, 0.84)), dark, (0.62, 0.38, 0.09))
     col = b.mixc(b.math('GREATER_THAN', kind, 0.375), gold, b.mixc(b.math('GREATER_THAN', kind, 0.625), cloud, dark))
-    lit = b.mixf(b.math('GREATER_THAN', kind, 0.375), 0.85, 0.12)
+    lit = b.mixf(b.math('GREATER_THAN', kind, 0.375), 0.3, 0.12)
     b.out(b.principled(base=col, rough=0.6, emit=col, emit_s=lit))
     return m
 
@@ -268,11 +270,13 @@ def m_skin(name):
         dx = b.math('DIVIDE', b.math('SUBTRACT', xx, cx), rx)
         dz = b.math('DIVIDE', b.math('SUBTRACT', z, cz), rz)
         return b.maprange(b.math('ADD', b.math('MULTIPLY', dx, dx), b.math('MULTIPLY', dz, dz)), 0.7, 1.0, 1.0, 0.0)
-    eyes = b.math('MULTIPLY', ell(0.0315, 1.6125, 0.0125, 0.0042), front)
-    brows = b.math('MULTIPLY', ell(0.032, 1.6335, 0.019, 0.0036), front)
+    # (bolder than life: by firelight, a face forty pixels high with fine brows and slits for eyes was a blank oval)
+    eyes = b.math('MULTIPLY', ell(0.0315, 1.6125, 0.0142, 0.006), front)
+    brows = b.math('MULTIPLY', ell(0.033, 1.634, 0.021, 0.0052), front)
     mouth = b.math('MULTIPLY', ell(0.0, 1.5535, 0.0205, 0.0075, x), front)
     hair = b.math('MAXIMUM', b.math('MULTIPLY', b.math('GREATER_THAN', y, 0.0), b.math('GREATER_THAN', z, 1.54)),
                   b.math('GREATER_THAN', z, 1.64))
+    hair = b.math('MAXIMUM', hair, b.math('MULTIPLY', b.math('MULTIPLY', b.math('GREATER_THAN', y, -0.034), b.math('GREATER_THAN', z, 1.598)), b.math('GREATER_THAN', ax, 0.05)))        # (and at the temples, before the ear)
     hair = b.math('MULTIPLY', hair, head)
     dark = b.math('MINIMUM', b.math('MAXIMUM', b.math('MAXIMUM', eyes, brows), hair), 1.0)
     # (deeper than skin measures by day: by a fire, against the night, anything lighter was porcelain; with less blue in it the faces were black under the moon)
@@ -281,11 +285,11 @@ def m_skin(name):
     def soft(cx, cz, rx, rz, xx=ax):
         dx, dz = b.math('DIVIDE', b.math('SUBTRACT', xx, cx), rx), b.math('DIVIDE', b.math('SUBTRACT', z, cz), rz)
         return b.math('EXPONENT', b.math('MULTIPLY', b.math('ADD', b.math('MULTIPLY', dx, dx), b.math('MULTIPLY', dz, dz)), -1.0))
-    lined = b.math('ADD', b.math('MULTIPLY', soft(0.031, 1.6165, 0.019, 0.0105), 0.62), b.math('MULTIPLY', soft(0.031, 1.603, 0.014, 0.004), 0.3))
-    lined = b.math('ADD', lined, b.math('MULTIPLY', soft(0.052, 1.565, 0.016, 0.022), 0.34))
+    lined = b.math('ADD', b.math('MULTIPLY', soft(0.031, 1.6175, 0.021, 0.0115), 0.85), b.math('MULTIPLY', soft(0.031, 1.602, 0.015, 0.0045), 0.42))
+    lined = b.math('ADD', lined, b.math('MULTIPLY', soft(0.052, 1.565, 0.017, 0.024), 0.5))
     lined = b.math('ADD', lined, b.math('MULTIPLY', soft(b.math('ADD', 0.027, b.math('MULTIPLY', b.math('SUBTRACT', 1.575, z), 0.28)), 1.568, 0.0035, 0.015), 0.4))
     lined = b.math('ADD', lined, b.math('MULTIPLY', soft(0.0, 1.566, 0.012, 0.0045, x), 0.35))
-    skin = b.mixc(b.math('MULTIPLY', b.math('MINIMUM', lined, 0.8), front), skin, (0.062, 0.032, 0.03))
+    skin = b.mixc(b.math('MULTIPLY', b.math('MINIMUM', lined, 0.88), front), skin, (0.062, 0.032, 0.03))
     skin = b.mixc(b.math('MULTIPLY', b.math('MULTIPLY', soft(0.0, 1.528, 0.05, 0.02), front), 0.3), skin, (0.07, 0.048, 0.04))
     # colder and redder at the nose, ears and cheeks: it is a freezing night
     ruddy = b.math('MULTIPLY', b.math('ADD', b.math('MULTIPLY', ell(0.0, 1.584, 0.02, 0.024, x), 0.5), b.math('MULTIPLY', ell(0.046, 1.588, 0.026, 0.022), 0.4)), front)
@@ -1083,7 +1087,7 @@ def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, fi
     return out
 
 
-FOR_PEOPLE = 2.4        # how much of a carried lantern's light, over and above its own, falls on the people alone
+FOR_PEOPLE = 1.6        # how much of a carried lantern's light, over and above its own, falls on the people alone
 
 
 def for_people(lo, C, L, k=None, near=None, col=None):
@@ -1448,7 +1452,7 @@ def populate(root, Y):
         procession(C, L, nm, start, hd, 1, fr, speed=0.85, spacing=1.1, files=(-0.62, 0.6), seed=sd, who='official')          # (closer, the two were one bell from behind)
     # and as the camera lifts over the lantern mountain, two parties crossing the lamplight before the gate, dark against the lit wall
     procession(C, L, 'Cross_gate_w', (-13.5, -512.8, 0.0), -math.pi / 2, 2, (s5[0], s5[1]), speed=0.8, spacing=1.9, files=(-0.45, 0.5), seed=36, who='official')
-    procession(C, L, 'Cross_gate_lamp', (-9.2, -513.0, 0.0), -math.pi / 2, 1, (s5[0], s5[1]), speed=0.8, files=(0.0,), power=10.0, seed=39, poles=(3,))
+    procession(C, L, 'Cross_gate_lamp', (-9.2, -513.0, 0.0), -math.pi / 2, 1, (s5[0], s5[1]), speed=0.8, files=(0.0,), power=24.0, seed=39, poles=(3,))
     procession(C, L, 'Cross_gate_e', (12.0, -514.6, 0.0), math.pi / 2, 1, (s5[0], s5[1]), speed=0.7, files=(-0.4, 0.5), seed=35, who='official')
     # 3. lantern processions: north along the 千步廊 street (shot S02), and across the
     #    乾清宮 courtyard (shot S09)
@@ -1459,17 +1463,17 @@ def populate(root, Y):
                                                          ('cross', -35.0, -677.2, -17.0, -674.6, 1, (-0.5, 0.4), 0.7, 0.0, 63), ('home2', 31.0, -655.0, 38.0, -676.0, 1, (-0.45, 0.45), 0.8, 2.4, 64)):
         hd = math.atan2(-(tx - x), ty - y)
         if lamp:
-            procession(C, L, f'Lamp_ao_{nm}', (x - lamp * math.sin(hd), y + lamp * math.cos(hd), 0.0), hd, 1, s4, speed=sp_, files=(0.0,), power=24.0, seed=sd)
+            procession(C, L, f'Lamp_ao_{nm}', (x - lamp * math.sin(hd), y + lamp * math.cos(hd), 0.0), hd, 1, s4, speed=sp_, files=(0.0,), power=18.0, seed=sd)
         procession(C, L, f'Walk_ao_{nm}', (x, y, 0.0), hd, n_, s4, speed=sp_, spacing=1.9, files=files, seed=sd + 10, who='official')
     # beside the 御路 (the axial way itself is the emperor's), on its west side
     opening(C, L, Y, (1, F['S01'][1]), (1, F['S03'][0]))
     procession(C, L, 'Bearers_qianbu', (-7.3, Y['daming'] + 127, 0.0), 0.0, 9, (1, F['S03'][0]), speed=1.0, spacing=3.4, files=(-1.2, 1.2),
-               power=22.0, seed=7, drill=True, poles=(2, 5, 6, 0, 7, 6, 5))          # (a seed that leaves nobody cut in half by the edge of the shot's last frame)
+               power=15.0, seed=7, drill=True, poles=(2, 5, 6, 0, 7, 6, 5))          # (a seed that leaves nobody cut in half by the edge of the shot's last frame)
     # (two of rank at their head, in red)
-    procession(C, L, 'Leaders_qianbu', (-7.3, Y['daming'] + 131.2, 0.0), 0.0, 1, (1, F['S03'][0]), speed=1.0, files=(-0.8, 0.9), power=20.0, seed=41, rank=1, poles=(0, 1, 3))
+    procession(C, L, 'Leaders_qianbu', (-7.3, Y['daming'] + 131.2, 0.0), 0.0, 1, (1, F['S03'][0]), speed=1.0, files=(-0.8, 0.9), power=13.5, seed=41, rank=1, poles=(0, 1, 3))
     # and on the east side a few officials on their way in to see the lanterns, a servant lighting them along from beside and behind (ahead of them his
     # lantern was hidden and they were four black cones)
-    procession(C, L, 'Bearers_qianbu_e', (6.05, Y['daming'] + 117.2, 0.0), 0.0, 1, (1, F['S03'][0]), speed=0.8, files=(0.0,), power=24.0, seed=37)
+    procession(C, L, 'Bearers_qianbu_e', (6.05, Y['daming'] + 117.2, 0.0), 0.0, 1, (1, F['S03'][0]), speed=0.8, files=(0.0,), power=19.0, seed=37)
     procession(C, L, 'Walk_qianbu_e', (7.5, Y['daming'] + 120.5, 0.0), 0.0, 2, (1, F['S03'][0]), speed=0.8, spacing=1.9, files=(-0.5, 0.5), seed=38, who='official')
     # before the 承天門 (S03), people coming in from the 長安右門 and the 長安左門, a servant with a lantern ahead of each party, making for the side bridges
     # (the first party far enough on to be seen whole: from farther back only its lantern came into the picture, carried by nobody)
@@ -1477,13 +1481,24 @@ def populate(root, Y):
     for (nm, x, y, tx, ty, n_, sd) in (('w', -32.0, -1176.1, -21.2, -1159.0, 2, 51), ('w2', -92.0, -1192.0, -34.0, -1171.0, 1, 52), ('e', 52.0, -1181.0, 21.5, -1160.0, 2, 53)):
         hd = math.atan2(-(tx - x), ty - y)
         q = (x + 2.6 * math.sin(-hd), y + 2.6 * math.cos(hd), 0.0)
-        procession(C, L, f'Lamp_ct_{nm}', q, hd, 1, s3, speed=0.85, files=(0.0,), power=24.0, seed=sd)
+        procession(C, L, f'Lamp_ct_{nm}', q, hd, 1, s3, speed=0.85, files=(0.0,), power=42.0, seed=sd)
         procession(C, L, f'Walk_ct_{nm}', (x, y, 0.0), hd, n_, s3, speed=0.85, spacing=1.8, files=(-0.45, 0.5), seed=sd + 10, who='official')
     procession(C, L, 'Bearers_qianqing', (0, Y['qianqing_men'] + 16, 0.0), 0.0, 4, (F['S09'][0] - 23, F['S09'][1] + 40), speed=0.9,
-               files=(-1.4, 1.4), z=1.5, power=24.0, seed=4)
+               files=(-1.4, 1.4), z=1.5, power=18.0, seed=4)
+    lamp_men(C, L)
     night_watch(C, L)
     print(f'[people] officials {len(P) + len(P2)} in {len(spots)} parties, guards {len(G)}, lantern bearers {len(A)} standing')
     return C
+
+
+def lamp_men(C, L, y=124.8, z=1.5):
+    """The eunuchs who look after the lights of the 七層牌坊燈: one trims a lantern with a wick on a pole while another holds a light for him, one brings fresh
+    candles, and across the way two more look up to see which have gone out."""
+    r = rng(641)
+    _place(C, 'Lamp_men', [(figures.eunuch('reach'), -4.35, y - 2.0, z, math.pi - 0.15, 0), (figures.eunuch('tray'), -2.75, y - 3.9, z, math.pi + 0.5, 0),
+                           (figures.eunuch('eunuch', 1), 3.3, y - 3.3, z, math.pi - 0.35, 1), (figures.eunuch('eunuch'), 4.25, y - 2.9, z, math.pi / 2 + 0.55, 0),
+                           (figures.eunuch('reach'), 4.2, y + 2.1, z, 0.2, 1)], r)
+    attendants(C, L, 'Lamp_men_light', [(-5.0, y - 3.3, z)], (-4.35, y - 2.0), 47, power=12.0, sd=0.1)
 
 
 def night_watch(C, L):

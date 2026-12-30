@@ -733,50 +733,38 @@ def m_snow(name):
 
 
 def _roof_snow(name, glaze):
-    """Tonight's snow lying on a glazed roof (fc.roof Roof._snow_blanket): an even fresh layer
-    draped over each 筒瓦 roll in a soft ridge, so the lines of tiles show as a gentle ribbing that
-    the moon picks out; along the crests it lies thin here and there and the glaze shows through.
-    UV: u = rib pitches across the slope (a crest at every whole number), v = metres down it."""
+    """Tonight's snow on a glazed roof (fc.roof Roof._slab).  Its points carry how deep it lies over the crests of the rolls ('dep', m): where it is deep it is
+    smooth and white; where it thins, the rows come up one by one, greyed, and at last the wet glaze along their backs.
+    UV: u = rib pitches across the slope (a crest at every whole number), v = metres up it."""
     m = new_mat(name)
     b = NB(m.node_tree)
+    M_ = b.math
     pos = b.geom('Position')
     uv = b.sep(b.coord('UV'))
-    du = b.math('SUBTRACT', b.math('FRACT', b.math('ADD', uv[0], 0.5)), 0.5)
-    ridge = b.maprange(b.math('ABSOLUTE', du), 0.0, 0.4, 1.0, 0.0, 'SMOOTHSTEP')
-    rib_id = b.math('FLOOR', b.math('ADD', uv[0], 0.5))
+    du = M_('ABSOLUTE', M_('SUBTRACT', M_('FRACT', M_('ADD', uv[0], 0.5)), 0.5))
+    ridge = b.maprange(du, 0.0, 0.4, 1.0, 0.0, 'SMOOTHSTEP')
+    rib_id = M_('FLOOR', M_('ADD', uv[0], 0.5))
     # (long low swells that lie along the slope, three times as wide as they are high.  Round ones all over a great roof, dark and light by
     # turns, were a camouflage net)
-    n1 = b.noise(b.comb(b.math('MULTIPLY', uv[0], 0.034), b.math('MULTIPLY', uv[1], 0.3), b.math('MULTIPLY', b.sep(pos)[2], 0.05)), 1.0, 2, 0.5)
+    n1 = b.noise(b.comb(M_('MULTIPLY', uv[0], 0.034), M_('MULTIPLY', uv[1], 0.3), M_('MULTIPLY', b.sep(pos)[2], 0.05)), 1.0, 2, 0.5)
     n2 = b.noise(pos, 4.0, 3, 0.55)
-    # each roll's crest bared in short runs where the layer is thinnest
-    along = b.noise(b.comb(b.math('MULTIPLY', rib_id, 0.731), b.math('MULTIPLY', uv[1], 0.42), 0.0), 1.0, 2, 0.5)
-    # how much the rolls show through: in broad patches the layer lies deep and smooth, in others
-    # it settles into the channels and the ribbing shows - never an even corrugation
-    # (most toward the eave, where it has settled longest, and in some places hardly at all: the same lines from end to end were corduroy)
-    show = b.noise(b.comb(b.math('MULTIPLY', uv[0], 0.021), b.math('MULTIPLY', uv[1], 0.13), b.math('MULTIPLY', b.sep(pos)[2], 0.03)), 1.0, 3, 0.5)
-    # (but nowhere none at all: a slope without a row on it was a blank sheet)
-    show = b.maprange(b.math('ADD', show, b.maprange(uv[1], 0.0, 5.0, 0.1, -0.03)), 0.36, 0.66, 0.34, 0.92)
-    ridge_s = b.math('MULTIPLY', ridge, show)
-    bare = b.math('MULTIPLY', b.math('POWER', ridge, 3.0), b.maprange(b.math('ADD', along, b.math('MULTIPLY', b.math('SUBTRACT', n1, 0.5), 0.3)),
-                                                                     0.68, 0.76, 0.0, 0.22))
-    bare = b.math('MULTIPLY', bare, b.maprange(show, 0.3, 0.7, 0.0, 1.0))
-    # the rows read from any distance as fine lines: the layer lies thinnest along each roll's
-    # crest, greying it, while the channels between stay full and white
-    # (from close by, single lines a hand apart would make it corrugated sheeting: there they only show in places)
-    far = b.maprange(b.n('ShaderNodeCameraData').outputs['View Distance'], 14.0, 55.0, 0.0, 1.0)
-    crest = b.math('MULTIPLY', b.math('POWER', ridge, b.mixf(far, 3.5, 2.1)), b.mixf(far, b.maprange(show, 0.3, 0.8, 0.1, 0.75), b.maprange(show, 0.1, 0.8, 0.4, 1.0)))
     n3 = b.noise(pos, 17.0, 4, 0.62)                              # (the crust the wind left: without it the blanket is a sheet of plastic)
+    along = b.noise(b.comb(M_('MULTIPLY', rib_id, 0.731), M_('MULTIPLY', uv[1], 0.9), M_('MULTIPLY', b.sep(pos)[2], 0.02)), 1.0, 3, 0.6)          # (on every roll by itself)
+    deep = M_('ADD', b.attr('dep', out='Fac'), M_('ADD', M_('MULTIPLY', M_('SUBTRACT', along, 0.5), 0.05), M_('MULTIPLY', M_('SUBTRACT', n2, 0.5), 0.02)))
+    thin = b.maprange(deep, 0.012, 0.105, 1.0, 0.0, 'SMOOTHSTEP')
+    # the wet back of a roll, wider the less there lies on it (half its width in pitches; the roll itself is 0.26)
+    wide = b.maprange(deep, -0.02, 0.024, 0.3, -0.04)
+    bare = b.maprange(M_('ADD', M_('SUBTRACT', wide, du), M_('MULTIPLY', M_('SUBTRACT', n3, 0.5), 0.09)), 0.0, 0.05, 0.0, 1.0, 'SMOOTHSTEP')
+    crest = M_('MULTIPLY', M_('POWER', ridge, 2.1), thin)
     # (and a great white slope is no sheet of paper: the wind has polished it in long smears, duller than the loose snow between)
-    smear = b.maprange(b.noise(b.comb(b.math('MULTIPLY', b.math('ADD', uv[0], b.math('MULTIPLY', uv[1], 1.4)), 0.09), b.math('MULTIPLY', uv[1], 0.55), 0.0), 1.0, 4, 0.6), 0.42, 0.66, 1.0, 0.9)
-    # and between some rolls it has sunk and greyed all the way down, where the water ran under it by day
-    runs = b.maprange(b.noise(b.comb(b.math('MULTIPLY', rib_id, 0.37), b.math('MULTIPLY', uv[1], 0.07), b.math('MULTIPLY', b.sep(pos)[2], 0.02)), 1.0, 4, 0.62), 0.44, 0.68, 1.0, 0.8)
-    k = b.math('MULTIPLY', b.math('MULTIPLY', b.math('MULTIPLY', b.maprange(n1, 0.3, 0.7, 0.92, 1.0), b.maprange(n3, 0.3, 0.7, 0.93, 1.0)), b.math('MULTIPLY', smear, runs)), b.maprange(crest, 0.0, 1.0, 1.0, 0.58))
+    smear = b.maprange(b.noise(b.comb(M_('MULTIPLY', M_('ADD', uv[0], M_('MULTIPLY', uv[1], 1.4)), 0.09), M_('MULTIPLY', uv[1], 0.55), 0.0), 1.0, 4, 0.6), 0.42, 0.66, 1.0, 0.92)
+    k = M_('MULTIPLY', M_('MULTIPLY', M_('MULTIPLY', b.maprange(n1, 0.3, 0.7, 0.93, 1.0), b.maprange(n3, 0.3, 0.7, 0.94, 1.0)), smear), b.maprange(crest, 0.0, 1.0, 1.0, 0.62))
     sc = b.mixc(1.0, SNOW['col'], b.comb(k, k, k), 'MULTIPLY')
     c = b.mixc(bare, sc, glaze)
-    h = b.math('ADD', b.math('MULTIPLY', ridge_s, 0.85), b.math('ADD', b.math('MULTIPLY', n1, 1.2), b.math('ADD', b.math('MULTIPLY', n2, 0.16), b.math('MULTIPLY', n3, 0.09))))
+    h = M_('ADD', M_('MULTIPLY', M_('MULTIPLY', ridge, thin), 0.7), M_('ADD', M_('MULTIPLY', n1, 1.2), M_('ADD', M_('MULTIPLY', n2, 0.16), M_('MULTIPLY', n3, 0.09))))
     nrm = b.bump(h, 0.32, 0.035)
-    cw, cn = _sparkle(b, b.math('SUBTRACT', 1.0, bare))
-    bs = b.principled(base=c, rough=b.mixf(bare, 0.74, 0.25), normal=nrm, coat=cw, coat_rough=GLINT, **{'Coat Normal': cn})
+    cw, cn = _sparkle(b, M_('SUBTRACT', 1.0, bare))
+    bs = b.principled(base=c, rough=b.mixf(bare, 0.74, 0.22), normal=nrm, coat=cw, coat_rough=GLINT, **{'Coat Normal': cn})
     b.out(bs)
     return m
 
@@ -2596,10 +2584,14 @@ def m_gate_silk(name):
         hot = g if hot is None else b.math('ADD', hot, b.math('MULTIPLY', g, 0.6))
     lamp = b.math('MULTIPLY', b.maprange(b.math('MULTIPLY', rnd, rnd), 0.0, 1.0, 0.5, 1.25), b.mixf(b.math('GREATER_THAN', rnd, 0.94), 1.0, 0.1))   # the odd box burnt out
     ed = b.math('MINIMUM', b.math('MINIMUM', px, b.math('SUBTRACT', 1.0, px)), b.math('MINIMUM', py, b.math('SUBTRACT', 1.0, py)))
-    glow = b.math('MULTIPLY', b.math('ADD', 0.13, hot), b.maprange(ed, 0.0, 0.14, 0.3, 1.0))
+    # (dark at the frame, burning in the middle: with a tenth of the glow all over and as much light on it from the lanterns before it, it was a printed card)
+    far = b.math('SUBTRACT', 1.0, b.maprange(col[2], 0.3, 0.55, 0.0, 1.0))
+    glow = b.math('MULTIPLY', b.math('ADD', b.mixf(far, 0.13, 0.055), b.math('MULTIPLY', hot, b.mixf(far, 1.0, 1.9))), b.maprange(ed, 0.0, 0.14, 0.3, 1.0))
     glow = b.math('MULTIPLY', b.math('MULTIPLY', b.math('MULTIPLY', glow, lamp), b.maprange(col[2], 0.55, 0.95, 1.0, 0.1)), flicker(b, 0.08, 0.15))      # (dimmed, its lamps burn low too)
-    warm = b.mixc(1.0, c, b.mixc(b.math('MINIMUM', hot, 1.0), (1.0, 0.45, 0.15), (1.0, 0.7, 0.36)), 'MULTIPLY')
-    b.out(b.principled(base=b.mixc(1.0, b.vmath('MULTIPLY', c, (0.55, 0.55, 0.55)), b.comb(dim, dim, dim), 'MULTIPLY'), rough=0.7, sheen=0.2, emit=warm, emit_s=b.math('MULTIPLY', glow, b.math('MULTIPLY', dim, GATE_GLOW[0]))))
+    warm = b.mixc(1.0, c, b.mixc(b.math('MINIMUM', hot, 1.0), (1.0, 0.4, 0.12), (1.0, 0.68, 0.34)), 'MULTIPLY')
+    warm = b.mixc(far, warm, b.mixc(1.0, warm, b.vmath('MULTIPLY', c, (1.25, 1.25, 1.25)), 'MULTIPLY'))              # (what is painted on it stands dark in the light)
+    body = b.math('MULTIPLY', dim, b.mixf(far, 0.55, 0.035))
+    b.out(b.principled(base=b.mixc(1.0, c, b.comb(body, body, body), 'MULTIPLY'), rough=0.7, spec=b.mixf(far, 0.5, 0.06), sheen=b.mixf(far, 0.2, 0.0), emit=warm, emit_s=b.math('MULTIPLY', glow, b.math('MULTIPLY', dim, GATE_GLOW[0]))))
     return m
 
 
@@ -2977,9 +2969,9 @@ def m_far_hills(name):
     x, y, z = b.sep(p)
     along = b.math('MULTIPLY', b.math('ARCTAN2', x, y), 25000.0)
     scrub = b.noise(b.comb(b.math('MULTIPLY', along, 0.00042), b.math('MULTIPLY', z, 0.0021), 0.0), 1.0, 4, 0.55, dist=0.5)
-    b.out(b.principled(base=b.mixc(b.maprange(scrub, 0.36, 0.64, 0.0, 1.0), (0.05, 0.062, 0.085), (0.125, 0.145, 0.18)), rough=1.0, spec=0.0))
+    b.out(b.principled(base=b.mixc(b.maprange(scrub, 0.36, 0.64, 0.0, 1.0), (0.13, 0.15, 0.19), (0.31, 0.35, 0.42)), rough=1.0, spec=0.0))
     d = b.math('SQRT', b.math('ADD', b.math('MULTIPLY', x, x), b.math('MULTIPLY', y, y)))
-    k = b.math('MULTIPLY', b.maprange(b.math('DIVIDE', z, d), 0.0015, 0.0135, 0.0, 1.0, 'SMOOTHSTEP'), b.maprange(d, 15000.0, 70000.0, 0.4, 0.12))
+    k = b.math('MULTIPLY', b.maprange(b.math('DIVIDE', z, d), 0.0015, 0.017, 0.0, 1.0, 'SMOOTHSTEP'), b.maprange(d, 15000.0, 70000.0, 0.66, 0.3))
     q = b.math('SUBTRACT', 1.0, k)
     q.node.name = 'haze_own'
     return m

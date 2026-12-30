@@ -358,6 +358,9 @@ def _parasol(k):
     return mb.obj(f'proto_parasol_{k}', [mats.mat('awning'), mats.mat('wood_dark')], proto_coll())
 
 
+SPILL = 14.0                               # (W to a stretch of thirteen paces, before the levels of fc.look)
+
+
 def m_market_slush(name):
     """What three thousand pairs of boots have made of the snow between the stalls by eight in the evening: brown-grey slush, wet, with the yellow earth coming
     through and paler ridges where nobody has set a foot.  Col.r = how trodden (0: nothing of it)."""
@@ -396,7 +399,7 @@ def _slush(C, ys, r):
         for x0 in (r.uniform(24, 30), r.uniform(42, 52)):
             lanes = np.maximum(lanes, 0.56 * np.clip((3.6 - np.abs(x - x0 - 2.4 * np.sin(y / 7.0) - 0.9 * np.sin(y / 2.6))) / 3.0, 0, 1))
         lanes = np.maximum(lanes, 0.2 + 0.09 * np.sin(x / 5.3) * np.sin(y / 4.1))                       # (nowhere on this square has nobody been)
-        lanes *= np.clip((x - 7.0) / 3.0, 0, 1) * np.clip((79.0 + 3.0 * np.sin(y / 5.0) - x) / 16.0, 0, 1) * np.clip((y + 1944.0) / 2.5, 0, 1) * np.clip((-1852.0 - y) / 2.5, 0, 1)
+        lanes *= np.clip((x - 7.0) / 3.0, 0, 1) * np.clip((75.5 + 3.0 * np.sin(y / 5.0) - x) / 16.0, 0, 1) * np.clip((y + 1944.0) / 2.5, 0, 1) * np.clip((-1852.0 - y) / 2.5, 0, 1)
         c = np.ones((*x.shape, 4))
         c[..., 0] = lanes
         P = np.stack([sx * x, y, np.full_like(x, 0.03)], -1)
@@ -589,6 +592,16 @@ def market(C, L):
         for lead in (0.0, 1.0):                           # (one candle's light for each string)
             q = (c == col) & (high[:, 3] == lead)
             dressing.hang(f'Market_high_{col}_{int(lead)}', high[q, :3], L, 'shadeng', col, 0.6, seed=len(col) + 40 + int(lead), power=30.0 * lead, gain=1.0)
+    # what all of these together throw on the slush of the lanes, and a little of it out between the stalls behind.  (The lamps hang under the awnings and
+    # light the goods: with those alone the snow a pace from them lay as cold and clean as in an empty square)
+    from .aoshan import _wash
+    rs = rng(1371)
+    for i, (y0, wide, much) in enumerate([(ys[0] + 5.8, 6.5, 1.0), (ys[2] + 5.8, 6.5, 1.0), (ys[4] + 5.8, 6.5, 1.0), (ys[1] + 6.2, 4.0, 0.42), (ys[3] + 6.2, 4.0, 0.42),
+                                          (ys[5] + 5.0, 6.0, 0.4), (ys[0] - 5.0, 6.0, 0.4)]):
+        for sx in (-1, 1):
+            for j, x in enumerate(np.linspace(19.0, 66.0, 4)):
+                _wash(f'Market_spill_{i}_{sx}_{j}', L, (sx * (x + rs.normal(0, 1.5)), y0 + rs.normal(0, 0.4), 3.7), (0.0, 0.0, rs.normal(0, 0.05)), 13.0, wide,
+                      SPILL * much * float(rs.uniform(0.45, 1.5)), (1.0, 0.5, 0.17), spread=160.0)
     if steam:                                             # the breath of the cook-stalls, white over the lamps
         steam = np.array(steam)
         dressing.plumes('Market_steam', np.vstack([steam, steam[::2] + r.normal(0, 0.5, steam[::2].shape) * (1, 1, 0)]), C, scale=(0.26, 0.6), seed=31, lit=0.9)

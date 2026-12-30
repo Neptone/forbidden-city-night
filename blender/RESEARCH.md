@@ -221,6 +221,7 @@ in under the last emperor is not known.
 
 Of the seven-storey archway before 乾清宮 the memoir gives only the number of storeys. Its timber frame, the canopies, the
 rows of painted silk boxes that take turns with open storeys of hanging lanterns, the pine and the silk are the model's own.
+So are the lane swept to it through the snow of the raised walk and the eunuchs who trim its lamps.
 
 ## Sources consulted
 

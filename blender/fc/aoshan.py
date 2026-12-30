@@ -204,8 +204,8 @@ def proto_bough(v=0):
 class Boughs:
     """Collects sprays, then instances them."""
 
-    def __init__(self, r):
-        self.r = r
+    def __init__(self, r, proto=proto_bough):
+        self.r, self.proto = r, proto
         self.P, self.X, self.Z, self.S, self.V = [], [], [], [], []
 
     def lay(self, P, N, down=0.75, out=(0.35, 0.8), scale=(0.8, 1.25), snow=0.0, side=0.35):
@@ -236,7 +236,7 @@ class Boughs:
         for v in range(5):
             k = V == v
             if k.any():
-                instance(f'{name}_bough_{v}', proto_bough(v), P[k], Q[k], S[k], C)
+                instance(f'{name}_bough_{v}', self.proto(v), P[k], Q[k], S[k], C)
         return len(P)
 
 

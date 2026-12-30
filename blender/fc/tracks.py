@@ -633,7 +633,10 @@ def place(H, G, B=None):
     ok = (i > 0) & (i < w_ - 1) & (j > 0) & (j < h_ - 1)
     A, i, j = A[ok], i[ok], j[ok]
     level = sm._dmax(H) + sm._dmax(-H)                      # height range over 3x3 cells
-    ok = (level[j, i] < 0.06) & (G[j, i] > 0.55) & (np.abs(A[:, 0]) > 4.7) & (H[j, i] > -2.0)
+    ok = (level[j, i] < 0.06) & (G[j, i] > 0.55) & (H[j, i] > -2.0)
+    # (not on the swept way of the axis; on the raised walk before the 乾清宮 that is a narrow lane, and no snow has been swept from the terrace beyond it but there)
+    raised = (A[:, 1] > 105.8) & (A[:, 1] < 147.0) & (H[j, i] > 1.2)
+    ok &= np.abs(A[:, 0]) > np.where(raised, 2.75, 4.7)
     # (each stands in a low swell of snow that hides the ground about it.  In loose snow that is as it should be; on a beaten road, thousands of
     # them one over the other covered it with grey felt: there the ground itself is printed, mats._footprints)
     trod = sm.trample(w_, h_) if B is None else B

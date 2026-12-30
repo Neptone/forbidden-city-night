@@ -40,6 +40,17 @@ def make_profile(run, ove, s0=0.32, slopes=(0.5, 0.65, 0.75, 0.9)):
     return lambda d: np.interp(d, dd, z2), zs[-1]
 
 
+def _shoals(seed, x, y):
+    """Smooth random swells between 0 and 1, about one to a unit each way."""
+    g = np.random.default_rng(int(seed)).random((64, 64))
+    x, y = np.broadcast_arrays(np.asarray(x, float) + 1000.0, np.asarray(y, float) + 1000.0)
+    i, j = np.floor(x).astype(int), np.floor(y).astype(int)
+    a, b = x - i, y - j
+    a, b = a * a * (3 - 2 * a), b * b * (3 - 2 * b)
+    i, j, i1, j1 = i % 64, j % 64, (i + 1) % 64, (j + 1) % 64
+    return (g[i, j] * (1 - a) + g[i1, j] * a) * (1 - b) + (g[i, j1] * (1 - a) + g[i1, j1] * a) * b
+
+
 class Roof:
     def __init__(self, kind, A, B, z0, ove, s0=0.32, slopes=(0.5, 0.65, 0.75, 0.9), push=0.0,
                  xg=None, tb=0.45, gov=0.6, skirt_t=None, top_t=0.8, lift=None, flare=None, Lc=None,
@@ -388,17 +399,11 @@ class Roof:
             pl = self._lie(face)
             if pl is not None:
                 self._slab(mb, M, face, pl)
-                self._lip(mb, M, face, pl)
-                self._rests(mb, M, face, pl)
         self._icicles(mb, M)
 
     def _lie(self, face):
-        """How the snow lies on one face: for every half pitch of the tiles (a roll, a channel, a roll ...) up to where the slope
-        is still covered.  It lay a hand deep all over.  Then the north-west wind scoured the slopes that face it, from the ridge
-        down; an upper eave had kept the strip below it bare from the start; and over a room with a fire in it the layer has sunk.
-        Everywhere it is the round backs of the rolls that come through first.  So the blanket ends in a soft edge, broken into
-        lengths of three to a dozen rows that step a hand or two up and down, and above it the rolls stand out amber with the
-        channels between them still white, less and less toward the ridge."""
+        """How the snow lies on one face: for every half pitch of the tiles (a roll, a channel, a roll ...) from where to where it reaches
+        (m up the slope; less than nothing: it hangs over the eave), and all that decides its depth in between (_deep)."""
         k, B, p = self.kind, self.B, self.pitch
         t1 = self.tb if (k == 'xieshan' and face in (2, 3)) else {'skirt': self.t_end, 'luding': self.t_end, 'zanjian': 0.985}.get(k, 1.0)
         uh = float(self.u_half(face, 0.0))
@@ -409,102 +414,29 @@ class Roof:
         kk = np.arange(-n, n + 1)
         U = kk * half
         U[0], U[-1] = -uh * 0.996, uh * 0.996
+        chan = kk % 2 != 0
         sx, sy = self.spot or (0.0, 0.0)
         rg = np.random.default_rng(int(abs(self.A * 1009.0 + self.z0 * 7919.0 + face * 104729.0 + uh * 62.0 + sx * 13.7 + sy * 3.1)) % (2 ** 31))
         own = np.random.default_rng(int(abs(sx * 137.0 + sy * 31.0) + 7) % (2 ** 31))                # (what is the same on all sides of a house)
         a = {0: -math.pi / 2, 1: math.pi / 2, 2: math.pi, 3: 0.0}[face] + self.turn
-        lee, south = 0.6 * math.cos(a) - 0.8 * math.sin(a), -math.sin(a)          # (+1: turned away from the north-west wind)
+        lee = 0.6 * math.cos(a) - 0.8 * math.sin(a)                 # (+1: turned away from the north-west wind)
         run, small = t1 * B, min(1.0, max(self.sc, 0.3) * 1.3)
-        depth = (rg.uniform(0.05, 0.085) + 0.03 * max(lee, 0.0)) * small
-
-        def wave(am, lo_, hi_):                                     # a wandering line (m), its features lo_..hi_ metres long
-            w = rg.uniform(2 * math.pi / hi_, 2 * math.pi / lo_, 4)
-            return am * sum(np.sin(U * q + rg.uniform(0, 6.28)) for q in w) / 2.2
-
-        def steps(am, lo_, hi_):                                    # a broken one: lengths of lo_..hi_ metres, each at a height of its own
-            at = np.cumsum(rg.uniform(lo_, hi_, int(2 * uh / lo_) + 3)) - uh - hi_
-            return am * np.clip(rg.normal(0, 1, len(at) + 1), -1.8, 1.8)[np.searchsorted(at, U)]
-        cosy = float(np.clip((run - 1.6) / 3.4, 0.3, 1.0))           # (a low roof between walls: the wind hardly got at it, and what it bared is narrow)
-        soft = rg.uniform(0.4, 0.75) * small * cosy                 # over how long a stretch the layer thins out
-        q, whole, strip = rg.random(), False, 99.0                  # strip: how far beyond the edge the channels are still white (m)
-        # (the short slopes at the ends are cut to a wedge by their hips: a bare corner above a ragged edge there does not look like
-        # wind at all but like a scrap of torn paper.  They keep their snow, up to the ridge tiles all round)
-        ends = face in (2, 3) and k not in ('xuanshan', 'yingshan') and uh < 24.0
-        if self.shelter > 0.4 and not ends:
-            # (behind the building the snow drifted in under the upper eave; the wind that blew against its front kept a gutter clear there)
-            edge = run - self.shelter * (rg.uniform(0.08, 0.3) if lee > 0 else rg.uniform(0.25, 0.6)) + wave(0.09 * self.shelter, 5.0, 26.0) + steps(0.05 * small, 0.8, 4.0)
-            strip = rg.uniform(0.15, 0.4) * small
-        elif ends:
-            edge, whole = np.full(len(U), run + 9.0), True
-        elif q < (0.88 if lee > 0.3 else 0.08) + 0.5 * (1 - cosy) or run < 1.2:
-            # whole to the ridge: that is how it lies on every slope turned away from the wind.  (When most of the others were scoured too,
-            # one saw the same comb of bare rolls under each ridge of the palace)
-            edge, whole = np.full(len(U), run + 9.0), True
-        elif q < 0.93:
-            edge = run * (1 - rg.uniform(0.04, 0.11)) + wave(min(0.045 * run, 0.45), 6.0, 45.0) + steps(0.08 * small, 0.6, 2.6) + steps(0.009 * run, 3.0, 11.0)
-        else:                                                       # scoured from a broad band under the ridge
-            edge = run * (1 - rg.uniform(0.12, 0.24) * (0.4 + 0.6 * cosy)) + wave(min(0.06 * run, 0.7), 6.0, 50.0) + steps(0.1 * small, 0.6, 3.0) + steps(0.014 * run, 2.5, 12.0)
+        q = rg.integers(1, 2 ** 31, 8)
+        pl = dict(U=U, chan=chan, run=run, uh=uh, small=small, q=q,
+                  depth=(rg.uniform(0.05, 0.075) + 0.022 * max(lee, 0.0)) * small,
+                  thinned=float(np.clip(rg.uniform(0.14, 0.32) - 0.12 * lee, 0.1, 0.45)),            # the share of the slope, down from the ridge, over which it grows thin
+                  worn=(rg.uniform(0.0, 0.055) + 0.025 * max(-lee, 0.0)) * small,                       # and how far it has sunk below the rolls' crests up there
+                  warm=None, gone=[])
         if own.random() < 0.2 and 1.5 < run < 9.0 and self.shelter <= 0.4 and self.sc < 0.7:
             # a room with a fire in it (never a gate or a great hall): over that room, and no farther along the roof, little is left but in the channels
-            uc, wd = own.uniform(-0.75, 0.75) * uh, own.uniform(2.0, 5.0)
-            dip = np.clip((np.abs(U - uc) + wave(0.35, 1.5, 6.0) - wd) / 1.6, 0.0, 1.0)
-            low = run * own.uniform(0.25, 0.6) + steps(0.16 * small, 0.6, 2.4)
-            edge, whole = np.where(dip < 1.0, np.minimum(np.minimum(edge, run), low + (run - low) * dip * dip * (3 - 2 * dip) + 9.0 * (dip >= 1.0)), edge), False
-        # At the eave most of the layer ends a hand behind the round tile ends, cut off steep, and the ends stand out in a row below it; what
-        # reached farther has dropped.  Only for some metres at a time does it still curl over them.  (Hanging over them all along, in soft
-        # scallops, it was the hem of a cloth laid on the house.)
-        # (nor broken off from step to step all along: that was torn cardboard.  Nearly half of an eave carries its rounded lip)
-        lo = np.clip(0.1 * small + wave(0.04 * small, 2.5, 13.0) + steps(0.016 * small, 0.5, 2.8), 0.03 * small, 0.3 * small)
-        lo = np.where(wave(1.0, 7.0, 30.0) > (0.05 if lee > 0 else 0.22), 0.0, lo)
-        # and here and there a slab has gone, over the warm rooms above all: broad, broken off straight across, with the rows bare below it
-        # (none on the short slopes at the ends: one bare scrap beside the corner shone there like a splinter of brass)
-        for _ in range(rg.poisson(0.0 if ends else uh / (13.0 if lee > 0 else 22.0)) if run > 1.5 else 0):
-            wd, uc, up_ = rg.uniform(0.35, 1.7) * small, rg.uniform(-uh, uh), min(rg.uniform(0.25, 1.15) * small, 0.3 * run)
-            inside = np.abs(U - uc + wave(0.05, 0.4, 1.2)) < wd
-            # (broken off in an uneven bow, higher in the middle than at its ends: ruled straight across it looked sawn out)
-            q_ = np.clip((U - uc) / wd, -1, 1)
-            line = up_ * (1.0 - 0.3 * np.abs(q_) ** 2.5 + 0.18 * q_ * rg.choice([-1, 1])) + wave(0.13 * up_, 0.7, 3.2) + steps(0.02 * small, 0.3, 0.9)
-            lo = np.where(inside, np.maximum(lo, np.maximum(line, 0.12 * up_)), lo)
-        slid, rests = np.zeros(len(U), bool), []
-        if run > 3.4 and not ends and self.shelter <= 0.4 and k != 'skirt':
-            # On the long slopes of the halls the glaze lets go of it by the ton: the layer tears across the slope, along a line of long bows, and all
-            # that lay below runs off between two rows of tiles.  Straight flanks with a step or two in them, a slab's thickness of snow standing over
-            # the bare gold, and at the eave the blocks that did not go over.  (A bow drawn from eave to eave cut the rows aslant: that was a saw.)
-            # No two halls alike: a chute a few rows wide and far up the slope, a bay, or a long low strip along the eave; many a slope has none.
-            big = np.random.default_rng(int(abs(self.A * 77.0 + self.z0 * 311.0 + face * 1931.0 + sx * 5.3 + sy * 1.7)) % (2 ** 31))
-            wv = lambda am, l0, l1: am * sum(np.sin(U * q + big.uniform(0, 6.28)) for q in big.uniform(2 * math.pi / l1, 2 * math.pi / l0, 3)) / 2.0  # noqa: E731
-            for j in range(int(big.choice([0, 1, 1, 2, 2, 3])) + int(uh / 27.0)):
-                form = big.random()
-                if form < 0.36:
-                    wd, up_ = big.uniform(1.35, 2.3), run * big.uniform(0.26, 0.6)
-                    up_ = min(up_, 2.5 * wd)                         # (narrower and taller, with the thick edge of the snow on either side, it was the mark of a claw)
-                elif form < 0.74:
-                    wd, up_ = big.uniform(1.7, 4.4) * (1.2 if uh > 22 else 1.0), run * big.uniform(0.13, 0.4)
-                else:
-                    wd, up_ = min(big.uniform(4.5, 10.0), 0.4 * uh), min(run * big.uniform(0.05, 0.12), 1.15)
-                uc = big.uniform(-0.88, 0.88) * uh
-                if abs(uc) < wd + 3.5:                               # (not beside the name board in the middle, on hall after hall)
-                    uc = math.copysign(min(wd + 3.5 + big.uniform(0.0, 0.4) * uh, 0.9 * uh), uc)
-                q_ = (U - uc) / wd
-                at_ = np.cumsum(big.uniform(0.9, 3.6, int(2 * uh / 0.9) + 3)) - uh - 4.0                # where one bow of the tear meets the next
-                i_ = np.clip(np.searchsorted(at_, U), 1, len(at_) - 1)
-                s_ = 2 * (U - at_[i_ - 1]) / (at_[i_] - at_[i_ - 1]) - 1
-                bow, off = big.uniform(0.05, 0.2, len(at_))[i_], big.normal(0, 0.07, len(at_))[i_]
-                line = up_ * (1.0 - 0.14 * np.clip(q_, -1, 1) ** 2 + 0.12 * q_ * big.choice([-1, 1])) + (bow * (1 - s_ * s_) + off * (1 - s_ ** 4)) * min(1.0, up_) + wv(0.05 * min(up_, 3.0), 2.0, 7.0)
-                rim = (wd - np.abs(U - uc)) / self.pitch                                                # rows in from the flank
-                for z_ in (-1, 1):                                  # the flank steps in by a row or two on the way up
-                    here = (U - uc) * z_ > 0
-                    line = np.where(here & (rim < big.uniform(0.6, 1.6)), line * big.uniform(0.3, 0.6), np.where(here & (rim < big.uniform(1.8, 4.0)), line * big.uniform(0.68, 0.94), line))
-                hit = (np.abs(q_) < 1.0) & (line > lo + 0.1)
-                lo, slid = np.where(hit, line, lo), slid | hit
-                if up_ > 0.5 and hit.any():
-                    for _ in range(int(big.integers(1, 4 + int(wd)))):                                  # what caught on the tile ends: (u, how far up, half its width, half its length, height)
-                        rests.append((uc + big.uniform(-0.85, 0.85) * wd, big.uniform(0.02, 0.3), big.uniform(0.25, 1.1) * min(1.0, wd), big.uniform(0.18, 0.42), big.uniform(0.09, 0.2)))
-                    for _ in range(int(big.integers(0, 3 + int(wd * 0.7)))):                            # and a block or two that stuck on the way
-                        rests.append((uc + big.uniform(-0.8, 0.8) * wd, big.uniform(0.15, 0.85) * up_, big.uniform(0.1, 0.35), big.uniform(0.1, 0.3), big.uniform(0.05, 0.13)))
-        for _ in range(rg.poisson(self.slides * 2 * uh) if self.slides else 0):              # (from somewhere up the slope, now and then from the ridge)
-            wd, uc = rg.uniform(0.2, 1.0) ** 1.4, rg.uniform(-uh, uh)
-            lo = np.where(np.abs(U - uc + wave(0.05, 0.4, 1.2)) < wd, np.maximum(lo, rg.uniform(0.3, 1.15) * run + steps(0.05, 0.25, 0.8)), lo)
+            pl['warm'] = (own.uniform(-0.75, 0.75) * uh, own.uniform(2.0, 5.0), run * own.uniform(0.25, 0.6))
+        for _ in range(rg.poisson(self.slides * 2 * uh) if self.slides else 0):              # (a coping: from somewhere up the slope, now and then from the ridge)
+            pl['gone'].append((rg.uniform(-uh, uh), rg.uniform(0.2, 1.0) ** 1.4, rg.uniform(0.3, 1.15) * run))
+        # At the eave it wanders: here it has drawn back a hand or two behind the row of round tile ends, there it hangs over them in a sagging lip, and
+        # every roll and channel ends a finger farther or sooner than the next.  (Cut off all along at one line, or broken from step to step, it was icing.)
+        s = 0.62 * _shoals(q[3], U / 4.4, 0.0) + 0.38 * _shoals(q[4], U / 1.25, 0.0)
+        lo = np.interp(s - 0.04 * lee, [0.18, 0.36, 0.52, 0.68, 0.84], [0.42, 0.17, 0.05, -0.05, -0.15]) + np.where(chan, -0.025, 0.02) + rg.normal(0, 0.016, len(U))
+        lo = np.clip(lo * small, -0.17 * small, 0.3 * run)
         # the hips: the snow runs in under the ridge tiles there
         if face in (0, 1):
             th = np.full(len(U), run)
@@ -512,141 +444,67 @@ class Roof:
                 th = np.minimum(th, np.where((np.abs(U) <= self.xg) if k == 'xieshan' else False, run, (self.A - np.abs(U)) / (self.A - self.R) * B))
         else:
             th = np.minimum(run, B - np.abs(U))
-        th = np.maximum(th, 0.0)
-        left = []                                                   # what the wind left of the layer above that edge: loaves across a few rolls (u, d, half their size each way)
-        if not whole and self.shelter <= 0.4:
-            open_ = float(np.median(np.clip(th - edge, 0, None)))
-            for _ in range(rg.poisson(0.035 * uh * open_)):
-                i = int(rg.integers(0, len(U)))
-                if th[i] - edge[i] > 0.7:
-                    left.append((U[i], edge[i] + rg.uniform(0.25, 1.0) * (th[i] - edge[i]), rg.uniform(0.25, 1.3) * small, rg.uniform(0.2, 0.75) * small))
-        # (no tears across the slab: from any distance a tear a hand wide, crossing rolls and channels by turns, is a string of black beads)
-        return dict(U=U, lo=np.minimum(lo, th), th=th, edge=edge, whole=whole, strip=strip, soft=soft, depth=depth, slid=slid, chan=kk % 2 != 0, ph=rg.uniform(0, 6.28, 3), left=left, rests=rests,
-                    way=rg.uniform(0, 6.28, (len(U), 2)), uh=uh, run=run)
+        pl['th'] = np.maximum(th, 0.0)
+        pl['lo'] = np.minimum(lo, pl['th'])
+        return pl
+
+    def _deep(self, pl, U, D):
+        """The depth of the snow over the crests of the rolls (m), D metres up the slope: at most a hand and a half on the lower part, where it has settled
+        and drowns the rows of tiles; less and less toward the ridge, where the wind had it; and all over in broad shoals, wider than they are high.
+        Less than nothing where the crests stand bare, and where even the channels are empty."""
+        run, sm, q, u = pl['run'], pl['small'], pl['q'], pl['thinned']
+        t = np.clip(D / max(run, 0.3), 0.0, 1.0)
+        big, mid = _shoals(q[0], U / 6.5, D / 2.8), _shoals(q[1], U / 2.0, D / 1.3)
+        roll = _shoals(q[2], U / self.pitch * 0.77, D / 2.6)                                   # (from one roll to the next)
+        dp = pl['depth'] * np.interp(t, [0.0, 0.09, 0.32, 1 - u, 1 - 0.4 * u, 1.0], [0.9, 1.5, 1.35, 0.85, 0.4, 0.1]) * np.exp(2.3 * (big - 0.5) + 0.7 * (mid - 0.5))
+        soft = lambda x: np.clip(x, 0.0, 1.0) ** 2 * (3 - 2 * np.clip(x, 0.0, 1.0))  # noqa: E731
+        up = soft((t - 1 + u * (0.35 + 1.3 * big)) / (0.9 * u))
+        dp = dp + sm * (0.022 * (roll - 0.5) * (0.4 + up)) - pl['worn'] * up
+        if self.shelter > 0.4:                                      # under the upper eave there is none to speak of
+            dp = dp - 0.17 * sm * soft((D - run + self.shelter * (0.25 + 0.9 * big)) / (0.45 * self.shelter))
+        if pl['warm']:
+            uc, wd, low = pl['warm']
+            f = soft((wd - np.abs(U - uc)) / 1.6 + mid - 0.5) * soft((D - low) / 1.2 + 0.5 + mid - 0.5)
+            dp = dp * (1 - f) - 0.02 * sm * f
+        for uc, wd, top in pl['gone']:
+            dp = dp - 0.25 * soft((wd - np.abs(U - uc)) / 0.16 + 1.2 * (mid - 0.5)) * soft((top - D) / 0.14 + 0.8 * (roll - 0.5))
+        return dp
 
     def _slab(self, mb, M, face, pl):
-        """The layer itself, a slab with thickness.  All its rows run along the slope at the same place on neighbouring rolls and
-        channels (rows that ended each where its own snow did made needles of the triangles between them); how much lies there is
-        in their height alone."""
-        r, B, small = self.rr, self.B, min(1.0, self.sc * 1.5)
-        U, lo, th, edge, w, run, chan = pl['U'], pl['lo'], pl['th'], pl['edge'], pl['soft'], pl['run'], pl['chan']
-        up = np.minimum(edge, th)
-        gone = up - lo < 0.22 * small
-        k = np.clip((up - lo) / 1.1, 0.0, 1.0)[:, None]
-        b_off, fall = np.array([0.0, 0.006, 0.035, 0.13, 0.38]), np.array([1.6, 1.0, 0.6, 0.25, 0.0])
-        hb = np.where((lo > 0)[:, None], np.array([0.0, 0.84, 0.97, 1.0, 1.0]), 1.0)
-        ni = max(2, int(run / 0.75))
-        if self.lod:                                                # (the edges' profile in three points, the field in long steps)
-            b_off, fall, hb, ni = b_off[[0, 1, 4]], fall[[0, 2, 4]], hb[:, [0, 1, 4]], max(1, int(run / 1.8))
-        a, b_ = lo[:, None] + b_off[-1] * k, np.maximum(np.minimum(edge - fall[0] * w, th)[:, None], lo[:, None] + b_off[-1] * k)
-        rows = [lo[:, None] + b_off * k, a + (b_ - a) * np.linspace(0, 1, ni + 2)[1:-1]]
-        if pl['whole']:
-            rows.append(th[:, None])
-        else:
-            far = np.minimum(th, edge + pl['strip'])[:, None]
-            first = np.minimum((edge + 0.12 * small)[:, None], far)
-            nb = max(1, int(float((far - first).max()) / (2.0 if self.lod else 0.4)))
-            rows += [edge[:, None] - fall * w, first + (far - first) * np.linspace(0, 1, nb + 1)]
-        D = np.clip(np.concatenate(rows, 1), lo[:, None], np.maximum(th, lo)[:, None])                   # metres up the slope
+        """The layer itself.  All its rows run along the slope at the same place on neighbouring rolls and channels; what lies there is in their height."""
+        r, B, run = self.rr, self.B, pl['run']
+        U, lo, th, chan = pl['U'], pl['lo'], pl['th'], pl['chan'][:, None]
+        k = np.clip((th - lo) / 1.1, 0.0, 1.0)[:, None]
+        b_off, hb = np.array([0.0, 0.012, 0.05, 0.13, 0.32]), np.array([0.0, 0.42, 0.79, 1.0, 1.0])          # (its rounded front)
+        if self.lod:                                                # (seen from afar: the front in three points, the field in long steps)
+            b_off, hb = b_off[[0, 1, 4]], hb[[0, 1, 4]]
+        b_off = b_off * min(1.0, self.sc * 1.5)
+        a = lo[:, None] + b_off[-1] * k
+        D = np.concatenate([lo[:, None] + b_off * k, a + (th[:, None] - a) * np.linspace(0, 1, max(2, int(run / (1.8 if self.lod else 0.75))) + 2)[1:]], 1)
+        D = np.clip(D, lo[:, None], np.maximum(th, lo)[:, None])
         Um = np.repeat(U[:, None], D.shape[1], 1)
-        wob = self._wob(pl, Um, D)
-        dp = pl['depth']
-        # (toward the ridge there is less of it and the rolls stand out; on the lower half the slope it has settled into a swell or two)
-        thin = np.clip(D / max(run, 1.0), 0.0, 1.0)
-        thick = 1.55 * r + dp * (1 + wob) * (1.16 - 0.6 * thin ** 2) + np.where(chan, -0.24, 0.24)[:, None] * r * np.exp(-dp / 0.09) * (0.7 + 1.5 * thin ** 2)
-        h = np.interp((edge[:, None] - D) / w, [0.0, 0.25, 0.6, 1.0, 1.6], [0.0, 0.42, 0.72, 0.91, 1.0])
-        if not pl['whole']:
-            # what the channels hold beyond the edge: never quite as high as the rolls beside them, here and there almost nothing
-            ph = pl['way']
-            hold = 0.72 + 0.3 * np.sin(1.3 * D + ph[:, :1]) * np.sin(0.47 * D + ph[:, 1:]) - 0.3 * np.clip((D - edge[:, None]) / max(run, 1.0), 0, 1)
-            end = np.clip((edge + pl['strip'] - D.T).T / 0.15, 0.0, 1.0) if pl['strip'] < 90 else 1.0
-            hold = np.where(chan[:, None], np.clip((hold + 0.3) * r / thick, 0.0, 1.0) * end, 0.0)
-            h = np.maximum(h, hold)
-            for uc, dc, wu, wd in pl['left']:
-                q = np.sqrt(((Um - uc) / wu) ** 2 + ((D - dc) / wd) ** 2) + 0.16 * np.sin(5.0 * Um / wu + 3.0 * D + uc)
-                h = np.maximum(h, np.where(D > edge[:, None], 0.86 * np.clip((1.12 - q) / 0.3, 0.0, 1.0) ** 0.6, 0.0))
-        # (where a slab has gone its neighbour stands with a proud, square edge, and thicker for a metre: the layer had begun to creep down to it)
-        thick = thick + np.where(pl['slid'], 0.42 * (dp + r), 0.0)[:, None] * np.exp(-np.clip(D - lo[:, None], 0.0, None) / 0.65)
-        h[:, :hb.shape[1]] *= np.where(pl['slid'][:, None], np.interp(b_off, [0.0, 0.006, 0.035, 0.38], [0.0, 1.22, 1.34, 1.12])[None, :], hb)
-        h[gone & (pl['strip'] < 90)] = 0.0
-        P0, Pu, Pt, N = self.frame(face, Um, D / B)
-        Pp = P0 + N * (-0.3 * r + h * thick)[..., None]
-        # u in rib pitches (a roll's crest at every whole number) for the blanket's ribbing
-        uv = np.stack([Um / self.pitch, D], -1)
+        dp = self._deep(pl, Um, np.clip(D, 0.0, None))
+        # over a roll it lies as deep as that; between two it hangs lower, the more so the less there is
+        thick = 1.55 * r + dp - np.where(chan, 0.9 * r * np.exp(-np.clip(dp, 0.0, None) / 0.05), 0.0)
+        h = np.ones(D.shape)
+        h[:, :len(hb)] = hb
+        h[th - lo < 0.22 * pl['small']] = 0.0
+        h = h * np.maximum(thick, 0.0)
+        over = np.clip(-D, 0.0, None)[..., None]
+        P0, Pu, Pt, N = self.frame(face, Um, np.clip(D, 0.0, None) / B)
+        Pp = P0 + N * (h - 0.3 * r)[..., None] - Pt * over
+        Pp[..., 2] -= 2.6 * over[..., 0] ** 2 / max(self.sc, 0.3)
         nu, nv = D.shape
         i = np.arange(nu - 1)[:, None] * nv + np.arange(nv - 1)[None, :]
-        some = np.maximum(np.maximum(h[:-1, :-1], h[1:, :-1]), np.maximum(h[:-1, 1:], h[1:, 1:])) > 0.02
+        some = np.maximum(np.maximum(h[:-1, :-1], h[1:, :-1]), np.maximum(h[:-1, 1:], h[1:, 1:])) > 0.3 * r         # (what lies under the tiles is nothing)
         i = i[some & (np.maximum(D[:-1, 1:] - D[:-1, :-1], D[1:, 1:] - D[1:, :-1]) > 1e-4)]
         if not len(i):
             return
         F = np.stack([i, i + nv, i + nv + 1, i + 1], 1) if face not in (1, 2) else np.stack([i, i + 1, i + nv + 1, i + nv], 1)
         used, F = np.unique(F, return_inverse=True)
         F = F.reshape(-1, 4)
-        V = Pp.reshape(-1, 3)[used]
-        mb.add(V if M is None else xform(V, M), F, UV=uv.reshape(-1, 2)[used][F.ravel()], mat=S_BLANKET, smooth=True)
-
-    def _rests(self, mb, M, face, pl):
-        """The blocks of a slab that has run off which stayed behind: caught on the round tile ends, or stuck on the way down."""
-        ns, nr = 13, 4
-        a = np.linspace(0, 2 * math.pi, ns, endpoint=False)
-        g = np.concatenate([np.zeros((1, 2))] + [np.c_[np.cos(a), np.sin(a)] * q for q in (0.45, 0.8, 1.0)])
-        hgt = np.r_[1.0, np.repeat([0.97, 0.72, -0.2], ns)]
-        F = [(0, 1 + i, 1 + (i + 1) % ns) for i in range(ns)]
-        F += [(1 + j * ns + i, 1 + (j + 1) * ns + i, 1 + (j + 1) * ns + (i + 1) % ns, 1 + j * ns + (i + 1) % ns) for j in range(nr - 2) for i in range(ns)]
-        if face in (1, 2):
-            F = [f[::-1] for f in F]
-        for n_, (u, d, wu, wd, h) in enumerate(pl['rests']):
-            u = float(np.clip(u, -0.97 * pl['uh'] + wu, 0.97 * pl['uh'] - wu))
-            r_ = 1 + 0.16 * np.sin(np.r_[0.0, np.tile(a, nr - 1)] * 2 + 1.7 * n_) + 0.1 * np.sin(np.r_[0.0, np.tile(a, nr - 1)] * 5 + 2.9 * n_)
-            uu, dd = u + g[:, 0] * wu * r_, np.maximum(d + wd * 0.6 + g[:, 1] * wd * r_, -0.06)
-            P0, Pu, Pt, N = self.frame(face, uu, np.clip(dd, 0.0, None) / self.B)
-            V = P0 - Pt * np.clip(-dd, 0.0, None)[:, None] + N * (self.rr * 0.9 + h * hgt * (1 + 0.18 * np.sin(uu * 9.0 + n_) * np.sin(dd * 11.0)))[:, None]
-            uv = np.stack([uu / self.pitch, dd], -1)
-            mb.add(V if M is None else xform(V, M), F, UV=uv[np.fromiter((q for f in F for q in f), np.int64)], mat=S_BLANKET, smooth=True)
-
-    def _wob(self, pl, U, D):
-        """The blanket is a little deeper here and thinner there (a share of its depth)."""
-        ph = pl['ph']
-        # (gently: under a moon that only grazes the slope every swell of it throws a scalloped shadow)
-        return 0.1 * np.sin(U * 0.43 + ph[0]) * np.sin(D * 0.61 + ph[1]) + 0.045 * np.sin(U * 2.9 - D * 1.7 + ph[2]) + 0.1 * np.sin(U * 0.13 + D * 0.2 + ph[1])
-
-    def _lip(self, mb, M, face, pl):
-        """The edge of the snow at the eave, curling a hand's breadth over the round tile ends in a soft cornice wherever it
-        has not broken away."""
-        sc, uh = self.sc, pl['uh']
-        prof = np.array([(-0.34, 0.5), (-0.24, 0.93), (-0.1, 1.0), (0.0, 1.0), (0.07, 0.9), (0.115, 0.66), (0.128, 0.36), (0.105, 0.05),
-                         (0.03, -0.12), (-0.08, -0.05)])
-        if self.lod:
-            prof = prof[[0, 1, 4, 6, 8]]
-        po, pn = prof[:, 0] * sc, prof[:, 1]
-        npf = len(prof)
-        on = (pl['lo'] <= 0) & (np.abs(pl['U']) <= uh * 0.995)
-        on[0] = on[-1] = False
-        e = np.flatnonzero(np.diff(np.r_[0, on.astype(int), 0]))
-        ph = pl['ph']
-        for i0, i1 in zip(e[::2], e[1::2]):
-            u0, u1 = pl['U'][i0], pl['U'][i1 - 1]
-            if u1 - u0 < 0.25 * min(1.0, sc * 1.5):
-                continue
-            n = max(4, int((u1 - u0) / (0.7 if self.lod else 0.28)))
-            U = np.linspace(u0, u1, n)
-            P0, Pu, Pt, N = self.frame(face, U, np.zeros(n))
-            out = -Pt
-            # (as high as the blanket is there, so that the two run into each other without a seam)
-            k = self.rr * 1.25 + pl['depth'] * (1 + self._wob(pl, U, 0.0)) + 0.006 * sc * (1 + np.sin(U * 4.3 + ph[1]) + 0.6 * np.sin(U * 11.0 + ph[2]))
-            ko = 1 + (0.45 * np.sin(U * 2.3 + ph[1]) + 0.25 * np.sin(U * 0.7 + ph[2]))[:, None] * (prof[None, :, 0] > 0)
-            # (for a metre or three at a time it has slid out over the edge, and hangs)
-            slid = min(1.0, sc) * 0.2 * np.clip(np.sin(U * 0.83 + ph[0] * 3) + 0.6 * np.sin(U * 2.1 + ph[1] * 2) - 0.45, 0.0, 1.0)[:, None] * np.clip(prof[None, :, 0] / 0.115, 0.0, 1.0)
-            ring = P0[:, None, :] + out[:, None, :] * (po[None, :] * ko + slid)[..., None] + N[:, None, :] * (pn[None, :] * k[:, None])[..., None]
-            ring[..., 2] -= 0.55 * slid
-            V = ring.reshape(-1, 3)
-            i = (np.arange(n - 1)[:, None] * npf + np.arange(npf - 1)[None, :]).ravel()
-            F = [tuple(f) for f in (np.stack([i, i + npf, i + npf + 1, i + 1], 1) if face in (0, 3) else np.stack([i, i + 1, i + npf + 1, i + npf], 1)).tolist()]
-            for j, rev in ((0, face in (0, 3)), (n - 1, face not in (0, 3))):                 # end caps
-                cap = list(range(j * npf, j * npf + npf))
-                F.append(tuple(cap[::-1] if rev else cap))
-            uv = np.stack([np.repeat(U, npf) / self.pitch, np.tile(-po, n)], -1)
-            mb.add(xform(V, M) if M is not None else V, F, UV=uv[np.fromiter((q for f in F for q in f), np.int64)], mat=S_BLANKET, smooth=True)
+        V, uv = Pp.reshape(-1, 3)[used], np.stack([Um / self.pitch, D], -1).reshape(-1, 2)[used]      # (u in pitches: a crest at every whole number)
+        mb.add(V if M is None else xform(V, M), F, UV=uv[F.ravel()], mat=S_BLANKET, smooth=True, dep=np.clip(dp / max(pl['small'], 0.3), -0.2, 1.0).ravel()[used])
 
     def _icicles(self, mb, M):
         """A sparse fringe of icicles under the south eaves of the larger roofs: snow from earlier

@@ -50,6 +50,10 @@ if piece == 'aoshan':
 if piece == 'arch':
     from fc import caifang
     caifang.stand('Paifang', 0.0, -628.0, 0.0, C)
+    if 'way' in kw:                           # way=1: with the lane swept through it, and the men who look after its lamps
+        from fc import ming, people
+        ming.raised_way(C, dy=-752.8, flat=True)
+        people.lamp_men(C, C, y=-628.0, z=0.0)
 if piece == 'caifang':                        # the festival archway of the avenue
     from fc import caifang
     caifang.build('Racks_arch', [(0.0, -628.0, 0.0)], C, C, [(-11.2, -4.35, 6.4), (-4.35, 4.35, 8.7), (4.35, 11.2, 6.4)])
@@ -444,14 +448,12 @@ if piece == 'roof':                           # a roof on its own, its eave at z
                    skirt_t=0.4 if k_ == 'skirt' else None)
     r_.shelter = float(kw.get('shelter', 0.0))
     r_.at(core.T(0, -628, 0))
+    r_.slides = float(kw.get('slides', 0.0))
     if 'seed' in kw:                                                # (another place, another way the snow lies)
-        for q_ in range(int(kw['seed']), int(kw['seed']) + 60):     # the first from there on whose south slope has been scoured, unless any=1
-            r_.spot = (float(q_), 0.0)
-            pl_ = r_._lie(0)
-            bare_ = float(np.median(pl_['run'] - pl_['edge']))
-            if 'any' in kw or 1.2 < bare_ < 0.4 * pl_['run']:
-                break
-        print('ROOF seed', q_, 'bare for', round(bare_, 2), 'm of', round(pl_['run'], 2))
+        r_.spot = (float(kw['seed']), 0.0)
+    pl_ = r_._lie(0)
+    dd_ = r_._deep(pl_, *np.meshgrid(pl_['U'], np.linspace(0, pl_['run'], 60)))
+    print('ROOF snow, m over the crests at the eave, half-way and at the ridge:', [round(float(v), 3) for v in dd_[[2, 30, 57]].mean(1)], 'crests bare:', round(float((dd_ < 0.01).mean()), 3))
     r_.build(rb, M=core.T(0, -628, 0))
     ro = rb.obj('T_roof', roof.roof_mats('y'), C)
     print('ROOF verts', rb.n, 'ridge', [round(v, 2) for v in ro.dimensions])

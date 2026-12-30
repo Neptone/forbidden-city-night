@@ -94,8 +94,9 @@ class MB:
         self.V, self.L, self.S, self.UV, self.M, self.SM, self.C = [], [], [], [], [], [], []
         self.n = 0
         self.has_col = False
+        self.dep = {}                                 # (which part: a number for each of its points) stored as the attribute 'dep', 1 for all others
 
-    def add(self, V, F, UV=None, mat=0, smooth=False, col=None, M=None, uvscale=1.0):
+    def add(self, V, F, UV=None, mat=0, smooth=False, col=None, M=None, uvscale=1.0, dep=None):
         V = np.asarray(V, dtype=np.float32).reshape(-1, 3)
         if M is not None:
             V = xform(V, M)
@@ -111,6 +112,9 @@ class MB:
             UV = uv_box(V, loops, sizes) * uvscale
         UV = np.asarray(UV, dtype=np.float32).reshape(-1, 2)
         assert len(UV) == len(loops), (len(UV), len(loops))
+        if dep is not None:
+            assert len(dep) == len(V), (len(dep), len(V))
+            self.dep[len(self.V)] = np.asarray(dep, np.float32)
         self.V.append(V)
         self.L.append(loops + self.n)
         self.S.append(sizes)
@@ -139,6 +143,8 @@ class MB:
         if M is not None:
             V = xform(V, M)
         L = np.concatenate(other.L) + self.n
+        if other.dep:
+            self.dep[len(self.V)] = other.depths()
         self.V.append(V)
         self.L.append(L)
         self.S.append(np.concatenate(other.S))
@@ -155,6 +161,9 @@ class MB:
 
     def empty(self):
         return self.n == 0
+
+    def depths(self):
+        return np.concatenate([self.dep.get(i, np.ones(len(V), np.float32)) for i, V in enumerate(self.V)])
 
     def mesh(self, name):
         V = np.concatenate(self.V)
@@ -184,6 +193,8 @@ class MB:
             # (a byte a channel: as floats, the colours of the whole palace took well over a gigabyte)
             ca = me.color_attributes.new('Col', 'BYTE_COLOR' if c.min() >= 0.0 and c.max() <= 1.0 else 'FLOAT_COLOR', 'CORNER')
             ca.data.foreach_set('color', c.ravel())
+        if self.dep:
+            me.attributes.new('dep', 'FLOAT', 'POINT').data.foreach_set('value', self.depths())
         me.update(calc_edges=True)
         return me
 

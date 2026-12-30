@@ -99,7 +99,13 @@ def world(strength=1.0, az=MOON_AZ, el=MOON_EL, hor=(0.050, 0.062, 0.090), zen=(
     g = b.math('POWER', b.maprange(el, 0.0, 0.6, 0.0, 1.0), 0.7)
     sky = b.mixc(g, hor, zen)
     # moonlit haze lying on the horizon (matches the fogged far city), fading out over ~15 degrees
-    sky = b.mixc(1.0, sky, b.maprange(zc, 0.0, 0.26, hor_band, 1.0, 'SMOOTHSTEP'), 'MULTIPLY')
+    hb = b.N.new('ShaderNodeValue')
+    hb['sky_band'] = True                 # (keyed per shot by shots.bake_sky)
+    hb.outputs[0].default_value = hor_band
+    sky = b.mixc(1.0, sky, b.maprange(zc, 0.0, 0.26, hb.outputs[0], 1.0, 'SMOOTHSTEP'), 'MULTIPLY')
+    # and palest a finger's breadth above it, where one looks through the most of the moonlit air: the far hills stand out against that
+    pale = b.math('MULTIPLY', b.maprange(zc, 0.002, 0.024, 0.0, 1.0, 'SMOOTHSTEP'), b.maprange(zc, 0.03, 0.2, 1.0, 0.0, 'SMOOTHSTEP'))
+    sky = b.mixc(1.0, sky, b.comb(b.mixf(pale, 1.0, 1.24), b.mixf(pale, 1.0, 1.21), b.mixf(pale, 1.0, 1.16)), 'MULTIPLY')
     # warm glow low on the horizon: the lantern-lit city reflected by haze
     gl = b.maprange(zc, 0.0, 0.12, 1.0, 0.0)
     sky = b.mixc(1.0, sky, b.comb(b.math('MULTIPLY', gl, glow[0]), b.math('MULTIPLY', gl, glow[1]), b.math('MULTIPLY', gl, glow[2])), 'ADD')

@@ -56,8 +56,8 @@ on record and what was staged.
     lantern processions, the night watch on its rounds. Their robes are cut from the flat Ming pattern
     and draped by cloth simulation (`fc/cloth.py`).
 - **Snow**
-  - A day's fresh fall. On every roof it lies in slabs with real thickness, scoured by the wind, slid and broken
-    differently on each one, with amber tile showing between.
+  - A day's fresh fall. On every roof it lies as a layer with real thickness: deep and smooth low on the slope, thin toward
+    the ridge, where the rows of tiles come through it, its edge hanging ragged over the eave, no two roofs alike.
   - Drifts, shovelled banks along the swept ways, snow on every step and ledge, loaded trees.
   - Boot prints and churned snow where people have walked, and worn ways from every door in the side courts to
     its gate. The ways across the great courts are drawn step by step: some 160 000 footsteps of single walkers in a

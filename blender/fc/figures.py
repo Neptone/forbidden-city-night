@@ -1166,11 +1166,21 @@ def immortal(v=0, back=0):
         hand(f, J['wr' + s], J['wr' + s] - J['el' + s], th, kind, 1.0 if s == 'L' else -1.0)
     _mark_of(f, J, what)
     c = np.array(M @ Vector((0.0, 0.0, 0.02)))
-    if v not in (2, 5):                                                              # 飄帶: over the arms, up behind the shoulders and out to either side
+    if v not in (2, 5):                                                              # 飄帶
         L, R = np.array(J['wrL'], float), np.array(J['wrR'], float)
-        side = lambda W, k: [W + (0.36 * k, 0.03, -0.86), W + (0.44 * k, 0.05, -0.6), W + (0.24 * k, 0.03, -0.3), W + (0.13 * k, 0.05, -0.02),
-                             np.array([c[0] + 0.5 * k, c[1] + 0.13, c[2] - 0.34]), np.array([c[0] + 0.56 * k, c[1] + 0.2, c[2] + 0.06])]
-        P = _bow(side(L, 1.0) + [np.array([c[0], c[1] + 0.24, c[2] + 0.53])] + side(R, -1.0)[::-1], 78)
+        # over the arms, up behind the shoulders and in a bow over the head; or down from the shoulders and off the arms; or blown up on one side only.
+        # (With the bow over every head they all seemed to raise their arms)
+        up = lambda W, k: [W + (0.36 * k, 0.03, -0.86), W + (0.44 * k, 0.05, -0.6), W + (0.24 * k, 0.03, -0.3), W + (0.13 * k, 0.05, -0.02),  # noqa: E731
+                           np.array([c[0] + 0.5 * k, c[1] + 0.13, c[2] - 0.34]), np.array([c[0] + 0.56 * k, c[1] + 0.2, c[2] + 0.06])]
+        down = lambda W, k: [W + (0.34 * k, 0.02, -0.94), W + (0.2 * k, 0.05, -0.62), W + (0.17 * k, 0.03, -0.28), W + (0.09 * k, 0.05, -0.02),  # noqa: E731
+                             np.array([c[0] + 0.3 * k, c[1] + 0.13, c[2] - 0.44]), np.array([c[0] + 0.17 * k, c[1] + 0.17, c[2] - 0.3])]
+        if v in (1, 6):
+            Q = up(L, 1.0) + [np.array([c[0], c[1] + 0.24, c[2] + 0.53])] + up(R, -1.0)[::-1]
+        elif v in (3, 4):
+            Q = up(L, 1.0) + [np.array([c[0] + 0.3, c[1] + 0.2, c[2] + 0.27]), np.array([c[0] + 0.02, c[1] + 0.2, c[2] - 0.12])] + down(R, -1.0)[::-1]
+        else:
+            Q = down(L, 1.0) + [np.array([c[0], c[1] + 0.18, c[2] - 0.36])] + down(R, -1.0)[::-1]
+        P = _bow(Q, 78)
         sweep(f.mb, [(-0.058, 0.0), (0.058, 0.0), (0.058, 0.006), (-0.058, 0.006)], P, up=(0, 1, 0), mat=S_SASH, smooth=False)
     f.mark()
     if back:

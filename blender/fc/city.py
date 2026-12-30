@@ -549,7 +549,10 @@ def m_town_way(name):
     n, f = b.noise(pos, 0.07, 4, 0.6), b.noise(pos, 0.9, 4, 0.65)
     e = b.sep(b.attr('Col'))[0]
     w = b.maprange(b.math('ADD', e, b.math('ADD', b.math('MULTIPLY', b.math('SUBTRACT', n, 0.5), 1.0), b.math('MULTIPLY', b.math('SUBTRACT', f, 0.5), 0.8))), 0.3, 0.9, 0.0, 0.85, 'SMOOTHSTEP')
-    b.out(b.principled(base=b.mixc(w, mats.SNOW['col'], b.mixc(f, (0.17, 0.165, 0.165), (0.36, 0.36, 0.375))), rough=0.85))
+    # (where nobody has trodden, the street's own snow shows: with snow of its own the strip was a shade lighter than the ground, and ended in a ruled line)
+    from . import env
+    w = env.veil(b, b.math('MULTIPLY', w, b.maprange(e, 0.01, 0.2, 0.0, 1.0, 'SMOOTHSTEP')), smoke=False)
+    b.out(b.principled(base=b.mixc(f, (0.17, 0.165, 0.165), (0.36, 0.36, 0.375)), rough=0.85, alpha=w))
     return m
 
 

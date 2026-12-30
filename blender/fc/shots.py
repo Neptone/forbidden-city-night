@@ -76,14 +76,14 @@ SHOTS = [
 # three halls, and low in the west before dawn for the last view from 萬歲山.  How strong it is, is chosen for the picture: near the ground the lanterns
 # are the key and the moon fills; from the air a view is exposed for the snow.
 SKY = {                                               # local mean time
-    'S01_zhengyang_aerial': (91.3, 15.7, 2.3, 2.4, 0.28, 0.6, 0.0, 1.65, 8.5),  # 19:00; long shadows from the low moon, the town fading street by street into the frost
+    'S01_zhengyang_aerial': (91.3, 15.7, 2.3, 2.05, 0.28, 0.6, 0.0, 1.65, 8.5),  # 19:00; long shadows from the low moon, the town fading street by street into the frost
     'S02_qianbulang': (94.6, 19.4, 0.8, 1.7, 0.0, 0.85, 0.0, 1.5),            # 19:20; frost haze down the avenue, the gate at its end behind it
     'S03_chengtian': (98.7, 24.0, 0.85, 1.0, 0.0, 0.8, 0.0, 1.5),             # 19:45
     'S04_duanmen_aoshan': (103.1, 28.6, 0.51, 1.0, 0.0, 0.75, 0.0, 1.4),       # 20:10; the lantern mountain lights its square, and toward the camera the snow goes over to the moon
-    'S05_wumen_over': (108.7, 34.0, 0.75, 1.8, 0.0, 0.7, 0, 2.3, 7.0),    # 20:40; air enough that the inner court lies behind the gate's deck, not on it
+    'S05_wumen_over': (108.7, 34.0, 0.8, 1.55, 0.0, 0.7, 0, 1.85, 7.0),    # 20:40; air enough that the inner court lies behind the gate's deck, not on it
     'S06_huangji_plaza': (117.5, 40.9, 0.82, 1.3, -0.1, 0.75, 0.0, 1.7, 7.0),        # 21:20
     'S07_yulu_porch': (147.5, 54.7, 0.44, 1.0, -0.05, 0.9, 0.0, 1.5),           # 23:00, the moment of full moon
-    'S08_over_three_halls': (239.7, 41.8, 1.62, 1.95, -0.4, 0.5, 0.0, 2.7, 9.0),  # 03:00; crisp shadows between the halls, blue but not black
+    'S08_over_three_halls': (239.7, 41.8, 1.62, 1.65, -0.4, 0.5, 0.0, 2.7, 9.0),  # 03:00; crisp shadows between the halls, blue but not black
     'S09_qianqing': (249.5, 34.0, 0.8, 1.3, -0.05, 0.7, 0.0, 2.4, 7.0),    # 03:45
     'S10_garden': (257.9, 25.9, 0.85, 1.0, 0.0, 0.8, 0.0, 1.6),               # 04:30
     'S11_wansui_finale': (272.3, 9.0, 1.0, 2.4, 0.2, 0.7, 60.0, 4.5, 7.0),    # 06:00, the sun nine degrees under the horizon: the last of the low moon on the western slopes, the first of the day on the eastern ones
@@ -118,8 +118,13 @@ LAST_LIGHT = {'S11_wansui_finale': dict(moon_col=(0.9, 0.8, 0.66), dawn_sun=2.6)
 
 
 # how strongly the lantern mountain shines on the snow round it, shot by shot (x look 'wash').  In its own shot it is what lights the square, gold at its foot
-# and spent before it reaches us; as we fly on from it toward the 午門 it is behind the lens, and with as much of it the snow under us was sand
-WASH = {'S04_duanmen_aoshan': 2.0, 'S05_wumen_over': 0.65}
+# and spent before it reaches us (with twice as much the snow outshone the mountain, right up to the lens); as we fly on from it toward the 午門 it is behind
+# the lens, and with as much of it the snow under us was sand
+WASH = {'S04_duanmen_aoshan': 0.75, 'S05_wumen_over': 0.65}
+
+# how pale the air lies on the horizon (x look 'hor_band'), where one looks far out over the town: paler than the snow it covers, and the far ridge stands
+# against it.  (As dark as over our heads, it was a dirty band between the roofs and the hills)
+BAND = {'S01_zhengyang_aerial': 1.7, 'S05_wumen_over': 1.7, 'S08_over_three_halls': 2.6}
 
 
 def bake_sky():
@@ -133,6 +138,7 @@ def bake_sky():
     domes = [n for n in sc.world.node_tree.nodes if n.get('sky_gain')]
     dawns = [n for n in sc.world.node_tree.nodes if n.get('dawn')]
     fills = [n for n in sc.world.node_tree.nodes if n.get('sky_fill')]
+    bands = [(n, n.outputs[0].default_value) for n in sc.world.node_tree.nodes if n.get('sky_band')]
     comp = sc.compositing_node_group
     fogs = [(n, tuple(n.inputs[6].default_value)) for n in comp.nodes if n.get('fog')] if comp else []
     firsts = [(n, tuple(n['dawn_fog'])) for n in comp.nodes if n.get('dawn_fog') is not None] if comp else []
@@ -181,8 +187,12 @@ def bake_sky():
         for nd, v in [(q, dome) for q in domes] + [(q, dawn) for q in dawns] + [(q, fill) for q in fills]:
             nd.outputs[0].default_value = v
             nd.outputs[0].keyframe_insert('default_value', frame=f)
+        pale = BAND.get(name, 1.0)
+        for nd, v in bands:
+            nd.outputs[0].default_value = v * pale
+            nd.outputs[0].keyframe_insert('default_value', frame=f)
         for nd, c in fogs:
-            nd.inputs[6].default_value = (*(v * dome for v in c[:3]), 1.0)
+            nd.inputs[6].default_value = (*(v * dome * pale for v in c[:3]), 1.0)
             nd.inputs[6].keyframe_insert('default_value', frame=f)
         for nd, c in firsts:
             nd.inputs[6].default_value = (*(v * dome * dawn for v in c), 1.0)
@@ -201,7 +211,7 @@ def bake_sky():
         sc.keyframe_insert('view_settings.exposure', frame=f)
     for k, s in hn.items():
         s.default_value = h0[k]
-    for nd, v in [(q, 1.0) for q in domes] + [(q, 0.0) for q in dawns] + [(q, 1.0) for q in fills]:
+    for nd, v in [(q, 1.0) for q in domes] + [(q, 0.0) for q in dawns] + [(q, 1.0) for q in fills] + bands:
         nd.outputs[0].default_value = v
     for nd, c in fogs:
         nd.inputs[6].default_value = c

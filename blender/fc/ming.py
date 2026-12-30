@@ -351,6 +351,9 @@ def footpaths():
     errands([(-16, 80), (16, 80), (-88, 34), (88, 34), (-60, 90), (60, 90), (-110, 92), (110, 92), (-30, 42), (30, 42), (-12, 48), (12, 48)], 14)      # before the 乾清門
     errands([(-24, -114), (24, -114), (-37, -90), (37, -90), (-28, -52), (28, -52), (-30, 14), (30, 14), (-10, 22), (10, 22)], 8, near=20.0)         # up on the terrace
     errands([(-9, -1204), (9, -1204), (-60, -1190), (60, -1190), (-22, -1161), (22, -1161), (-74, -1161), (74, -1161), (-150, -1198), (150, -1198), (-30, -1132), (30, -1132)], 16)   # before the 承天門
+    # on the raised walk before the 乾清宮 and its terrace, beside what has been swept: to the lamps on the rail, to the corners, back to the doors
+    errands([(-3.9, 108), (3.9, 109), (-4.4, 119), (4.3, 118), (-4.2, 126), (4.4, 126.5), (-3.6, 113), (3.7, 114)], 7, near=5.0, bow=0.05)
+    errands([(-27, 142.5), (27, 142.5), (-18, 144.8), (18, 144.6), (-3.2, 141.5), (3.1, 141.6), (-11, 141.8), (12, 142.0), (-29, 152), (29, 153)], 12, near=8.0, bow=0.08)
     # out by the 玄武門, over its bridge, through the 北上門 to the 萬歲門 and the hill; along the outer bank
     # (the 玄武門 is the household's own door: a broad beaten road over the bridge, that frays into tracks at either end)
     way([(-1.2, 491), (-2.0, 507), (-1.1, 530), (-1.6, 552), (-0.4, 564)], 2.3, 0.64, 0.25)
@@ -376,6 +379,29 @@ def footpaths():
     return out
 
 
+def raised_way(C, dy=0.0, flat=False):
+    """The raised walk from the 乾清門 to the 乾清宮, swept this evening for the lantern archway that stands on it: a lane down the middle, up the slope to the
+    terrace and along the front of the porch, and a trodden one where the men go who look after the lamps.  dy, flat: for a test on level ground."""
+    from . import courts
+    r = rng(612)
+    mb = MB()
+    courts.swept(mb, r, [(0.0, 105.8), (0.12, 116.0), (-0.1, 128.0), (0.1, 138.0), (0.0, 147.6)], 1.75, banks=(0.4, 0.2))
+    if not flat:
+        courts.swept(mb, r, [(-25.0, 146.7), (-9.0, 146.35), (9.0, 146.5), (25.0, 146.7)], 0.8, z=0.057, banks=(0.32, 0.13), much=0.85)
+    for sx in (-1, 1):
+        courts.swept(mb, r, [(sx * 2.5, 122.2), (sx * 3.6, 122.5), (sx * 5.2, 122.4)], 0.62, z=0.064, banks=None, much=0.6)
+    ob = mb.obj('Raised_way_swept', [mats.mat('snow_drift')] * courts.S_SWEPT + [mats.mat('swept_office')], C)
+    V = np.empty(3 * len(ob.data.vertices), np.float32)
+    ob.data.vertices.foreach_get('co', V)
+    V = V.reshape(-1, 3)
+    if not flat:                                            # (level to the foot of the slope, level again on the terrace)
+        V[:, 2] += np.interp(V[:, 1], (128.0, 140.0), (1.5, 2.9)) - 0.012
+    V[:, 1] += dy
+    ob.data.vertices.foreach_set('co', V.ravel())
+    ob.data.update()
+    return ob
+
+
 def build(root, H):
     """Everything above; the new halls and gates join H (so the festival hangs its lanterns there)."""
     C = coll('Ming', root)
@@ -386,4 +412,5 @@ def build(root, H):
     guard_huts(C)
     from . import caifang                            # 七層牌坊燈, the seven-row lantern stand before the 乾清宮
     caifang.stand('Paifang', 0.0, 124.8, 1.5, coll('Festival_arch', C))
+    raised_way(coll('Festival_arch', C))
     return C
