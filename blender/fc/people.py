@@ -1182,9 +1182,10 @@ def gate_ways():
         FOOTFALL.append(('line', sx * 14.0, -852.0, sx * 5.0, -842.0, 0.8, 0.4))
 
 
-def opening(C, L, Y, s1):
+def opening(C, L, Y, s1, s2):
     """正陽門, as the film opens: twos and threes making their way through the market and along the wide street with a lantern, up from the side
-    gates of the 甕城 to the great one, and the watch on the city's wall.  s1: the frames of the shot."""
+    gates of the 甕城 to the great one, and the watch on the city's wall.  s1: the frames of the shot, s2: of it and the next (for those whom the camera still sees
+    when it has come down to the avenue)."""
     from .site import WARD, WARD_GATE, CITY_WALL
     wd = {'x': WARD['X'] - 9.5, 'y': WARD_GATE}
     for k, (nm, x, y, hd, n_, sp_, lamp) in enumerate((
@@ -1193,15 +1194,16 @@ def opening(C, L, Y, s1):
             ('st1', 96.0, -1862.0, -math.pi / 2, 1, 0.95, 1), ('st2', 150.0, -1863.6, math.pi / 2, 2, 0.9, 1), ('st3', -92.0, -1862.6, math.pi / 2, 1, 0.9, 1), ('st4', -171.0, -1861.8, -math.pi / 2, 2, 0.95, 1),
             ('st5', 118.0, -1941.0, math.pi / 2, 1, 0.9, 1), ('st6', -104.0, -1941.8, -math.pi / 2, 1, 0.85, 1),
             # (late clerks on the avenue beyond, in the shadow of the gallery, each with his own small light on the snow)
-            ('av1', 24.0, -1774.0, 0.12, 1, 0.9, 1), ('av2', 17.5, -1716.0, math.pi, 2, 0.8, 1), ('av3', 28.5, -1655.0, 0.0, 1, 0.9, 1), ('av4', 21.0, -1571.0, 0.9, 1, 0.85, 1),
+            ('av1', 24.0, -1774.0, 0.12, 1, 0.9, 1), ('av2', 17.5, -1716.0, math.pi, 2, 0.8, 1), ('av3', 28.5, -1655.0, 0.0, 1, 0.9, 1), ('av4', 21.0, -1571.0, 0.35, 1, 0.85, 1),
             ('av5', -23.0, -1690.0, 0.0, 2, 0.85, 1), ('av6', 27.0, -1488.0, math.pi, 1, 0.9, 1),
             ('wd1', wd['x'], wd['y'], 1.02, 2, 0.8, 1), ('wd2', -wd['x'] + 9.0, wd['y'] + 5.0, -0.7, 1, 0.75, 1), ('wd3', 4.0, wd['y'] + 27.0, 0.12, 1, 0.7, 0))):
         q = (x, y, 0.0)
         sd = 210 + 7 * k
         bk = {'mk': (8.0, 14.0), 'st': (45.0, 70.0), 'av': (22.0, 34.0), 'wd': (2.0, 3.0) if nm == 'wd1' else (8.0, 10.0)}[nm[:2]]        # (their prints begin where they came round a corner, not under a house or a wall)
+        fr = s2 if nm[:2] == 'av' else s1
         if lamp:                                           # (the one with the lantern a pace and a half ahead)
-            procession(C, L, f'Lamp_{nm}', (x - 1.7 * math.sin(hd), y + 1.7 * math.cos(hd), 0.0), hd, 1, s1, speed=sp_, files=(0.0,), power=26.0, seed=sd, back=bk)
-        for i_, ob in enumerate(procession(C, L, f'Walk_{nm}', q, hd, n_, s1, speed=sp_, spacing=1.7, files=(-0.45, 0.5), seed=sd + 3, who='official', back=bk)):
+            procession(C, L, f'Lamp_{nm}', (x - 1.7 * math.sin(hd), y + 1.7 * math.cos(hd), 0.0), hd, 1, fr, speed=sp_, files=(0.0,), power=26.0, seed=sd, back=bk)
+        for i_, ob in enumerate(procession(C, L, f'Walk_{nm}', q, hd, n_, fr, speed=sp_, spacing=1.7, files=(-0.45, 0.5), seed=sd + 3, who='official', back=bk)):
             ob['pcol'] = (0.55, 0.62, 0.85, 0.5)[(i_ + k) % 4]                              # (townsfolk's blue and grey)
     for nm, x, hd in (('e', 74.0, -math.pi / 2), ('w', -81.0, math.pi / 2)):
         procession(C, L, f'Watch_wall_{nm}', (x, Y['zhengyang'] + 2.0, 0.0), hd, 2, s1, speed=0.9, spacing=2.2, files=(0.0,), z=CITY_WALL['H'], power=26.0, seed=171 + int(x) % 7)
@@ -1419,7 +1421,7 @@ def populate(root, Y):
             procession(C, L, f'Lamp_ao_{nm}', (x - lamp * math.sin(hd), y + lamp * math.cos(hd), 0.0), hd, 1, s4, speed=sp_, files=(0.0,), power=24.0, seed=sd)
         procession(C, L, f'Walk_ao_{nm}', (x, y, 0.0), hd, n_, s4, speed=sp_, spacing=1.9, files=files, seed=sd + 10, who='official')
     # beside the 御路 (the axial way itself is the emperor's), on its west side
-    opening(C, L, Y, (1, F['S01'][1]))
+    opening(C, L, Y, (1, F['S01'][1]), (1, F['S03'][0]))
     procession(C, L, 'Bearers_qianbu', (-7.3, Y['daming'] + 127, 0.0), 0.0, 9, (1, F['S03'][0]), speed=1.0, spacing=3.4, files=(-1.2, 1.2),
                power=22.0, seed=7, drill=True, poles=(2, 5, 6, 0, 7, 6, 5))          # (a seed that leaves nobody cut in half by the edge of the shot's last frame)
     # (two of rank at their head, in red)

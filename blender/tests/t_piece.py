@@ -203,7 +203,7 @@ if piece == 'front':                          # the city's front gate with its ç
     g_ = core.MB(); core.boxz(g_, -900, -2400, -0.3, 900, -1600, 0.0); g_.obj('ground', [mats.mat('ground')], C)
     if 'men' in kw:                           # men=1: the people of the opening shot, as at frame=
         from fc import people
-        people.opening(core.coll('People', C), C, site.Y, (1, 397))
+        people.opening(core.coll('People', C), C, site.Y, (1, 397), (1, 745))
 if piece == 'huabiao':
     dressing.objects('Hb', 'huabiao', [(0.0, -628.0, 0.0)], 0.0, C)
 if piece == 'stones':                         # the garden's lake stones on their bases
