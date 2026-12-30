@@ -472,6 +472,15 @@ class Roof:
 
     def _slab(self, mb, M, face, pl):
         """The layer itself.  All its rows run along the slope at the same place on neighbouring rolls and channels; what lies there is in their height."""
+        if self.kind == 'xieshan' and face in (0, 1) and 'part' not in pl:
+            # Between the gables the slope goes on to the main ridge, beside them only up to the hip.  They are laid by themselves, a little one over the other:
+            # in one piece, the last row of the long ones and the first of the short ones were joined aslant, and stood up like a step a hand high
+            au, e = np.abs(pl['U']), pl['U'][1] - pl['U'][0] if len(pl['U']) < 4 else pl['U'][2] - pl['U'][1]
+            hip = np.clip((self.A - au) / (self.A - self.R) * self.B, 0.0, self.tb * self.B)
+            for on, th in ((au <= self.xg + self.gov - 0.02, np.full(len(au), pl['run'])), (pl['U'] >= self.xg - 1.1 * e, hip), (pl['U'] <= 1.1 * e - self.xg, hip)):
+                if on.sum() > 1:
+                    self._slab(mb, M, face, dict(pl, part=True, U=pl['U'][on], chan=pl['chan'][on], th=th[on], lo=np.minimum(pl['lo'], th)[on]))
+            return
         r, B, run = self.rr, self.B, pl['run']
         U, lo, th, chan = pl['U'], pl['lo'], pl['th'], pl['chan'][:, None]
         k = np.clip((th - lo) / 1.1, 0.0, 1.0)[:, None]
