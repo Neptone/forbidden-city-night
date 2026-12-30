@@ -8,7 +8,7 @@ import os
 import numpy as np
 
 import bpy
-from keyframes import part, read_exr, read_layers, write_exr
+from keyframes import filler, part, read_exr, read_layers, write_exr
 
 OVER = 40                                   # rows that two strips share (what the denoiser does near an edge it cannot see beyond is thrown away)
 LAST = {}                                   # the whole frame that was joined last for the parts beside it
@@ -120,15 +120,41 @@ def skyline(q):
     c[sky, :3] *= np.where(r[sky] < 0, 0.0, 1.0 - np.clip(r[sky], 0.0, 1.0))[:, None]
 
 
-def joined(folder, f, n, W, H):
+def _beside(folder, f, n):
+    """The nearest whole frame whose strips are there."""
+    near = [k for k in (int(os.path.basename(p)[4:8]) for p in glob.glob(os.path.join(folder, 'raw_*_0.exr'))) if not part(folder, k) and there(folder, k, n)]
+    return min(near, key=lambda k: (abs(k - f), k), default=None)
+
+
+def together(folder, fs, n, W):
+    """The frames fs in lists of those that are graded in one go: the patches beside one whole frame (parts that only fill a hole), if they lie well
+    apart.  A 4K picture takes its ten seconds, however little of it is wanted."""
+    out, open_, m = [], {}, 0.02 * W
+    for f in fs:
+        k = _beside(folder, f, n) if filler(folder, f) else None
+        if k is None:
+            out.append([f])
+            continue
+        a = part(folder, f)[0]
+        for g in open_.setdefault(k, []):
+            if all(a[0] > b[2] + m or b[0] > a[2] + m or a[1] > b[3] + m or b[1] > a[3] + m for b in (part(folder, h)[0] for h in g)):
+                g.append(f)
+                break
+        else:
+            open_[k].append([f])
+            out.append(open_[k][-1])
+    return out
+
+
+def joined(folder, f, n, W, H, on=None):
     """The passes of a whole frame that the grade reads.  Where two strips meet, the denoised picture goes over from the one to the other.
-    Round a part of a frame lies what the nearest whole one shows there: the glow of its lamps reaches into the part too."""
+    Round a part of a frame lies what the nearest whole one shows there: the glow of its lamps reaches into the part too.  on: such a frame,
+    with another part laid into it already."""
     box, n0 = part(folder, f) or (None, n)
-    around = {}
-    if box:
-        near = [k for k in (int(os.path.basename(p)[4:8]) for p in glob.glob(os.path.join(folder, 'raw_*_0.exr'))) if not part(folder, k) and there(folder, k, n)]
-        if near:
-            k = min(near, key=lambda k: abs(k - f))
+    around = on or {}
+    if box and not on:
+        k = _beside(folder, f, n)
+        if k is not None:
             if k not in LAST:
                 LAST.clear()
                 LAST[k] = joined(folder, k, n, W, H)
@@ -143,14 +169,19 @@ def joined(folder, f, n, W, H):
                 m, y = OVER // 2, cut - R[0][2]                # (y: its row in what is joined here)
                 t = np.linspace(0, 1, 2 * m + 2, dtype=np.float32)[1:-1, None, None]
                 x[y - m:y + m] = p[ps][cut - m - a:cut + m - a] * (1 - t) + q[ps][cut - m - a1:cut + m - a1] * t
-        if ps in around:
-            y = around[ps].copy()
-            y[box[1]:box[3], box[0]:box[2]] = x
-            x = y
-        out[ps] = x if ps in around else whole(x, W, H, box)
+        out[ps] = x
     if 'haze' in out:
-        evened(out, read_exr(os.path.join(folder, f'z_{f:04d}.exr')))
+        z = read_exr(os.path.join(folder, f'z_{f:04d}.exr'))
+        evened(out, z[box[1]:box[3], box[0]:box[2]] if box else z)
         skyline(out)
+    if box:
+        for ps, x in out.items():
+            if ps in around:
+                y = around[ps] if on else around[ps].copy()
+                y[box[1]:box[3], box[0]:box[2]] = x
+                out[ps] = y
+            else:
+                out[ps] = whole(x, W, H, box)
     return out
 
 
@@ -280,8 +311,11 @@ def open_grade(path, W, H, fit):
 
 
 def grade(g, folder, f, n, path):
-    """Join frame f's strips and write the graded picture to `path` (in the format of the scene's image settings)."""
-    lay = joined(folder, f, n, g.render.resolution_x, g.render.resolution_y)
+    """Join frame f's strips and write the graded picture to `path` (in the format of the scene's image settings).  f may be a list that
+    together() made: patches laid into one picture."""
+    lay = None
+    for q in ([f] if isinstance(f, int) else f):
+        lay, f = joined(folder, q, n, g.render.resolution_x, g.render.resolution_y, lay), q
     H, W = lay['Combined'].shape[:2]
     buf = np.empty((H, W, 4), np.float32)
     for nd in g.compositing_node_group.nodes:

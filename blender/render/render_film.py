@@ -42,8 +42,10 @@ import os
 import glob
 import json
 import argparse
+import shutil
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
@@ -358,27 +360,44 @@ def patched(a, e, lo, hi):
         return False
 
 
+THIN = {}               # how near everything is in the frames rendered so far, every fourth pixel: to read a 4K frame takes longer than to look it over
+
+
+def thinned(a, f):
+    from keyframes import nearness
+    t = os.path.getmtime(os.path.join(a.out, f'z_{f:04d}.exr'))
+    if THIN.get(f, (None,))[0] != t:
+        w = nearness(a.out, f)
+        THIN[f] = t, (w[::4, ::4].copy() if w.shape[1] > 2000 else w)
+    return THIN[f][1]
+
+
 def patches_to_do(a, e, lo, hi, clean):
     """[(frame, part of the picture, strips)]: what the camera sees between two key frames and neither they nor the ones beyond them show, nor what has been
     rendered between them by now.  For every pair at most one, where the hole is largest.  clean: the pairs that have none (any more)."""
-    from keyframes import filler, lost, nearness
+    from keyframes import filler, lost
     every = keyed(a, range(e['first'], e['first'] + e['n']))
     with open(os.path.join(a.out, 'camera.json')) as fh:
-        cams, out, have = {int(k): v for k, v in json.load(fh).items()}, [], {}
+        cams, out = {int(k): v for k, v in json.load(fh).items()}, []
     W, H = (int(v) for v in a.res.lower().split('x'))
-    for i, (p, q) in enumerate(zip(every, every[1:])):
-        if (p, q) in clean or p < lo or q > hi or not 2 < q - p <= a.keys:
-            continue
+
+    def look(i, p, q):
+        """What has been rendered of the frames between the i-th key frame p and the next, q; and (share of the picture that is missing, where, frame) at its most."""
         parts = [f for f in range(p + 1, q) if strips.part(a.out, f) and os.path.exists(os.path.join(a.out, f'z_{f:04d}.exr'))]
         ks = every[max(i - 1, 0):i + 3] + parts
-        have = {f: have[f] if f in have else nearness(a.out, f) for f in ks}
         most = (HOLE, None, None)
         # (a frame has room for one patch only: beside it, then)
         free = [f for f in range(p + 1, q) if f not in parts]
         for f in sorted({min(free, key=lambda g: abs(g - f)) for f in range(p + 1, q, max(1, (q - p) // 8))} if free else ()):
-            hs = lost([(have[k], cams[k]) for k in ks], cams[f], W, H)
+            hs = lost([(thinned(a, k), cams[k]) for k in ks], cams[f], W, H)
             if sum(h for h, _ in hs) > most[0]:
                 most = (sum(h for h, _ in hs), f, hs)
+        return parts, most
+
+    gaps = [(i, p, q) for i, (p, q) in enumerate(zip(every, every[1:])) if (p, q) not in clean and p >= lo and q <= hi and 2 < q - p <= a.keys]
+    with ThreadPoolExecutor(os.cpu_count() or 1) as pool:
+        found = list(pool.map(lambda g: look(*g), gaps))
+    for (i, p, q), (parts, most) in zip(gaps, found):
         if most[1] is None or len([f for f in parts if filler(a.out, f)]) >= ROUNDS:
             clean.add((p, q))
             continue
@@ -519,17 +538,25 @@ def grade(a, e, ext):
     todo = to_grade(a, e, ext)
     if not todo:
         return
-    g = strips.open_grade(scene_file(a, e, '_grade'), *(int(v) for v in a.res.lower().split('x')), env.fit)
+    W, H = (int(v) for v in a.res.lower().split('x'))
+    g = strips.open_grade(scene_file(a, e, '_grade'), W, H, env.fit)
     picture_format(g, a)
-    for f in todo:
+    for fs in strips.together(a.out, todo, a.strips, W):
         t1 = time.time()
-        p = os.path.join(os.path.abspath(a.out), f'f_{f:04d}.{ext}')
-        tmp = os.path.join(os.path.abspath(a.out), f'graded_{f:04d}.{ext}')
-        strips.grade(g, a.out, f, a.strips, tmp)
+        p, *others = (os.path.join(os.path.abspath(a.out), f'f_{f:04d}.{ext}') for f in fs)
+        tmp = os.path.join(os.path.abspath(a.out), f'graded_{fs[0]:04d}.{ext}')
+        strips.grade(g, a.out, fs, a.strips, tmp)
+        for q in others:                                # (one picture for all the patches in it)
+            if os.path.exists(q):
+                os.remove(q)
+            try:
+                os.link(tmp, q)
+            except OSError:
+                shutil.copyfile(tmp, q)
         os.replace(tmp, p)
-        if not a.keep_raw:
+        for f in fs if not a.keep_raw else ():
             strips.drop(a.out, f, a.strips)
-        print(f'[render] graded {f} {time.time() - t1:.1f}s', flush=True)
+        print(f'[render] graded {" ".join(str(f) for f in fs)} {time.time() - t1:.1f}s', flush=True)
 
 
 def main():

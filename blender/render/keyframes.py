@@ -254,7 +254,8 @@ def unseen(wa, ca, wb, cb):
 def lost(keys, cm, W, H, slit=4):
     """Where a camera cm between key frames sees what none of them shows, keys = [(nearness, camera), ...]: a near roof hid the ground in the one, and by
     the next that ground has left the picture.  [(share of the picture, (x0, y0, x1, y1))], the largest place first.  Counted in squares of 8 pixels (at 4K);
-    a place that no square of slit x slit of these fits into is filled from round about, and nobody sees it."""
+    a place that no square of slit x slit of these fits into is filled from round about, and nobody sees it.  (Of a large picture every fourth pixel is
+    looked at; the nearness may come thinned like that already.)"""
     cell = max(1, round(8 * W / 3840))
     NY, NX = -(-H // cell), -(-W // cell)
     C, there = camera(cm, W), np.zeros(NY * NX, bool)
@@ -268,7 +269,7 @@ def lost(keys, cm, W, H, slit=4):
 
     seen = []
     for w, c in keys:
-        w, c = w[::n, ::n], camera(c, W)
+        w, c = w[::n, ::n] if w.shape[1] == W else w, camera(c, W)
         on = w < 999                                        # (what was rendered)
         x, y, s = project(c, C, u, v, np.where(on, w, np.float32(0)), None, W, H)
         ahead = on & (s > 0.02)
