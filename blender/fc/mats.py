@@ -855,9 +855,16 @@ def m_snow_drift(name):
     m = new_mat(name)
     b = NB(m.node_tree)
     c, rough, sm = _fresh(b, (0.3, 0.3, 0.3), 0.6, up=(-0.2, 0.25), scale=0.06, trample=True)
+    # (on the town's ground it is clean only where it lies deep, and runs out as grey as what is trodden round it (m_ground): white to its very
+    # edge, it lay along the foot of the city wall like torn paper)
+    lies = b.sep(b.coord('UV'))
+    c = b.mixc(b.math('MULTIPLY', lies[1], b.maprange(lies[0], 0.03, 0.42, 0.35, 0.06, 'SMOOTHSTEP')), c, (0.36, 0.37, 0.39))
     cw, cn = _sparkle(b, sm)
     kw = {} if cn is None else {'Coat Normal': cn}
-    b.out(b.principled(base=c, rough=rough, normal=_snow_normal(b, sm, None, trample=True), coat=cw, coat_rough=GLINT, **kw))
+    # (and it rises out of level snow little by little: a slope that began at once caught the low moon all along its edge, and lay there like a kerb)
+    turn = b.maprange(lies[0], 0.0, 0.34, 0.0, 1.0, 'SMOOTHSTEP')
+    lie = b.vmath('NORMALIZE', b.vmath('ADD', b.vmath('MULTIPLY', b.geom('Normal'), b.comb(turn, turn, turn)), b.comb(0.0, 0.0, b.math('SUBTRACT', 1.0, turn))))
+    b.out(b.principled(base=c, rough=rough, normal=_snow_normal(b, sm, None, trample=True, base=lie), coat=cw, coat_rough=GLINT, **kw))
     return m
 
 

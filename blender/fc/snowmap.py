@@ -616,7 +616,7 @@ def drifts(H, G, B, rise=1.4, reach=8, depth=0.75, seed=5):
     if os.environ.get('FC_DRIFT_DEBUG'):
         np.save(os.environ['FC_DRIFT_DEBUG'], np.stack([H, G, B]).astype(np.float32))
     F_ = drift_field(H, G, B, rise, reach, depth, seed)
-    return _drift_mesh(F_['Z'], F_['act'], F_['hgt'], F_['xs'], F_['ys'], t_)
+    return _drift_mesh(F_['Z'], F_['act'], F_['hgt'], F_['xs'], F_['ys'], t_, F_['Hg'])
 
 
 def _flights(Hn):
@@ -661,6 +661,14 @@ def drift_field(H, G, B, rise=1.4, reach=8, depth=0.75, seed=5):
     steps = _flights(Hn)
     ok &= ~steps
     soft *= np.clip(1.0 - 2.2 * blur(steps.astype(np.float32), 1.0), 0, 1)
+    # nor on anything small that stands above the ground: the map sees the tops of low boughs, of garden stones and their bases as well as the ground, and
+    # where a wall was near, sheets of drift hung there in the air
+    jj, ii = np.nonzero(ok & (Hn > 0.5))
+    same = np.zeros(len(jj), np.int16)
+    for dj in range(-4, 5):
+        for di in range(-4, 5):
+            same += np.abs(Hn[np.clip(jj + dj, 0, h_ - 1), np.clip(ii + di, 0, w_ - 1)] - Hn[jj, ii]) < 0.3
+    ok[jj, ii] = same >= 24                            # (six square metres of it within a few steps)
     r = np.random.default_rng(seed)
     var = blur(r.random(H.shape).astype(np.float32), 3.0)
     var = (var - var.min()) / max(float(var.max() - var.min()), 1e-6)
@@ -768,7 +776,15 @@ def _refine(V, F, pick):
     return np.vstack([V1, ep, fp]).astype(np.float32), np.vstack([F[~pick], new])
 
 
-def _drift_mesh(Z, act, hgt, xs, ys, t_):
+def _paved(x, y):
+    """Is the ground at these points the pavement of the courts and of the way to them (site: Ground_palace, Ground_south)?  All else is the town's own
+    ground, whose snow has gone grey under its feet."""
+    ax, ay = np.abs(x), np.abs(y)
+    return (((ax < 376.5) & (ay < 480.5)) | ((ax < 63.0) & (y > -578.5) & (y < 0)) | ((ax < 60.0) & (y > -1090.0) & (y < -578.0))
+            | ((ax < 232.0) & (y > -1227.0) & (y < -1110.0)) | ((ax < 52.0) & (y > -1826.0) & (y < -1227.0)))
+
+
+def _drift_mesh(Z, act, hgt, xs, ys, t_, Hg):
     from .core import MB
     from . import mats
     C = bpy.data.collections.get('Ground') or bpy.context.scene.collection
@@ -776,6 +792,10 @@ def _drift_mesh(Z, act, hgt, xs, ys, t_):
     # smooth shadows on it; elsewhere, seen only from the air, a 1 m mesh
     from .shots import low_path
     Z2, act2 = _coarsen(Z, act)
+    Gd = np.full(Z.shape, 1e3, np.float32)                  # the ground under it, also for the cells just beyond its edge
+    for dj, di in _NB9:
+        Gd = np.minimum(Gd, _shift(Hg, dj, di, 1e3))
+    Gd = np.where(Hg < 1e2, Hg, Gd)
     obs, nq = [], []
     for name, (V, F) in (('Snow_drifts', _quads(Z2, act2, xs[::2], ys[::2], lambda x: np.abs(x) >= NEAR_X - 1.0)),
                          ('Snow_drifts_near', _quads(Z, act, xs, ys, lambda x: np.abs(x) < NEAR_X))):
@@ -787,7 +807,9 @@ def _drift_mesh(Z, act, hgt, xs, ys, t_):
             V, F = _refine(V, F, np.min([((c - q) ** 2).sum(1) for q in L], 0) < CLOSE ** 2)
             nq.append(len(F))
         mb = MB()
-        mb.add(V, F, UV=np.zeros((F.size, 2), np.float32), mat=0, smooth=True)
+        # (how thick it lies, in metres, and whether on the town's ground: mats.m_snow_drift)
+        thick = np.clip(V[:, 2] - Gd[np.clip(((V[:, 1] - Y0) / RES).astype(int), 0, Z.shape[0] - 1), np.clip(((V[:, 0] - X0) / RES).astype(int), 0, Z.shape[1] - 1)], 0.0, 2.0)
+        mb.add(V, F, UV=np.c_[thick, ~_paved(V[:, 0], V[:, 1])].astype(np.float32)[F.ravel()], mat=0, smooth=True)
         ob = mb.obj(name, [mats.mat('snow_drift')], C)
         ob.shadow_terminator_geometry_offset = 1.0
         obs.append(ob)

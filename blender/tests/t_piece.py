@@ -204,6 +204,18 @@ if piece == 'front':                          # the city's front gate with its ç
     if 'men' in kw:                           # men=1: the people of the opening shot, as at frame=
         from fc import people
         people.opening(core.coll('People', C), C, site.Y, (1, 397), (1, 745))
+    if 'drift' in kw:                         # drift=x0,x1,y0,y1: the snow blown against the feet of the walls there
+        from fc import snowmap as sm
+        bpy.context.view_layer.update()
+        dg_ = bpy.context.evaluated_depsgraph_get()
+        x0, x1, y0, y1 = [float(v) for v in kw['drift'].split(',')]
+        H_ = np.full((int((sm.Y1 - sm.Y0) / sm.RES), int((sm.X1 - sm.X0) / sm.RES)), -50.0, np.float32)
+        for i in range(int((x0 - sm.X0) / sm.RES), int((x1 - sm.X0) / sm.RES)):
+            for j in range(int((y0 - sm.Y0) / sm.RES), int((y1 - sm.Y0) / sm.RES)):
+                hit = bpy.context.scene.ray_cast(dg_, (sm.X0 + (i + 0.5) * sm.RES, sm.Y0 + (j + 0.5) * sm.RES, 90.0), (0.0, 0.0, -1.0))
+                if hit[0]:
+                    H_[j, i] = hit[1][2]
+        sm.drifts(H_, np.ones_like(H_), np.zeros_like(H_))
 if piece == 'huabiao':
     dressing.objects('Hb', 'huabiao', [(0.0, -628.0, 0.0)], 0.0, C)
 if piece == 'stones':                         # the garden's lake stones on their bases

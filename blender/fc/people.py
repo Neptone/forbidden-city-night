@@ -983,7 +983,7 @@ def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, fi
                     continue
                 a_ = p0 + d * ts[k] + side * lat[k]
                 b_ = p0 + d * ts[k + 1] + side * lat[k + 1]
-                FOOTFALL.append(('line', float(a_[0]), float(a_[1]), float(b_[0]), float(b_[1]), 0.42, 0.38))
+                FOOTFALL.append(('line', float(a_[0]), float(a_[1]), float(b_[0]), float(b_[1]), 0.42, 0.2 if 3 <= n * len(files) <= 4 else 0.38))      # (the trails of a small party, one on the other, were a grey smear across the court)
                 WALKED.append(FOOTFALL[-1])
             # his own prints: an old line up to where he stands, and from there one wherever and whenever a
             # heel comes down - a foot lands `reach` ahead of the hips, left and right in turn
