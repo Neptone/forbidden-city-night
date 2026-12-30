@@ -31,6 +31,10 @@ mb.obj('ground', [mats.mat('pave')], C)
 if piece == 'aoshan':
     from fc import aoshan
     aoshan.build('Aoshan', 0, -628, C)
+    if 'paved' in kw:                         # paved=1: with the emperor's way that leads through it
+        from fc import site
+        site.paving(pv_ := core.MB(), -3.6, -760.0, 3.6, -500.0, 0.03, 0)
+        pv_.obj('T_way', [mats.mat('imperial_path')], C)
     if 'people' in kw:                        # with everybody who has come to see it
         from fc import people, site
         people.populate(C, site.Y)

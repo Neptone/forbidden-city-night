@@ -367,7 +367,9 @@ def m_market_slush(name):
     n, f = b.noise(pos, 0.42, 5, 0.65), b.noise(pos, 3.4, 4, 0.7)
     e = b.sep(b.attr('Col'))[0]
     k = b.math('ADD', e, b.math('ADD', b.math('MULTIPLY', b.math('SUBTRACT', n, 0.5), 1.1), b.math('MULTIPLY', b.math('SUBTRACT', f, 0.5), 0.6)))
-    w = b.maprange(k, 0.28, 0.62, 0.0, 1.0, 'SMOOTHSTEP')
+    w = b.math('MULTIPLY', b.maprange(k, 0.28, 0.62, 0.0, 1.0, 'SMOOTHSTEP'), b.maprange(e, 0.01, 0.13, 0.0, 1.0, 'SMOOTHSTEP'))      # (nothing at all where Col.r is 0: the sheet has no rim)
+    from . import env
+    w = env.veil(b, w, smoke=False)                  # (or the air before it is counted twice, over the whole of the sheet)
     col = b.mixc(f, (0.1, 0.084, 0.066), (0.33, 0.305, 0.275))
     col = b.mixc(b.maprange(n, 0.56, 0.7, 0.0, 0.7), col, (0.088, 0.072, 0.054))
     wet = b.maprange(b.noise(pos, 0.8, 4, 0.6), 0.5, 0.64, 0.0, 1.0)

@@ -1766,6 +1766,11 @@ def m_imperial_path(name):
     # noise alone they were washes of a brush)
     far = b.n('ShaderNodeCameraData').outputs['View Distance']
     grain = M_('SUBTRACT', b.mixf(b.maprange(far, 7.0, 22.0, 0.0, 1.0), b.noise(pos, 95.0, 2, 0.7), b.noise(pos, 17.0, 3, 0.75)), 0.5)
+    # (seen flat along the ground, one pixel of the picture takes in a stride of the way and more: what is finer than that is given there as its average,
+    # or the last of the snow and the skins of ice would be a dust of white dots)
+    flat = M_('DIVIDE', far, M_('MAXIMUM', M_('ABSOLUTE', b.vmath('DOT_PRODUCT', b.geom('True Normal'), b.geom('Incoming'), out=1)), 0.01))
+    wide = b.maprange(flat, 260.0, 1300.0, 0.0, 1.0, 'SMOOTHSTEP')
+    grain = M_('MULTIPLY', grain, M_('SUBTRACT', 1.0, wide))
     dish = b.maprange(ed, 0.03, 0.42, 0.0, 1.0, 'SMOOTHSTEP')            # every slab is worn hollow toward its middle
     # frost: thick along the joints and in the corners where nobody treads, worn through where they do
     bloom = b.noise(pos, 1.15, 7, 0.7)
@@ -1787,6 +1792,7 @@ def m_imperial_path(name):
     rag = b.noise(b.vmath('MULTIPLY', pos, (1.0, 0.7, 1.0)), 5.2, 5, 0.72)
     ice = M_('MULTIPLY', b.maprange(M_('ADD', M_('ADD', b.noise(b.vmath('MULTIPLY', pos, (1.0, 0.55, 1.0)), 1.1, 3, 0.55), M_('MULTIPLY', M_('SUBTRACT', rag, 0.5), 0.5)), M_('ADD', M_('MULTIPLY', M_('SUBTRACT', r3, 0.5), -0.2), M_('MULTIPLY', grain, 0.12))), 0.64, 0.68, 0.0, 1.0),
              b.maprange(ed, 0.03, 0.12, 0.0, 1.0))
+    ice = b.mixf(wide, ice, 0.16)
     c = b.mixc(M_('MULTIPLY', ice, 0.4), c, (0.15, 0.13, 0.094))
     rough = b.mixf(M_('MULTIPLY', ice, b.maprange(trod, 0.0, 1.0, 0.45, 0.9)), rough, b.maprange(b.noise(pos, 13.0, 3, 0.6), 0.36, 0.66, 0.24, 0.46))
     # (arrises knocked off here and there, most at the corners)
@@ -1826,6 +1832,8 @@ def m_imperial_path(name):
     # (no more than that: a clean white edging between the stone and the bank, and the bank's shadow behind it was a gutter full of water)
     fringe = b.maprange(M_('ADD', kx, M_('MULTIPLY', reach, 0.8)), 2.98, 3.14, 0.0, 0.9)
     snow = M_('MAXIMUM', M_('MAXIMUM', packed, film), fringe)
+    edge_ = b.maprange(M_('ADD', kx, M_('MULTIPLY', M_('SUBTRACT', b.noise(b.comb(M_('MULTIPLY', s[0], 0.35), M_('MULTIPLY', s[1], 0.42), 0.0), 1.0, 1, 0.5), 0.5), 0.8)), 2.6, 3.4, 0.05, 0.85, 'SMOOTHSTEP')
+    snow = b.mixf(wide, snow, edge_)
     c, rough, _ = _fresh(b, c, rough, up=(0.7, 0.9), scale=0.1, extra=snow, sheltered=False)
     # worn arrises, sunk or proud stones, each tipped a little and dished
     worn = M_('MULTIPLY', b.maprange(M_('SUBTRACT', line, 0.002), 0.0, 0.045, 0.0, 1.0, 'SMOOTHSTEP'), b.maprange(split, 0.0, 0.016, 0.45, 1.0))

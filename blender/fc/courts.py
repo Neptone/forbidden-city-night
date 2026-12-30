@@ -54,13 +54,22 @@ def _wave(r, t, a, *lengths):
     return a * sum(np.sin(t * 2 * math.pi / (l * r.uniform(0.8, 1.25)) + r.uniform(0, 6.3)) for l in lengths) / math.sqrt(len(lengths))
 
 
-def swept(mb, r, P, hw, z=0.05, banks=(0.55, 0.3)):
-    """A swept way along P, `hw` to either side, with the snow of it thrown up along its edges.  banks: how wide and how high (m), or None."""
+def _bent(P, n=3):
+    """The corners of a polyline cut off, and cut off again: the way of a cart."""
+    P = np.asarray(P, float)
+    for _ in range(n):
+        P = np.concatenate([P[:1], np.stack([0.75 * P[:-1] + 0.25 * P[1:], 0.25 * P[:-1] + 0.75 * P[1:]], 1).reshape(-1, 2), P[-1:]])
+    return P
+
+
+def swept(mb, r, P, hw, z=0.05, banks=(0.55, 0.3), much=1.0):
+    """A swept way along P, `hw` to either side, with the snow of it thrown up along its edges.  banks: how wide and how high (m), or None.
+    much: under 1, only trodden: the ground shows here and there."""
     Q, s, t = _line(P)
     k = len(Q)
     wl, wr = hw * (1 + _wave(r, t, 0.1, 3.1, 7.7, 1.9)), hw * (1 + _wave(r, t, 0.1, 2.7, 6.1, 1.7))
     off = (-1.35 * wl, -0.75 * wl, np.zeros(k), 0.75 * wr, 1.35 * wr)
-    lev = (0.0, 0.85, 1.0, 0.85, 0.0)
+    lev = (0.0, 0.85 * much, much, 0.85 * much, 0.0)
     V = np.concatenate([np.c_[Q + s * o[:, None], np.full(k, z)] for o in off])
     F = np.array([(j * k + i, j * k + i + 1, (j + 1) * k + i + 1, (j + 1) * k + i) for j in range(4) for i in range(k - 1)])
     c = np.zeros((5 * k, 4), np.float32)
@@ -249,7 +258,7 @@ def office_courts(mb, r, W, y0, y1, c, ym, yh, yr, hw, rooms, night, poles=False
     Returns nothing; the ways are its own, over and above those people have trodden."""
     tint = (0.5, 0.0, 0.0, 1.0)
     k0 = len(mb.V)
-    ways = []
+    ways, trails = [], []
     on_duty = night > 0.3
     # ── the axis: swept from gate to gate and on to the hall
     inside = r.random() < 0.55                               # a screen wall inside the front gate, and the way parts round it
@@ -278,9 +287,19 @@ def office_courts(mb, r, W, y0, y1, c, ym, yh, yr, hw, rooms, night, poles=False
     for (sx, x, w, a, b_, kind) in rooms:
         d = b_ - a
         if kind == 'open':                                   # a stack-yard
+            stacks = []
             for _ in range(int(r.integers(2, 6))):
                 L = r.uniform(2.6, 6.5)
-                woodpile(mb, r, x + r.uniform(-0.3, 0.3) * (w - 5), a + r.uniform(0.18, 0.72) * d, r.choice([0.0, math.pi / 2]) + r.normal(0, 0.06), L, H=r.uniform(1.0, 1.9))
+                stacks.append((x + r.uniform(-0.3, 0.3) * (w - 5), a + r.uniform(0.18, 0.72) * d))
+                woodpile(mb, r, *stacks[-1], r.choice([0.0, math.pi / 2]) + r.normal(0, 0.06), L, H=r.uniform(1.0, 1.9))
+            # the men who fetch from there have swept as far as they must, the rest they tread; and a cart has been in and out.  (Dice of their own)
+            o = np.random.default_rng(int(abs(x * 31.7 + a * 7.3 + w * 11.0)))
+            g, m = (sx * (c + 1.0), a + 0.34 * d), (x - sx * 0.1 * w, a + o.uniform(0.28, 0.42) * d)
+            ways.append(([g, (0.5 * (g[0] + m[0]), m[1] + o.uniform(-0.8, 0.8)), m], o.uniform(0.75, 1.1)))
+            for (px, py) in stacks:
+                trails.append((_bent([m, (0.5 * (m[0] + px) + o.uniform(-1.4, 1.4), 0.5 * (m[1] + py) + o.uniform(-1.0, 1.0)), (px + o.uniform(-0.8, 0.8), py - 1.5)], 2), o.uniform(0.32, 0.5), 0.66))
+            q, side_, _ = _line(_bent([g, (x - sx * 0.32 * w, m[1] + 1.4), (x + sx * o.uniform(0.0, 0.2) * w, a + o.uniform(0.46, 0.66) * d), (x + sx * o.uniform(0.2, 0.36) * w, a + o.uniform(0.2, 0.5) * d)]))
+            trails.extend([(q + side_ * e, 0.14, 0.78) for e in (-0.62, 0.62)])
             if d > 13:
                 shed(mb, r, x - 0.5 * w + 1.9, a + 0.46 * d, math.pi / 2, min(0.6 * d, r.uniform(6.0, 13.0)))
             if r.random() < 0.6:
@@ -333,6 +352,8 @@ def office_courts(mb, r, W, y0, y1, c, ym, yh, yr, hw, rooms, night, poles=False
     k0 = len(mb.V)
     for j, (P, hw_) in enumerate(ways):
         swept(mb, r, P, hw_, z=0.05 + 0.004 * (j % 7), banks=(r.uniform(0.5, 0.75), r.uniform(0.24, 0.42)) if hw_ > 0.9 else (0.42, 0.2))
+    for j, (P, hw_, much) in enumerate(trails):
+        swept(mb, r, P, hw_, z=0.03 + 0.003 * (j % 6), banks=None, much=much)
     for i in range(k0, len(mb.V)):
         if mb.C[i] is None:
             mb.C[i] = np.tile(np.asarray(tint, np.float32), (len(mb.L[i]), 1))

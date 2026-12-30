@@ -472,7 +472,7 @@ RELIEF = 34.0                 # so far from a camera that passes low over it (m)
 EYE = 7.0                     # low: no higher than this
 
 
-def m_snow_tread(name):
+def m_snow_trodden(name):
     """Snow trodden by many, near the camera.  Every print is there in the mesh, with its own shadow; the material only tells what is what:
     the loose snow pushed up between the prints is white, their floors are packed, greyer and a little blue, with a boot's dirt in them."""
     m = new_mat(name)
@@ -492,7 +492,7 @@ def m_snow_tread(name):
     return m
 
 
-mats.m_snow_tread = m_snow_tread
+mats.m_snow_trodden = m_snow_trodden
 
 
 def eyes_of_the_film(step=6):
@@ -608,7 +608,7 @@ def relief(H, G, B, eyes=None):
             me = bpy.data.meshes.new(f'Trodden_{bj // k}_{bi // k}')
             me.from_pydata(V, (), F)
             me.shade_smooth()
-            me.materials.append(mats.mat('snow_tread'))
+            me.materials.append(mats.mat('snow_trodden'))
             ca = me.color_attributes.new('Col', 'BYTE_COLOR', 'POINT')
             ca.data.foreach_set('color', col.astype(np.float32).ravel())
             ob = bpy.data.objects.new(me.name, me)

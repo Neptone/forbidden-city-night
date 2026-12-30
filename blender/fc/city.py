@@ -144,9 +144,10 @@ def m_lantern_city(name):
     b = NB(m.node_tree)
     v, c, _, _ = _lot(b, b.attr('wrnd', 'INSTANCER', 'Fac'))
     e = b.n('ShaderNodeEmission')
-    # brightness and colour vary (red silk, amber gauze); the Lantern Festival: most gates hang a pair out
-    b.link(b.mixc(b.math('GREATER_THAN', c[1], 0.72), (1.0, 0.24, 0.06), (1.0, 0.45, 0.14)), e.inputs['Color'])
-    b.link(b.math('MULTIPLY', b.math('GREATER_THAN', v, 0.34), b.maprange(c[0], 0, 1, 5.0, 15.0)), e.inputs['Strength'])
+    # brightness and colour vary (gauze and paper over a candle, here and there red silk); the Lantern Festival: most gates hang a pair out.
+    # (Three in four red, and as bright again, they were the rear lamps of parked cars)
+    b.link(b.mixc(b.math('GREATER_THAN', c[1], 0.8), b.mixc(c[1], (1.0, 0.44, 0.13), (1.0, 0.54, 0.22)), (1.0, 0.31, 0.08)), e.inputs['Color'])
+    b.link(b.math('MULTIPLY', b.math('GREATER_THAN', v, 0.34), b.maprange(c[0], 0, 1, 2.6, 8.0)), e.inputs['Strength'])
     b.out(e)
     m.cycles.emission_sampling = 'NONE'
     return m
@@ -230,7 +231,11 @@ def gate_lanterns(mb, cx, cy, rz, z=2.6, sep=1.3):
     num, k0 = GATE + _number() % 50, len(mb.UV)
     for sx in (-1, 1):
         # (a foot across.  Half as large again and red they were the tail-lights of a car from the air)
-        prof = [(0.0, z - 0.24), (0.11, z - 0.2), (0.155, z - 0.09), (0.155, z + 0.02), (0.11, z + 0.12), (0.0, z + 0.16)]
+        # (nor do two of them ever hang at one height; at one gate in five a single one is out)
+        if sx > 0 and num % 5 == 2:
+            continue
+        q, z1 = (1.0, z) if sx < 0 else (0.8 + 0.07 * (num % 4), z - 0.24 + 0.09 * (num % 6))
+        prof = [(0.0, z1 - 0.24 * q), (0.11 * q, z1 - 0.2 * q), (0.155 * q, z1 - 0.09 * q), (0.155 * q, z1 + 0.02 * q), (0.11 * q, z1 + 0.12 * q), (0.0, z1 + 0.16 * q)]
         from .core import lathe
         lathe(mb, prof, n=6, c=(sx * sep / 2, -0.6, 0.0), mat=S_LAN, M=M, smooth=False)
     for k in range(k0, len(mb.UV)):
