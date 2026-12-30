@@ -1314,15 +1314,17 @@ def tianyi(C):
         V = xform(np.array([(sx * hx, -hy, 0), (sx * hx, hy, 0), (sx * hx, hy, h), (sx * hx, -hy, h)], float), M)
         mb.add(V, [(0, 1, 2, 3) if sx > 0 else (3, 2, 1, 0)], UV=[(-hy, 0), (hy, 0), (hy, h), (-hy, h)] if sx > 0 else [(-hy, h), (hy, h), (hy, 0), (-hy, 0)], mat=BRICK)
     parts.gate_tunnel(mb, 0.0, arch[1], arch[2], hy, 0.0, h, BRICK, M=M)
-    # its stone foot, broken at the opening, and a stone sill
+    # its stone foot, broken at the opening, and a stone sill.  (It stands a finger proud of the passage as well: flush with its walls, the two
+    # faces lay in one plane and the foot of the jamb was black)
     for z0, z1, p in ((0.0, 0.16, 0.13), (0.16, 0.26, 0.08), (0.26, 0.6, 0.04), (0.6, 0.7, 0.08), (0.7, 0.82, 0.12)):
         for sx in (-1, 1):
-            a, b = sorted((sx * r, sx * (hx + p)))
+            a, b = sorted((sx * (r - 0.02), sx * (hx + p)))
             boxz(mb, a, -hy - p, z0, b, hy + p, z1, mat=STONE, M=M)
     boxz(mb, -r, -0.35, 0.0, r, 0.35, 0.07, mat=STONE, M=M)
     # a raised brick band round the arch, front and back
     t = np.linspace(0, math.pi, 21)
-    band = [(-r - 0.16, 0.82)] + [(-(r + 0.16) * math.cos(q), arch[2] + (r + 0.16) * math.sin(q)) for q in t] + [(r + 0.16, 0.82)]
+    rb_ = r + 0.105                                                         # (close to the edge of the opening: a hand's breadth away it left a dark joint)
+    band = [(-rb_, 0.82)] + [(-rb_ * math.cos(q), arch[2] + rb_ * math.sin(q)) for q in t] + [(rb_, 0.82)]
     for sy in (-1, 1):
         sweep(mb, [(-0.1, -0.03), (0.1, -0.03), (0.1, 0.03), (-0.1, 0.03)], np.array([(x, sy * (hy + 0.02), z) for x, z in band]), up=(0, 1, 0), mat=BRICK, caps=True, M=M)
     # the two leaves are thrown wide open, back against the north face of the gate.  (At a right angle to it one of them stood in the opening

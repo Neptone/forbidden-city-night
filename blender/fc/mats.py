@@ -1674,10 +1674,14 @@ def m_pave(name):
     # shade duller than the next.  It is what gives a court its measure from the air
     thin = M_('MULTIPLY', b.maprange(M_('ADD', b.noise(b.comb(M_('MULTIPLY', al, 2.6), M_('MULTIPLY', ac, 0.55), 5.0), 1.0, 4, 0.6), M_('MULTIPLY', M_('SUBTRACT', b.noise(pos, 0.35, 3, 0.6), 0.5), 0.3)), 0.47, 0.62, 0.0, 1.0, 'SMOOTHSTEP'),
               b.maprange(b._foot, 0.15, 0.4, 1.0, 0.0))
+    # (not beside the swept way on the axis: the shovelled bank runs out over the court there, and where its last snow ended the courses began in a
+    # line drawn with a ruler)
+    off = b.maprange(M_('ADD', M_('ABSOLUTE', s[0]), M_('MULTIPLY', M_('SUBTRACT', b.noise(pos, 0.22, 3, 0.6), 0.5), 5.0)), 7.6, 11.5, 0.0, 1.0, 'SMOOTHSTEP')
+    thin = M_('MULTIPLY', thin, off)
     seam = M_('MULTIPLY', M_('MAXIMUM', b.maprange(M_('SUBTRACT', ed, M_('MULTIPLY', M_('SUBTRACT', b.noise(pos, 3.0, 3, 0.6), 0.4), 0.05)), 0.0, 0.075, 1.0, 0.0, 'SMOOTHSTEP'), M_('MULTIPLY', r1, 0.3)), thin)
     # (and never the whole net of them: a stretch of joint here, a corner there, the rest drifted level)
     seam = M_('MULTIPLY', seam, b.maprange(M_('ADD', M_('MULTIPLY', b.noise(pos, 0.55, 3, 0.6), 0.5), M_('MULTIPLY', b.noise(pos, 2.1, 4, 0.68), 0.5)), 0.44, 0.6, 0.0, 1.0, 'SMOOTHSTEP'))
-    c, rough, sm = _fresh(b, c, rough, up=(0.7, 0.9), scale=0.06, trample=True, swept=_swept(b), dust=0.92, extra=b.maprange(worn, 0.55, 0.78, 1.0, 0.84, 'SMOOTHSTEP'), joint=seam, joint_dark=0.26)
+    c, rough, sm = _fresh(b, c, rough, up=(0.7, 0.9), scale=0.06, trample=True, swept=_swept(b), dust=0.92, extra=b.mixf(off, 1.0, b.maprange(worn, 0.55, 0.78, 1.0, 0.84, 'SMOOTHSTEP')), joint=seam, joint_dark=0.26)
     if sm is not None:
         sw = _swept(b)
         jn = b.math('MULTIPLY', jt, b.maprange(b.noise(pos, 0.75, 4, 0.66), 0.5, 0.68, 0.0, 0.55))              # (snow left packed in a stretch of joint here and there, not a white net over it all)
