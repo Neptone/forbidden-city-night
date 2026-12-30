@@ -56,6 +56,7 @@ if piece == 'arch':
         people.lamp_men(C, C, y=-628.0, z=0.0)
 if piece == 'caifang':                        # the festival archway of the avenue
     from fc import caifang
+    caifang.UP = float(kw.get('up', caifang.UP))
     caifang.build('Racks_arch', [(0.0, -628.0, 0.0)], C, C, [(-11.2, -4.35, 6.4), (-4.35, 4.35, 8.7), (4.35, 11.2, 6.4)])
 if piece == 'people':
     from fc import people
@@ -93,6 +94,10 @@ if piece == 'figures':                        # a line-up at close range: offici
             o = bpy.data.objects.new('l', lt); C.objects.link(o); o.parent = ob_; o.location = figures.lantern_pos(v_)
     if row_ == 'c':
         show_men(-2.0)
+    elif row_ == 't':                         # people of the town: who=0,1,...,9 the men, w0, w4 women, d0, d1, d2 a father with his child on his shoulders
+        for i_, nm_ in enumerate(kw.get('who', '1,3,5,6,8,w0,d0,d1,d2,9').split(',')):
+            ob_ = figures.father(int(nm_[1:])) if nm_[0] == 'd' else figures.townsman(int(nm_.lstrip('w')), nm_[0] == 'w')
+            show(ob_, -4.6 + i_ * 1.02, -629.0 - 0.25 * (i_ % 2), 0.35 * math.sin(i_ * 2.1) + float(kw.get('turn', 0)), 0.1 if nm_[0] == 'w' else (0.3, 0.6, 0.45, 0.8)[i_ % 4])
     elif row_ == 'a':
         for i_, nm_ in enumerate(kw.get('who', 'gong,cold,point,behind,talk,beard,old,gaze,ear,stout,cloaked,cloaked2').split(',')):
             show(figures.boy(int(nm_[3:] or 0)) if nm_.startswith('boy') else figures.official(nm_, i_ % 2), -5.4 + i_ * 0.98, -629.0 - 0.25 * (i_ % 2), 0.35 * math.sin(i_ * 2.1) + float(kw.get('turn', 0)), (0.1, 0.55, 0.85)[i_ % 3])
@@ -315,6 +320,14 @@ if piece == 'trees':
     for x, y in ((-3, -628), (5, -626)):
         lt = bpy.data.lights.new('l', 'POINT'); lt.energy = 250; lt.color = (1, 0.45, 0.2); lt.shadow_soft_size = 0.1
         o = bpy.data.objects.new('l', lt); C.objects.link(o); o.location = (x, y, 2.6)
+if piece == 'redwall':                        # the wall of the 承天門 with the lamps at its foot, in its own place (cam and tgt as in shot 3)
+    from fc import site, parts
+    mb_ = core.MB()
+    parts.gate_platform(mb_, 60, 20, 13.0, [(0, 6.5, 7.5), (-14, 5.5, 6.5), (14, 5.5, 6.5), (-27, 4.5, 5.5), (27, 4.5, 5.5)], 0, 1, 2, batter=0.39, M=site.T(0, site.Y['chengtian'], 0),
+                        mat_cap=3, door_at=0.2, mat_door=4, mat_base=5, mat_snow=6, mat_vault=7)
+    mb_.obj('T_wall', [mats.mat(q) for q in ('wall_red', 'brick_gray', 'pave', 'ridge_y', 'gate_door', 'marble', 'snow', 'brick_vault')], C)
+    site.wall_lamps(C)
+    g_ = core.MB(); core.boxz(g_, -300, -1400, -0.3, 300, -1000, 0.0); g_.obj('ground', [mats.mat('pave')], C)
 if piece == 'post':                           # a lamp post of the terrace, its dragon-headed arm
     dressing.lamp_posts('P_Santai', [(0.0, -628.0, 0.0)], float(kw.get('yaw', 1.57)), C, seed=74, scale=0.8)
 if piece == 'mast':
@@ -424,6 +437,40 @@ if piece == 'vault':                          # the platform of the 承天門 wi
     dressing.door_lanterns('Chengtian_door_lan', [(cx, y_ - 16.2, zc) for cx, zc in ((0, 10.75), (-14, 9.25), (14, 9.25), (-27, 7.75), (27, 7.75))], C, 0.95, 0.9, seed=49, power=0.6 * 108.0 * k_, gain=0.1 + 0.8 * k_)
     x_ = np.array([(-33.0, 0.55), (-20.4, 0.75), (-7.2, 1.0), (7.0, 0.75), (20.7, 0.9), (32.6, 0.45)])
     dressing.lamp_posts('Chengtian_door', [(x, y_ - 23.5, 0.0) for x in x_[:, 0]], 0.0, C, seed=41, scale=0.8, power=66.0 * x_[:, 1], gain=0.8 + 1.2 * x_[:, 1], pale=True)
+if piece == 'columns':                        # lacquered columns on their drums, lanterns between them, as on the porch of the great hall
+    for k_, x_ in enumerate((-6.4, -2.2, 2.2, 6.4)):
+        mb = core.MB()
+        core.cyl(mb, (3.1 * k_, 0.0, 0.0), 0.53, 7.6, n=48, mat=0, r2=0.5)
+        o_ = mb.obj('T_column_%d' % k_, [mats.mat('verm')], C)
+        o_.location = (x_ - 3.1 * k_, -628.0, 0.0)
+    dressing.hang('T_lan', [(0.0, -628.2, 3.6), (4.3, -628.2, 3.6), (-4.4, -628.2, 3.6)], C, kind='gongdeng', color='panel', scale=1.25, seed=5, power=float(kw.get('power', 60.0)))
+    core.boxz(mb := core.MB(), -14, -624.4, 0, 14, -624.0, 8.0); mb.obj('T_back', [mats.mat('verm')], C)
+if piece == 'eave':                           # where the snow ends under the eaves of the 乾清宮, in its own place: paving, columns and a slab for the roof (cam and tgt as in shot 9)
+    from fc import parts
+    e_ = core.MB()
+    core.boxz(e_, -32, 140, 2.0, 32, 178, 2.9)
+    e_.obj('deck', [mats.mat('pave')], C)
+    e_ = core.MB()
+    core.boxz(e_, -25, 146.1, 9.6, 25, 176, 10.4)
+    core.boxz(e_, -18.6, 152.5, 2.9, 18.6, 170, 9.6)
+    for x_ in np.cumsum([-22.8, 4.2, 4.8, 5.2, 5.4, 6.4, 5.4, 5.2, 4.8, 4.2]):
+        for y_ in (148.3, 173.7):
+            core.cyl(e_, (x_, y_, 2.9), 0.36, 6.7, 20)
+    for y_ in (154.0, 160.0, 166.0):
+        core.cyl(e_, (-22.8, y_, 2.9), 0.36, 6.7, 20)
+    e_.obj('hall', [mats.mat('verm')], C)
+    parts.railing('Rl', parts.offset_poly(np.array([(-32, 140), (32, 140), (32, 178), (-32, 178)], float), -0.3), 2.9, C, gaps=[(-5.8, 5.8, 100, 145)])
+if piece == 'stream':                         # the inner 金水河 with its bridges, in its own place (cam and tgt as at the end of shot 5)
+    from fc import site
+    site.jinshui_inner(C)
+    e_ = core.MB()
+    xs_, yc_, w_ = site._inner_river()
+    for x0_, x1_, ya_, yb_ in zip(xs_[:-1], xs_[1:], yc_[:-1], yc_[1:]):
+        for s_ in (1, -1):
+            q_ = [(x0_, ya_ + s_ * w_ / 2, 0.0), (x1_, yb_ + s_ * w_ / 2, 0.0), (x1_, yb_ + s_ * 90, 0.0), (x0_, ya_ + s_ * 90, 0.0)]
+            e_.add(q_, [(0, 1, 2, 3)[::s_]], mat=0)
+    e_.obj('T_banks', [mats.mat('pave')], C)
+    bpy.data.objects['ground'].hide_render = True
 if piece == 'porch':                          # the front of the 皇極殿 as shot 7 comes to rest on it: the hall alone on its deck, its lanterns, the posts and the guards
     from fc import site, people
     hh = site.huangji_dian(C)

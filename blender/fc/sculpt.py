@@ -140,7 +140,13 @@ class Clay:
             if (H == G).all():
                 break
             G = H
-        self.F = np.where(S & ~G, self.vox, self.F).astype(np.float32)
+        # (and well clear of nothing: a trace of what was taken away gathered snow, little balls of it in the air)
+        far, near = S & ~G, G.copy()
+        for A, n in ((far, 3), (near, 2)):
+            for _ in range(n):
+                for ax in range(3):
+                    A |= np.roll(A, 1, ax) | np.roll(A, -1, ax)
+        self.F = np.where(S & ~G, 4 * self.vox, np.where(far & ~near, np.maximum(self.F, 3 * self.vox), self.F)).astype(np.float32)
         return self
 
     def snow(self, t, eps=0.35):
@@ -637,7 +643,7 @@ def lions(name, material, x, y, C, z=0.0, scale=1.0):
 
 
 # ── lake stones
-def lake_stone_clay(seed=0, vox=0.03):
+def lake_stone_clay(seed=0, vox=0.022):
     """A lake stone (太湖石) stood on end: slender, furrowed, eaten through and through by the water; heavier above than below."""
     from .core import rng
     r = rng(640 + seed)
@@ -671,6 +677,15 @@ def lake_stone_clay(seed=0, vox=0.03):
     ph = r.uniform(0, 6.28, 4)
     K.carve(lambda x, y, z: 0.013 * np.sin(17 * x + 2.2 * np.sin(2.9 * z + ph[0]) + ph[1]) * np.sin(13 * y + 1.7 * np.sin(4.1 * z + ph[2]) + ph[3])
             + 0.01 * np.sin(31 * x + 9 * y + 2.0 * np.sin(9 * z)) * np.sin(23 * z + 7 * x), (-1.2, -0.75, -0.1), (1.2, 0.75, h + 0.4))
+    # its skin is all cups that the waves have ground out of it, side by side, with a sharp rim between one and the next
+    # (smooth from hole to hole it was blown up out of plastic)
+    a, b, c = _grain(r, 0.27, 1.7), _grain(r, 0.125, 1.5), _grain(r, 0.06, 1.2)
+
+    def skin(x, y, z):                                       # (the grain turned askew and bent, or its cells stand in rows)
+        w = 0.05 * np.sin(6.1 * z + 3.0 * x) + 0.04 * np.sin(9.7 * x - 7.3 * y)
+        p, q, s = 0.8 * x + 0.36 * y + 0.48 * z + w, -0.6 * x + 0.48 * y + 0.64 * z - 0.7 * w, -0.8 * y + 0.6 * z + 0.5 * w
+        return 0.045 * a(p, q, s) + 0.048 * np.clip(0.42 - np.abs(b(p, q, s)), 0.0, 0.42) / 0.42 - 0.02 + 0.01 * c(p, q, s)
+    K.carve(skin, (-1.2, -0.75, -0.1), (1.2, 0.75, h + 0.4))
     return K.whole()
 
 
@@ -772,6 +787,26 @@ def crag(name, x, y, C, **kw):
     return mb.obj(name, [mats.mat('crag_stone'), mats.mat('snow')], C)
 
 
+def _settled(V, Q, K, least=60):
+    """Of a layer of snow (points V, quads Q) only the pieces that lie on the solid K, and none smaller than a hand."""
+    Q = np.asarray(Q)
+    p = np.arange(len(V))
+    while True:
+        m, q = p[Q].min(1), p.copy()
+        for k in range(Q.shape[1]):
+            np.minimum.at(q, Q[:, k], m)
+        q = q[q]
+        if (q == p).all():
+            break
+        p = q
+    n, d = np.bincount(p, minlength=len(V)), np.full(len(V), 1e9)
+    np.minimum.at(d, p, K.at(V))
+    good = (n >= least) & (d < 0.3 * K.vox)
+    Q = Q[good[p[Q[:, 0]]]]
+    u, Q = np.unique(Q, return_inverse=True)
+    return V[u], Q.reshape(-1, 4)
+
+
 def lake_stones(name, P, yaw, C, seed=0, scale=1.0):
     """Lake stones on carved white marble bases at P (n, 3), the broad side to yaw; tonight's snow on their shoulders and round
     their feet."""
@@ -796,6 +831,7 @@ def lake_stones(name, P, yaw, C, seed=0, scale=1.0):
             mb.add(V + z, Q, mat=0, smooth=True, col=np.stack([cav, cav, cav, np.ones_like(cav)], -1).astype(np.float32)[Q.ravel()])
             if mats.SNOW['on']:
                 V, Q, _ = T.snow(0.13).skin()
+                V, Q = _settled(V, Q, T)
                 mb.add(V + z, Q, mat=2, smooth=True, col=(1.0, 1.0, 1.0, 1.0))
             return mb.obj(f'proto_lake_stone_{v}', [mats.mat('lake_stone'), mats.mat('marble'), mats.mat('snow')], proto_coll())
         return f

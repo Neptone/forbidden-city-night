@@ -384,20 +384,20 @@ def along(P, off, r, step=STEP, amp=0.1, home=False, back=False):
 NMARK = 6
 
 
-def _mark(k):
-    """What a boot that comes out of the snow leaves on swept stone: a sole of trodden snow a few millimetres thick, whole at the first
-    step (k = 0) and only a scrap or two of it by the sixth."""
-    name = f'P_mark_{k}'
+def _mark(k, v=0):
+    """What a boot that comes out of the snow leaves on swept stone: a sole of trodden snow a few millimetres thick, nearly whole at the first
+    step (k = 0) and only a scrap or two of it by the sixth.  v: two of each kind."""
+    name = f'P_mark_{k}{"ab"[v]}'
     ob = bpy.data.objects.get(name)
     if ob is not None:
         return ob
-    r = rng(910 + k)
-    nx, ny = 23, 45
+    r = rng(910 + k + 40 * v)
+    nx, ny = 31, 61
     x, y = np.meshgrid(np.linspace(-0.075, 0.075, nx), np.linspace(-0.16, 0.17, ny), indexing='ij')
     d = _sole(x, y, 0.0, 0.0, 0.0) + 0.005 * _value_noise(x + 3, y + 3, r, 0.04)
-    n = 0.62 * _value_noise(x + 7, y + 7, r, 0.055) + 0.38 * _value_noise(x + 11, y + 5, r, 0.02)
+    n = 0.55 * _value_noise(x + 7, y + 7, r, 0.055) + 0.45 * _value_noise(x + 11, y + 5, r, 0.017)
     # (it stays longest under the edge of the sole and the heel, where the weight pressed it)
-    on = n + 0.35 * np.exp(-((d + 0.014) / 0.012) ** 2) - (-0.75, -0.35, -0.12, 0.06, 0.2, 0.34)[k]
+    on = n + 0.35 * np.exp(-((d + 0.014) / 0.012) ** 2) - (-0.3, -0.14, -0.02, 0.1, 0.22, 0.34)[k]                       # (never quite whole: even the first of them were insoles cut from white paper)
     z = 0.0015 + 0.006 * _soft(on * 1.8) * _soft(-d / 0.02) * (1 + 0.5 * n)
     keep = (d < 0.004) & (on > 0)
     f = keep[:-1, :-1] & keep[1:, :-1] & keep[1:, 1:] & keep[:-1, 1:]
@@ -407,7 +407,20 @@ def _mark(k):
     used, F = np.unique(F, return_inverse=True)
     mb = MB()
     mb.add([tuple(v) for v in V[used]], [tuple(int(a) for a in q) for q in F.reshape(-1, 4)], mat=0, smooth=True)
-    return mb.obj(name, [mats.mat('snow_drift')], proto_coll())
+    return mb.obj(name, [mats.mat('snow_mark')], proto_coll())
+
+
+def _m_snow_mark(name):
+    """Snow off a boot: pressed to a thin cake, half wet, greyer than what lies about."""
+    m = mats.new_mat(name)
+    b = mats.NB(m.node_tree)
+    n = b.noise(b.geom('Position'), 9.0, 3, 0.6)
+    c = b.mixc(b.maprange(n, 0.35, 0.65, 0.0, 1.0), (0.34, 0.345, 0.355), (0.56, 0.57, 0.585))
+    b.out(b.principled(base=c, rough=0.72))
+    return m
+
+
+mats.m_snow_mark = _m_snow_mark
 
 
 def marks(name, ways, C, seed=31, z=0.034):
@@ -415,21 +428,22 @@ def marks(name, ways, C, seed=31, z=0.034):
     whole at its first point and is gone a dozen steps on."""
     from .core import instance
     r = rng(seed)
-    by = [[] for _ in range(NMARK)]
+    by = [[] for _ in range(2 * NMARK)]
     for P, n in ways:
         for _ in range(n):
             q = along(np.asarray(P, float), r.normal(0, 0.7), r, step=r.uniform(0.5, 0.62), back=bool(r.random() < 0.4))
-            wet = r.uniform(0.7, 1.5)                               # (how much of it had balled under his heels)
+            wet = r.uniform(0.6, 1.5)                               # (how much of it had balled under his heels)
+            foot = r.uniform(0.86, 1.08)
             for i, (x, y, a, _) in enumerate(q):
-                k = int(i / (2.1 * wet) + r.uniform(0, 0.9))
-                if k < NMARK:
-                    by[k].append((x, y, z, a))
+                k = int(i / (1.8 * wet) + r.uniform(0, 1.6))
+                if k < NMARK and r.random() > 0.12:                 # (and here and there one that left nothing)
+                    by[2 * k + int(r.random() < 0.5)].append((x + r.normal(0, 0.035), y + r.normal(0, 0.035), z, a + r.normal(0, 0.12), foot))
     n = 0
     for k, Q in enumerate(by):
         if Q:
             Q = np.array(Q)
-            S = np.c_[r.choice([-1.0, 1.0], len(Q)) * r.uniform(0.94, 1.08, len(Q)), r.uniform(0.94, 1.08, len(Q)), r.uniform(0.7, 1.3, len(Q))]
-            instance(f'{name}_{k}', _mark(k), Q[:, :3], quat_z(Q[:, 3]), S, C)
+            S = np.c_[r.choice([-1.0, 1.0], len(Q)) * Q[:, 4] * r.uniform(0.9, 1.1, len(Q)), Q[:, 4] * r.uniform(0.9, 1.06, len(Q)), r.uniform(0.6, 1.2, len(Q))]
+            instance(f'{name}_{k}', _mark(k // 2, k % 2), Q[:, :3], quat_z(Q[:, 3]), S, C)
             n += len(Q)
     return n
 

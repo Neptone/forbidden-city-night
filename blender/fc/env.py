@@ -519,6 +519,7 @@ MOONLIGHT, LAMPLIGHT = (0.6, 0.76, 1.0), (1.0, 0.64, 0.33)         # the lights 
 LAMPLIT = (0.9, 1.9, 0.4)                                              # red to blue in the light on a thing (moon 0.6, lamp 3): from where on it counts as lamplit, where it does wholly, and how much of the greying is left then
 FIR = (0.85, 1.03, 0.82)                                             # the grey that green things go to by night: blackish green, where all else leans blue
 FIR_AT = (0.0, 0.06)                                                  # how green a thing must be for that: needles dusted with snow are hardly green any more
+OXIDE = (1.25, 0.8, 0.52)                                             # and red ones, lacquer and limewash: brown-black.  (Given the blue all else has, what red was left in them made violet of it)
 INDIGO = 0.3                                                         # how far the blue goes out of blue cloth beside a flame
 LAMP_GREY = (1.3, 1.02, 0.72)                                         # and that grey
 LAMP_PALE = (1.35, 0.95, 0.5)                                          # what its colour goes over to where the lamplight is strong
@@ -660,8 +661,9 @@ def compositor(fog_color=(0.040, 0.050, 0.075), fog_max=0.85, glare=0.55, halo=0
         grey.inputs[0].default_value = 1.0
         L.new(rod, grey.inputs[6])
         cool_, warm_ = N.new('CompositorNodeCombineColor'), N.new('CompositorNodeCombineColor')
-        for i, (c0, c1, c2) in enumerate(zip(desat_tint, LAMP_GREY, FIR)):
-            L.new(mth('MULTIPLY_ADD', green, c2 - c0, c0), cool_.inputs[i])
+        for i, (c0, c1, c2, c3) in enumerate(zip(desat_tint, LAMP_GREY, FIR, OXIDE)):
+            leaf = mth('MULTIPLY_ADD', green, c2 - c0, c0)
+            L.new(mth('MULTIPLY_ADD', red, mth('SUBTRACT', c3, leaf), leaf), cool_.inputs[i])
             warm_.inputs[i].default_value = c1
         L.new(blend(byl, cool_.outputs[0], warm_.outputs[0]), grey.inputs[7])
         img = blend(fac, img, grey.outputs[2])

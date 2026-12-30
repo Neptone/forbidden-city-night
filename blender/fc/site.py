@@ -1564,7 +1564,7 @@ def distant_hills(C):
     az = np.radians(np.linspace(200.0, 420.0, 1100))            # from SSW through W and N to ENE
     a = np.degrees(az) % 360
     west = np.exp(-((((a - 285 + 180) % 360) - 180) / 45.0) ** 2)
-    north = np.exp(-((((a - 10 + 180) % 360) - 180) / 40.0) ** 2)
+    north = np.exp(-((((a - 354 + 180) % 360) - 180) / 32.0) ** 2)
     fade = np.clip((np.degrees(az) - 200) / 25.0, 0, 1) * np.clip((420 - np.degrees(az)) / 40.0, 0, 1)      # (they run out in the plain to the north-east)
 
     def along(n_ctrl, seed_, sharp=False):
@@ -1582,13 +1582,20 @@ def distant_hills(C):
             f = f * f * (3 - 2 * f)
         return v[i] * (1 - f) + v[i + 1] * f
 
-    # one long quiet line that swells and sinks at uneven distances, its small notches no more than a tenth of it.  (Folded into crests at every
-    # scale, all of a kind, it ran along the horizon like a row of little waves)
+    def peaks(n_ctrl, seed_):
+        """The same between 0 and 1, but broken: summits and saddles with straight slopes between them, no two alike."""
+        rr = rng(seed_)
+        xs_ = np.r_[0.0, np.cumsum(rr.uniform(0.25, 1.9, n_ctrl - 1))]
+        v = np.where(np.arange(n_ctrl) % 2 == 0, rr.uniform(0.45, 1.0, n_ctrl), rr.uniform(0.0, 0.6, n_ctrl))
+        return np.interp(az, az[0] + (az[-1] - az[0]) * xs_ / xs_[-1], v)
+
+    # one long line that rises and sinks at uneven distances, broken into summits and saddles of every size.  (Folded into crests all of a kind it ran
+    # along the horizon like a row of little waves; smoothed to a few long swells it was one great breaker on the left and a lid on the right)
     mb = MB()
     dist = 21000 + 24000 * north + 6000 * (1 - west)
     high = 120 + 620 * west + 1150 * north                      # (西山 five to six hundred metres, 軍都山 to the north of it a thousand and more)
-    for sd, kd, kh, deep, relief in ((1644, 1.0, 1.1, 4000.0, 1.0),):
-        ridge = 0.56 * along(8 if sd != 1700 else 15, sd + 1) + 0.27 * along(19, sd + 2) + 0.12 * along(53, sd + 3) + 0.05 * along(149, sd + 4)
+    for sd, kd, kh, deep, relief in ((1644, 1.0, 1.1, 4000.0, 0.8),):
+        ridge = 0.3 * along(9, sd + 1) + 0.38 * peaks(41, sd + 2) + 0.2 * peaks(103, sd + 3) + 0.08 * peaks(250, sd + 4) + 0.04 * peaks(520, sd + 5)
         f1, f2, f3 = along(84, sd + 7, True), along(231, sd + 8, True), along(520, sd + 9, True)
         f1, f2 = f1 * (0.25 + 0.75 * along(23, sd + 10)), f2 * (0.25 + 0.75 * along(31, sd + 11))      # (deeply cut here, smooth there)
         hgt = kh * high * (0.22 + 1.05 * ridge) * fade * (1.0 + 0.055 * f1 + 0.03 * f2 + 0.012 * f3) + 5.0      # (the crest dips where a gully begins)
@@ -1973,6 +1980,20 @@ def side_lanterns(h, L, power, seed=17):
     dressing.hang(h.name + '_lan_side', xform(np.array(P), h.M), L, 'gongdeng', 'red', sc, seed=seed, yaw=h.rz + math.pi / 2, power=np.asarray(power) * 0.4, gain=0.6)
 
 
+def wall_lamps(L):
+    # palace lanterns on dragon-armed posts stand close under the red walls of the 午門 and the 承天門, between the openings:
+    # each throws a small hot pool on the plaster at its own height and on the snow at its foot, dying half-way up the
+    # wall, and no two burn alike.  The lantern itself is the brightest thing there, and of pale silk: a red one is lost on the red wall.
+    # (Those of the 午門 are what lights its wall: strong about the middle door, gone half-way up and along the wings)
+    # (and none so strong that the foot of the wall burns out)
+    for nm, yw, w, posts in (('Wumen', -506.5, 66.0, ((-18.3, 0.9), (-6.1, 0.75), (5.9, 1.0), (17.7, 0.6))),
+                          ('Chengtian', Y['chengtian'] - 20.4, 50.0, ((-33.0, 0.24), (-20.4, 0.5), (-7.2, 1.0), (7.0, 0.62), (20.7, 0.0), (32.6, 0.38)))):      # (0: burnt out, and nobody has come yet to put in a new candle)
+        k = np.array([q[1] for q in posts])
+        off = 3.15 if nm == 'Wumen' else 3.1                 # (nearer, each burnt a disc into the plaster and left the wall dark between)
+        dressing.lamp_posts(nm + '_door', [(x, yw - off - 0.12 * math.sin(3 * x), 0.0) for x, _ in posts], 0.0, L, seed=41, scale=0.8, power=w * k, gain=np.where(k > 0, (0.8 if nm == 'Wumen' else 1.2) + 1.2 * k, -1.0), pale=True,
+                            shade=None if nm == 'Wumen' else (0.2, 0.6, 0.12))          # (before the 承天門 the lamps, not the wall, are what one sees first: six equal flames of plaster were stage lighting)
+
+
 def festival(C, H, gates):
     """Lantern Festival dressing along the axis and on the buildings."""
     L = coll('Lanterns', C)
@@ -2077,16 +2098,7 @@ def festival(C, H, gates):
     dressing.lamp_posts('North_bridge', [(-11.0, 555.5, 0), (11.2, 555.8, 0), (-6.6, 583.0, 0), (6.8, 583.4, 0)], [math.pi, math.pi, 0.0, 0.0], L, seed=46, scale=0.8)
     dressing.lamp_posts('Side_door', [(sx * (WALL_X + 6.4), -335.0 + dy, 0) for sx in (-1, 1) for dy in (-5.0, 5.0)],
                         [-sx * math.pi / 2 for sx in (-1, 1) for _ in (0, 1)], L, seed=45, scale=0.8)
-    # palace lanterns on dragon-armed posts stand close under the red walls of the 午門 and the 承天門, between the openings:
-    # each throws a small hot pool on the plaster at its own height and on the snow at its foot, dying half-way up the
-    # wall, and no two burn alike.  The lantern itself is the brightest thing there, and of pale silk: a red one is lost on the red wall.
-    # (Those of the 午門 are what lights its wall: strong about the middle door, gone half-way up and along the wings)
-    # (and none so strong that the foot of the wall burns out)
-    for nm, yw, w, posts in (('Wumen', -506.5, 66.0, ((-18.3, 0.9), (-6.1, 0.75), (5.9, 1.0), (17.7, 0.6))),
-                          ('Chengtian', Y['chengtian'] - 20.4, 44.0, ((-33.0, 0.3), (-20.4, 0.72), (-7.2, 1.0), (7.0, 0.62), (20.7, 0.36), (32.6, 0.52)))):      # (it is the far end of the avenue: it has to carry six hundred metres)
-        k = np.array([q[1] for q in posts])
-        off = 3.15 if nm == 'Wumen' else 3.1                 # (nearer, each burnt a disc into the plaster and left the wall dark between)
-        dressing.lamp_posts(nm + '_door', [(x, yw - off - 0.12 * math.sin(3 * x), 0.0) for x, _ in posts], 0.0, L, seed=41, scale=0.8, power=w * k, gain=(0.8 if nm == 'Wumen' else 1.2) + 1.2 * k, pale=True)          # (before the 承天門 the lamps, not the wall, are what one sees first: six equal flames of plaster were stage lighting)
+    wall_lamps(L)
     # and by the doors in the two wings, where the court goes in and out.  The moon lies on the western wing, plum on the red plaster; it needs
     # the stronger lamps, or the one wing is violet and the other orange
     side = [(-1, -518.4, 1.0), (-1, -533.5, 0.7), (1, -518.2, 0.42), (1, -534.0, 0.22)]

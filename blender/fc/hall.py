@@ -547,7 +547,9 @@ class Hall:
             bwc = s['bw'][len(s['bw']) // 2]
             pw = float(np.clip(0.3 * bwc, 0.9, 2.2)) * (1.0 if not s['double'] else 1.05)
             ph = pw * 2.25
-            pz1 = plaque_top
+            pz1, lean = plaque_top, 9.0
+            if s['double'] and s['double'] != 'storey':                      # (and its head well under the upper eave, which cut off the first character for everyone who stands back in the court)
+                pz1, lean = pz1 - 0.2 * (pz1 - z_w - 0.45), 13.0
             if not s['double'] and ph > pz1 - zbb - 0.05:                    # (it covers the brackets and the painted beams, and ends with them)
                 pw, ph = pw * (pz1 - zbb - 0.05) / ph, pz1 - zbb - 0.05
             if s['double'] and s['double'] != 'storey' and ph > pz1 - z_w - 0.45:              # (between two roofs: its foot stands clear of the lower one, on
@@ -555,7 +557,7 @@ class Hall:
             pz0 = pz1 - ph
             # it hangs leaning out over whoever reads it from below: its foot on the lintel, its head held off by hooks
             yb = plaque_y - 0.3
-            yt = yb - ph * math.sin(math.radians(9))
+            yt = yb - ph * math.sin(math.radians(lean))
             V = np.array([(-pw / 2, yb, pz0), (pw / 2, yb, pz0), (pw / 2, yt, pz1), (-pw / 2, yt, pz1)])
             back = V.copy()
             back[:, 1] += 0.22

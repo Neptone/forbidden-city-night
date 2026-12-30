@@ -768,18 +768,24 @@ PARTIES = [
     (('wide', 0.0, 1.0, 2.75), ('stout', -0.72, 0.1, -0.45), ('ear', 0.62, -0.15, 0.2), ('cold', 1.15, 0.2, 0.75), ('crane', -0.05, -0.3, 0.0), ('boy2', -0.95, 0.75, -0.9)),
     # 18: one pressing forward, one with a hand over his eyes, a boy between them
     (('crane', 0.42, 0.22, 0.0), ('shade', -0.44, -0.05, 0.1), ('boy2', -0.02, 0.5, 0.0)),
+    # 19, 20: families of the town - the smallest rides on his father's shoulders, over all the hats
+    (('dad2', 0.0, 0.0, 0.05), ('wife4', 0.78, -0.08, 0.3), ('boy2', -0.52, 0.4, -0.1)),
+    (('dad0', 0.0, 0.0, 0.0), ('dad1', 1.05, 0.12, 0.35), ('wife0', -0.74, -0.12, -0.25), ('point', 1.95, -0.3, 0.5)),
 ]
 # who stands where in a crowd that presses to see: at the front, in the thick of it, and at the back on their toes
-FRONT = (('gaze', 0.17), ('behind', 0.1), ('point', 0.2), ('belt', 0.1), ('shade', 0.13), ('cold', 0.07), ('stout', 0.06), ('old', 0.04), ('boy', 0.07), ('boy2', 0.06))
-THICK = (('cold', 0.1), ('shade', 0.16), ('point', 0.2), ('gong', 0.08), ('gaze', 0.1), ('beard', 0.06), ('cloaked', 0.06), ('cloaked2', 0.07), ('talk', 0.07), ('crane', 0.1))
-BACK = (('crane', 0.3), ('point', 0.2), ('shade', 0.14), ('talk', 0.12), ('cloaked2', 0.07), ('gaze', 0.08), ('ear', 0.05), ('cloaked', 0.04))
+FRONT = (('gaze', 0.17), ('behind', 0.1), ('point', 0.2), ('belt', 0.1), ('shade', 0.13), ('cold', 0.07), ('stout', 0.06), ('old', 0.04), ('boy', 0.07), ('boy2', 0.06), ('dad0', 0.03))
+THICK = (('cold', 0.1), ('shade', 0.16), ('point', 0.2), ('gong', 0.08), ('gaze', 0.1), ('beard', 0.06), ('cloaked', 0.06), ('cloaked2', 0.07), ('talk', 0.07), ('crane', 0.1), ('dad0', 0.05), ('dad1', 0.05), ('dad2', 0.03))
+BACK = (('crane', 0.3), ('point', 0.2), ('shade', 0.14), ('talk', 0.12), ('cloaked2', 0.07), ('gaze', 0.08), ('ear', 0.05), ('cloaked', 0.04), ('dad0', 0.06), ('dad1', 0.06), ('dad2', 0.05))
 
 
 def _who(nm, r):
+    if nm.startswith(('dad', 'wife')):
+        r.random()
+        return figures.father(int(nm[3:])) if nm[0] == 'd' else figures.townsman(int(nm[4:]), True)
     return figures.boy(int(nm[3:] or 1) - 1) if nm.startswith('boy') else figures.official(nm, 0 if nm in ONE else int(r.random() < 0.5))
 
 
-TOWN = {'gaze': 4, 'point': 4, 'crane': 4, 'shade': 4, 'talk': 1, 'ear': 5, 'stout': 2, 'wide': 2, 'walk': 3, 'cloaked2': 1, 'beard': 1}     # which townsman stands as which official does
+TOWN = {'gaze': 4, 'point': 6, 'crane': 7, 'shade': 8, 'talk': 1, 'ear': 5, 'stout': 2, 'wide': 9, 'walk': 3, 'cloaked2': 1, 'beard': 1}     # which townsman stands as which official does
 
 
 def townsfolk(own, r, share=1.0, women=0.45):
@@ -908,6 +914,14 @@ def guards(C, name, P, yaw, seed=21):
     r = rng(seed)
     P = np.asarray(P, float)
     _spots(P, 0.6, 0.8)
+    # (nobody stands four hours in the snow without stamping his feet and walking three paces up and down by his post)
+    r2 = rng(seed + 5000)
+    for (x, y, z), a in zip(P, yaw):
+        if z < 0.5:
+            u, v = float(a) + math.pi / 2 + r2.normal(0, 0.25), r2.uniform(1.0, 2.3)
+            c, s = math.sin(u), -math.cos(u)
+            FOOTFALL.append(('line', x - c * v, y - s * v, x + c * v * r2.uniform(0.5, 1.0), y + s * v * r2.uniform(0.5, 1.0), 0.34, 0.42))
+            FOOTFALL.append(('spot', x + r2.normal(0, 0.25), y + r2.normal(0, 0.25), r2.uniform(0.8, 1.2), 0.6))
     # (six in ten have been given a cloak, and all of those up on the terraces: it is the small hours, and freezing hard)
     _place(C, name, [(figures.guard(int(r.random() < 0.62 or q[2] > 5.0)), *q, float(a) + r.normal(0, 0.16), int(r.random() < 0.35)) for q, a in zip(P, yaw)], r)
 
@@ -1084,6 +1098,10 @@ def procession(C, L, name, start, heading, n, frames, speed=1.0, spacing=2.0, fi
             lt.energy *= min(1.3, max(0.66, (lo.location.z / 1.7) ** 0.7))
             lo['base_energy'] = lt.energy
             for_people(lo, C, L)
+            if drill and i == n - 1:                                # every man's back is lit by the lantern behind him, but the last man's: he was a black cut-out before the rest
+                b = for_people(lo, C, L, k=1.1)
+                b.name = ob.name + '_L_back'
+                b.location = (0.55 * (1.0 if mir else -1.0), 1.9, 1.9)
     return out
 
 
@@ -1138,6 +1156,28 @@ def attendants(C, L, name, P, target, seed, power=9.0, sd=0.5):
         L.objects.link(lo)
         lo.parent = ob
         lo.location = figures.lantern_pos(v)
+        lo['base_energy'] = lt.energy
+        for_people(lo, C, L)
+
+
+def children(C, L, name, P, target, seed, power=6.0):
+    """Children of the town, each with a small lantern on a stick, as they carry them through the streets on this night: P = [(x, y, turned)]."""
+    from . import dressing
+    r = rng(seed)
+    yaw = _face(np.array([(x, y, 0.0) for x, y, _ in P]), target)
+    for i, ((x, y, da), a) in enumerate(zip(P, yaw)):
+        s, mir = float(r.uniform(0.56, 0.7)), float(r.choice([-1.0, 1.0]))
+        ob = bpy.data.objects.new(f'{name}_{i}', figures.bearer(4).data)
+        C.objects.link(ob)
+        ob['pcol'] = float(r.choice([0.8, 0.2, 0.8]))
+        ob.scale, ob.location, ob.rotation_euler = (mir * s, s, s), (x, y, 0.0), (0.0, 0.0, float(a) + da)
+        FOOTFALL.append(('spot', x, y, 0.8, 0.8))
+        lt = bpy.data.lights.new(ob.name + '_L', 'POINT')
+        lt.energy, lt.color, lt.shadow_soft_size = power * r.uniform(0.8, 1.2), dressing.LIGHT_COLORS['red'], 0.1
+        dressing.unmet(lt)
+        lo = bpy.data.objects.new(ob.name + '_L', lt)
+        L.objects.link(lo)
+        lo.parent, lo.location = ob, figures.lantern_pos(4)
         lo['base_energy'] = lt.energy
         for_people(lo, C, L)
 
@@ -1307,7 +1347,8 @@ def populate(root, Y):
     # mountain, a group was a wall of equal backs)
     for (x, y, kind, turn, loose) in ((-19.8, -690.6, 17, -1.35, 1.35), (-24.4, -680.0, 13, -0.9, 1.1), (-8.9, -678.8, 16, -1.0, 1.0), (-14.8, -668.6, 12, -1.0, 1.4), (-24.0, -667.4, 18, 0.0, 1.1),
                                       (-9.4, -663.6, 14, 0.15, 1.0), (-30.6, -671.5, 15, 0.5, 1.1), (13.4, -686.0, 11, 0.4, 1.15), (8.2, -676.4, 14, -0.1, 1.0), (20.0, -681.6, 12, 0.9, 1.35),
-                                      (14.6, -669.8, 17, 1.2, 1.3), (26.4, -673.5, 18, 0.2, 1.1), (10.6, -662.6, 8, 0.0, 1.1), (29.0, -688.5, 15, -1.4, 1.1)):
+                                      (14.6, -669.8, 17, 1.2, 1.3), (26.4, -673.5, 20, 0.2, 1.1), (10.6, -662.6, 19, 0.0, 1.1), (29.0, -688.5, 15, -1.4, 1.1),
+                                      (-18.2, -676.6, 19, -0.35, 1.0), (-29.5, -661.0, 20, 0.25, 1.0), (17.4, -676.2, 19, 0.45, 1.0)):
         stand(x, y, kind, turn, loose)
     # A few hundred people have been moving about here since dusk: between the groups, too, the snow is trodden over - thickest toward
     # the mountain and along the lanes, whole only at the edges of the square.  (With a patch under every group and a line between
@@ -1341,10 +1382,11 @@ def populate(root, Y):
     for k, n_ in ((1.08, 12), (1.33, 11), (1.5, 9), (1.68, 7)):
         for q in np.linspace(-1.62, 1.62, n_) + r.normal(0, 0.028, n_):
             x, y = arc(q, k * r.uniform(0.985, 1.025))
-            if abs(x) < 4.6 or r.random() < 0.1 + 0.16 * abs(q) or near(x, y, spots, 2.05) or near(x, y, lane_, 3.4):
+            # (here a crowd and there an open place: as even as they were, they stood like skittles)
+            if abs(x) < 4.6 or r.random() < 0.1 + 0.16 * abs(q) or math.sin(5.7 * q + 4.4 * k) > 0.62 or near(x, y, spots, 2.05) or near(x, y, lane_, 3.4):
                 continue
-            own = party(x, y, (r.normal(0, 4.0), -628.0), int(r.choice(len(PARTIES), p=[0.1, 0.07, 0.05, 0.05, 0.13, 0.08, 0.1, 0.05, 0.05, 0.07, 0.0, 0.0, 0.0, 0.02, 0.07, 0.04, 0.04, 0.02, 0.06])), r,
-                        turn=r.normal(0, 0.1))
+            own = party(x, y, (r.normal(0, 4.0), -628.0), int(r.choice(len(PARTIES), p=[0.07, 0.07, 0.05, 0.05, 0.08, 0.08, 0.07, 0.05, 0.05, 0.07, 0.0, 0.0, 0.0, 0.02, 0.07, 0.04, 0.04, 0.02, 0.06, 0.06, 0.05])), r,
+                        turn=r.normal(0, 0.3))
             items.extend(townsfolk(own, rt_) if rt_.random() < 0.5 else own)
             spots.append((x, y))
     # the rest wherever there is room
@@ -1355,7 +1397,7 @@ def populate(root, Y):
                 # drawn toward the mountain: of two places the nearer to it is taken
                 q = min(((r.uniform(x0, x1), r.uniform(y0, y1)) for _ in range(2)), key=lambda q: math.hypot(q[0], (q[1] + 628) * 1.3))
                 if not near(*q, spots, gap) and not near(*q, keep, 2.2) and not near(*q, lane_, 3.6) and math.hypot(q[0] / 20.0, (q[1] + 628) / 11.5) > 1.0:
-                    stand(*q, int(r.choice(len(PARTIES), p=[0.07, 0.11, 0.04, 0.08, 0.11, 0.07, 0.07, 0.05, 0.05, 0.05, 0.03, 0.02, 0.02, 0.03, 0.06, 0.05, 0.03, 0.02, 0.04])),
+                    stand(*q, int(r.choice(len(PARTIES), p=[0.07, 0.07, 0.04, 0.06, 0.06, 0.07, 0.07, 0.05, 0.05, 0.05, 0.03, 0.02, 0.02, 0.03, 0.06, 0.05, 0.03, 0.02, 0.04, 0.06, 0.05])),
                           float(np.clip(rp.normal(0, 0.55), -1.3, 1.3)), float(rp.uniform(1.0, 1.35)))
                     break
     # and a few who have had enough of the cold stand about the braziers
@@ -1374,6 +1416,10 @@ def populate(root, Y):
                                      (12.1, -689.4, (13.3, -686.2)), (18.4, -684.8, (19.8, -681.8)), (9.6, -679.6, (8.4, -676.6)))):
         attendants(C, L, f'Attendant_near_{i_}', [(x, y, 0.0)], to, 40 + i_, power=17.0, sd=0.15)
         A.append((x, y, 0.0))
+    # and children with a little lantern of their own on a stick, a light among the skirts and a face or two lit from below
+    small = [(-17.4, -688.7, 0.5), (-26.6, -678.2, -0.4), (-12.3, -666.4, 0.3), (-7.1, -676.8, -0.6), (-20.0, -673.9, 0.9), (11.6, -683.7, 0.4), (17.9, -679.0, -0.5), (12.6, -660.6, 0.2), (28.2, -671.4, -0.3), (22.8, -667.0, 0.6)]
+    children(C, L, 'Child_lamp', small, (0, -628), 77)
+    A += [(x, y, 0.0) for x, y, _ in small]
     lit_ = len(A)
     for (x0, x1, y0, y1, n_) in ((21, 44, -650, -604, 5), (-44, -21, -650, -604, 5), (8, 32, -662, -643, 3), (-32, -8, -662, -643, 3), (-34, -14, -716, -696, 2), (14, 34, -716, -696, 2)):
         for _ in range(n_):

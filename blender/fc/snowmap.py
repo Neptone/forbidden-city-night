@@ -673,7 +673,8 @@ def drift_field(H, G, B, rise=1.4, reach=8, depth=0.75, seed=5):
     ok = level & (dist < 99) & inside
     # every other limit fades the drift out rather than cutting it off (a cut leaves a little cliff)
     # (towards an eave it runs out over a metre and a half: ended within a step it shows a cut face, black in the moon's shade)
-    under = np.clip((G - 0.4) / 0.3, 0, 1).astype(np.float32)
+    # (and it has run out before the snow layer itself ends there, at about half the sky (mats._fresh): its hem lay on the dry paving under the eave like a carpet)
+    under = np.clip((G - 0.6) / 0.14, 0, 1).astype(np.float32)
     under = np.minimum(under, blur(under, 1.5)) ** 1.3
     soft = (under * np.clip(1.0 - B / 0.35, 0, 1) * np.clip((ax - 4.0) / 1.2, 0, 1)).astype(np.float32)
     # nor round the four marble columns before and behind the gate: a post stops no wind, and the heap round it, cut by the steps of the plinth,
@@ -707,7 +708,7 @@ def drift_field(H, G, B, rise=1.4, reach=8, depth=0.75, seed=5):
     df = dist.astype(np.float32)
     wgt = np.clip(1.0 - (df - 0.5) / (reach + 0.5), 0, 1)
     hgt = np.where(ok, depth * wgt ** 1.45 * (0.3 + 0.95 * var) * soft, 0.0).astype(np.float32)
-    hgt = blur(hgt, 0.8) * ok * np.clip((reach + 0.5 - df) / 2.5, 0, 1)
+    hgt = blur(hgt, 0.8) * ok * np.clip((reach + 0.5 - df) / 2.5, 0, 1) * np.clip((G - 0.56) / 0.08, 0, 1)
     act = ok & (hgt > 0.03)
     Z = np.where(act, Hn + hgt - 0.03, -1e3).astype(np.float32)
     Hg = np.where(act, Hn, 1e3).astype(np.float32)           # the ground each drift lies on

@@ -7,9 +7,10 @@ has settled on; gathered silk hangs from knot to knot along the lower beam, and 
   build(name, places, C, L, bays)    the same archway at every (x, y, yaw) of `places`
 """
 import math
+import bpy
 import numpy as np
 from mathutils import Matrix
-from .core import MB, box, cyl, grid, sweep, rng
+from .core import MB, box, coll, cyl, grid, sweep, rng
 from . import mats, dressing
 from .aoshan import swag, rosette, Boughs
 
@@ -32,7 +33,7 @@ def m_needles(name):
     m = mats.new_mat(name)
     b = mats.NB(m.node_tree)
     a = b.sep(b.attr('Col'))
-    c = b.mixc(a[0], (0.011, 0.034, 0.016), (0.036, 0.072, 0.03))
+    c = b.mixc(a[0], (0.016, 0.044, 0.02), (0.05, 0.092, 0.036))
     c = b.mixc(b.math('GREATER_THAN', a[0], 0.955), c, (0.11, 0.055, 0.018))                       # (here and there one that has withered)
     v = b.maprange(a[1], 0.0, 0.7, 0.3, 1.0)
     c = b.mixc(1.0, c, b.comb(v, v, v), 'MULTIPLY')
@@ -286,14 +287,19 @@ def frame(bays, r):
     return mb, hooks, boughs
 
 
+UP = 540.0                                           # watts under a bay seven metres wide
+
+
 def build(name, places, C, L, bays, seed=78, power=20.0):
     """The archway at every (x, y, yaw), each rigged afresh.  C: collection of the frames, L: of lanterns and light."""
+    from .aoshan import _wash
+    lit = bpy.data.collections.get('Archways') or coll('Archways', C)
     for i, (x, y, yaw) in enumerate(places):
         r = rng(seed + 17 * i)
         nm = f'{name}_{i}' if len(places) > 1 else name
         mb, hooks, boughs = frame(bays, r)
         c, s = math.cos(yaw), math.sin(yaw)
-        ob = mb.obj(nm + '_frame', _slots(), C)
+        ob = mb.obj(nm + '_frame', _slots(), lit)
         ob.location = (x, y, 0.0)
         ob.rotation_euler = (0, 0, yaw)
         B = Boughs(r, proto_sprig)
@@ -302,7 +308,13 @@ def build(name, places, C, L, bays, seed=78, power=20.0):
             P, N, snow = q[0], q[1], q[2]
             P = np.c_[P[:, :2] @ R.T + (x, y), P[:, 2]]
             B.lay(P, N @ R.T, down=q[3] if len(q) > 3 else 0.1, scale=(0.7, 1.15), snow=snow)
-        B.build(nm, C)
+        B.build(nm, lit)
+        # What the lamps send up into the green over them.  (Needles give back so little that above nine burning lamps they stood black against the night, as
+        # if cut out of paper: so each bay has a broad light under its beam that falls on boughs, timber and silk alone, and dies away toward their tops)
+        for j, (x0, x1, h) in enumerate(bays):
+            hx = 0.5 * (x0 + x1)
+            up = _wash(f'{nm}_up_{j}', L, (x + c * hx, y + s * hx, h - 1.5), (math.pi, 0.0, yaw), 0.8 * (x1 - x0), 2.8, UP * (x1 - x0) / 7.0, (1.0, 0.56, 0.22), spread=165.0)
+            up.light_linking.receiver_collection = lit
         for j, (hx, hy, hz, k) in enumerate(hooks):
             p = (x + c * hx - s * hy, y + s * hx + c * hy, hz - 1.4 * k)
             dressing.hang(f'{nm}_lan_{j}', [p], L, 'gongdeng', 'red', k, seed + i * 5 + j, yaw=yaw + float(r.normal(0, 0.12)), power=power * k ** 1.5)

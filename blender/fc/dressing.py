@@ -240,7 +240,7 @@ LIGHT_COLORS = {'red': (1.0, 0.53, 0.145), 'yellow': (1.0, 0.58, 0.26), 'white':
 LIGHT_SCALE = 1.0  # global multiplier (set by build for engine/exposure)
 
 
-def light_rig(name, P, coll_, color=(1.0, 0.4, 0.18), power=120.0, radius=0.25, frame=0):
+def light_rig(name, P, coll_, color=(1.0, 0.4, 0.18), power=120.0, radius=0.25, frame=0, shade=None):
     """Point lights at P via vertex instancing (one light datablock, many instances).  frame: the corners of the lantern about them."""
     P = np.asarray(P, float).reshape(-1, 3)
     if len(P) == 0 or power <= 0:
@@ -263,15 +263,17 @@ def light_rig(name, P, coll_, color=(1.0, 0.4, 0.18), power=120.0, radius=0.25, 
     except Exception:
         pass
     if frame:
-        framed(L, frame, *((0.22, 0.8) if 'Tiandeng' in name or 'Dengshu' in name else ()))            # (high on a mast: one soft pool under it, not yellow scraps between the shadows of its frame)
+        framed(L, frame, *(shade or ((0.22, 0.8) if 'Tiandeng' in name or 'Dengshu' in name else ())))            # (high on a mast: one soft pool under it, not yellow scraps between the shadows of its frame)
     lo = bpy.data.objects.new(name + '_L', L)
     coll_.objects.link(lo)
     lo.parent = par
     return par
 
 
-def framed(L, n=6, dark=0.62, under=0.4):
-    """The lantern's own shadow: the n posts of its frame stand between the candle and the world, and its floor under it.  (Drawn
+def framed(L, n=6, dark=0.62, under=0.4, lid=1.0):
+    """The lantern's own shadow: the n posts of its frame stand between the candle and the world, and its floor under it.  lid: what share of its
+    light gets past the roof over it.  (On the wall behind a post it is this that ends the pool a few feet over the lantern: without it six fans of
+    light stood on the wall from its foot to its coping, as before a grand hotel.  Drawn
     into the light itself, by direction: the frame's mesh, a hand from a source as wide as the silk, threw nothing but blots.)"""
     try:
         L.use_nodes = True
@@ -304,7 +306,10 @@ def framed(L, n=6, dark=0.62, under=0.4):
     off = m('MULTIPLY', m('ABSOLUTE', m('SUBTRACT', turn, 0.5)), 360.0 / n)                 # degrees from the nearest post
     post = ramp(off, 1.6, 5.6, 1.0 - dark, 1.0)
     out, em = N.new('ShaderNodeOutputLight'), N.new('ShaderNodeEmission')
-    nt.links.new(m('MULTIPLY', post, ramp(s.outputs[2], -0.94, -0.76, under, 1.0)), em.inputs['Strength'])
+    k = m('MULTIPLY', post, ramp(s.outputs[2], -0.94, -0.76, under, 1.0))
+    if lid < 1.0:
+        k = m('MULTIPLY', k, ramp(s.outputs[2], 0.15, 0.78, 1.0, lid))
+    nt.links.new(k, em.inputs['Strength'])
     nt.links.new(em.outputs[0], out.inputs[0])
 
 
@@ -330,7 +335,7 @@ def only_lights(rig, names):
             c.light_linking.receiver_collection = rx
 
 
-def hang(name, P, coll_, kind='gongdeng', color='red', scale=1.0, seed=0, yaw=None, power=None, gain=0.0, cord=None, pale=None):
+def hang(name, P, coll_, kind='gongdeng', color='red', scale=1.0, seed=0, yaw=None, power=None, gain=0.0, cord=None, pale=None, shade=None):
     """Instance hanging lanterns at hook points P (n,3) and light them (gain: extra brightness of
     the silk, for the lantern mountain's crowded, hotter lamps: one number, or one for each; pale: all of undyed silk)."""
     P = np.asarray(P, float).reshape(-1, 3)
@@ -352,7 +357,7 @@ def hang(name, P, coll_, kind='gongdeng', color='red', scale=1.0, seed=0, yaw=No
     pw = np.broadcast_to(np.asarray(power, float), (len(P),))          # (one candle for all, or each his own)
     for i, w in enumerate(np.unique(pw)):
         light_rig(name if i == 0 else f'{name}_{i}', centre[pw == w], coll_, LIGHT_COLORS.get(color, (1, 0.4, 0.18)), float(w), 0.22 * scale,
-                  frame=6 if kind in ('gongdeng', 'huagai') else 0)
+                  frame=6 if kind in ('gongdeng', 'huagai') else 0, shade=shade)
     return ob
 
 
@@ -427,14 +432,14 @@ def proto_lamp_post():
     return _p('lamppost', make)
 
 
-def lamp_posts(name, P, yaw, coll_, color='red', seed=3, scale=0.72, power=42.0, gain=0.0, pale=None):
+def lamp_posts(name, P, yaw, coll_, color='red', seed=3, scale=0.72, power=42.0, gain=0.0, pale=None, shade=None):
     P = np.asarray(P, float).reshape(-1, 3)
     yaw = np.broadcast_to(np.asarray(yaw, float), (len(P),))
     instance(name + '_posts', proto_lamp_post(), P, quat_z(yaw), None, coll_)
     hz = 3.38 - 0.27                                          # (close under the arm, on the chain that belongs to it)
     hooks = P + np.stack([-np.sin(yaw) * 1.0, np.cos(yaw) * 1.0, np.full(len(P), hz)], 1)
     # (a candle's pool on the snow, not a floodlight: brighter, it turned the guards beside it pink)
-    return hang(name + '_lan', hooks, coll_, 'gongdeng', color, scale, seed, yaw=yaw, power=power, gain=gain, pale=pale, cord=0.03)
+    return hang(name + '_lan', hooks, coll_, 'gongdeng', color, scale, seed, yaw=yaw, power=power, gain=gain, pale=pale, cord=0.03, shade=shade)
 
 
 def proto_lantern_stand():

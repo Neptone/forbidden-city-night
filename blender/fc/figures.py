@@ -52,7 +52,7 @@ def turned(ob, a):
     kind, *args = next(k for k, o in _PROTOS.items() if o is ob)
     kept, _PROTOS, TURN[0] = _PROTOS, {}, a
     try:
-        return {'off': official, 'guard': guard, 'boy': boy, 'eun': eunuch, 'town': townsman}[kind](*args)
+        return {'off': official, 'guard': guard, 'boy': boy, 'eun': eunuch, 'town': townsman, 'father': father}[kind](*args)
     finally:
         _PROTOS, TURN[0] = kept, 0.0
 
@@ -644,14 +644,36 @@ def official(name, look=0):
     return ob
 
 
+def _short(V, p, to=0.55):
+    """The coat of a man who works for his living ends at the knee, over breeches (短褐): the robe taken up, and in at the hem."""
+    V = _hem(V, float(V[:, 2].min()), to)
+    c = cloth.joints(p)['pel'][:2]
+    V[:, :2] = c + (V[:, :2] - c) * np.interp(V[:, 2], [to, 0.92], [0.74, 1.0])[:, None]
+    return V
+
+
+def _upright(J):
+    """The joints with the knees all but straight: under a gown nobody saw how they were bent, under a short coat its wearer was about to sit down."""
+    J = dict(J)
+    for s in 'LR':
+        a, h = np.asarray(J['an' + s], float), np.asarray(J['hp' + s], float)
+        k = np.asarray(J['kn' + s], float)
+        on = a + (h - a) * float(np.dot(k - a, h - a) / np.dot(h - a, h - a))
+        J['kn' + s] = on + 0.35 * (k - on)
+    return J
+
+
 def townsman(v=0, woman=False):
     """Somebody out in the streets on the festival's nights, for the crowd seen from the air: a plain padded robe, a round cap
-    or a hood; a woman's hair in a knot."""
+    or a hood; a woman's hair in a knot.  Half the men wear short coats: in gowns to the ground, all of them, a crowd was a set of ninepins."""
     key = ('town', v, woman)
     if key in _PROTOS:
         return _PROTOS[key]
-    name = ('cold', 'talk', 'stout', 'walk', 'gaze', 'ear')[v % 6]
+    name = ('cold', 'talk', 'stout', 'walk', 'gaze', 'ear', 'point', 'crane', 'shade', 'wide')[v % 10]
+    short = not woman and v % 10 in (1, 3, 5, 6, 8)
     fig, d, p, V, F, pat = _dressed(name, 1)
+    if short:
+        V = _short(V, p)
     f = Fig()
     gown(f, V, F, pat)
     J = cloth.joints(p)
@@ -665,8 +687,81 @@ def townsman(v=0, woman=False):
     else:
         yuanmao(f, M)
     collar(f, J, 'robe')
-    boots(f, p, J)
+    boots(f, p, _upright(J) if short else J, **(dict(tall=0.24, full=True) if short else {}))
+    if v % 10 > 5:
+        for s, kind, th in LOOKS[name][3]:
+            hand(f, J['wr' + s], J['wr' + s] - J['el' + s], th, kind, 1.0 if s == 'L' else -1.0)
     ob = f.obj(f'proto_towns{"woman" if woman else "man"}_{v}', slots('robe_plain'))
+    _PROTOS[key] = ob
+    return ob
+
+
+def _astride(f, v, seat=(0.0, 0.135, 1.5)):
+    """A child of four or five astride the shoulders of the figure f: jacket and breeches padded round, hair in two knots or a hood.  v: 0 one arm out, showing
+    something; 1 both hands on the cap in front; 2 a little lantern of its own on a stick.  Returns where that lantern hangs."""
+    at = lambda x, y, z: np.array([seat[0] + x, seat[1] + y, seat[2] + z])
+    tube = lambda p, q, a, b, mat, n=12, m=3: _add(f.mb, *cloth._capsule(p, q, a, b, n=n, m=m), mat)
+    coat, legs = ((S_BAND, S_HEMP), (S_LIN, S_SASH), (S_BAND, S_SASH))[v % 3]
+    tube(at(0.0, 0.0, 0.03), at(0.0, -0.03, 0.26), 0.13, 0.1, coat, 18, 5)
+    reach = {0: {1: ((0.2, -0.14, 0.33), (0.235, -0.32, 0.47))}, 2: {-1: ((-0.21, -0.12, 0.25), (-0.23, -0.29, 0.35))}}.get(v, {})
+    for s in (-1, 1):
+        tube(at(0.07 * s, 0.0, 0.0), at(0.142 * s, -0.2, -0.035), 0.068, 0.057, legs)
+        tube(at(0.142 * s, -0.2, -0.035), at(0.085 * s, -0.31, -0.3), 0.055, 0.041, legs)
+        tube(at(0.085 * s, -0.31, -0.31), at(0.1 * s, -0.405, -0.33), 0.037, 0.03, S_HAT, 10)
+        el, wr = (at(*q) for q in reach.get(s, ((0.19 * s, -0.12, 0.13), (0.07 * s, -0.235, 0.205))))
+        tube(at(0.1 * s, -0.02, 0.235), el, 0.052, 0.047, coat)
+        tube(el, wr, 0.047, 0.043, coat)
+        tube(wr, wr + cloth._unit(wr - el) * 0.07, 0.027, 0.019, S_SKIN, 8, 2)
+    f.mark((9.0, 9.0, 9.0))
+    M = _M(cloth._rot(2, 0.18 * (1 - v)) @ cloth._rot(0, -0.24), at(0.0, -0.055, 0.43), 0.9)
+    head(f, M, seed=310 + v, jowl=1.0)
+    if v == 1:
+        fengmao(f, M, seed=5)
+    else:
+        _shell(f.mb, [(0.03, 0.082, -0.1, 0.108), (0.06, 0.084, -0.1, 0.112), (0.095, 0.07, -0.08, 0.1), (0.12, 0.045, -0.035, 0.075), (0.13, 0.012, 0.0, 0.03)], S_HAT, M, square=2.0)
+        for s in (-1, 1):
+            _add(f.mb, *cloth._capsule((0.05 * s, 0.02, 0.1), (0.082 * s, 0.026, 0.135), 0.034, 0.026, n=10, m=3), S_HAT, M)
+        f.mark((0.0, 0.0, 2.0))
+    if v != 2:
+        return None
+    wr, tip = at(-0.235, -0.31, 0.36), at(-0.3, -0.72, 0.62)
+    P = np.array([wr - (tip - wr) * 0.25, wr, wr * 0.5 + tip * 0.5 + (0.0, 0.0, 0.02), tip])
+    sweep(f.mb, [(0.008 * math.cos(q), 0.008 * math.sin(q)) for q in np.linspace(0, 2 * math.pi, 7)[:-1]], P, mat=S_WOOD, caps=True)
+    c = tip - (0.0, 0.0, 0.2)
+    cyl(f.mb, (c[0], c[1], c[2] + 0.08), 0.004, 0.12, n=4, mat=S_WOOD)
+    lantern(f.mb, c, 0.095, 0.19)
+    f.mark()
+    return c
+
+
+def father(v=0):
+    """A man of the town with his child on his shoulders (v as in _astride): from up there one sees over all the hats.  Its feet are in his hands."""
+    key = ('father', v)
+    if key in _PROTOS:
+        return _PROTOS[key]
+    fig, d, p, V, F, pat = _dressed('gong', 1)
+    if v != 1:
+        V = _short(V, p)
+    f = Fig()
+    gown(f, V, F, pat)
+    J = cloth.joints(p)
+    M = _skull(J)
+    head(f, M, seed=230 + v)
+    if v == 1:
+        beard(f, M, 1, seed=v)
+    yuanmao(f, M)
+    collar(f, J, 'robe')
+    boots(f, p, _upright(J) if v != 1 else J, **(dict(tall=0.24, full=True) if v != 1 else {}))
+    for s in 'LR':
+        hand(f, J['wr' + s], J['wr' + s] - J['el' + s], (0.0, -0.2, 1.0), 'grip', 1.0 if s == 'L' else -1.0)
+    c = _astride(f, v)
+    ob = f.obj(f'proto_townsman_dad{v}', slots('robe_plain'))
+    if TURN[0]:
+        return ob
+    if c is not None:                                       # (as in bearer: where the candle stands, for the silk's glow)
+        n = len(ob.data.vertices)
+        ob.data.attributes.new('lan_off', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', np.tile(c + (0.0, 0.0, 0.61), n).astype(np.float32))
+        ob.data.attributes.new('lan_dim', 'FLOAT', 'POINT').data.foreach_set('value', np.full(n, 0.4, np.float32))
     _PROTOS[key] = ob
     return ob
 

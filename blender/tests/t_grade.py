@@ -131,6 +131,7 @@ def grade(img, col, P, lamp=0.0, own=0.0):
     rod = b * 0.35 + g * 0.6 + r * 0.05
     green = green[..., None]
     cool = np.array(P['desat_tint']) * (1 - green) + np.array(P['E']['FIR']) * green
+    cool = cool * (1 - red[..., None]) + np.array(P['E']['OXIDE']) * red[..., None]
     grey = rod[..., None] * (cool * (1 - byl[..., None]) + np.array(P['E']['LAMP_GREY']) * byl[..., None])
     img = img * (1 - fac[..., None]) + grey * fac[..., None]
     L = lum(img)
