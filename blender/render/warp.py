@@ -40,22 +40,71 @@ def _cubic(x):
     return w0, w1, w2, F(1.0) - w0 - w1 - w2
 
 
+TOUCH = 1.06             # two things this much nearer and farther are two
+
+
+@fast
+def _between(out, veil, x0, y0, k0, x1, y1, k1, least, most):
+    """What lies between two neighbouring pixels of a key frame, at (x0, y0) and (x1, y1) now.  On one surface that has come nearer, more of it: drawn
+    into `out`.  Between two things that have come apart, nothing farther than the farther of them: drawn into `veil`."""
+    lo, hi = min(k0, k1), max(k0, k1)
+    d = max(abs(x1 - x0), abs(y1 - y0))
+    if lo <= F(0.0) or not d > F(1.5):
+        return
+    H, W = veil.shape
+    n = int(d) + 1
+    if hi <= F(TOUCH) * lo:
+        if d < F(12.0):
+            for i in range(1, n):
+                q = F(i) / F(n)
+                a, b, k = int(floor(x0 + q * (x1 - x0))), int(floor(y0 + q * (y1 - y0))), k0 + q * (k1 - k0)
+                for j in (b, b + 1):
+                    if j >= 0 and j < H:
+                        for p in (a, a + 1):
+                            if p >= 0 and p < W and out[j, p] < k:
+                                out[j, p] = k
+    elif d > least and d < most:
+        for i in range(1, n):
+            q = F(i) / F(n)
+            a, b = int(floor(x0 + q * (x1 - x0))), int(floor(y0 + q * (y1 - y0)))
+            for j in (b, b + 1):
+                if j >= 0 and j < H:
+                    for p in (a, a + 1):
+                        if p >= 0 and p < W and veil[j, p] < lo:
+                            veil[j, p] = lo
+
+
 @fast
 def splat(w, free, M, t, fa, fb):
     """The nearness of the pixels `free` of camera a as camera b sees it: for each of its pixels the nearest thing that falls on it, -1
-    where there is none.  Hairline cracks, where a surface is stretched, are closed."""
+    where there is none.  Hairline cracks, where a surface is stretched, are closed.  And where two things that touch in the picture of
+    camera a have come apart, nothing that lies behind both of them shows in between: a has not seen what is there.  (Between an eave and
+    the beam under it there is more of the beam, not the snow beyond the house.)  Such a place becomes -1 - the nearness of the farther one."""
     H, W = w.shape
     cx, cy = F((W - 1) * 0.5), F((H - 1) * 0.5)
-    out = np.full((H, W), F(-1.0), np.float32)
+    out, veil = np.full((H, W), F(-1.0), np.float32), np.zeros((H, W), np.float32)
+    least, most = F(W) / F(640.0), F(W) / F(3.0)
+    px, py, pk = np.zeros(W, np.float32), np.zeros(W, np.float32), np.full(W, F(-1.0), np.float32)       # the row above
     for v in range(H):
+        lx, ly, lk = F(0.0), F(0.0), F(-1.0)
         for u in range(W):
             if not free[v, u]:
+                lk = pk[u] = F(-1.0)
                 continue
             k = w[v, u]
             x, y, s = _goes(M, t, fa, fb, cx, cy, F(u), F(v), k)
-            if s <= F(0.02) or not (x > F(-1.0) and x < W and y > F(-1.0) and y < H):
+            if s <= F(0.02):
+                lk = pk[u] = F(-1.0)
                 continue
             k = k / s
+            if lk >= F(0.0):
+                _between(out, veil, lx, ly, lk, x, y, k, least, most)
+            if pk[u] >= F(0.0):
+                _between(out, veil, px[u], py[u], pk[u], x, y, k, least, most)
+            lx, ly, lk = x, y, k
+            px[u], py[u], pk[u] = x, y, k
+            if not (x > F(-1.0) and x < W and y > F(-1.0) and y < H):
+                continue
             i, j = int(floor(x)), int(floor(y))
             for q in (j, j + 1):
                 if q < 0 or q >= H:
@@ -63,6 +112,10 @@ def splat(w, free, M, t, fa, fb):
                 for p in (i, i + 1):
                     if p >= 0 and p < W and out[q, p] < k:
                         out[q, p] = k
+    for v in range(H):
+        for u in range(W):
+            if veil[v, u] > F(TOUCH) * out[v, u]:
+                out[v, u] = F(-1.0) - veil[v, u]
     _cracks(out)
     return out
 
@@ -164,15 +217,17 @@ def _flat(a, x, y):
 @fast
 def settle(na, nb, look, M, t, fa, fb):
     """Where key frame A shows something nearer than B does in one place, A is right if B could not have seen it (it lay outside B's
-    picture, or behind something): then B knows nothing there.  look: nearness of B's own picture (1e6: it cannot say); M...: from
-    the new camera to B's."""
+    picture, or behind something): then B knows nothing there.  So it is where A has not seen what lies between two things, but knows that
+    it must be something near (see splat).  look: nearness of B's own picture (1e6: it cannot say); M...: from the new camera to B's."""
     H, W = na.shape
     BH, BW = look.shape
     cx, cy = F((W - 1) * 0.5), F((H - 1) * 0.5)
     for v in range(H):
         for u in range(W):
             a, b = na[v, u], nb[v, u]
-            if a < 0 or b < 0 or a <= F(1.06) * b + F(1e-6):
+            if a < F(-1.0):
+                a = F(-1.0) - a
+            if a < 0 or b < 0 or a <= F(TOUCH) * b + F(1e-6):
                 continue
             x, y, s = _goes(M, t, fa, fb, cx, cy, F(u), F(v), a)
             i, j = int(floor(x + F(0.5))), int(floor(y + F(0.5)))

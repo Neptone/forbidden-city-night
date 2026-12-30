@@ -256,22 +256,57 @@ def lost(keys, cm, W, H, slit=4):
     the next that ground has left the picture.  [(share of the picture, (x0, y0, x1, y1))], the largest place first.  Counted in squares of 8 pixels (at 4K);
     a place that no square of slit x slit of these fits into is filled from round about, and nobody sees it."""
     cell = max(1, round(8 * W / 3840))
-    C, there = camera(cm, W), np.zeros((-(-H // cell), -(-W // cell)), bool)
-    v, u = np.mgrid[0:H:4, 0:W:4].astype(np.float32) if W > 2000 else np.mgrid[0:H, 0:W].astype(np.float32)
+    NY, NX = -(-H // cell), -(-W // cell)
+    C, there = camera(cm, W), np.zeros(NY * NX, bool)
     n = 4 if W > 2000 else 1
+    v, u = np.mgrid[0:H:n, 0:W:n].astype(np.float32)
+
+    def put(at, x, y, k):                                   # the nearest thing in every square
+        i, j = np.floor((x + 0.5) / cell).astype(np.int64), np.floor((y + 0.5) / cell).astype(np.int64)
+        ok = (i >= 0) & (i < NX) & (j >= 0) & (j < NY)
+        np.maximum.at(at, j[ok] * NX + i[ok], k[ok])
+
+    seen = []
     for w, c in keys:
-        w = w[::n, ::n]
+        w, c = w[::n, ::n], camera(c, W)
         on = w < 999                                        # (what was rendered)
-        x, y, s = project(camera(c, W), C, u, v, np.where(on, w, np.float32(0)), None, W, H)
-        ok = on & (s > 0.02) & (x > -cell) & (x < W + cell) & (y > -cell) & (y < H + cell)
-        x, y, s = x[ok], y[ok], s[ok]
-        for far in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):          # (what comes nearer is drawn apart)
-            if far != (0, 0):
-                m = s < 0.55
-                x, y, s = x[m], y[m], s[m]
-            i, j = np.floor((x + 0.5) / cell).astype(int) + far[0], np.floor((y + 0.5) / cell).astype(int) + far[1]
-            ok = (i >= 0) & (i < there.shape[1]) & (j >= 0) & (j < there.shape[0])
-            there[j[ok], i[ok]] = True
+        x, y, s = project(c, C, u, v, np.where(on, w, np.float32(0)), None, W, H)
+        ahead = on & (s > 0.02)
+        k = np.where(ahead, w / np.where(ahead, s, 1), 0).astype(np.float32)
+        ok = ahead & (x > -cell) & (x < W + cell) & (y > -cell) & (y < H + cell)
+        at, veil = np.full(NY * NX, -1, np.float32), np.zeros(NY * NX, np.float32)
+        for i, j in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):         # (what comes nearer is drawn apart)
+            m = ok if i == j else ok & (s < 0.55)
+            put(at, x[m] + i * cell, y[m] + j * cell, k[m])
+        # where two things that touch in this key frame have come apart, nothing behind both of them shows in between (as in warp.splat)
+        for p, q in ((np.s_[:, :-1], np.s_[:, 1:]), (np.s_[:-1], np.s_[1:])):
+            lo = np.minimum(k[p], k[q])
+            m = ahead[p] & ahead[q] & (lo > 0) & (np.maximum(k[p], k[q]) > 1.06 * lo)
+            x0, y0, x1, y1, lo = x[p][m], y[p][m], x[q][m], y[q][m], lo[m]
+            d = np.maximum(np.abs(x1 - x0), np.abs(y1 - y0))
+            m = (d > 1.5 * cell) & (d < W / 3)
+            x0, y0, x1, y1, lo, d = (a[m] for a in (x0, y0, x1, y1, lo, d))
+            steps = np.ceil(d / cell).astype(np.int64)
+            for i in range(1, int(steps.max(initial=0))):
+                m = steps > i
+                t = (i / steps[m]).astype(np.float32)
+                put(veil, x0[m] + t * (x1[m] - x0[m]), y0[m] + t * (y1[m] - y0[m]), lo[m])
+        at[veil > 1.06 * at] = -1
+        veil[at >= 0] = 0
+        seen.append((at, veil, np.where(on, w, np.float32(1e6)), c))
+    # (and not in another key frame either, unless that one looks right through where something near ought to be)
+    veil = np.max([q[1] for q in seen], 0)
+    for at, _, w, c in seen:
+        ok = at >= 0
+        m = np.flatnonzero(ok & (veil > 1.06 * at + 1e-6))
+        if len(m):
+            x, y, s = project(C, c, (m % NX + 0.5).astype(np.float32) * cell - 0.5, (m // NX + 0.5).astype(np.float32) * cell - 0.5, veil[m], None, W, H)
+            i, j = np.rint(x / n).astype(np.int64), np.rint(y / n).astype(np.int64)
+            inside = (s > 0.02) & (i >= 0) & (i < w.shape[1]) & (j >= 0) & (j < w.shape[0])
+            look = np.where(inside, w[np.clip(j, 0, w.shape[0] - 1), np.clip(i, 0, w.shape[1] - 1)], 1e6)
+            ok[m[~(look < 0.94 * veil[m] / np.maximum(s, 1e-3))]] = False
+        there |= ok
+    there = there.reshape(NY, NX)
     n = np.pad((~there).astype(np.int32).cumsum(0).cumsum(1), ((1, 0), (1, 0)))
     k = slit
     full = n[k:, k:] - n[:-k, k:] - n[k:, :-k] + n[:-k, :-k] == k * k

@@ -230,14 +230,15 @@ class Key:
         if fill:
             self.cut, self.all = np.s_[box[1]:box[3], box[0]:box[2]], None
             self.im, self.w, self.free, self.sure, self.own = (a[self.cut].copy() for a in (self.im, self.w, self.free, self.sure, self.own))
+            self.look = self.w
         else:
             self.look = self.w if there.all() else np.where(there, self.w, np.float32(1e6))      # (where nothing was rendered it cannot say)
 
-    def whole(self, a):
+    def whole(self, a, beyond=0):
         """Its array a in the place it has in the whole picture."""
         if self.cut is None or a is None:
             return a
-        out = np.zeros(self.size + a.shape[2:], a.dtype)
+        out = np.full(self.size + a.shape[2:], beyond, a.dtype) if beyond else np.zeros(self.size + a.shape[2:], a.dtype)
         out[self.cut] = a
         return out
 
@@ -410,8 +411,8 @@ class Between:
 
     def ground(self, ks, f, close=False):
         """The scene without the people at frame f, from the key frames of the list ks before and after it: (picture, nearness, what neither
-        of them shows; with close=True, how far the picture is to be taken from here, only the part of them being used that is rendered
-        more often)."""
+        of them shows, and how near it must be at least, as in warp.splat; with close=True, how far the picture is to be taken from here,
+        only the part of them being used that is rendered more often)."""
         i = max([j for j in range(len(ks) - 1) if ks[j] <= f], default=0)
         a, b = ks[i], ks[i + 1]
         t = (f - a) / (b - a)
@@ -426,13 +427,19 @@ class Between:
         for P, Q, k in ((A, B, b), (B, A, a)):
             warp.settle(P[1], Q[1], self.key(k).look, *warp.pose(camera(self.cams[f], W), camera(self.key(k).cam, W)))
         # hidden from both: from one of the farther two, or else from what lies round about, the farther things first
-        for C, _ in outer:
+        def lend(C, k):
+            for P in (A, B):
+                warp.settle(P[1], C[1], self.key(k).look, *warp.pose(camera(self.cams[f], W), camera(self.key(k).cam, W)))
             warp.borrow(*A[:3], *B[:3], *C[:3])
+
+        for (C, _), k in zip(outer, [ks[j] for j, p in beyond if p > 0]):
+            lend(C, k)
         if not close:                                        # (from both of them, however little they have to say about the rest)
             for j, p in beyond:
                 if p <= 0 and np.count_nonzero((A[1] < 0) & (B[1] < 0)) > 1e-4 * H * W:
-                    warp.borrow(*A[:3], *B[:3], *self.carry(ks[j], f)[:3])
+                    lend(self.carry(ks[j], f), ks[j])
         lost = None if close else (A[1] < 0) & (B[1] < 0)
+        hide = None if close else np.where(lost, np.minimum(A[1], B[1]), np.float32(-1))
         dif, ka, kb = warp.apart(A[0], A[1], B[0], B[1])
         dif = soft(dif, 1.5)
         pa, pb = (p * soft(cv2.erode(q, square(3)), 1.0) * P[2] + np.float32(1e-4) for p, P, q in ((np.float32(wa), A, ka), (np.float32(wb), B, kb)))
@@ -446,7 +453,7 @@ class Between:
         if not close:
             if lost.any():
                 mend(im, np.where(lost, np.float32(0), 1 / (near / max(float(near.max()), 1e-6) + np.float32(0.02)) ** 2), lost)
-            return im, near, lost
+            return im, near, lost, hide
         # (how deep a pixel lies in that part, by those of the two that show it: what only one of them has seen is as good as the rest)
         s = t * t * (3 - 2 * t)
         sa, sb = np.float32(1.001 - s) * (A[1] >= 0), np.float32(0.001 + s) * (B[1] >= 0)
@@ -459,7 +466,7 @@ class Between:
         j = max([j for j in range(len(cs) - 1) if cs[j] <= f], default=0)
         a, b = ks[i], ks[i + 1]
         t = (f - a) / (b - a)
-        im, near, lost = self.ground(ks, f)
+        im, near, lost, hide = self.ground(ks, f)
         # (halfway between two key frames both have the same say; on one of them, it alone)
         s = t * t * (3 - 2 * t)
         men, who, least = None, {a: (1 - s, 0, None), b: (s, 0, None)}, 1e-5
@@ -489,6 +496,8 @@ class Between:
             if not self.helps(h, f, left):
                 continue
             im3, near3, _, own = self.carry(h, f, True)
+            key, W = self.key(h), near.shape[1]
+            warp.settle(hide, near3, key.whole(key.look, 1e6), *warp.pose(camera(self.cams[f], W), camera(key.cam, W)))
             there = (near3 >= 0) & (own > 0.002)             # (at its very edge the patch is mixed with the nothing beyond)
             got = lost & there
             if got.any():
