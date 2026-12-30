@@ -219,7 +219,7 @@ def _end_blinds(C, y, xs, z0, z1):
 
 def huangji_dian(C):
     """皇極殿 (1627 rebuild; 9 bays + 斜廊, 重檐庑殿) on the 三台."""
-    _end_blinds(C, Y['huangji'] + 17.75, [(-29.98, -25.22), (25.22, 29.98)], 8.13 + 0.35, 8.13 + 6.7)
+    _end_blinds(C, Y['huangji'] + 17.75, [(-29.98, -25.22), (25.22, 29.98)], 8.13 + 0.35, 8.13 + 7.15)      # (their head behind the beam: a hand below it, the snow outside was a white bar)
     return Hall('Huangji_Dian', 0, Y['huangji'], 8.13, bw=[5.6, 6.6, 7.0, 7.0, 8.4, 7.0, 7.0, 6.6, 5.6], bd=[5.6, 8.0, 8.4, 8.0, 5.6],
                 ch=7.8, roof='wudian', double=True, gallery='around', dg=(3, 0.12), dg2=(3, 0.135), ove=2.4, ove2=2.9, carved=True,
                 plaque='huangji_dian', beasts=9, push=1.6, glow=0.1, tm=(1.05, 1.5), steps='fb', back_doors=True, back_n=3, slopes=(0.5, 0.65, 0.8, 0.95, 1.1)).build(C)
@@ -1456,7 +1456,9 @@ def garden(C):
     # in the beds round the gate and the hall no slim junipers, but old trees from the time of the palace's building
     old = [t for t in K.T['juniper'] if t[1] < 372.0]
     K.T['juniper'] = [t for t in K.T['juniper'] if t[1] >= 372.0]
-    K.T['ancient'] = [(x, y, 0.74 + 0.3 * (k - 0.5) / 0.55) for (x, y, k) in old]
+    # (their crowns are wide: one that stood five metres off reached over the camera's way.  Whichever comes near it is a smaller one)
+    room = lambda x, y: (float(np.hypot(walk[:, 0] - x, walk[:, 1] - y).min()) - 1.4) / 6.6                           # noqa: E731
+    K.T['ancient'] = [(x, y, max(0.5, min(0.74 + 0.3 * (k - 0.5) / 0.55, room(x, y)))) for (x, y, k) in old]
     stones = np.array(stones)
     sculpt.lake_stones('Lake_stones', np.c_[stones[:, :2], np.zeros(len(stones))], stones[:, 2], C)
     # the walks, swept for the evening
