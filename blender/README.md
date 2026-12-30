@@ -128,7 +128,10 @@ python render/assemble.py frames film.mp4 --audio render/soundtrack.wav
 
 `inbetween.py` does not blur one picture into the next. Each key frame is saved with its depth and the path of the
 camera, so every pixel can be put where it belongs at the moments between; what one key frame could not see comes from
-the next, and where the camera uncovers much at once `render_film.py` adds key frames by itself (`--unseen`). People who
+the next, and where the camera uncovers much at once `render_film.py` adds key frames by itself (`--unseen`). Some places are
+in neither: the corner of a roof close to the camera hid them in the one, and by the next they have left the picture. They are
+looked for between every two key frames and rendered by themselves, a few per cent of a picture each (`--no-patches` does without
+them; `inbetween.py` says how much is still missing). People who
 walk are cut out with soft edges; for each of their pixels it is known which point of the body it shows and how the
 stride moves it, so legs and hems swing as they would in a rendered frame. In a second, though, a stride shows sides of a
 walker that neither key frame has seen, and the lantern in his hand lights other snow. So `--men 8` renders the part of the

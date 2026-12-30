@@ -19,6 +19,8 @@ Options
   --also F,F,...   with --keys: these frames are key frames too
   --men N          with --keys: where people walk near the camera, render between two key frames every Nth frame too, but only the part
                    of the picture round them (part_####.json says which).  The camera's way changes little in a second, a stride much
+                   (and the places that the camera sees between two key frames and neither of them shows, because a roof hid them in the one and they have
+                   left the picture in the next: --no-patches leaves them out, and they are filled from round about)
   --format PNG|EXR 16-bit PNG (default) or half-float EXR
   --rebake         take the camera path, light and grade of every shot from fc/shots.py and fc/look.py as they are now, not as
                    they were when the .blend was built
@@ -68,6 +70,7 @@ def args_():
     ap.add_argument('--unseen', type=float, default=0.12)
     ap.add_argument('--also', default='')
     ap.add_argument('--men', type=int, default=0)
+    ap.add_argument('--no-patches', action='store_true')
     ap.add_argument('--format', default='PNG')
     ap.add_argument('--stale', type=float, default=60.0)
     ap.add_argument('--whole', action='store_true')
@@ -81,6 +84,7 @@ def args_():
     a.given, a.strips = a.strips, a.strips or (-(-w * h // 3000000) if a.device == 'CPU' else 1)
     if a.men and a.keys:
         a.strips = max(a.strips, 2)                     # (a part is graded in the whole picture's place, which only the strips' way can)
+    a.patch = a.men > 0 and a.keys > 0 and not a.no_patches
     return a
 
 
@@ -333,6 +337,66 @@ def between_keys(a, span):
     return out
 
 
+HOLE = 0.0003           # so much of a picture between two key frames may be in neither of them (a place of about 80 x 60 pixels at 4K)
+ROUNDS = 12             # so many patches at most between two key frames
+
+
+def patches_name(a, e):
+    return os.path.join(a.out, f"patched_{e['name'].split('_')[0]}.json")
+
+
+def patched(a, e, lo, hi):
+    """Has every hole between the key frames that are there been looked for, and filled?"""
+    done = [f for f in keyed(a, range(e['first'], e['first'] + e['n'])) if lo <= f <= hi]
+    if not a.keys or not a.patch or a.strips < 2 or not any(q - p <= a.keys for p, q in zip(done, done[1:])):
+        return True
+    try:
+        t = os.path.getmtime(patches_name(a, e))
+        with open(patches_name(a, e)) as fh:
+            return json.load(fh) == done and all(os.path.getmtime(os.path.join(a.out, f'z_{f:04d}.exr')) <= t for f in done)
+    except (OSError, ValueError):
+        return False
+
+
+def patches_to_do(a, e, lo, hi, clean):
+    """[(frame, part of the picture, strips)]: what the camera sees between two key frames and neither they nor the ones beyond them show, nor what has been
+    rendered between them by now.  For every pair at most one, where the hole is largest.  clean: the pairs that have none (any more)."""
+    from keyframes import filler, lost, nearness
+    every = keyed(a, range(e['first'], e['first'] + e['n']))
+    with open(os.path.join(a.out, 'camera.json')) as fh:
+        cams, out, have = {int(k): v for k, v in json.load(fh).items()}, [], {}
+    W, H = (int(v) for v in a.res.lower().split('x'))
+    for i, (p, q) in enumerate(zip(every, every[1:])):
+        if (p, q) in clean or p < lo or q > hi or not 2 < q - p <= a.keys:
+            continue
+        parts = [f for f in range(p + 1, q) if strips.part(a.out, f) and os.path.exists(os.path.join(a.out, f'z_{f:04d}.exr'))]
+        ks = every[max(i - 1, 0):i + 3] + parts
+        have = {f: have[f] if f in have else nearness(a.out, f) for f in ks}
+        most = (HOLE, None, None)
+        # (a frame has room for one patch only: beside it, then)
+        free = [f for f in range(p + 1, q) if f not in parts]
+        for f in sorted({min(free, key=lambda g: abs(g - f)) for f in range(p + 1, q, max(1, (q - p) // 8))} if free else ()):
+            hs = lost([(have[k], cams[k]) for k in ks], cams[f], W, H)
+            if sum(h for h, _ in hs) > most[0]:
+                most = (sum(h for h, _ in hs), f, hs)
+        if most[1] is None or len([f for f in parts if filler(a.out, f)]) >= ROUNDS:
+            clean.add((p, q))
+            continue
+        # the largest place, and those beside it that cost less with it than by themselves
+        m = 0.014 * W                                       # (the denoiser cannot see beyond the edge of a part; and a frame later the hole lies elsewhere)
+        big = lambda b: (max(0, int(b[0] - m) // 8 * 8), max(0, int(b[1] - m) // 8 * 8), min(W, -(-int(b[2] + m) // 8) * 8), min(H, -(-int(b[3] + m) // 8) * 8))
+        size = lambda b: (b[2] - b[0]) * (b[3] - b[1])
+        box = big(most[2][0][1])
+        for _, b in most[2][1:]:
+            b = big(b)
+            both = (min(box[0], b[0]), min(box[1], b[1]), max(box[2], b[2]), max(box[3], b[3]))
+            if size(both) < 1.15 * (size(box) + size(b)):
+                box = both
+        out.append((most[1], box, max(1, -(-size(box) * a.strips // (W * H)))))
+        print(f'[render] between {p} and {q} up to {100 * most[0]:.2f} % of the picture is in neither', flush=True)
+    return out
+
+
 def load(blend, a):
     """A fresh copy of the scene with this run's settings."""
     from fc import env, shots
@@ -430,7 +494,7 @@ def one_by_one(a, blend, shots_, lo, hi, ext):
     for e in shots_:
         a.strips = usual
         a.strips = strips_of(a, e)
-        stages = [] if not (to_do(a, e, lo, hi, ext) or parts_to_do(a, e, lo, hi, ext)) else ['frames'] if a.whole or is_cut(a, blend, e) else ['scene', 'frames']
+        stages = [] if patched(a, e, lo, hi) and not (to_do(a, e, lo, hi, ext) or parts_to_do(a, e, lo, hi, ext)) else ['frames'] if a.whole or is_cut(a, blend, e) else ['scene', 'frames']
         if a.strips > 1 and (stages or to_grade(a, e, ext)):
             stages.append('grade')
         if not stages:
@@ -441,7 +505,7 @@ def one_by_one(a, blend, shots_, lo, hi, ext):
                 break
             a.strips = strips_of(a, e)
         else:
-            if not a.whole and not a.keep_scenes and not to_do(a, e, 1, 10 ** 9, ext) and not parts_to_do(a, e, 1, 10 ** 9, ext):
+            if not a.whole and not a.keep_scenes and patched(a, e, 1, 10 ** 9) and not to_do(a, e, 1, 10 ** 9, ext) and not parts_to_do(a, e, 1, 10 ** 9, ext):
                 for p in (scene_file(a, e), scene_file(a, e) + '.json', scene_file(a, e, '_grade')):
                     if os.path.exists(p):
                         os.remove(p)
@@ -500,7 +564,7 @@ def main():
         f0, f1 = max(lo, e['first']), min(hi, e['first'] + e['n'] - 1)
         f0 += 0 if a.keys else (1 - f0) % a.step
         todo = to_do(a, e, lo, hi, ext)
-        if not todo and not parts_to_do(a, e, lo, hi, ext):
+        if not todo and patched(a, e, lo, hi) and not parts_to_do(a, e, lo, hi, ext):
             continue
         sc = load(blend if a.whole else scene_file(a, e), a)
         sc.frame_start, sc.frame_end = f0, f1
@@ -547,6 +611,20 @@ def main():
             t1 = time.time()
             strips.render(sc, os.path.abspath(a.out), f, n, box)
             print(f'[render] part {f} {box[2] - box[0]}x{box[3] - box[1]} at {box[0]},{box[1]} {time.time() - t1:.1f}s', flush=True)
+        clean = set()
+        while not patched(a, e, lo, hi):
+            t1 = time.time()
+            holes = patches_to_do(a, e, lo, hi, clean)
+            print(f'[render] {len(holes)} patches to fill what no key frame shows (looked for {time.time() - t1:.0f}s)', flush=True)
+            for f, box, n in holes:
+                sc.frame_set(f)
+                env.set_pixel(sc)
+                t1 = time.time()
+                strips.render(sc, os.path.abspath(a.out), f, n, box, True)
+                print(f'[render] patch {f} {box[2] - box[0]}x{box[3] - box[1]} at {box[0]},{box[1]} {time.time() - t1:.1f}s', flush=True)
+            if not holes:
+                with open(patches_name(a, e), 'w') as fh:
+                    json.dump([f for f in keyed(a, range(e['first'], e['first'] + e['n'])) if lo <= f <= hi], fh)
     print(f'[render] done in {time.time() - t0:.0f}s')
 
 

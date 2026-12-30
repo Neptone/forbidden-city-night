@@ -32,13 +32,13 @@ def there(folder, f, n):
     return all(os.path.exists(file(folder, f, k)) for k in range(n))
 
 
-def render(sc, folder, f, n, box=None):
+def render(sc, folder, f, n, box=None, hole=False):
     """Render frame f of the scene in n strips, and write what the in-betweens need of it: z the depth, i the number of the walker
-    that is seen, a and r as in render_film.data_out.  box: only this part of it."""
+    that is seen, a and r as in render_film.data_out.  box: only this part of it (hole: for what the key frames round about do not show)."""
     r, im, W, H = sc.render, sc.render.image_settings, sc.render.resolution_x, sc.render.resolution_y
     if box:
         with open(os.path.join(folder, f'part_{f:04d}.json'), 'w') as fh:
-            json.dump(dict(box=[int(v) for v in box], n=n), fh)
+            json.dump(dict(box=[int(v) for v in box], n=n, hole=hole), fh)
     x0, x1 = (box[0], box[2]) if box else (0, W)
     r.use_compositing = False
     r.use_border = r.use_crop_to_border = True

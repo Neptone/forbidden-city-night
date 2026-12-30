@@ -41,7 +41,7 @@ import numpy as np
 
 import warp
 from fires import Fires
-from keyframes import VEIL, camera, near_people, nearness, part, read_exr
+from keyframes import VEIL, camera, filler, near_people, nearness, part, project, read_exr
 
 SHARP = 0.92                        # sharpness of every frame, of that of a key frame
 cv2.setNumThreads(1)
@@ -178,9 +178,10 @@ Layer = namedtuple('Layer', 'im cover sure near see way own')
 
 class Key:
     """A rendered frame: its picture without the people walking there, how near each pixel is (1 / depth, 0 for the sky), its camera;
-    and those people by themselves.  box: the part of it round those who are near, if that is rendered more often than the whole."""
+    and those people by themselves.  box: the part of it round those who are near, if that is rendered more often than the whole.
+    fill: this is only a patch for a place that no key frame shows, and nothing is kept of it but that place."""
 
-    def __init__(self, folder, f, cam, walks, box=None):
+    def __init__(self, folder, f, cam, walks, box=None, fill=False):
         im = cv2.imread(os.path.join(folder, f'f_{f:04d}.png'), cv2.IMREAD_UNCHANGED)
         im = np.multiply(im[:, :, :3], np.float32(1 / 65535 if im.dtype == np.uint16 else 1 / 255), dtype=np.float32)
         im = corners(im).off(im)
@@ -204,6 +205,8 @@ class Key:
                 # those who only stand there belongs to them wherever they are seen)
                 go = on & ~np.append(False, walks.still)[np.rint(cv2.dilate(who.astype(np.float32), square(3))).astype(np.int32)]
                 self.free = there & ~on & (cv2.dilate(go.astype(np.uint8), square(3)) == 0)
+                w = np.where(self.free, w, np.float32(0))
+            if on.any() and not fill:
                 back = im.copy()
                 mend(back, self.free.astype(np.float32), ~self.free & there)
                 y, x = np.flatnonzero(on.any(1)), np.flatnonzero(on.any(0))
@@ -212,7 +215,7 @@ class Key:
                 self.men = Men(im[c], back[c], self.all[c], who[c], a[c], rest[c], walks, x0, y0, frame[c])
                 if self.own is not None:
                     self.men.own = self.own[c]
-                im, w = back, np.where(self.free, w, np.float32(0))
+                im = back
         self.im = np.rint(im * 65535).astype(np.uint16)
         # a pixel on an edge is a mixture; let it go with the nearer of the things in it
         n = cv2.dilate(w, square(3))
@@ -223,7 +226,20 @@ class Key:
         # (toward its own frame it is trusted less and less, so that nobody sees where it ends)
         self.sure *= frame
         self.w = np.where(edge & there, n, w)
-        self.look = self.w if there.all() else np.where(there, self.w, np.float32(1e6))          # (where nothing was rendered it cannot say)
+        self.size, self.cut = (H, W), None
+        if fill:
+            self.cut, self.all = np.s_[box[1]:box[3], box[0]:box[2]], None
+            self.im, self.w, self.free, self.sure, self.own = (a[self.cut].copy() for a in (self.im, self.w, self.free, self.sure, self.own))
+        else:
+            self.look = self.w if there.all() else np.where(there, self.w, np.float32(1e6))      # (where nothing was rendered it cannot say)
+
+    def whole(self, a):
+        """Its array a in the place it has in the whole picture."""
+        if self.cut is None or a is None:
+            return a
+        out = np.zeros(self.size + a.shape[2:], a.dtype)
+        out[self.cut] = a
+        return out
 
 
 class Between:
@@ -231,7 +247,12 @@ class Between:
 
     def __init__(self, folder, name, first, n, keyed, parts, cams, shutter=0.5):
         self.folder, self.keyed, self.cams, self.have, self.shutter = folder, keyed, cams, {}, shutter
+        self.fill = sorted(k for k in parts)                 # (any part that was rendered between two key frames can fill a hole between them)
+        self.box = {k: part(folder, k)[0] for k in parts}
+        self.only = {k for k in parts if filler(folder, k)}
+        parts = [k for k in parts if k not in self.only]
         self.close = sorted(keyed + parts) if parts else []
+        self.holes = {}                                      # frame: share of the picture that no key frame shows
         self.lock = threading.Lock()
         p = os.path.join(folder, f'walk_{name.split("_")[0]}.npz')
         self.walks = Walks(p, first) if os.path.exists(p) else None
@@ -239,7 +260,6 @@ class Between:
         if self.walks is not None and not len(self.walks.mesh):
             self.walks = None
         # the part of every key frame that is rendered more often: of a whole one, only while it is so both before and after
-        self.box = {k: part(folder, k)[0] for k in parts}
         if parts and self.walks is not None:
             H, W = nearness(folder, keyed[0]).shape
             near = near_people(p, cams, first, n, W, H)
@@ -254,7 +274,7 @@ class Between:
                 q = self.have[k] = [threading.Lock(), None]
         with q[0]:                                          # (whoever comes first loads it, the others wait)
             if q[1] is None:
-                q[1] = Key(self.folder, k, self.cams[k], self.walks, self.box.get(k))
+                q[1] = Key(self.folder, k, self.cams[k], self.walks, self.box.get(k), k in self.only)
         return q[1]
 
     def needs(self, f):
@@ -263,6 +283,8 @@ class Between:
         for ks in (self.keyed, self.close):
             i = max([j for j in range(len(ks) - 1) if ks[j] <= f], default=0)
             out.update(ks[max(i - 1, 0):i + 3])
+        a, b = max((k for k in self.keyed if k <= f), default=f), min((k for k in self.keyed if k > f), default=f)
+        out.update(k for k in self.fill if a < k < b)
         return out
 
     def forget(self, fs):
@@ -280,13 +302,26 @@ class Between:
         """Key frame k, but for the people, as it would look at frame f: picture, nearness (-1 where it knows nothing), how far each pixel is
         to be trusted; with close=True only the part of it that is rendered more often counts, and how far a pixel lies in it is the fourth."""
         key = self.key(k)
-        H, W = key.w.shape
+        H, W = key.size
         a, b = camera(key.cam, W), camera(self.cams[f], W)
-        near = warp.splat(key.w, key.free, *warp.pose(a, b))
+        near = warp.splat(key.whole(key.w), key.whole(key.free), *warp.pose(a, b))
         if close and key.own is None:                        # (none of it counts)
             near[:] = -1
-        im, sure, own = warp.fetch(key.im, key.sure, key.own if close else None, near, *warp.pose(b, a))
+        im, sure, own = warp.fetch(key.whole(key.im), key.whole(key.sure), key.whole(key.own) if close else None, near, *warp.pose(b, a))
         return im, near, sure, own if own.shape == near.shape else np.zeros(near.shape if close else (1, 1), np.float32)
+
+    def helps(self, k, f, lost):
+        """Does the part of key frame k that was rendered reach, at frame f, a place that is still lost?"""
+        key, (x0, y0, x1, y1) = self.key(k), self.box[k]
+        H, W = key.size
+        v, u = np.mgrid[y0:y1:8, x0:x1:8].astype(np.float32)
+        w = key.whole(key.w)[y0:y1:8, x0:x1:8]
+        x, y, s = project(camera(key.cam, W), camera(self.cams[f], W), u, v, w, None, W, H)
+        ok = (s > 0.02) & (x > -16) & (x < W + 16) & (y > -16) & (y < H + 16)
+        if not ok.any():
+            return False
+        x, y = x[ok], y[ok]
+        return bool(lost[max(int(y.min()) - 16, 0):max(int(y.max()) + 17, 0), max(int(x.min()) - 16, 0):max(int(x.max()) + 17, 0)].any())
 
     def goes(self, k, f):
         """Where the pixels of the walkers of key frame k are seen at frame f: (x, y, nearness)."""
@@ -383,7 +418,8 @@ class Between:
         # weights of a cubic B-spline: they add up to one, change smoothly, and let about the same amount of noise through at every moment
         wa, wb = (3 * t ** 3 - 6 * t * t + 4) / 6, (-3 * t ** 3 + 3 * t * t + 3 * t + 1) / 6
         A, B = self.carry(a, f, close), self.carry(b, f, close)
-        outer = [(self.carry(ks[j], f, close), p) for j, p in ((i - 1, (1 - t) ** 3 / 6 - 0.008), (i + 2, t ** 3 / 6 - 0.008)) if 0 <= j < len(ks) and p > 0]
+        beyond = [(j, p) for j, p in ((i - 1, (1 - t) ** 3 / 6 - 0.008), (i + 2, t ** 3 / 6 - 0.008)) if 0 <= j < len(ks)]
+        outer = [(self.carry(ks[j], f, close), p) for j, p in beyond if p > 0]
         H, W = A[1].shape
         # where the two show different things in one place, the nearer is right if the other key frame could not see it (it lay outside
         # the picture, or behind something)
@@ -392,6 +428,10 @@ class Between:
         # hidden from both: from one of the farther two, or else from what lies round about, the farther things first
         for C, _ in outer:
             warp.borrow(*A[:3], *B[:3], *C[:3])
+        if not close:                                        # (from both of them, however little they have to say about the rest)
+            for j, p in beyond:
+                if p <= 0 and np.count_nonzero((A[1] < 0) & (B[1] < 0)) > 1e-4 * H * W:
+                    warp.borrow(*A[:3], *B[:3], *self.carry(ks[j], f)[:3])
         lost = None if close else (A[1] < 0) & (B[1] < 0)
         dif, ka, kb = warp.apart(A[0], A[1], B[0], B[1])
         dif = soft(dif, 1.5)
@@ -440,6 +480,28 @@ class Between:
             for k, w, own in ((p, 1 - s2, op), (q, s2, oq)):
                 who[k] = (who.get(k, (0, 0, None))[0], w, own)
             least *= few
+        # what the key frames do not show, from the nearest of the patches that were rendered for it (and only there: elsewhere two pictures are calmer than one)
+        more, thick = False, square(max(3, near.shape[1] // 640))
+        for h in sorted((h for h in self.fill if a < h < b), key=lambda h: abs(h - f)):
+            left = cv2.erode(lost.astype(np.uint8), thick)
+            if not left.any():
+                break
+            if not self.helps(h, f, left):
+                continue
+            im3, near3, _, own = self.carry(h, f, True)
+            there = (near3 >= 0) & (own > 0.002)             # (at its very edge the patch is mixed with the nothing beyond)
+            got = lost & there
+            if got.any():
+                near[got] = near3[got]
+                rim = np.maximum(soft(np.float32(cv2.dilate(got.astype(np.uint8), square(5))), 1.2) * there, got)[..., None]
+                im3 -= im
+                im3 *= rim
+                im += im3
+                lost &= ~got
+                more = True
+            del im3, near3
+        if more and lost.any():
+            mend(im, np.where(lost, np.float32(0), 1 / (near / max(float(near.max()), 1e-6) + np.float32(0.02)) ** 2), lost)
         if self.walks is not None:
             men = self.walkers(who, f, least)
             if men:
@@ -447,11 +509,14 @@ class Between:
                 see = soft(near[at] < 1.02 * men[2], 0.5)[..., None]
                 cover = men[1][..., None] * see
                 im[at] = im[at] * (1 - cover) + men[0] * see
+                lost[at] &= cover[..., 0] < 0.5
                 front = near
                 if self.fires is not None:
                     front = near.copy()
                     front[at] = np.where(cover[..., 0] > 0.5, np.maximum(men[2], near[at]), near[at])
                 men = (men[3], cover, at)
+        k = max(3, near.shape[1] // 120)
+        self.holes[f] = float(cv2.erode(lost.astype(np.uint8), np.ones((k, k), np.uint8)).mean()) if lost.any() else 0.0
         # carrying a picture over by fractions of a pixel softens it, and only the key frames themselves would be crisp: a pulse, three
         # times a second.  So every frame is brought to the same share of the sharpness that the key frames have
         goal = SHARP * ((1 - t) * self.key(a).edge + t * self.key(b).edge)
@@ -485,6 +550,7 @@ class Between:
 
 
 NOBODY = np.full((1, 1), -1, np.int32)
+HOLE = 0.0003           # (as in render_film.py)
 
 
 def before(w, metres, share):
@@ -622,6 +688,12 @@ def main():
                 if n % 32 == 0 or not (fs or busy):
                     print(f'[between] {n} of {total} frames, {time.time() - t0:.0f}s', flush=True)
             to.end()
+            # (what no key frame shows is only smeared over from round about: such a place, where it is wider than a sliver, needs a key frame of its own)
+            bad = {f: round(v, 5) for f, v in sorted(shot.holes.items()) if v > HOLE}
+            with open(os.path.join(a.out, s['name'] + '.lost.json'), 'w') as fh:
+                json.dump(bad, fh)
+            print(f"[between] {s['name']}: " + (f"{len(bad)} frames from {min(bad)} to {max(bad)} with places that no key frame shows, up to "
+                                                f"{100 * max(bad.values()):.2f} % of the picture" if bad else 'no place that no key frame shows'), flush=True)
 
 
 if __name__ == '__main__':

@@ -248,3 +248,52 @@ def unseen(wa, ca, wb, cb):
     thin = ins[:-1, :-1] & (np.minimum(gx, gy) < 0.34) & (w[:-1, :-1] > 0)
     hidden[:-1, :-1] |= thin
     return float(hidden.sum()) / max(int(ins.sum()), 1)
+
+
+
+def lost(keys, cm, W, H, slit=4):
+    """Where a camera cm between key frames sees what none of them shows, keys = [(nearness, camera), ...]: a near roof hid the ground in the one, and by
+    the next that ground has left the picture.  [(share of the picture, (x0, y0, x1, y1))], the largest place first.  Counted in squares of 8 pixels (at 4K);
+    a place that no square of slit x slit of these fits into is filled from round about, and nobody sees it."""
+    cell = max(1, round(8 * W / 3840))
+    C, there = camera(cm, W), np.zeros((-(-H // cell), -(-W // cell)), bool)
+    v, u = np.mgrid[0:H:4, 0:W:4].astype(np.float32) if W > 2000 else np.mgrid[0:H, 0:W].astype(np.float32)
+    n = 4 if W > 2000 else 1
+    for w, c in keys:
+        w = w[::n, ::n]
+        on = w < 999                                        # (what was rendered)
+        x, y, s = project(camera(c, W), C, u, v, np.where(on, w, np.float32(0)), None, W, H)
+        ok = on & (s > 0.02) & (x > -cell) & (x < W + cell) & (y > -cell) & (y < H + cell)
+        x, y, s = x[ok], y[ok], s[ok]
+        for far in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):          # (what comes nearer is drawn apart)
+            if far != (0, 0):
+                m = s < 0.55
+                x, y, s = x[m], y[m], s[m]
+            i, j = np.floor((x + 0.5) / cell).astype(int) + far[0], np.floor((y + 0.5) / cell).astype(int) + far[1]
+            ok = (i >= 0) & (i < there.shape[1]) & (j >= 0) & (j < there.shape[0])
+            there[j[ok], i[ok]] = True
+    n = np.pad((~there).astype(np.int32).cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+    k = slit
+    full = n[k:, k:] - n[:-k, k:] - n[k:, :-k] + n[:-k, :-k] == k * k
+    out, left = [], set(zip(*(q.tolist() for q in np.nonzero(full))))
+    while left:                                             # each place by itself
+        todo, got = [left.pop()], []
+        while todo:
+            j, i = todo.pop()
+            got.append((j, i))
+            for q in ((j + 1, i), (j - 1, i), (j, i + 1), (j, i - 1)):
+                if q in left:
+                    left.remove(q)
+                    todo.append(q)
+        (j0, i0), (j1, i1) = np.min(got, 0).tolist(), np.max(got, 0).tolist()
+        out.append((len(got) / full.size, (i0 * cell, j0 * cell, min((i1 + k) * cell, W), min((j1 + k) * cell, H))))
+    return sorted(out, reverse=True)
+
+
+def filler(folder, f):
+    """Is the part of frame f that was rendered there only to fill a hole?"""
+    try:
+        with open(os.path.join(folder, f'part_{f:04d}.json')) as fh:
+            return bool(json.load(fh).get('hole'))
+    except (OSError, ValueError):
+        return False
