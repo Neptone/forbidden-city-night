@@ -1556,66 +1556,55 @@ def terrain(C):
 
 
 def distant_hills(C):
-    """西山 and the 燕山 front range: a dark ridge line low on the W, NW and N horizon (20-45 km),
-    just enough to break the ruler-straight horizon through the haze."""
+    """西山 and the 燕山 front range low on the W, NW and N horizon, one behind the other: foothills (15-35 km), the range itself (20-45 km), and what
+    stands farther in, only its highest parts seen over it.  Each is paler than the one before it, for the air between: that is what makes them far."""
     from .core import grid
-    r = rng(1644)
     az = np.radians(np.linspace(200.0, 420.0, 1100))            # from SSW through W and N to ENE
-    ph = r.uniform(0, 2 * math.pi, 6)
     a = np.degrees(az) % 360
     west = np.exp(-((((a - 285 + 180) % 360) - 180) / 45.0) ** 2)
     north = np.exp(-((((a - 10 + 180) % 360) - 180) / 40.0) ** 2)
-    dist = 21000 + 24000 * north + 6000 * (1 - west)
-    # one long quiet line that swells and sinks at uneven distances, its small notches no more than a tenth of it.  (Folded into crests at every
-    # scale, all of a kind, it ran along the horizon like a row of little waves)
-    def vnoise(n_ctrl, seed_):
+    fade = np.clip((np.degrees(az) - 200) / 25.0, 0, 1) * np.clip((420 - np.degrees(az)) / 40.0, 0, 1)      # (they run out in the plain to the north-east)
+
+    def along(n_ctrl, seed_, sharp=False):
+        """A line over the azimuth through n_ctrl points at uneven distances: swells between 0 and 1, or (sharp) the folds of a slope, -1 to 1: spurs that
+        come down from the crest and the gullies between them."""
         rr = rng(seed_)
         xs_ = np.r_[0.0, np.cumsum(rr.uniform(0.35, 1.65, n_ctrl - 1))]
         q = np.interp(az, az[0] + (az[-1] - az[0]) * xs_ / xs_[-1], np.arange(n_ctrl))
         i = np.minimum(q.astype(int), n_ctrl - 2)
         f = q - i
-        f = f * f * (3 - 2 * f)
-        v = rr.random(n_ctrl)
+        if sharp:
+            v = np.where(np.arange(n_ctrl) % 2 == 0, 1.0, -1.0) * rr.uniform(0.3, 1.0, n_ctrl)
+        else:
+            v = rr.random(n_ctrl)
+            f = f * f * (3 - 2 * f)
         return v[i] * (1 - f) + v[i + 1] * f
-    ridge = 0.0
-    for (nc, amp_, sd) in ((8, 0.56, 1), (19, 0.27, 2), (53, 0.12, 3), (149, 0.05, 4)):
-        ridge = ridge + amp_ * vnoise(nc, 1644 + sd)
-    hgt = (120 + 620 * west + 1150 * north) * (0.22 + 1.05 * ridge)       # (西山 five to six hundred metres, 軍都山 to the north of it a thousand and more)
-    fade = np.clip((np.degrees(az) - 200) / 25.0, 0, 1) * np.clip((420 - np.degrees(az)) / 40.0, 0, 1)      # (it runs out in the plain to the north-east)
-    hgt = hgt * fade + 5.0
-    ks = np.linspace(0, 1, 6)
-    P = np.zeros((len(az), len(ks), 3))
-    for j, k in enumerate(ks):                                 # profile: crest at k=0, foot spreading outward/inward
-        d = dist - 4000 * (1 - k) * (0.6 + 0.4 * west)
-        P[:, j, 0] = np.sin(az) * d
-        P[:, j, 1] = np.cos(az) * d
-        P[:, j, 2] = hgt * (k ** 1.4) - 2.0
+
+    # one long quiet line that swells and sinks at uneven distances, its small notches no more than a tenth of it.  (Folded into crests at every
+    # scale, all of a kind, it ran along the horizon like a row of little waves)
     mb = MB()
-    grid(mb, P, mat=0, smooth=True, flip=True)
-    P2 = P[:, ::-1, :].copy()                                  # back slope
-    for j, k in enumerate(ks[::-1]):
-        d = dist + 5000 * (1 - k)
-        P2[:, j, 0] = np.sin(az) * d
-        P2[:, j, 1] = np.cos(az) * d
-    grid(mb, P2, mat=0, smooth=True, flip=True)
+    dist = 21000 + 24000 * north + 6000 * (1 - west)
+    high = 120 + 620 * west + 1150 * north                      # (西山 five to six hundred metres, 軍都山 to the north of it a thousand and more)
+    for sd, kd, kh, deep, relief in ((1700, 0.72, 0.36, 2600.0, 0.6), (1644, 1.0, 1.0, 4000.0, 1.0), (1800, 1.75, 1.95, 6000.0, 1.0)):
+        ridge = 0.56 * along(8 if sd != 1700 else 15, sd + 1) + 0.27 * along(19, sd + 2) + 0.12 * along(53, sd + 3) + 0.05 * along(149, sd + 4)
+        f1, f2, f3 = along(84, sd + 7, True), along(231, sd + 8, True), along(520, sd + 9, True)
+        f1, f2 = f1 * (0.25 + 0.75 * along(23, sd + 10)), f2 * (0.25 + 0.75 * along(31, sd + 11))      # (deeply cut here, smooth there)
+        hgt = kh * high * (0.22 + 1.05 * ridge) * fade * (1.0 + 0.055 * f1 + 0.03 * f2 + 0.012 * f3) + 5.0      # (the crest dips where a gully begins)
+        ks = np.linspace(0, 1, 12)
+        P = np.zeros((len(az), len(ks), 3))
+        for j, k in enumerate(ks):                              # profile: crest at k=1, the foot spread toward the plain
+            d = kd * dist - deep * (1 - k) * (0.6 + 0.4 * west) - relief * fade * (1 - k) ** 0.6 * (850 * f1 + 300 * f2 * (1.25 - k) + 110 * f3 * (1.25 - k))
+            P[:, j, 0] = np.sin(az) * d
+            P[:, j, 1] = np.cos(az) * d
+            P[:, j, 2] = hgt * (k ** 1.4) - 2.0
+        grid(mb, P, mat=0, smooth=True, flip=True)
+        P2 = P[:, ::-1, :].copy()                               # back slope
+        for j, k in enumerate(ks[::-1]):
+            d = kd * dist + 5000 * (1 - k)
+            P2[:, j, 0] = np.sin(az) * d
+            P2[:, j, 1] = np.cos(az) * d
+        grid(mb, P2, mat=0, smooth=True, flip=True)
     mb.obj('Distant_hills', [mats.mat('far_hills')], C)
-
-
-def hill_height(x, y):
-    if 'hill' not in _world:
-        return 0.0
-    xs, ys, Z = _world['hill']
-    i = np.clip(np.searchsorted(xs, x) - 1, 0, len(xs) - 2)
-    j = np.clip(np.searchsorted(ys, y) - 1, 0, len(ys) - 2)
-    fx = (x - xs[i]) / (xs[i + 1] - xs[i])
-    fy = (y - ys[j]) / (ys[j + 1] - ys[j])
-    fx, fy = np.clip(fx, 0, 1), np.clip(fy, 0, 1)
-    return float(Z[i, j] * (1 - fx) * (1 - fy) + Z[i + 1, j] * fx * (1 - fy) + Z[i, j + 1] * (1 - fx) * fy + Z[i + 1, j + 1] * fx * fy)
-
-
-# stone bridges over the moat, before the north, east and west gates: (cx, cy, yaw, width)
-MOAT_Z = -4.4          # the ice: the moat lies well down between its stone banks
-MOAT_BRIDGES = [('N', 0.0, WALL_Y + 46.0, math.pi / 2, 25.0), ('E', WALL_X + 46.0, -335.0, 0.0, 13.0), ('W', -WALL_X - 46.0, -335.0, 0.0, 13.0)]
 
 
 def moat_bridges(C):

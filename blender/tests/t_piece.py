@@ -393,6 +393,10 @@ if piece == 'porch':                          # the front of the 皇極殿 as sh
     G_ = core.coll('Porch_guards', C)
     people.guards(G_, 'Guards', [(-5.5, -120.9, 8.13), (9.4, -121.8, 8.13)], [-1.27, -0.62])
     people.from_below(G_, C, 'Guards_porch', [(-5.5, -120.9, 8.13, -1.27), (9.4, -121.8, 8.13, -0.62)], power=float(kw.get('below', 14.0)))
+if piece == 'hills':                          # the hills on the horizon over an empty plain (cam and tgt as in shot 1)
+    from fc import site
+    g_ = core.MB(); core.boxz(g_, -60000, -60000, -0.3, 60000, 60000, 0.0); g_.obj('ground', [mats.mat('ground')], C)
+    site.distant_hills(C)
 if piece == 'roof':                           # a roof on its own, its eave at z 0: kind=wudian|xieshan|skirt|zanjian
     from fc import roof
     rb = core.MB()

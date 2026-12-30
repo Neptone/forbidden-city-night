@@ -2949,12 +2949,14 @@ def m_far_hills(name):
     m = new_mat(name)
     b = NB(m.node_tree)
     p = b.geom('Position')
-    # (snow on its spurs, bare rock and scrub in the gullies between: of one tone it was a strip cut out of paper)
-    spur = b.noise(b.vmath('MULTIPLY', p, (0.0011, 0.0011, 0.0024)), 1.0, 6, 0.66, dist=0.4)
-    b.out(b.principled(base=b.mixc(b.maprange(spur, 0.4, 0.62, 0.0, 1.0), (0.014, 0.024, 0.045), (0.095, 0.115, 0.15)), rough=1.0, spec=0.0))
+    # (its folds are modelled, site.distant_hills(): the moon draws them.  Over them only broad patches of scrub and of deeper snow, in the coordinates
+    # of someone who looks at it from the city, along the range and up its slope)
     x, y, z = b.sep(p)
+    along = b.math('MULTIPLY', b.math('ARCTAN2', x, y), 25000.0)
+    scrub = b.noise(b.comb(b.math('MULTIPLY', along, 0.00042), b.math('MULTIPLY', z, 0.0021), 0.0), 1.0, 4, 0.55, dist=0.5)
+    b.out(b.principled(base=b.mixc(b.maprange(scrub, 0.36, 0.64, 0.0, 1.0), (0.05, 0.062, 0.085), (0.125, 0.145, 0.18)), rough=1.0, spec=0.0))
     d = b.math('SQRT', b.math('ADD', b.math('MULTIPLY', x, x), b.math('MULTIPLY', y, y)))
-    k = b.math('MULTIPLY', b.maprange(z, 40.0, 520.0, 0.0, 1.0, 'SMOOTHSTEP'), b.maprange(d, 20000.0, 45000.0, 0.34, 0.24))
+    k = b.math('MULTIPLY', b.maprange(b.math('DIVIDE', z, d), 0.0015, 0.0135, 0.0, 1.0, 'SMOOTHSTEP'), b.maprange(d, 15000.0, 70000.0, 0.4, 0.12))
     q = b.math('SUBTRACT', 1.0, k)
     q.node.name = 'haze_own'
     return m
