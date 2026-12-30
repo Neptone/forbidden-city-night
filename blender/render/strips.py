@@ -8,7 +8,7 @@ import os
 import numpy as np
 
 import bpy
-from keyframes import part, read_layers, write_exr
+from keyframes import part, read_exr, read_layers, write_exr
 
 OVER = 40                                   # rows that two strips share (what the denoiser does near an edge it cannot see beyond is thrown away)
 LAST = {}                                   # the whole frame that was joined last for the parts beside it
@@ -75,6 +75,31 @@ def data(folder, f, n, W, H, box=None):
             write_exr(os.path.join(folder, f'{nm}_{f:04d}.exr'), x[..., :3] if nm == 'r' else x, half=nm in 'ar')
 
 
+def _shifted(a, dy, dx):
+    """a[y + dy, x + dx]; at the rims the row or column that is there."""
+    H, W = a.shape
+    y, x = (np.clip(np.arange(n) + d, 0, n - 1) for n, d in ((H, dy), (W, dx)))
+    return a[y][:, x] if dy and dx else a[y] if dy else a[:, x]
+
+
+def evened(q, z, far=3, tol=0.003):
+    """Where a thing laid on the ground thins out to nothing (the trodden middle of a street, the rim of a drift) chance decides for every ray whether
+    it is let through or stopped; and where one was stopped, the haze of the ground under it is missing from the sum: a row of dark specks along every
+    such rim in the distance.  But over an even surface the air is the same from one pixel to the next: there the most that is found `far` pixels
+    round about holds.  z: the depth; one over it runs in a straight line across the picture of a plane, and nowhere else."""
+    w = np.where((z > 0) & (z < 1e6), 1.0 / np.maximum(z, 1e-3), 0.0).astype(np.float32)
+    even = w > 0
+    for dy, dx in ((0, 1), (1, 0), (1, 1), (1, -1)):
+        for k in (1, far):
+            even &= np.abs(_shifted(w, k * dy, k * dx) + _shifted(w, -k * dy, -k * dx) - 2 * w) < tol * w
+    for ps in ('haze', 'dawn', 'mist'):
+        if ps in q:
+            m = q[ps]
+            for ax in (0, 1):
+                m = np.maximum.reduce([_shifted(m, *((k, 0) if ax == 0 else (0, k))) for k in range(-far, far + 1)])
+            q[ps] = np.where(even, m, q[ps])
+
+
 def skyline(q):
     """The denoiser lets a little of the ground's light run over into the pixels of the sky beside it, where there is no ground and so no haze either.
     Round a roof close by it only softens the edge; but along the horizon, where the ground itself is lost in the haze, that light came through
@@ -124,6 +149,7 @@ def joined(folder, f, n, W, H):
             x = y
         out[ps] = x if ps in around else whole(x, W, H, box)
     if 'haze' in out:
+        evened(out, read_exr(os.path.join(folder, f'z_{f:04d}.exr')))
         skyline(out)
     return out
 
