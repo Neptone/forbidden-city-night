@@ -75,6 +75,26 @@ def data(folder, f, n, W, H, box=None):
             write_exr(os.path.join(folder, f'{nm}_{f:04d}.exr'), x[..., :3] if nm == 'r' else x, half=nm in 'ar')
 
 
+def skyline(q):
+    """The denoiser lets a little of the ground's light run over into the pixels of the sky beside it, where there is no ground and so no haze either.
+    Round a roof close by it only softens the edge; but along the horizon, where the ground itself is lost in the haze, that light came through
+    unveiled: a dotted line, brighter than what lies on either side of it.  So it is veiled like the ground it came from (at most two pixels away)."""
+    c = q['Combined']
+    a = c[..., 3]
+    r = np.where(a > 0, q['haze'] / np.maximum(a, 1e-3), -1.0).astype(np.float32)
+    for ax in (0, 1):
+        m = r.copy()
+        for k in (1, 2):
+            p, n = [slice(None)] * 2, [slice(None)] * 2
+            p[ax], n[ax] = slice(None, -k), slice(k, None)
+            p, n = tuple(p), tuple(n)
+            np.maximum(m[p], r[n], out=m[p])
+            np.maximum(m[n], r[p], out=m[n])
+        r = m
+    sky = a == 0
+    c[sky, :3] *= np.where(r[sky] < 0, 0.0, 1.0 - np.clip(r[sky], 0.0, 1.0))[:, None]
+
+
 def joined(folder, f, n, W, H):
     """The passes of a whole frame that the grade reads.  Where two strips meet, the denoised picture goes over from the one to the other.
     Round a part of a frame lies what the nearest whole one shows there: the glow of its lamps reaches into the part too."""
@@ -103,6 +123,8 @@ def joined(folder, f, n, W, H):
             y[box[1]:box[3], box[0]:box[2]] = x
             x = y
         out[ps] = x if ps in around else whole(x, W, H, box)
+    if 'haze' in out:
+        skyline(out)
     return out
 
 

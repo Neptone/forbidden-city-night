@@ -205,9 +205,15 @@ def purlin(mb, p0, p1, z, r, mat, n=16):
         mb.add(np.array(V)[ring], [tuple(range(n))[::1 if k else -1]], UV=[(0.0, 0.5)] * n, mat=mat)
 
 
-def eave_purlins(mb, xs, ys, z, steps, dk, mat):
-    """The purlin all round over the outermost arms of a ring of bracket sets whose tops are at z; at the corners the two cross and run on a little."""
+def eave_purlins(mb, xs, ys, z, steps, dk, mat, roof=None):
+    """The purlin all round over the outermost arms of a ring of bracket sets whose tops are at z; at the corners the two cross and run on a little.
+    roof: what lies on it.  The end slopes of a hip-and-gable roof rise more gently than the long ones: there the purlin lies as much lower as keeps
+    it under the tiles (at one height all round it came out through them, and through the snow, in the middle of the slope)."""
     o, r = steps * 3.0 * dk, 1.45 * dk
+    low = [0.0, 0.0]
+    if roof is not None:
+        for i, (face, tip, run, col) in enumerate(((0, roof.B, roof.B, ys[-1]), (3, roof.A, roof.A - roof.R, xs[-1]))):
+            low[i] = max(0.0, z - 0.01 + 2 * r + 0.02 - float(roof.P(face, 0.0, (tip - col - o) / run)[2]))
     for a, b in ring_edges(xs, ys):
         a, b = np.array(a, float), np.array(b, float)
         t = (b - a) / max(float(np.linalg.norm(b - a)), 1e-6)
@@ -215,7 +221,7 @@ def eave_purlins(mb, xs, ys, z, steps, dk, mat):
         if float(np.dot(n, (a + b) / 2 - np.array([(xs[0] + xs[-1]) / 2, (ys[0] + ys[-1]) / 2]))) < 0:
             a, b, t, n = b, a, -t, -n
         end = lambda p: min(abs(p[0] - xs[0]), abs(p[0] - xs[-1])) < 1e-3 and min(abs(p[1] - ys[0]), abs(p[1] - ys[-1])) < 1e-3
-        purlin(mb, a + n * o - t * ((o + 2.6 * r) if end(a) else 0.0), b + n * o + t * ((o + 2.6 * r) if end(b) else 0.0), z - 0.01, r, mat)
+        purlin(mb, a + n * o - t * ((o + 2.6 * r) if end(a) else 0.0), b + n * o + t * ((o + 2.6 * r) if end(b) else 0.0), z - 0.01 - low[int(abs(n[0]) > 0.5)], r, mat)
 
 
 def dougong_height(steps, dk):

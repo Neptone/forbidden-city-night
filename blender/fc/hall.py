@@ -465,7 +465,6 @@ class Hall:
             for (a, b) in parts.ring_edges(xs, ys):
                 parts.beam(mb, a, b, z_cur, z_cur + hdg * 0.8, 0.12, B_RED)
             parts.dougong_boards(mb, xs, ys, z_cur, dk, B_DGB)
-            parts.eave_purlins(mb, xs, ys, z_cur + hdg, st, dk, B_HEXB)
         else:
             hdg, pdg = 0.25, 0.25
             boxz(mb, xs[0] - 0.2, ys[0] - 0.2, z_cur, xs[-1] + 0.2, ys[-1] + 0.2, z_cur + 0.25, mat=B_RED) if False else None
@@ -481,6 +480,7 @@ class Hall:
             r = roofm.Roof(s['roof'], A, B, z0, ove, s0=s['s0'], slopes=s['slopes'], push=s['push'], scale=sc, lod=s['lod'],
                            beasts=s['beasts'], finial=s['finial'], top_t=s['top_t'])
             r.build(rb, M=None, snow=False)
+            under = r
             self.info.update(z_eave=z0, z_top=r.ztop, roof=r, roofs=[r])
             plaque_z = (zbb + z_dt) / 2
             plaque_y = ys[0] - dep * 0.6
@@ -490,6 +490,7 @@ class Hall:
             marg = min(A - xs[-2] - tw * 0.5, B - ys[-2] - tw * 0.5)
             r1 = roofm.Roof('skirt', A, B, z0, ove, s0=s['s0'], slopes=(0.5, 0.58, 0.62), scale=sc, skirt_t=marg / B, beasts=max(3, s['beasts'] - 2))
             r1.build(rb, M=None, snow=False)
+            under = r1
             r1.shelter = 1.2
             for (a, b) in parts.ring_edges(xs[1:-1], ys[1:-1]):
                 parts.beam(mb, a, b, r1.ztop - 1.0, r1.ztop + 1.0, tw * 0.8, B_RED)
@@ -505,6 +506,7 @@ class Hall:
             ts = marg / B
             r1 = roofm.Roof('skirt', A, B, z0, ove, s0=s['s0'], slopes=(0.5, 0.58, 0.62), scale=sc, skirt_t=ts, beasts=max(3, s['beasts'] - 2))
             r1.build(rb, M=None, snow=False)
+            under = r1
             z_w = r1.ztop
             # clerestory band on the inner ring
             st2, dk2 = s['dg2'] if s['dg2'] else s['dg']
@@ -524,7 +526,6 @@ class Hall:
             for (a, b) in parts.ring_edges(ixs, iys):
                 parts.beam(mb, a, b, ch2 + pb, ch2 + pb + hdg2 * 0.8, 0.12, B_RED)
             parts.dougong_boards(mb, ixs, iys, ch2 + pb, dk2, B_DGB)
-            parts.eave_purlins(mb, ixs, iys, ch2 + pb + hdg2, st2, dk2, B_HEXB)
             z_dt2 = ch2 + pb + hdg2
             ove2 = s['ove2'] if s['ove2'] else ove * 1.1
             A2 = ixs[-1] + pdg2 + ove2
@@ -533,11 +534,14 @@ class Hall:
             r2 = roofm.Roof(s['roof'], A2, B2, z02, ove2, s0=s['s0'], slopes=s['slopes'], push=s['push'], scale=sc * 1.05,
                             beasts=s['beasts'], finial=s['finial'], top_t=s['top_t'])
             r2.build(rb, M=None, snow=False)
+            parts.eave_purlins(mb, ixs, iys, z_dt2, st2, dk2, B_HEXB, r2)
             r1.shelter = max(0.0, min(B2 - Bw2, marg - 0.6))                  # the upper eave keeps the snow off the top of the lower roof
             self.info.update(z_eave=z0, z_eave2=z02, z_top=r2.ztop, roof=r2, roof1=r1, roofs=[r1, r2], z_w=z_w)
             plaque_z = (z_w + z_dt2) / 2 + 0.3
             plaque_y = iys[0] - dep * 0.7
             plaque_top = z_dt2 + 0.4
+        if s['dg']:
+            parts.eave_purlins(mb, xs, ys, z_dt, st, dk, B_HEXB, under)
         # ------------------------------------------------ plaque (匾额)
         if s['plaque']:
             bwc = s['bw'][len(s['bw']) // 2]

@@ -676,6 +676,18 @@ def drift_field(H, G, B, rise=1.4, reach=8, depth=0.75, seed=5):
     under = np.clip((G - 0.4) / 0.3, 0, 1).astype(np.float32)
     under = np.minimum(under, blur(under, 1.5)) ** 1.3
     soft = (under * np.clip(1.0 - B / 0.35, 0, 1) * np.clip((ax - 4.0) / 1.2, 0, 1)).astype(np.float32)
+    # nor round the four marble columns before and behind the gate: a post stops no wind, and the heap round it, cut by the steps of the plinth,
+    # hung over them like a sheet of paper
+    for cx in (-34.0, 34.0):
+        for cy in (-1172.0, -1070.0):
+            j, i = slice(*np.searchsorted(ys, (cy - 10, cy + 10))), slice(*np.searchsorted(xs, (cx - 10, cx + 10)))
+            soft[j, i] *= np.clip((np.hypot(xs[None, i] - cx, ys[j, None] - cy) - 7.0) / 1.5, 0, 1)
+    # nor where the brooms have been: what was left of a drift lay on the bare slabs before the porch like cut paper
+    from .mats import SWEPT
+    for (x0, x1, y0, y1, _) in SWEPT:
+        j, i = slice(*np.searchsorted(ys, (y0 - 4, y1 + 4))), slice(*np.searchsorted(xs, (x0 - 4, x1 + 4)))
+        off = np.maximum(np.maximum(x0 - xs[i], xs[i] - x1)[None, :], np.maximum(y0 - ys[j], ys[j] - y1)[:, None])
+        soft[j, i] *= np.clip((off - 0.9) / 1.5, 0, 1)
     # nor on steps: the snow there lies tread by tread (parts.tread_snow), not in a sheet across them
     steps = _flights(Hn)
     ok &= ~steps
