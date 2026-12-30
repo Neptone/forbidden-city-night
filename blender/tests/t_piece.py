@@ -465,6 +465,14 @@ cam.location = loc
 cam.rotation_euler = (tgt - loc).to_track_quat('-Z', 'Y').to_euler()
 bpy.context.scene.render.filepath = out
 env.set_pixel(bpy.context.scene)
+if 'thin' in kw:                              # thin=0.03: every mesh drawn together in cells of so many metres, as the film's scenes are (fc/cull.py)
+    from fc import cull
+    for ob_ in cull._shown():
+        if ob_.type == 'MESH' and len(ob_.data.polygons) > 1500:
+            got_ = cull._clustered(ob_.data, float(kw['thin']))
+            print('THIN', ob_.name, len(ob_.data.polygons), '->', got_ and len(got_[0].polygons))
+            if got_:
+                ob_.data = got_[0]
 if 'raw' in kw:                               # raw=1: the layers for tests/t_grade.py beside the picture
     env.raw_layers(bpy.context.scene, os.path.dirname(os.path.abspath(out)), os.path.splitext(os.path.basename(out))[0])
 t0 = time.time()

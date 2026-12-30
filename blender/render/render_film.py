@@ -23,7 +23,8 @@ Options
   --rebake         take the camera path, light and grade of every shot from fc/shots.py and fc/look.py as they are now, not as
                    they were when the .blend was built
   --strips N       render each frame in N horizontal strips and grade them in a process of its own, without the scene: the only way a
-                   4K picture fits beside the city in 16 GB (default: as many as it takes on a CPU, 1 on a GPU)
+                   4K picture fits beside the city in 16 GB (default: 3 for 4K on a CPU, more for a shot whose scene leaves too little of the
+                   memory free; 1 on a GPU)
   --keep-raw       keep the strips (raw_####_#.exr, some 300 MB a frame at 4K) when the frame has been graded
   --stale M        an empty frame older than M minutes (default 60) was left by a run that was stopped, and is rendered again;
                    0 when no other machine is at work on the same folder

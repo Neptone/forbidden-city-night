@@ -150,7 +150,7 @@ again with the same command: finished frames are kept, and empty ones it left be
 Every shot is rendered by a process of its own, from a copy of the scene stripped of what it cannot see (`fc/cull.py`: whole
 objects, single boot prints out of 220 000, tiles and folds finer than a pixel): 7 to 10 GB of memory instead of
 more than 14. `--whole` keeps everything. A 4K picture would still not fit beside the scene
-in 16 GB, so without a GPU it is rendered in strips (`--strips`, three for 4K) whose raw layers go to disk; a last process,
+in 16 GB, so without a GPU it is rendered in strips (`--strips`; three for 4K, more where the scene of a shot is a heavy one) whose raw layers go to disk; a last process,
 which knows nothing of the scene, joins and grades them (`render/strips.py`; ten seconds for a 4K frame, the dark corners of the
 picture being blurred once and not for each). `--keep-raw` keeps the layers, so that a changed
 grade costs seconds a frame and no rendering. `assemble.py` adds a title and an end card and, at
