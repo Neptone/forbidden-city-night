@@ -546,6 +546,8 @@ class Hall:
             pz1 = plaque_top
             if not s['double'] and ph > pz1 - zbb - 0.05:                    # (it covers the brackets and the painted beams, and ends with them)
                 pw, ph = pw * (pz1 - zbb - 0.05) / ph, pz1 - zbb - 0.05
+            if s['double'] and s['double'] != 'storey' and ph > pz1 - z_w - 0.45:              # (between two roofs: its foot stands clear of the lower one, on
+                pw, ph = pw * (pz1 - z_w - 0.45) / ph, pz1 - z_w - 0.45                      # which the last character went down out of sight)
             pz0 = pz1 - ph
             # it hangs leaning out over whoever reads it from below: its foot on the lintel, its head held off by hooks
             yb = plaque_y - 0.3

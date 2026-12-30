@@ -2024,7 +2024,10 @@ def m_brick_vault(name):
     lick = b.noise(b.comb(mul(u, 0.55), mul(v, 0.12), 3.0), 1.0, 4, 0.66)
     soot = b.maprange(add(z, add(mul(sub(n, 0.5), 5.0), mul(sub(lick, 0.5), 7.0))), 1.6, 6.4, 0.12, 0.94)
     c = b.mixc(soot, c, (0.017, 0.0145, 0.013))
-    c = b.mixc(1.0, c, (0.86, 0.68, 0.64), 'MULTIPLY')                       # (dull, and with a breath of red: from across the court, in lamplight, it was brass)
+    # (soot takes on every brick differently, and the joints stay open lines in it: with one coat over all of it the lamplit vault was a smooth shell)
+    k = mul(mul(b.maprange(b.white(b.comb(unit, row, 13.0)), 0.0, 1.0, 0.52, 1.55), b.maprange(b.white(b.comb(row, 4.0, 1.0)), 0.0, 1.0, 0.72, 1.28)), sub(1.0, mul(joint, 0.62)))
+    c = b.mixc(b.maprange(soot, 0.1, 0.8, 0.0, 1.0), c, b.mixc(1.0, c, b.comb(k, k, k), 'MULTIPLY'))
+    c = b.mixc(1.0, c, (0.92, 0.66, 0.7), 'MULTIPLY')                        # (dull, and with a breath of red: from across the court, in lamplight, it was brass)
     h = add(sub(mul(n2, 0.35), joint), mul(b.white(b.comb(unit, row, 11.0)), 0.6))
     b.out(b.principled(base=c, rough=b.maprange(n2, 0.0, 1.0, 0.8, 0.95), normal=b.bump(h, 0.9, 0.012)))
     return m

@@ -556,6 +556,19 @@ def plaque_texture(text, W=512, H=1152, seed=3):
     tot = fs * n * 1.04
     y0 = H / 2 - tot / 2
     x0 = W / 2 + tot / 2
+    def write(ch, x, y, col):
+        """One character; 門 without the hook at its foot, as the palace's boards have it (a hook was said to draw fire)."""
+        m = Image.new('L', (W, H), 0)
+        ImageDraw.Draw(m).text((x, y), ch, font=font, fill=255, stroke_width=bold, stroke_fill=255)
+        if ch == '門':
+            A_ = np.array(m)
+            r_, c_ = np.nonzero(A_ > 128)
+            top, h_ = r_.min(), r_.max() - r_.min()
+            legs = np.nonzero((A_[top + int(0.6 * h_): top + int(0.7 * h_)] > 128).any(0))[0]                 # (there only its two legs are left)
+            k_ = int(np.argmax(np.diff(legs)))
+            A_[top + int(0.7 * h_):, legs[k_] + 1: legs[k_ + 1]] = 0
+            m = Image.fromarray(A_)
+        img.paste(col, (0, 0, W, H), m)
     for i, ch in enumerate(text):
         bb = d.textbbox((0, 0), ch, font=font)
         tw, th = bb[2] - bb[0], bb[3] - bb[1]
@@ -566,9 +579,9 @@ def plaque_texture(text, W=512, H=1152, seed=3):
             tx = W / 2 - tw / 2 - bb[0]
             ty = y0 + i * fs * 1.04 + (fs - th) / 2 - bb[1]
         for o in (4, 3, 2):                                    # (they stand a finger proud of the board: cast in bronze and gilt)
-            d.text((tx + o, ty + o), ch, font=font, fill=(8, 12, 28), stroke_width=bold, stroke_fill=(8, 12, 28))
-        d.text((tx + 1, ty + 1), ch, font=font, fill=(150, 100, 34), stroke_width=bold, stroke_fill=(150, 100, 34))
-        d.text((tx, ty), ch, font=font, fill=(240, 194, 94), stroke_width=bold, stroke_fill=(240, 194, 94))
+            write(ch, tx + o, ty + o, (8, 12, 28))
+        write(ch, tx + 1, ty + 1, (150, 100, 34))
+        write(ch, tx, ty, (240, 194, 94))
     a = np.asarray(img).astype(float)
     a *= (0.9 + 0.18 * fbm(H, W, seed, 4, 4))[..., None]
     return a
@@ -1476,7 +1489,7 @@ PLAQUES = {
     'huangji_dian': '皇極殿', 'zhongji_dian': '中極殿', 'jianji_dian': '建極殿', 'huangji_men': '皇極門',
     'qianqing_men': '乾清門', 'qianqing_gong': '乾清宮', 'jiaotai_dian': '交泰殿', 'kunning_gong': '坤寧宮',
     'kunning_men': '坤寧門', 'tianyi_men': '天一之門', 'qinan_dian': '欽安殿', 'xuanwu_men': '玄武門', 'wu_men': '午門',
-    'duan_men': '端門', 'chengtian_men': '承天門', 'daming_men': '大明門', 'donghua_men': '東華門',
+    'duan_men': '端門', 'chengtian_men': '承天之門', 'daming_men': '大明門', 'donghua_men': '東華門',
     'xihua_men': '西華門', 'wenhua_dian': '文華殿', 'wuying_dian': '武英殿', 'taimiao': '太廟',
     'zhengyang_men': '正陽門', 'huiji_men': '會極門', 'guiji_men': '歸極門', 'wenzhao_ge': '文昭閣',
     'wucheng_ge': '武成閣', 'jiaotai_men': '交泰門', 'longzong_men': '隆宗門', 'jingyun_men': '景運門',
