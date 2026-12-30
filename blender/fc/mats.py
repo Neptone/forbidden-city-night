@@ -1716,7 +1716,7 @@ def m_fangzhuan(name):
     return m
 
 
-def m_imperial_path(name):
+def m_imperial_path(name, kerb=3.2):
     """御路, the stone way on the axis: a run of great slabs down the middle with two rows of smaller ones on either
     side, two centuries walked - every stone its own grey, a little up or down or aslant to its neighbours, the
     arrises worn round.  Swept this evening: hoarfrost on the stone, snow left packed in the joints, a thin film
@@ -1818,7 +1818,7 @@ def m_imperial_path(name):
     film = M_('MULTIPLY', M_('MULTIPLY', hair, fan), b.maprange(M_('ADD', b.noise(pos, 0.42, 4, 0.6), M_('MULTIPLY', M_('SUBTRACT', lay, 0.5), 0.2)), 0.44, 0.62, 0.0, 0.5))
     # toward the kerbs (3.2 m out inside the palace, 3.6 before the 午門) what the brooms did not reach: a ragged margin that comes
     # and goes over metres
-    kx = M_('SUBTRACT', M_('ABSOLUTE', s[0]), M_('MULTIPLY', M_('LESS_THAN', s[1], -488.5), 0.4))
+    kx = M_('SUBTRACT', M_('ABSOLUTE', s[0]), M_('MULTIPLY', M_('LESS_THAN', s[1], -488.5), 0.4)) if kerb == 3.2 else M_('ADD', M_('ABSOLUTE', s[0]), 3.2 - kerb)
     reach = M_('ADD', M_('MULTIPLY', M_('SUBTRACT', b.noise(b.comb(M_('MULTIPLY', s[0], 0.35), M_('MULTIPLY', s[1], 0.42), 0.0), 1.0, 3, 0.5), 0.5), 1.0),
                M_('ADD', M_('MULTIPLY', M_('SUBTRACT', b.noise(b.vmath('MULTIPLY', pos, (1.0, 0.34, 1.0)), 2.1, 6, 0.66), 0.5), 0.75), M_('MULTIPLY', grain, 0.2)))        # (drawn out along the way: seen aslant, round lobes were the ends of brush strokes)
     # (no more than that: a clean white edging between the stone and the bank, and the bank's shadow behind it was a gutter full of water)
@@ -1836,6 +1836,11 @@ def m_imperial_path(name):
     h = b.mixf(M_('MULTIPLY', fringe, 0.85), h, M_('ADD', 0.75, M_('ADD', M_('MULTIPLY', b.noise(pos, 3.0, 5, 0.62), 1.3), M_('MULTIPLY', grain, 0.35))))
     b.out(b.principled(base=c, rough=rough, normal=b.bump(h, 0.8, 0.012)))
     return m
+
+
+def m_walk_path(name):
+    """The same stone on the raised walk before the 乾清宮, swept no wider than a lane."""
+    return m_imperial_path(name, kerb=1.85)
 
 
 def m_rampart(name):
@@ -2971,7 +2976,7 @@ def m_far_hills(name):
     scrub = b.noise(b.comb(b.math('MULTIPLY', along, 0.00042), b.math('MULTIPLY', z, 0.0021), 0.0), 1.0, 4, 0.55, dist=0.5)
     b.out(b.principled(base=b.mixc(b.maprange(scrub, 0.36, 0.64, 0.0, 1.0), (0.13, 0.15, 0.19), (0.31, 0.35, 0.42)), rough=1.0, spec=0.0))
     d = b.math('SQRT', b.math('ADD', b.math('MULTIPLY', x, x), b.math('MULTIPLY', y, y)))
-    k = b.math('MULTIPLY', b.maprange(b.math('DIVIDE', z, d), 0.0015, 0.017, 0.0, 1.0, 'SMOOTHSTEP'), b.maprange(d, 15000.0, 70000.0, 0.66, 0.3))
+    k = b.math('MULTIPLY', b.maprange(b.math('DIVIDE', z, d), 0.0, 0.021, 0.0, 1.0, 'SMOOTHSTEP'), b.maprange(d, 15000.0, 70000.0, 0.5, 0.22))
     q = b.math('SUBTRACT', 1.0, k)
     q.node.name = 'haze_own'
     return m

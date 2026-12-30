@@ -255,8 +255,8 @@ def wusha(f, M, fur=0, wings=True):
     if wings:
         for sx in (-1, 1):
             W = M @ Matrix.Translation((sx * 0.062, 0.106, 0.128)) @ Matrix.Rotation(-sx * 0.1, 4, 'Y') @ Matrix.Rotation(sx * 0.16, 4, 'Z')
-            x = np.linspace(0, 1, 15)
-            hw = np.interp(x, [0, 0.12, 0.3, 0.6, 0.82, 0.94, 1.0], [0.006, 0.012, 0.022, 0.029, 0.027, 0.017, 0.003])
+            x = np.r_[-0.3, -0.15, np.linspace(0, 1, 15)]              # (from inside the crown: begun at its own root, a wing stood in the air a thumb's length off the hat)
+            hw = np.interp(x, [0, 0.12, 0.3, 0.6, 0.82, 0.94, 1.0], [0.0045, 0.012, 0.022, 0.029, 0.027, 0.017, 0.003])
             top = np.stack([sx * 0.172 * x, 0.012 * np.sin(math.pi * x), hw], 1)
             bot = top * np.array([1, 1, -1])
             for off in (-0.0025, 0.0025):

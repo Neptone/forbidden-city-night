@@ -595,8 +595,12 @@ def relief(H, G, B, eyes=None):
             swell = 0.016 * _value_noise(X, Y, rng(seeds[4]), 1.3) * on
             # (it can only lie on the ground, not in it: so the layer is made no thicker than it must, and the deepest prints go down to its floor)
             z = np.maximum((DEEP * rel * (1 - 0.3 * pk) - 0.024) * on + swell * (1 - 0.6 * pk), 0.004)
+            # (and its rim dives under the ground: lying on it, be it but 4 mm high, it had a slit below it that a low camera saw as a dark line drawn round every patch)
+            rim = np.clip(on / 0.5, 0, 1)
+            rim = rim * rim * (3 - 2 * rim)
+            z = z * rim - 0.007 * (1 - rim)
             z = z + lin(H, u, v)
-            Fq = on[:-1, :-1] + on[1:, :-1] + on[:-1, 1:] + on[1:, 1:] > 0.06
+            Fq = on[:-1, :-1] + on[1:, :-1] + on[:-1, 1:] + on[1:, 1:] > 0.01
             jj, ii = np.nonzero(Fq)
             a = jj * (n + 1) + ii
             F = np.stack([a, a + 1, a + n + 2, a + n + 1], 1)

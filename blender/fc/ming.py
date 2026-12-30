@@ -380,25 +380,28 @@ def footpaths():
 
 
 def raised_way(C, dy=0.0, flat=False):
-    """The raised walk from the 乾清門 to the 乾清宮, swept this evening for the lantern archway that stands on it: a lane down the middle, up the slope to the
-    terrace and along the front of the porch, and a trodden one where the men go who look after the lamps.  dy, flat: for a test on level ground."""
-    from . import courts
-    r = rng(612)
-    mb = MB()
-    courts.swept(mb, r, [(0.0, 105.8), (0.12, 116.0), (-0.1, 128.0), (0.1, 138.0), (0.0, 147.6)], 1.75, banks=(0.4, 0.2))
-    if not flat:
-        courts.swept(mb, r, [(-25.0, 146.7), (-9.0, 146.35), (9.0, 146.5), (25.0, 146.7)], 0.8, z=0.057, banks=(0.32, 0.13), much=0.85)
-    for sx in (-1, 1):
-        courts.swept(mb, r, [(sx * 2.5, 122.2), (sx * 3.6, 122.5), (sx * 5.2, 122.4)], 0.62, z=0.064, banks=None, much=0.6)
-    ob = mb.obj('Raised_way_swept', [mats.mat('snow_drift')] * courts.S_SWEPT + [mats.mat('swept_office')], C)
+    """The raised walk from the 乾清門 to the 乾清宮, swept this evening for the lantern archway that stands on it: a lane of the old slabs down the middle and
+    up the slope to the terrace, as far as the bare floor of the porch, with the snow of it thrown up on either side but where the archway stands and the
+    men go to and fro who look after its lamps.  dy, flat: for a test on level ground."""
+    from . import banks, site
+    mb, L = MB(), []
+    for y0, y1 in ((105.6, 128.0), (128.0, 140.0), (140.0, 147.9)):
+        site.swept_way(mb, -1.85, y0, 1.85, y1, 0.012)
+    banks.bank(mb, 1.72, 105.6, 147.6, 0.0, 2, seed=31, skip=[(121.0, 126.6)], lumps=L, height=0.85, close=[(105.6, 147.6)])
+    ob = mb.obj('Raised_way_swept', [mats.mat(n) for n in ('pave', 'walk_path', 'snow_bank')], C)
+    up = lambda y: 0.0 * y if flat else np.interp(y, (128.0, 140.0), (1.5, 2.9))      # noqa: E731  (level to the foot of the slope, level again on the terrace)
     V = np.empty(3 * len(ob.data.vertices), np.float32)
     ob.data.vertices.foreach_get('co', V)
     V = V.reshape(-1, 3)
-    if not flat:                                            # (level to the foot of the slope, level again on the terrace)
-        V[:, 2] += np.interp(V[:, 1], (128.0, 140.0), (1.5, 2.9)) - 0.012
+    V[:, 2] += up(V[:, 1])
     V[:, 1] += dy
     ob.data.vertices.foreach_set('co', V.ravel())
     ob.data.update()
+    banks.crisp(ob)
+    L = np.array(L, float)
+    L[:, 2] += up(L[:, 1])
+    L[:, 1] += dy
+    banks.clods('Clods_walk', L, C, seed=9)
     return ob
 
 

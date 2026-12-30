@@ -377,7 +377,7 @@ def _extent(ob):
     return min(x), max(x), min(y), max(y)
 
 
-LENGTHS = 3                   # the map is taken in so many pieces, from south to north
+LENGTHS = 4                   # the map is taken in so many pieces, from south to north
 
 
 def _near_map(e, y0=Y0, y1=Y1, margin=70.0):

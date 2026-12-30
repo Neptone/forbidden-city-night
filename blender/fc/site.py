@@ -1592,10 +1592,13 @@ def distant_hills(C):
         f1, f2, f3 = along(84, sd + 7, True), along(231, sd + 8, True), along(520, sd + 9, True)
         f1, f2 = f1 * (0.25 + 0.75 * along(23, sd + 10)), f2 * (0.25 + 0.75 * along(31, sd + 11))      # (deeply cut here, smooth there)
         hgt = kh * high * (0.22 + 1.05 * ridge) * fade * (1.0 + 0.055 * f1 + 0.03 * f2 + 0.012 * f3) + 5.0      # (the crest dips where a gully begins)
-        ks = np.linspace(0, 1, 12)
+        # (a spur comes down aslant, this one to the left and the next to the right: straight down they were a curtain hung along the horizon)
+        lean = [math.radians(w_) * (2.0 * along(n_, sd + s_) - 1.0) for w_, n_, s_ in ((3.0, 37, 12), (1.3, 90, 13), (0.6, 190, 14))]
+        ks = np.linspace(0, 1, 24)
         P = np.zeros((len(az), len(ks), 3))
         for j, k in enumerate(ks):                              # profile: crest at k=1, the foot spread toward the plain
-            d = kd * dist - deep * (1 - k) * (0.6 + 0.4 * west) - relief * fade * (1 - k) ** 0.6 * (850 * f1 + 300 * f2 * (1.25 - k) + 110 * f3 * (1.25 - k))
+            g1, g2, g3 = (np.interp(az + s_ * (1 - k), az, f_) for s_, f_ in zip(lean, (f1, f2, f3)))
+            d = kd * dist - deep * (1 - k) * (0.6 + 0.4 * west) - relief * fade * (1 - k) ** 0.6 * (850 * g1 + 300 * g2 * (1.25 - k) + 110 * g3 * (1.25 - k))
             P[:, j, 0] = np.sin(az) * d
             P[:, j, 1] = np.cos(az) * d
             P[:, j, 2] = hgt * (k ** 1.4) - 2.0
