@@ -389,6 +389,7 @@ class Roof:
             if pl is not None:
                 self._slab(mb, M, face, pl)
                 self._lip(mb, M, face, pl)
+                self._rests(mb, M, face, pl)
         self._icicles(mb, M)
 
     def _lie(self, face):
@@ -462,24 +463,44 @@ class Roof:
             inside = np.abs(U - uc + wave(0.05, 0.4, 1.2)) < wd
             # (broken off in an uneven bow, higher in the middle than at its ends: ruled straight across it looked sawn out)
             q_ = np.clip((U - uc) / wd, -1, 1)
-            line = up_ * (1.0 - 0.3 * np.abs(q_) ** 2.5 + 0.18 * q_ * rg.choice([-1, 1])) + wave(0.13 * up_, 0.7, 3.2) + steps(0.07 * small, 0.3, 0.9)
+            line = up_ * (1.0 - 0.3 * np.abs(q_) ** 2.5 + 0.18 * q_ * rg.choice([-1, 1])) + wave(0.13 * up_, 0.7, 3.2) + steps(0.02 * small, 0.3, 0.9)
             lo = np.where(inside, np.maximum(lo, np.maximum(line, 0.12 * up_)), lo)
-        slid = np.zeros(len(U), bool)
+        slid, rests = np.zeros(len(U), bool), []
         if run > 3.4 and not ends and self.shelter <= 0.4 and k != 'skirt':
-            # On the long slopes of the halls the glaze lets go of it by the ton: between two lines of tiles the layer has come away from the eave up,
-            # as broad as a bay or two, and stands there broken off as high as it lay, over the bare gold.  (A slope of forty metres with nothing but
-            # its even layer on it was a sheet of white paper)
+            # On the long slopes of the halls the glaze lets go of it by the ton: the layer tears across the slope, along a line of long bows, and all
+            # that lay below runs off between two rows of tiles.  Straight flanks with a step or two in them, a slab's thickness of snow standing over
+            # the bare gold, and at the eave the blocks that did not go over.  (A bow drawn from eave to eave cut the rows aslant: that was a saw.)
+            # No two halls alike: a chute a few rows wide and far up the slope, a bay, or a long low strip along the eave; many a slope has none.
             big = np.random.default_rng(int(abs(self.A * 77.0 + self.z0 * 311.0 + face * 1931.0 + sx * 5.3 + sy * 1.7)) % (2 ** 31))
             wv = lambda am, l0, l1: am * sum(np.sin(U * q + big.uniform(0, 6.28)) for q in big.uniform(2 * math.pi / l1, 2 * math.pi / l0, 3)) / 2.0  # noqa: E731
-            for j in range(int(big.integers(1, 3)) + int(uh / 22.0)):
-                wd, uc = big.uniform(1.3, 4.2) * (1.25 if uh > 22 else 1.0), big.uniform(-0.82, 0.82) * uh
-                up_ = run * big.uniform(0.16, 0.5) * (1.0 if j else 0.8)
-                q_ = np.clip((U - uc + wv(0.35, 2.0, 7.0)) / wd, -1.2, 1.2)
-                at_ = np.cumsum(big.uniform(0.5, 2.4, int(2 * uh / 0.5) + 3)) - uh - 3.0
-                stp = np.clip(big.normal(0, 1, len(at_) + 1), -1.6, 1.6)[np.searchsorted(at_, U)]
-                line = up_ * (1.0 - 0.6 * np.abs(q_) ** big.uniform(1.6, 3.2) + 0.22 * q_ * big.choice([-1, 1])) + wv(0.08 * up_, 1.2, 5.0) + 0.13 * stp
+            for j in range(int(big.choice([0, 1, 1, 2, 2, 3])) + int(uh / 27.0)):
+                form = big.random()
+                if form < 0.36:
+                    wd, up_ = big.uniform(0.6, 1.5), run * big.uniform(0.3, 0.75)
+                elif form < 0.74:
+                    wd, up_ = big.uniform(1.7, 4.4) * (1.2 if uh > 22 else 1.0), run * big.uniform(0.13, 0.4)
+                else:
+                    wd, up_ = min(big.uniform(4.5, 10.0), 0.4 * uh), min(run * big.uniform(0.05, 0.12), 1.15)
+                uc = big.uniform(-0.88, 0.88) * uh
+                if abs(uc) < wd + 3.5:                               # (not beside the name board in the middle, on hall after hall)
+                    uc = math.copysign(min(wd + 3.5 + big.uniform(0.0, 0.4) * uh, 0.9 * uh), uc)
+                q_ = (U - uc) / wd
+                at_ = np.cumsum(big.uniform(0.9, 3.6, int(2 * uh / 0.9) + 3)) - uh - 4.0                # where one bow of the tear meets the next
+                i_ = np.clip(np.searchsorted(at_, U), 1, len(at_) - 1)
+                s_ = 2 * (U - at_[i_ - 1]) / (at_[i_] - at_[i_ - 1]) - 1
+                bow, off = big.uniform(0.05, 0.2, len(at_))[i_], big.normal(0, 0.07, len(at_))[i_]
+                line = up_ * (1.0 - 0.14 * np.clip(q_, -1, 1) ** 2 + 0.12 * q_ * big.choice([-1, 1])) + (bow * (1 - s_ * s_) + off * (1 - s_ ** 4)) * min(1.0, up_) + wv(0.05 * min(up_, 3.0), 2.0, 7.0)
+                rim = (wd - np.abs(U - uc)) / self.pitch                                                # rows in from the flank
+                for z_ in (-1, 1):                                  # the flank steps in by a row or two on the way up
+                    here = (U - uc) * z_ > 0
+                    line = np.where(here & (rim < big.uniform(0.6, 1.6)), line * big.uniform(0.3, 0.6), np.where(here & (rim < big.uniform(1.8, 4.0)), line * big.uniform(0.68, 0.94), line))
                 hit = (np.abs(q_) < 1.0) & (line > lo + 0.1)
                 lo, slid = np.where(hit, line, lo), slid | hit
+                if up_ > 0.5 and hit.any():
+                    for _ in range(int(big.integers(1, 4 + int(wd)))):                                  # what caught on the tile ends: (u, how far up, half its width, half its length, height)
+                        rests.append((uc + big.uniform(-0.85, 0.85) * wd, big.uniform(0.02, 0.3), big.uniform(0.25, 1.1) * min(1.0, wd), big.uniform(0.18, 0.42), big.uniform(0.09, 0.2)))
+                    for _ in range(int(big.integers(0, 3 + int(wd * 0.7)))):                            # and a block or two that stuck on the way
+                        rests.append((uc + big.uniform(-0.8, 0.8) * wd, big.uniform(0.15, 0.85) * up_, big.uniform(0.1, 0.35), big.uniform(0.1, 0.3), big.uniform(0.05, 0.13)))
         for _ in range(rg.poisson(self.slides * 2 * uh) if self.slides else 0):              # (from somewhere up the slope, now and then from the ridge)
             wd, uc = rg.uniform(0.2, 1.0) ** 1.4, rg.uniform(-uh, uh)
             lo = np.where(np.abs(U - uc + wave(0.05, 0.4, 1.2)) < wd, np.maximum(lo, rg.uniform(0.3, 1.15) * run + steps(0.05, 0.25, 0.8)), lo)
@@ -499,7 +520,7 @@ class Roof:
                 if th[i] - edge[i] > 0.7:
                     left.append((U[i], edge[i] + rg.uniform(0.25, 1.0) * (th[i] - edge[i]), rg.uniform(0.25, 1.3) * small, rg.uniform(0.2, 0.75) * small))
         # (no tears across the slab: from any distance a tear a hand wide, crossing rolls and channels by turns, is a string of black beads)
-        return dict(U=U, lo=np.minimum(lo, th), th=th, edge=edge, whole=whole, strip=strip, soft=soft, depth=depth, slid=slid, chan=kk % 2 != 0, ph=rg.uniform(0, 6.28, 3), left=left,
+        return dict(U=U, lo=np.minimum(lo, th), th=th, edge=edge, whole=whole, strip=strip, soft=soft, depth=depth, slid=slid, chan=kk % 2 != 0, ph=rg.uniform(0, 6.28, 3), left=left, rests=rests,
                     way=rg.uniform(0, 6.28, (len(U), 2)), uh=uh, run=run)
 
     def _slab(self, mb, M, face, pl):
@@ -543,7 +564,8 @@ class Roof:
             for uc, dc, wu, wd in pl['left']:
                 q = np.sqrt(((Um - uc) / wu) ** 2 + ((D - dc) / wd) ** 2) + 0.16 * np.sin(5.0 * Um / wu + 3.0 * D + uc)
                 h = np.maximum(h, np.where(D > edge[:, None], 0.86 * np.clip((1.12 - q) / 0.3, 0.0, 1.0) ** 0.6, 0.0))
-        # (where a slab has gone its neighbour stands with a proud, square edge)
+        # (where a slab has gone its neighbour stands with a proud, square edge, and thicker for a metre: the layer had begun to creep down to it)
+        thick = thick + np.where(pl['slid'], 0.42 * (dp + r), 0.0)[:, None] * np.exp(-np.clip(D - lo[:, None], 0.0, None) / 0.65)
         h[:, :hb.shape[1]] *= np.where(pl['slid'][:, None], np.interp(b_off, [0.0, 0.006, 0.035, 0.38], [0.0, 1.22, 1.34, 1.12])[None, :], hb)
         h[gone & (pl['strip'] < 90)] = 0.0
         P0, Pu, Pt, N = self.frame(face, Um, D / B)
@@ -561,6 +583,25 @@ class Roof:
         F = F.reshape(-1, 4)
         V = Pp.reshape(-1, 3)[used]
         mb.add(V if M is None else xform(V, M), F, UV=uv.reshape(-1, 2)[used][F.ravel()], mat=S_BLANKET, smooth=True)
+
+    def _rests(self, mb, M, face, pl):
+        """The blocks of a slab that has run off which stayed behind: caught on the round tile ends, or stuck on the way down."""
+        ns, nr = 13, 4
+        a = np.linspace(0, 2 * math.pi, ns, endpoint=False)
+        g = np.concatenate([np.zeros((1, 2))] + [np.c_[np.cos(a), np.sin(a)] * q for q in (0.45, 0.8, 1.0)])
+        hgt = np.r_[1.0, np.repeat([0.97, 0.72, -0.2], ns)]
+        F = [(0, 1 + i, 1 + (i + 1) % ns) for i in range(ns)]
+        F += [(1 + j * ns + i, 1 + (j + 1) * ns + i, 1 + (j + 1) * ns + (i + 1) % ns, 1 + j * ns + (i + 1) % ns) for j in range(nr - 2) for i in range(ns)]
+        if face in (1, 2):
+            F = [f[::-1] for f in F]
+        for n_, (u, d, wu, wd, h) in enumerate(pl['rests']):
+            u = float(np.clip(u, -0.97 * pl['uh'] + wu, 0.97 * pl['uh'] - wu))
+            r_ = 1 + 0.16 * np.sin(np.r_[0.0, np.tile(a, nr - 1)] * 2 + 1.7 * n_) + 0.1 * np.sin(np.r_[0.0, np.tile(a, nr - 1)] * 5 + 2.9 * n_)
+            uu, dd = u + g[:, 0] * wu * r_, np.maximum(d + wd * 0.6 + g[:, 1] * wd * r_, -0.06)
+            P0, Pu, Pt, N = self.frame(face, uu, np.clip(dd, 0.0, None) / self.B)
+            V = P0 - Pt * np.clip(-dd, 0.0, None)[:, None] + N * (self.rr * 0.9 + h * hgt * (1 + 0.18 * np.sin(uu * 9.0 + n_) * np.sin(dd * 11.0)))[:, None]
+            uv = np.stack([uu / self.pitch, dd], -1)
+            mb.add(V if M is None else xform(V, M), F, UV=uv[np.fromiter((q for f in F for q in f), np.int64)], mat=S_BLANKET, smooth=True)
 
     def _wob(self, pl, U, D):
         """The blanket is a little deeper here and thinner there (a share of its depth)."""

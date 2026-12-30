@@ -1115,7 +1115,7 @@ def zhengyang(C):
     # the tower: seven bays by three and a gallery round them, two storeys under three eaves (三滴水)
     low = gate_tower(C, 'Zhengyang_Men', 0, y, 0.0, (50, 16, HP),
                      dict(bw=[2.3, 4.6, 5.0, 5.6, 6.5, 5.6, 5.0, 4.6, 2.3], bd=[2.3, 5.1, 6.0, 5.1, 2.3], ch=5.7, double='storey', gallery='around', dg=(1, 0.12), ove=1.7,
-                          beasts=5, glow=0.1, doors=3, tile='trim'), [(0, 6.0, 7.0)], plat_mat='rampart', parapet=False, balcony=False)
+                          beasts=5, glow=0.1, doors=3, tile='trim'), [(0, 6.0, 7.0)], plat_mat='rampart', parapet=False, balcony=False, door_at=0.29)       # (its doors where one coming up to it sees them)
     _world['front_gate'] = low
     zf = HP + 0.5 + low.info['z_w'] + 1.15                 # the floor of the upper storey
     _balcony(C, 'Zhengyang_Men_balcony', 0, y, zf, 19.9, 9.0)
@@ -1956,6 +1956,15 @@ def eave_lanterns(h, L, back=False, kind='gongdeng', color='red', scale=None, ev
                       power=power * s_ ** 2 * level * (1.35 if s_ == round(sc * 1.18, 2) else 1.0), gain=gain)
 
 
+def side_lanterns(h, L, power, seed=17):
+    """Two lanterns in each of the galleries down the sides of a great hall.  (With none there its ends were black holes, from the court and from the air.)"""
+    I = h.info
+    xs, ys = I['xs'], I['ys']
+    sc = 0.95 * float(np.clip(I['ch'] / 6.0, 0.8, 1.4))
+    P = [(sx * (abs(xs[0]) + abs(xs[1])) / 2, (ys[i] + ys[i + 1]) / 2, I['zbb'] - 0.95 * sc) for sx in (-1, 1) for i in (1, len(ys) - 3)]
+    dressing.hang(h.name + '_lan_side', xform(np.array(P), h.M), L, 'gongdeng', 'red', sc, seed=seed, yaw=h.rz + math.pi / 2, power=np.asarray(power) * 0.4, gain=0.6)
+
+
 def festival(C, H, gates):
     """Lantern Festival dressing along the axis and on the buildings."""
     L = coll('Lanterns', C)
@@ -1977,8 +1986,11 @@ def festival(C, H, gates):
             # (the halls of the axis are hung on both faces: from the hill in the north they are seen one over another)
             if k == 'huangji':
                 eave_lanterns(H[k], L, **HUANGJI_LAMPS)
+                side_lanterns(H[k], L, power=[26.0, 13.0, 19.0, 24.0])
                 continue
-            eave_lanterns(H[k], L, back=k in ('zhongji', 'jianji', 'huangji_men', 'qianqing', 'jiaotai', 'kunning', 'kunning_men', 'qinan'),
+            # (every other bay of the 皇極門 dark: with a lamp in each its front was one red strip from end to end)
+            eave_lanterns(H[k], L, **(dict(even=True, own={0: None, 1: ('gongdeng', 'b', True), 2: None, 3: ('gongdeng', 'c', True)}) if k == 'huangji_men' else {}),
+                          back=k in ('zhongji', 'jianji', 'huangji_men', 'qianqing', 'jiaotai', 'kunning', 'kunning_men', 'qinan'),
                           level=lv, every=1 if lv > 0.4 else 2, inside={'qianqing': True, 'kunning': True, 'jianji': 'all', 'zhongji': 'all', 'huangji_men': 'all', 'qianqing_men': 'all'}.get(k, False))
     for k, g in gates.items():
         lv = {'wumen': 0.62, 'chengtian': 0.68, 'duan': 0.5}.get(k, 0.22)      # 玄武 / 東華 / 西華: a few lamps for the guard
@@ -2000,7 +2012,7 @@ def festival(C, H, gates):
     #    approaches: plain timber masts on clamp stones, two strings of gauze lanterns from the
     #    crossbar (the tiered lantern trees read from the air as a line of pylons)
     r = rng(71)
-    tian = [(-27, Y['duan'] + 58, 0), (28, Y['duan'] + 64, 0), (-33, -738, 0), (32, -744, 0), (-40, -421, 0), (41, -417, 0)]
+    tian = [(-27, Y['duan'] + 58, 0), (28, Y['duan'] + 64, 0), (-33, -738, 0), (32, -744, 0), (-42, -403, 0), (43.5, -400, 0)]          # (the last where the fifth shot, coming to rest, has it in the picture from its foot up)
     dressing.masts('Dengshu', tian, L, seed=72, h=9.5)
     # and in the great court before the 皇極殿 four 天燈 - a tall mast each with one big palace
     # lantern hoisted to the crossbar and a silk streamer, as the court set up for the New Year -

@@ -889,7 +889,7 @@ def _roof_loss(b):
     return b._loss
 
 
-def m_tile_y(name, hi=(0.57, 0.262, 0.032), lo=(0.37, 0.16, 0.02)):
+def m_tile_y(name, hi=(0.66, 0.315, 0.036), lo=(0.5, 0.222, 0.025)):
     """筒瓦 glazed ribs. UV: v = metres along the rib."""
     m = new_mat(name)
     b = NB(m.node_tree)
@@ -902,7 +902,7 @@ def m_tile_y(name, hi=(0.57, 0.262, 0.032), lo=(0.37, 0.16, 0.02)):
     rnd2 = b.white(b.comb(rib, seg, b.math('ADD', orand, 0.37)))
     col, big = _glaze_color(b, hi, lo)
     # tile-to-tile: some darker and browner, a few greener (old repairs)
-    col = b.mixc(b.math('MULTIPLY', rnd, 0.72), col, b.mixc(0.5, lo, (0.26, 0.105, 0.018)))
+    col = b.mixc(b.math('MULTIPLY', b.math('POWER', rnd, 2.0), 0.6), col, b.mixc(0.5, lo, (0.26, 0.105, 0.018)))
     col = b.mixc(b.math('MULTIPLY', b.math('GREATER_THAN', rnd2, 0.93), 0.6), col, (0.32, 0.2, 0.05))
     # weathering streaks running down each rib
     st = b.noise(b.comb(b.math('MULTIPLY', rib, 0.61), b.math('MULTIPLY', uv[1], 0.22), orand), 1.0, 3, 0.55)
@@ -911,7 +911,7 @@ def m_tile_y(name, hi=(0.57, 0.262, 0.032), lo=(0.37, 0.16, 0.02)):
     fr = b.math('FRACT', b.math('DIVIDE', uv[1], 0.385))
     joint = b.maprange(fr, 0.0, 0.07, 0.0, 1.0, 'SMOOTHSTEP')
     nrm = b.bump(joint, 0.6, 0.02)
-    ring = b.maprange(fr, 0.02, 0.075, 0.34, 1.0, 'SMOOTHSTEP')
+    ring = b.maprange(fr, 0.02, 0.075, 0.5, 1.0, 'SMOOTHSTEP')
     col = b.mixc(1.0, col, b.comb(ring, ring, ring), 'MULTIPLY')
     rough = b.math('ADD', b.maprange(big, 0.2, 0.8, 0.14, 0.34), b.math('MULTIPLY', rnd2, 0.12))
     # tonight's snow lies over them as a slab of its own (fc.roof Roof.snow); where it has gone only a broken line
@@ -2711,21 +2711,22 @@ def m_stream_ice(name):
     fine = b.noise(b.comb(b.math('MULTIPLY', uv[0], 0.42), b.math('MULTIPLY', uv[1], 2.6), 4.0), 1.0, 4, 0.62)
     # how far in from either bank the drift reaches (in half-widths), and the ice left between
     # (long smooth-edged windows in the snow: small and ragged, from the air they were the leaves of a hedge)
-    e = b.math('SUBTRACT', b.math('SUBTRACT', 0.6, b.math('ABSOLUTE', b.math('ADD', uv[1], 0.13))),
-               b.math('ADD', b.math('MULTIPLY', b.math('SUBTRACT', slow, 0.42), 1.5), b.math('MULTIPLY', b.math('SUBTRACT', fine, 0.5), 0.12)))
+    # (and more snow than ice: bare from bank to bank, and as dark as that, it was a river running open)
+    e = b.math('SUBTRACT', b.math('SUBTRACT', 0.44, b.math('ABSOLUTE', b.math('ADD', uv[1], 0.13))),
+               b.math('ADD', b.math('MULTIPLY', b.math('SUBTRACT', slow, 0.42), 2.5), b.math('MULTIPLY', b.math('SUBTRACT', fine, 0.5), 0.12)))
     bare = b.maprange(e, 0.0, 0.12, 0.0, 1.0, 'SMOOTHSTEP')
     film = b.math('MAXIMUM', b.maprange(e, 0.05, 0.32, 0.55, 0.0), b.maprange(fine, 0.56, 0.8, 0.0, 0.4))
     crk = b.N.new('ShaderNodeTexVoronoi')
     crk.feature = 'DISTANCE_TO_EDGE'
     b.set(crk.inputs['Vector'], b.vmath('ADD', pos, b.vmath('MULTIPLY', b.noise(pos, 0.3, 3, 0.6, out='Color'), (3.0, 3.0, 0.0))))
     crk.inputs['Scale'].default_value = 0.16
-    ice = b.mixc(fine, (0.03, 0.045, 0.056), (0.055, 0.075, 0.088))
-    ice = b.mixc(film, ice, (0.21, 0.235, 0.262))
+    ice = b.mixc(fine, (0.05, 0.068, 0.08), (0.1, 0.125, 0.14))                 # (full of air, as ice is that froze over running water)
+    ice = b.mixc(film, ice, (0.27, 0.295, 0.32))
     ice = b.mixc(b.maprange(crk.outputs['Distance'], 0.0, 0.012, 0.55, 0.0), ice, (0.3, 0.33, 0.36))
     k = b.maprange(b.noise(pos, 1.3, 4, 0.6), 0.25, 0.75, 0.88, 1.0)
     c = b.mixc(bare, b.mixc(1.0, SNOW['col'], b.comb(k, k, k), 'MULTIPLY'), ice)
     lie = b.math('MULTIPLY', b.math('SUBTRACT', 1.0, bare), b.math('ADD', 0.12, b.math('MULTIPLY', b.math('SUBTRACT', slow, 0.5), 0.3)))
-    b.out(b.principled(base=c, rough=b.mixf(bare, 0.7, b.maprange(film, 0.0, 0.5, 0.07, 0.35)), spec=b.mixf(bare, 0.4, 0.6), normal=b.bump(lie, 0.8, 1.0)))
+    b.out(b.principled(base=c, rough=b.mixf(bare, 0.7, b.maprange(film, 0.0, 0.5, 0.16, 0.42)), spec=b.mixf(bare, 0.4, 0.5), normal=b.bump(lie, 0.8, 1.0)))
     return m
 
 

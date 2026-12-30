@@ -360,12 +360,24 @@ def store(R, G, B):
 
 
 def _extent(ob):
-    """The ground an object stands on: x and y from and to (None where a modifier scatters copies: the box may not know of them)."""
+    """The ground an object stands on: x and y from and to (None where that cannot be told).  Copies scattered over the points of a mesh
+    stand where the points are, and a dozen metres round them."""
     if ob.modifiers:
-        return None
+        n = len(ob.data.vertices)
+        if [m.name for m in ob.modifiers] != ['inst'] or not n:
+            return None
+        P = np.empty(3 * n, np.float32)
+        ob.data.vertices.foreach_get('co', P)
+        M = np.array(ob.matrix_world)
+        P = P.reshape(n, 3) @ M[:3, :3].T + M[:3, 3]
+        (x0, y0, _), (x1, y1, _) = P.min(0) - 12.0, P.max(0) + 12.0
+        return x0, x1, y0, y1
     P = [ob.matrix_world @ Vector(c) for c in ob.bound_box]
     x, y = [p.x for p in P], [p.y for p in P]
     return min(x), max(x), min(y), max(y)
+
+
+LENGTHS = 3                   # the map is taken in so many pieces, from south to north
 
 
 def _near_map(e, y0=Y0, y1=Y1, margin=70.0):
@@ -418,15 +430,14 @@ def bake(spp=4, sun_el=30.0):
         else:
             stays.append((ob, e))
     print(f'[snowmap] left out: {left / 1e6:.1f} million points')
-    # and it is taken in two halves with as much to show in each (all at once, it was more than fourteen gigabytes)
+    # and it is taken in lengths with as much to show in each (all at once it was more than fourteen gigabytes, in halves still over thirteen)
     span = sorted((0.5 * (e[2] + e[3]), len(ob.data.vertices)) for ob, e in stays if e)
-    half, mid = 0.5 * sum(n for _, n in span), 0.5 * (Y0 + Y1)
-    for y, n in span:
-        half -= n
-        if half <= 0:
-            mid = y
-            break
-    cut = int(round((min(max(mid, Y0 + 300), Y1 - 300) - Y0) / RES))                          # (in rows)
+    total, sofar, cuts = sum(n for _, n in span), 0, [0]                                      # (in rows of the picture)
+    for y, n in span + [(Y1, total)]:
+        sofar += n
+        while len(cuts) < LENGTHS and sofar >= total * len(cuts) / LENGTHS:
+            y_ = min(max(y, Y0 + cuts[-1] * RES + 250.0), Y1 - 250.0 * (LENGTHS - len(cuts)))
+            cuts.append(int(round((y_ - Y0) / RES)))
     C = bpy.data.collections.new('ShadeBake')
     sc.collection.children.link(C)
     k = math.pi / (3 * math.sin(math.radians(sun_el)))         # flat open ground in full sun -> R = 1
@@ -481,7 +492,7 @@ def bake(spp=4, sun_el=30.0):
         white.cycles.emission_sampling = 'NONE'      # or every triangle becomes a light
     except Exception as e:
         print('[snowmap] height pass unavailable:', e)
-    raws = [os.path.join(tex.CACHE, f'{NAME[:-4]}_raw{k}.exr') for k in (0, 1)]
+    raws = [os.path.join(tex.CACHE, f'{NAME[:-4]}_raw{k}.exr') for k in range(LENGTHS)]
     border = r.use_border, r.use_crop_to_border, r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y
     try:
         sc.camera = cam
@@ -506,12 +517,14 @@ def bake(spp=4, sun_el=30.0):
         r.image_settings.color_mode = 'RGB'
         r.use_border = r.use_crop_to_border = True
         r.border_min_x, r.border_max_x = 0.0, 1.0
-        for k, (j0, j1) in enumerate(((0, cut), (cut, r.resolution_y))):
+        for k, (j0, j1) in enumerate(zip(cuts, cuts[1:] + [r.resolution_y])):
             r.border_min_y, r.border_max_y = (j0 + 0.25 * (j0 > 0)) / r.resolution_y, min((j1 + 0.25) / r.resolution_y, 1.0)
             for ob, e in stays:
                 ob.hide_render = not _near_map(e, Y0 + j0 * RES, Y0 + j1 * RES)
             r.filepath = raws[k]
             bpy.ops.render.render(write_still=True)
+            print(f'[snowmap] y {Y0 + j0 * RES:.0f} to {Y0 + j1 * RES:.0f}: {sum(not ob.hide_render for ob, _ in stays)} of {len(stays)} objects, '
+                  f'peak {__import__("resource").getrusage(__import__("resource").RUSAGE_SELF).ru_maxrss / 2 ** 20:.2f} GB')
     finally:
         for ob, _ in stays:
             ob.hide_render = False
@@ -570,6 +583,12 @@ def bake(spp=4, sun_el=30.0):
         print('[snowmap] boot prints failed:', e)
     p = store(*melted(R, G), B)
     steps(trample(w, h, beaten=False))
+    try:
+        tracks.relief(a[..., 2] * 100.0 - 50.0, melted(np.zeros((h, w), np.float32), blur(np.clip(a[..., 1], 0, 1), 0.2 / RES))[1], B)
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        print('[snowmap] the trodden snow near the camera failed')
     for raw in raws:
         try:
             os.remove(raw)

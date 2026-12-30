@@ -10,13 +10,21 @@ kw = dict(a.split('=') for a in args[2:])
 addon_utils.enable('cycles', default_set=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 addon_utils.enable('cycles', default_set=True)
-if piece in ('brazier', 'ways', 'prints'):    # (they paint a snow map of their own: not over the one of the last build, nor over each other's)
+if piece in ('brazier', 'ways', 'prints') or 'ground' in kw:    # (they paint a snow map of their own: not over the one of the last build, nor over each other's)
     os.environ['FC_MAP'] = 'shade_' + piece
 from fc import tex, mats, env, core, dressing, look, city
 from mathutils import Vector
 tex.build_all()
 mats.reset()
 C = core.coll('Test')
+
+
+def eyes():
+    """The test's own camera, for the snow that is modelled only near one (tracks.relief)."""
+    a, b = ([float(v) for v in kw.get(k, d).split(',')] for k, d in (('cam', '-34,-705,7'), ('tgt', '0,-628,13')))
+    return [(*a, math.atan2(b[1] - a[1], b[0] - a[0]), math.atan(18.0 / float(kw.get('lens', 28))) + 0.07)]
+
+
 mb = core.MB()
 core.boxz(mb, -300, -900, -0.1, 300, float(kw.get('north', -300)), 0.0)
 mb.obj('ground', [mats.mat('pave')], C)
@@ -26,6 +34,15 @@ if piece == 'aoshan':
     if 'people' in kw:                        # with everybody who has come to see it
         from fc import people, site
         people.populate(C, site.Y)
+        if 'ground' in kw:                    # ground=1: and with what their boots have left of the snow
+            from fc import tracks, snowmap as sm
+            people.gate_ways()
+            sh = (int((sm.Y1 - sm.Y0) / sm.RES), int((sm.X1 - sm.X0) / sm.RES))
+            B_ = sm.trample(sh[1], sh[0])
+            sm.store(np.full(sh, 0.6, np.float32), np.ones(sh, np.float32), B_)
+            sm.steps(sm.trample(sh[1], sh[0], beaten=False))
+            tracks.place(np.zeros(sh, np.float32), np.ones(sh, np.float32), B_)
+            tracks.relief(np.zeros(sh, np.float32), np.ones(sh, np.float32), B_, eyes())
 if piece == 'arch':
     from fc import caifang
     caifang.stand('Paifang', 0.0, -628.0, 0.0, C)
@@ -116,6 +133,8 @@ if piece == 'ways':                           # all the ways trodden across the 
     sm.store(np.full(sh, 0.6, np.float32), np.ones(sh, np.float32), sm.trample(sh[1], sh[0]))
     sm.steps(sm.trample(sh[1], sh[0], beaten=False))
     tracks.place(np.zeros(sh, np.float32), np.ones(sh, np.float32))
+    if 'flat' not in kw:
+        tracks.relief(np.zeros(sh, np.float32), np.ones(sh, np.float32), sm.trample(sh[1], sh[0]), eyes())
 if piece == 'bank':                           # the shovelled banks along a swept way
     from fc import banks
     mb, L = core.MB(), []
@@ -130,7 +149,7 @@ if piece == 'way':                            # the swept stone way on the axis,
         gr_ = core.MB(); site.paving(gr_, -60.0, -1730.0, 60.0, -1500.0, 0.0, 0); gr_.obj('T_beside', [mats.mat('pave')], C)
         if 'men' in kw:                       # men=1: the carriers beside it, and the boot marks of those who have crossed
             from fc import people, tracks
-            people.procession(C, C, 'Bearers_qianbu', (-7.3, -1708.0, 0.0), 0.0, 9, (300, 760), files=(-1.2, 1.2), spacing=3.4, power=22.0, seed=7, drill=True, poles=(2, 5, 0))
+            people.procession(C, C, 'Bearers_qianbu', (-7.3, -1708.0, 0.0), 0.0, 9, (300, 760), files=(-1.2, 1.2), spacing=3.4, power=22.0, seed=7, drill=True, poles=(2, 5, 6, 0, 7, 6, 5))
             print(tracks.marks('Marks', [([(s_ * 3.5, y_), (0.0, y_ + 0.8), (-s_ * 3.5, y_ + 1.5)], n_) for (y_, s_, n_) in ((-1708.5, -1, 3), (-1702.0, 1, 2), (-1689.0, 1, 4), (-1674.0, -1, 3))], C, z=0.0315), 'boot marks')
             bpy.context.scene.frame_set(int(kw.get('frame', 440)))
         for j_, (x_, z_, k_) in enumerate(((-2.7, 5.83, 0.8), (0.0, 5.31, 1.35), (2.7, 5.92, 0.8))):
@@ -260,6 +279,10 @@ if piece == 'plume':                          # chimney smoke over a few dark ho
     one = kw.get('one') == '1'                # (one=1: a single plume to look at closely)
     dressing.plumes('Pl', np.array([(-20.0, -630.0, 5.0)]) if one else np.c_[r_.uniform(-110, 90, 14), r_.uniform(-690, -500, 14), np.full(14, 5.0)], C,
                     scale=(1.0, 1.001) if one else (0.5, 1.15))
+if piece == 'market':                         # the square before the 大明門 with its people and lamps, in its own place (cam and tgt as in shot 1)
+    from fc import yamen
+    yamen.market(C, C)
+    g_ = core.MB(); core.boxz(g_, -900, -2400, -0.3, 900, -1600, 0.0); g_.obj('ground', [mats.mat('ground')], C)
 if piece == 'offices':                        # the ministries with their trees, in their own place (cam and tgt as in shot 1)
     from fc import yamen, city
     G_ = yamen.build(C)

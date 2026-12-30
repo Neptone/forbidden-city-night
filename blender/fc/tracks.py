@@ -13,6 +13,7 @@ Single prints only stray out from their edges.
 Placed by fc.snowmap.bake, which knows the ground height and where the sky (and so the snow) is
 open: none on swept paving, stairs, wall tops or under the eaves."""
 import math
+import os
 import numpy as np
 import bpy
 from .core import MB, grid, coll, proto_coll, rng, quat_z
@@ -465,6 +466,156 @@ def footfall_prints(r):
     P = np.concatenate(out)
     P[:, :2] = sm.wander(P[:, :2])
     return P
+
+
+RELIEF = 34.0                 # so far from a camera that passes low over it (m) the snow trodden by many is modelled, print by print
+EYE = 7.0                     # low: no higher than this
+
+
+def m_snow_tread(name):
+    """Snow trodden by many, near the camera.  Every print is there in the mesh, with its own shadow; the material only tells what is what:
+    the loose snow pushed up between the prints is white, their floors are packed, greyer and a little blue, with a boot's dirt in them."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    c, rough, sm = mats._fresh(b, (0.3, 0.3, 0.3), 0.6, up=(-0.9, -0.5), scale=0.06, trample=False)
+    deep, level, dirt = b.sep(b.attr('Col'))[:3]
+    lie = b.vmath('NORMALIZE', b.mixc(level, b.geom('Normal'), (0.0, 0.0, 1.0)))
+    pos = b.geom('Position')
+    fine = b.maprange(b.noise(pos, 9.0, 4, 0.65), 0.3, 0.7, 0.7, 1.25)
+    k = b.mixf(b.math('MINIMUM', b.math('MULTIPLY', deep, fine), 1.0), 1.0, 0.66)
+    c = b.mixc(1.0, c, b.comb(b.math('MULTIPLY', k, b.mixf(deep, 1.0, 0.95)), k, b.math('MULTIPLY', k, b.mixf(deep, 1.0, 1.05))), 'MULTIPLY')
+    c = b.mixc(b.math('MULTIPLY', dirt, b.maprange(b.noise(pos, 3.1, 4, 0.7), 0.42, 0.62, 0.0, 0.5)), c, (0.19, 0.165, 0.14))
+    rough = b.mixf(deep, rough, 0.72)
+    cw, cn = mats._sparkle(b, sm)
+    kw = {} if cn is None else {'Coat Normal': cn}
+    b.out(b.principled(base=c, rough=rough, normal=mats._snow_normal(b, sm, None, trample=False, base=lie), coat=cw, coat_rough=mats.GLINT, **kw))
+    return m
+
+
+mats.m_snow_tread = m_snow_tread
+
+
+def eyes_of_the_film(step=6):
+    """Every camera of the film that looks on the ground from close by: (x, y, z, the way it looks, half the angle it takes in)."""
+    from . import shots
+    out = []
+    P = shots.camera_path()
+    for f in sorted(P)[::step]:
+        M = P[f]
+        o, d = [M[k][3] for k in range(3)], [-M[k][2] for k in range(3)]
+        out.append((*o, math.atan2(d[1], d[0]), math.atan(18.0 / M[3]) + 0.07))
+    return out
+
+
+def relief(H, G, B, eyes=None):
+    """The trodden snow round the places from which the film looks at it from a man's height or little more: the same prints that the ground has
+    painted on it (mats._footprints, tex.trodden_texture), pressed into a layer of snow that lies on it.  Painted, their edges run together, seen
+    flat along the ground, into the ripples of a beach.  H, G, B: height, open sky and footfall as in place(); call it after snowmap.steps()."""
+    from PIL import Image
+    from . import tex, snowmap as sm
+    t_ = __import__('time').time()
+    Image.MAX_IMAGE_PIXELS = None
+    r = rng(41)
+    h_, w_ = H.shape
+    xs, ys = sm.X0 + (np.arange(w_) + 0.5) * sm.RES, sm.Y0 + (np.arange(h_) + 0.5) * sm.RES
+    D = np.full(H.shape, 1e3, np.float32)
+    for (ex, ey, ez, a, half) in eyes_of_the_film() if eyes is None else eyes:
+        i, j = int((ex - sm.X0) / sm.RES), int((ey - sm.Y0) / sm.RES)
+        if not (0 <= i < w_ and 0 <= j < h_) or ez - min(H[j, i], ez - 1.0) > EYE:
+            continue
+        i0, i1 = np.searchsorted(xs, (ex - RELIEF, ex + RELIEF))
+        j0, j1 = np.searchsorted(ys, (ey - RELIEF, ey + RELIEF))
+        gx, gy = np.meshgrid(xs[i0:i1] - ex, ys[j0:j1] - ey)
+        d = np.hypot(gx, gy)
+        see = (d < RELIEF) & (np.abs((np.arctan2(gy, gx) - a + math.pi) % (2 * math.pi) - math.pi) < half + 0.8 / np.maximum(d, 0.8))
+        D[j0:j1, i0:i1] = np.where(see, np.minimum(D[j0:j1, i0:i1], d), D[j0:j1, i0:i1])
+    level = sm._dmax(H) + sm._dmax(-H)
+    good = (level < 0.06) & (G > 0.55) & (np.abs(xs)[None, :] > 4.9) & (H > -2.0)
+    fine = np.asarray(Image.open(sm.path(sm.STEPS)))[::-1]                                    # (0.1 m a cell)
+    maps = [np.asarray(Image.open(os.path.join(tex.CACHE, 'tread_hgt.png')).convert('RGB').resize((n, n), Image.BOX), np.float32)[::-1] / 255.0 for n in (256, 128)]
+    TREAD, DEEP = mats.TREAD, mats.DEEP
+    c_, q_ = math.cos(0.61) / (TREAD * 1.07), math.sin(0.61) / (TREAD * 1.07)
+    seeds = [int(v) for v in r.integers(0, 2 ** 31, 5)]
+
+    def lin(M, u, v):
+        """M read between its cells (u to the right, v upward, in cells)"""
+        i, j = np.floor(u).astype(int), np.floor(v).astype(int)
+        fu, fv = (u - i)[..., None] if M.ndim == 3 else u - i, (v - j)[..., None] if M.ndim == 3 else v - j
+        if M.ndim == 3:                                                                       # (a picture that repeats)
+            n = M.shape[0]
+            i0, i1, j0, j1 = i % n, (i + 1) % n, j % n, (j + 1) % n
+        else:
+            i0, j0 = np.clip(i, 0, M.shape[1] - 1), np.clip(j, 0, M.shape[0] - 1)
+            i1, j1 = np.clip(i + 1, 0, M.shape[1] - 1), np.clip(j + 1, 0, M.shape[0] - 1)
+        return (M[j0, i0] * (1 - fu) + M[j0, i1] * fu) * (1 - fv) + (M[j1, i0] * (1 - fu) + M[j1, i1] * fu) * fv
+
+    def square(P, k, u, v):
+        n = P.shape[0]
+        return lin(P, u * n - 0.5, v * n - 0.5)
+    C = coll('Prints')
+    SIDE, n_f, n_v, n_o = 8.0, 0, 0, 0
+    k = int(round(SIDE / sm.RES))
+    for bj in range(0, h_ - k + 1, k):
+        if not (D[bj:bj + k] < RELIEF).any():
+            continue
+        for bi in range(0, w_ - k + 1, k):
+            box = (slice(bj, bj + k), slice(bi, bi + k))
+            if not ((D[box] < RELIEF) & good[box] & (B[box] > 0.16)).any():
+                continue
+            near = float(D[box].min())
+            st = 0.025 if near < 9.0 else 0.05
+            n = int(round(SIDE / st))
+            X, Y = np.meshgrid(sm.X0 + bi * sm.RES + np.arange(n + 1) * st, sm.Y0 + bj * sm.RES + np.arange(n + 1) * st)
+            u, v = (X - sm.X0) / sm.RES - 0.5, (Y - sm.Y0) / sm.RES - 0.5
+            # how much it has been trodden there: the steps on the roads one by one, elsewhere the coarse map; in clumps where a few have gone
+            if sm.SX0 < X[0, 0] and X[0, -1] < sm.SX1 and sm.SY0 < Y[0, 0] and Y[-1, 0] < sm.SY1:
+                fu, fv = (X - sm.SX0) / sm.SRES - 0.5, (Y - sm.SY0) / sm.SRES - 0.5
+                t = sum(lin(fine, fu + a, fv + b_) for a, b_ in ((0, 0), (1.4, 0), (-1.4, 0), (0, 1.4), (0, -1.4))) / (5 * 255.0)
+            else:
+                t = lin(B, u, v)
+            rag = np.clip((_value_noise(X, Y, rng(seeds[0]), 0.8) + 0.6 * _value_noise(X, Y, rng(seeds[1]), 0.33) + 0.62) / 0.9, 0.2, 1.0)
+            t = t * (rag + (1 - rag) * np.clip((t - 0.5) / 0.3, 0, 1)) * (0.9 + 0.12 * _value_noise(X, Y, rng(seeds[2]), 3.7))
+            gone = 3.0 * np.clip((t - 0.25) / 0.4, 0, 1)
+            ok = lin((good & (D < RELIEF)).astype(np.float32), u, v)
+            ok = np.clip((ok - 0.55) / 0.4, 0, 1) * np.clip((RELIEF - lin(np.minimum(D, 60.0), u, v)) / 6.0, 0, 1)
+            sh = [np.clip(1 - np.abs(gone - 1), 0, 1), np.clip(1 - np.abs(gone - 2), 0, 1), np.clip(gone - 2, 0, 1)]
+            on = (sh[0] + sh[1] + sh[2]) * ok
+            if on.max() < 0.03:
+                continue
+            P = maps[0 if st < 0.04 else 1]
+            turned = np.clip((_value_noise(X, Y, rng(seeds[3]), 2.6) + 0.06) / 0.12, 0, 1)
+            hh = np.zeros(X.shape)
+            for w1, U_, V_ in ((1 - turned, X / TREAD + 500.0, Y / TREAD + 500.0), (turned, X * c_ + Y * q_ + 500.37, -X * q_ + Y * c_ + 500.11)):
+                if w1.max() > 0:
+                    q = square(P, k, U_, V_)
+                    hh += w1 * (q[..., 0] * sh[0] + q[..., 1] * sh[1] + q[..., 2] * sh[2])
+            s_ = np.maximum(sh[0] + sh[1] + sh[2], 1e-6)
+            rel = hh / s_                                                                     # 0.8: snow that no boot has touched
+            pk = np.clip((t - 0.52) / 0.12, 0, 1)                                             # trodden down hard
+            swell = 0.016 * _value_noise(X, Y, rng(seeds[4]), 1.3) * on
+            # (it can only lie on the ground, not in it: so the layer is made no thicker than it must, and the deepest prints go down to its floor)
+            z = np.maximum((DEEP * rel * (1 - 0.3 * pk) - 0.024) * on + swell * (1 - 0.6 * pk), 0.004)
+            z = z + lin(H, u, v)
+            Fq = on[:-1, :-1] + on[1:, :-1] + on[:-1, 1:] + on[1:, 1:] > 0.06
+            jj, ii = np.nonzero(Fq)
+            a = jj * (n + 1) + ii
+            F = np.stack([a, a + 1, a + n + 2, a + n + 1], 1)
+            used, F = np.unique(F, return_inverse=True)
+            F = F.reshape(-1, 4)
+            V = np.stack([X, Y, z], -1).reshape(-1, 3)[used]
+            deep = np.clip((0.7 - rel) / 0.42, 0, 1)
+            col = np.stack([deep, np.clip(1 - 1.4 * on, 0, 1), np.clip((t - 0.4) / 0.4, 0, 1) * (0.35 + 0.65 * deep), np.ones_like(deep)], -1).reshape(-1, 4)[used]
+            me = bpy.data.meshes.new(f'Trodden_{bj // k}_{bi // k}')
+            me.from_pydata(V, (), F)
+            me.shade_smooth()
+            me.materials.append(mats.mat('snow_tread'))
+            ca = me.color_attributes.new('Col', 'BYTE_COLOR', 'POINT')
+            ca.data.foreach_set('color', col.astype(np.float32).ravel())
+            ob = bpy.data.objects.new(me.name, me)
+            C.objects.link(ob)
+            n_f, n_v, n_o = n_f + len(F), n_v + len(V), n_o + 1
+    print(f'[tracks] trodden snow near the camera: {n_f:,} faces in {n_o} pieces, {__import__("time").time() - t_:.1f}s')
+    return n_f
 
 
 def place(H, G, B=None):

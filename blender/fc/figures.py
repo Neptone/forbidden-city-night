@@ -52,7 +52,7 @@ def turned(ob, a):
     kind, *args = next(k for k, o in _PROTOS.items() if o is ob)
     kept, _PROTOS, TURN[0] = _PROTOS, {}, a
     try:
-        return {'off': official, 'guard': guard, 'boy': boy, 'eun': eunuch}[kind](*args)
+        return {'off': official, 'guard': guard, 'boy': boy, 'eun': eunuch, 'town': townsman}[kind](*args)
     finally:
         _PROTOS, TURN[0] = kept, 0.0
 
@@ -343,8 +343,11 @@ def pingjin(f, M, sway=0.0, tuck=0.0):
 
 def yuanmao(f, M):
     """圓帽: "besides the official hat and the 平巾 the palace eunuchs wear a round cap, in winter of gauze or ramie"."""
-    _shell(f.mb, [(0.026, 0.0815, -0.103, 0.107), (0.03, 0.0875, -0.11, 0.114), (0.048, 0.088, -0.1105, 0.1145), (0.053, 0.0845, -0.106, 0.11), (0.072, 0.0815, -0.1, 0.107), (0.091, 0.0735, -0.088, 0.099),
-                  (0.106, 0.06, -0.068, 0.085), (0.1165, 0.041, -0.042, 0.063), (0.122, 0.02, -0.014, 0.036), (0.1235, 0.0085, 0.0025, 0.0195), (0.131, 0.0095, 0.0015, 0.0205), (0.136, 0.005, 0.006, 0.016)],
+    # (a stiff turned-up brim as broad as two fingers standing off the head all round, and above it a crown a hand high with its knob.  As close to the skull
+    # as it was, a man seen from behind had a bare head of cropped hair)
+    _shell(f.mb, [(0.012, 0.083, -0.105, 0.109), (0.014, 0.0945, -0.118, 0.122), (0.03, 0.0985, -0.1225, 0.1265), (0.052, 0.0975, -0.121, 0.1255), (0.057, 0.0935, -0.116, 0.1205), (0.052, 0.087, -0.109, 0.113), (0.062, 0.0845, -0.106, 0.11),
+                  (0.09, 0.0805, -0.099, 0.105), (0.114, 0.071, -0.086, 0.095), (0.133, 0.055, -0.064, 0.079), (0.145, 0.034, -0.036, 0.055), (0.15, 0.0165, -0.011, 0.0325), (0.1515, 0.0105, 0.0005, 0.0215), (0.161, 0.0125, -0.0015, 0.0235),
+                  (0.169, 0.0065, 0.0045, 0.0175)],
            S_HAT, M, square=2.05)
     f.mark((0.0, 0.0, 2.0))
 
@@ -429,7 +432,7 @@ def collar(f, J, kind='robe'):
 
 
 def belt(f, p, spec):
-    """革帶: a stiff leather belt faced with gilt plaques, standing off the robe."""
+    """革帶: a stiff leather belt faced with plaques of horn, silver or gilt by rank (m_belt_plate), standing off the robe."""
     w, d, z, tilt = spec
     J = cloth.joints(p)
     q, R = J['spine'](z - 0.925)
@@ -443,7 +446,10 @@ def belt(f, p, spec):
     for i in range(20):
         t = 2 * math.pi * (i + 0.5) / 20
         X = M @ Matrix.Translation(((w + 0.018) * math.cos(t), (d + 0.018) * math.sin(t), tilt * math.sin(t))) @ Matrix.Rotation(math.atan2(math.sin(t) / d, math.cos(t) / w), 4, 'Z')
-        box(f.mb, (0, 0, 0), (0.006, 0.036, 0.03), mat=S_GOLD, M=X)
+        # (cut like a stone, with sloping sides: as flat bright squares they were a string of little lamps)
+        w_, h_ = (0.017, 0.0135) if i % 3 else (0.0125, 0.0135)
+        V = [(0.0, a_ * w_, b_ * h_) for a_, b_ in ((-1, -1), (1, -1), (1, 1), (-1, 1))] + [(0.0065, a_ * w_ * 0.6, b_ * h_ * 0.55) for a_, b_ in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        f.mb.add(V, [(4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], mat=S_GOLD, M=X)
     f.mark()
 
 
@@ -633,7 +639,7 @@ def official(name, look=0):
     if 'Vc' in d:
         f.mb.add(d['Vc'], np.asarray(d['Fc']), mat=S_CLOAK, smooth=True)
         f.mark((0.0, 0.0, 0.5))
-    ob = f.obj(f'proto_official_{name}_{look}', slots('robe'))
+    ob = f.obj(f'proto_official_{name}_{look}', slots('robe', 'belt_plate'))
     _PROTOS[key] = ob
     return ob
 
@@ -877,13 +883,14 @@ POLES = {0: ((0.55, -0.85, 2.45), 0.10), 1: ((0.66, -1.1, 2.2), 0.16), 2: ((0.46
 BODY = {4: ('low_w', 'low_s'), 5: ('shoulder_w', 'shoulder_s'), 6: ('upright_w', 'upright_s'), 7: ('before_w', 'before_s')}
 CAP = {0: (0.0, 0), 1: (None, 0), 2: (None, 0), 3: (0.1, 1), 4: (0.45, 1), 5: (None, 0), 6: (None, 0), 7: (0.0, 0)}         # how far the gauze is tucked away (None: a round cap), fur over the ears (of those in the emperor's red alone: the others may not wear it)
 SIZE = {4: (0.15, 0.33), 7: (0.165, 0.37)}
+FORM = {1: 'quince', 3: 'tube', 4: 'tube', 5: 'quince', 6: 'tube'}
 
 
 def lantern_pos(v=0):
     return POLES[v][0]
 
 
-def lantern(mb, c, rad=0.2, hgt=0.44):
+def lantern(mb, c, rad=0.2, hgt=0.44, form='melon'):
     """西瓜燈, the melon lantern: gauze pasted over sixteen split-bamboo ribs that bow from one small wooden ring to the
     other, a tassel below."""
     c = np.asarray(c, float)
@@ -891,7 +898,10 @@ def lantern(mb, c, rad=0.2, hgt=0.44):
     nr, nl = 16, 64
     s_ = np.sin(np.linspace(-0.5, 0.5, 17) * math.pi * 0.93)
     s_ = s_ / s_[-1] * 0.94
-    prof = np.stack([rad * (1 - np.abs(s_) ** 2.35) ** 0.52, h2 * s_], 1)
+    # (a hundred bearers and one and the same globe on every pole: some carry a tall one drawn over straight splints, 筒燈, some one shaped like a quince)
+    prof = np.stack([{'melon': lambda s: rad * (1 - np.abs(s) ** 2.35) ** 0.52,
+                      'tube': lambda s: 0.76 * rad * (1 - np.abs(s) ** 9.0) ** 0.36,
+                      'quince': lambda s: 1.02 * rad * (1 - np.abs(s) ** 2.2) ** 0.55 * (1.0 + 0.2 * s - 0.1 * s * s)}[form](s_), h2 * s_], 1)
     a = np.linspace(0, 2 * math.pi, nl, endpoint=False)
     lobe = 1.0 - 0.032 * np.abs(np.sin(a * nr / 2)) ** 0.7          # the gauze is drawn in a little between ribs
     nj = len(prof)
@@ -969,7 +979,7 @@ def _bearer(v, rank, name, phase):
     pole = np.vstack([lo + (lo - hi) * {4: 0.8, 7: 2.7}.get(v, 0.5), lo, base])
     sweep(f.mb, [(0.02 * math.cos(a), 0.02 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 8)[:-1]], pole, mat=S_WOOD, caps=True)
     cyl(f.mb, (c[0], c[1] - (0.02 if v < 4 or v == 6 else 0.0), c[2] + hgt / 2 - 0.02), 0.005, float(pole[-1][2]) - c[2] - hgt / 2 + 0.02, n=4, mat=S_WOOD)
-    lantern(f.mb, c, rad, hgt)
+    lantern(f.mb, c, rad, hgt, FORM.get(v, 'melon'))
     f.mark()
     return f
 

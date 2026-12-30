@@ -384,6 +384,18 @@ def m_fur(name):
     return m
 
 
+def m_belt_plate(name):
+    """The plaques of an official's belt, which tell his rank: black horn for most, silver for some, gilt for the few, none of it new or bright."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    rnd = b.math('FRACT', b.math('MULTIPLY', b.n('ShaderNodeObjectInfo').outputs['Random'], 13.7))
+    n = b.noise(b.coord('Object'), 60.0, 3, 0.6)
+    col = b.ramp(rnd, [(0.0, (0.03, 0.026, 0.022)), (0.42, (0.03, 0.026, 0.022)), (0.43, (0.2, 0.19, 0.17)), (0.64, (0.2, 0.19, 0.17)), (0.65, (0.27, 0.16, 0.055)), (1.0, (0.23, 0.13, 0.042))])
+    k = b.maprange(n, 0.3, 0.7, 0.6, 1.1)
+    b.out(b.principled(base=b.mixc(1.0, col, b.comb(k, k, k), 'MULTIPLY'), metal=b.mixf(b.math('GREATER_THAN', rnd, 0.425), 0.0, 0.45), rough=b.maprange(n, 0.0, 1.0, 0.42, 0.62)))
+    return m
+
+
 def m_hat_black(name):
     """乌纱 black gauze lacquer: dark with a soft sheen that catches lantern light, the crown
     dusted with the evening's snow."""
@@ -452,7 +464,7 @@ def m_linen(name):
     return m
 
 
-for _f in (m_puppet, m_puppet_face, m_puppet_glory, m_puppet_scarf, m_puppet_white, m_robe, m_robe_plain, m_robe_dark, m_skin, m_hat_black, m_hat_gauze, m_armor, m_buzi, m_cloak, m_linen, m_sash, m_band, m_hemp, m_fur):
+for _f in (m_puppet, m_puppet_face, m_puppet_glory, m_puppet_scarf, m_puppet_white, m_robe, m_robe_plain, m_robe_dark, m_skin, m_belt_plate, m_hat_black, m_hat_gauze, m_armor, m_buzi, m_cloak, m_linen, m_sash, m_band, m_hemp, m_fur):
     setattr(mats, _f.__name__, _f)
 
 
@@ -640,7 +652,7 @@ RANKS = ((0.1, 0.24), (0.55, 0.46), (0.85, 0.3))          # pcol of red, blue an
 
 
 def _place(C, name, items, r, snow=False):
-    """Instance people given as (figure, x, y, z, yaw, mirrored[, colour]): each of his own height and girth, robes by rank.
+    """Instance people given as (figure, x, y, z, yaw, mirrored[, colour or None[, size]]): each of his own height and girth, robes by rank.
     snow: they stand in snow that nobody has cleared, their boots sunk in it."""
     by = {}
     if snow:
@@ -656,6 +668,9 @@ def _place(C, name, items, r, snow=False):
         n = len(A)
         g, hgt = r.normal(1.005, 0.078, n).clip(0.85, 1.2), r.normal(0.988, 0.06, n).clip(0.855, 1.1)
         S = np.c_[g * np.where(A[:, 4] > 0, -1.0, 1.0), g, hgt]
+        if 'townswoman' in proto.name:
+            S *= 0.94
+        S *= np.array([q[6] if len(q) > 6 else 1.0 for q in L])[:, None]                     # (and children)
         # (nobody who stands about stands plumb: he hangs on one hip, leans to his neighbour or back to look up.  Upright all of them, and all alike, a crowd
         # is a set of chessmen; only the guard is drilled to it)
         lean = 0.012 if 'guard' in proto.name else 0.03
@@ -670,7 +685,7 @@ def _place(C, name, items, r, snow=False):
             pc = np.where(r.random(n) < 0.75, r.uniform(0.0, 0.19, n), r.uniform(0.21, 0.7, n))
         elif 'townsman' in proto.name:
             pc = r.uniform(0.21, 1.0, n)
-        pc = np.array([q[5] if len(q) > 5 else c for q, c in zip(L, pc)])
+        pc = np.array([q[5] if len(q) > 5 and q[5] is not None else c for q, c in zip(L, pc)])
         near = _close_ups(A[:, :3])
         for i, when in near.items():
             alive(C, f'{name}_{proto.name[6:]}_{i}', proto, A[i, :3], (tx[i], ty[i], A[i, 3]), S[i], pc[i], when,
@@ -758,6 +773,27 @@ BACK = (('crane', 0.3), ('point', 0.2), ('shade', 0.14), ('talk', 0.12), ('cloak
 
 def _who(nm, r):
     return figures.boy(int(nm[3:] or 1) - 1) if nm.startswith('boy') else figures.official(nm, 0 if nm in ONE else int(r.random() < 0.5))
+
+
+TOWN = {'gaze': 4, 'point': 4, 'crane': 4, 'shade': 4, 'talk': 1, 'ear': 5, 'stout': 2, 'wide': 2, 'walk': 3, 'cloaked2': 1, 'beard': 1}     # which townsman stands as which official does
+
+
+def townsfolk(own, r, share=1.0, women=0.45):
+    """Of a group of officials make one of people of the town: from the tenth year of 永樂 on "officials and people were let come before the 午門 to see the
+    lantern mountain, and so every year" (黃瑜, 雙槐歲鈔).  Women go out that night in white silk, and the children come too.  (All in robes of office, the
+    crowd was one dark fence from end to end.)"""
+    out = []
+    for it in own:
+        nm = it[0].name.split('_')[2] if it[0].name.startswith('proto_official_') else ''
+        if not nm or nm in ('yi', 'arm', 'stoop', 'old') or r.random() > share:       # (two who bow to one another, or stand arm in arm, are left as they are)
+            out.append(it)
+            continue
+        w = r.random() < women
+        out.append((figures.townsman(TOWN.get(nm, 0), w), *it[1:6]))
+        if r.random() < (0.3 if w else 0.1):                # a child at her side
+            a = it[4] + r.choice([-1, 1]) * r.uniform(1.2, 1.9)
+            out.append((figures.townsman(int(r.choice([0, 1, 4])), r.random() < 0.4), it[1] + 0.52 * math.sin(a), it[2] - 0.52 * math.cos(a), it[3], it[4] + r.normal(0, 0.3), it[5], None, float(r.uniform(0.58, 0.76))))
+    return out
 
 
 ONE = ('shade', 'yi', 'crane', 'arm', 'wide', 'belt', 'stoop')          # (poses kept in one likeness)
@@ -1233,8 +1269,12 @@ def populate(root, Y):
     from .shots import low_path
     lane_ = [tuple(p[:2]) for p in low_path(5.0, 6) if -800 < p[1] < -640]                                           # and the way the camera comes
 
+    rt_ = rng(6021)                                                                                             # (who of them are people of the town)
+
     def stand(x, y, kind, turn=0.0, loose=1.0):
         own = party(x, y, (r.normal(0, 5.0), -628.0), kind, r, turn=turn, loose=loose)
+        if rt_.random() < 0.42:
+            own = townsfolk(own, rt_)
         items.extend(own)
         n_ = len(PARTIES[kind])
         spots.append((x, y))
@@ -1290,7 +1330,7 @@ def populate(root, Y):
         x, y = arc(q, k)
         if near(x, y, lane_, 3.4):
             continue
-        items.extend(press(x, y, (0.35 * x, -628.0), n_, r, wide=wide, deep=0.55 * wide))
+        items.extend(townsfolk(press(x, y, (0.35 * x, -628.0), n_, r, wide=wide, deep=0.55 * wide), rt_, share=0.55))
         spots.append((x, y))
         spots.extend((x + s_ * 0.6 * wide, y) for s_ in (-1, 1))
         FOOTFALL.append(('spot', x, y, 1.2 + wide, 0.92))
@@ -1299,8 +1339,9 @@ def populate(root, Y):
             x, y = arc(q, k * r.uniform(0.985, 1.025))
             if abs(x) < 4.6 or r.random() < 0.1 + 0.16 * abs(q) or near(x, y, spots, 2.05) or near(x, y, lane_, 3.4):
                 continue
-            items.extend(party(x, y, (r.normal(0, 4.0), -628.0), int(r.choice(len(PARTIES), p=[0.1, 0.07, 0.05, 0.05, 0.13, 0.08, 0.1, 0.05, 0.05, 0.07, 0.0, 0.0, 0.0, 0.02, 0.07, 0.04, 0.04, 0.02, 0.06])), r,
-                               turn=r.normal(0, 0.1)))
+            own = party(x, y, (r.normal(0, 4.0), -628.0), int(r.choice(len(PARTIES), p=[0.1, 0.07, 0.05, 0.05, 0.13, 0.08, 0.1, 0.05, 0.05, 0.07, 0.0, 0.0, 0.0, 0.02, 0.07, 0.04, 0.04, 0.02, 0.06])), r,
+                        turn=r.normal(0, 0.1))
+            items.extend(townsfolk(own, rt_) if rt_.random() < 0.5 else own)
             spots.append((x, y))
     # the rest wherever there is room
     for (x0, x1, y0, y1, n_, gap) in ((-32, -5.5, -672, -650, 5, 4.6), (5.5, 32, -672, -650, 5, 4.6), (22, 45, -652, -602, 15, 3.0), (-45, -22, -652, -602, 15, 3.0),
@@ -1371,7 +1412,7 @@ def populate(root, Y):
         G.append((x, y, z))
         Gy.append(t)
     guards(C, 'Guards', G, Gy)
-    from_below(C, L, 'Guards_porch', [(-5.5, -120.9, 8.13, -1.27), (9.4, -121.8, 8.13, -0.62)])
+    from_below(C, L, 'Guards_porch', [(-5.5, -120.9, 8.13, -1.27), (9.4, -121.8, 8.13, -0.62)], power=26.0)
     lamplighters(way + [(-7.9, -156.4), (7.7, -156.0)], rng(507))
     # a few officials still on their way down from the 午門 to the lantern mountain, some of them walking
     from .shots import shot_frames

@@ -206,7 +206,8 @@ def guard_huts(C):
              lod=1).build(C)
     # a lantern by each door
     L = np.array([(x + 1.9 * math.cos(rz) + 2.9 * math.sin(rz), y + 1.9 * math.sin(rz) - 2.9 * math.cos(rz), 2.9) for (x, y, rz) in P])
-    dressing.hang('Hongpu_lan', L, C, 'shadeng', 'red', 0.7, seed=37, power=12.0, gain=-0.35)
+    # (a candle end: at twice that the plinth under it was a white-hot bar, seen from the hill)
+    dressing.hang('Hongpu_lan', L, C, 'shadeng', 'red', 0.7, seed=37, power=5.0, gain=-0.2)
     return P
 
 

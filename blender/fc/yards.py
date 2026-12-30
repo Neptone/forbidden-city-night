@@ -464,6 +464,24 @@ def rooms(Y, r, main=('room', 5), sides=(3, 3), front=0, lit=None, tree=None):
     if g > 0 or r.random() < 0.4:
         Y.way([(Y.gu, 2.0), (Y.gu * 0.4, v - depth(k) / 2 - 1.2)], 0.7)
         Y.walk([(Y.gu, -3.0), (Y.gu, 3.0), (Y.gu + r.uniform(-3, 3), v - depth(k) / 2 - 2.0)])
+        trodden = True
+    else:
+        trodden = False
+    # whoever lives there has been out since the snow fell: to the gate, to the side rooms, to the well.  (From the air one yard after another lay there as
+    # nobody had ever set foot in it.)  Dice of its own, so that nothing else moves
+    own, keep = rng(int(17 * abs(Y.x0) + 1000 * abs(Y.y0)) % 99991), Y.K.r
+    Y.K.r = own
+    far = v - depth(k) / 2 - 1.6
+    if far > 6.0:
+        if not trodden and own.random() < 0.6:
+            Y.way([(Y.gu, 2.0), (Y.gu * 0.4, far + 0.4)], 0.65)
+        elif not trodden:
+            Y.walk([(Y.gu, -2.0), (Y.gu, 3.0), (Y.gu * 0.6 + own.uniform(-1.5, 1.5), 0.6 * far), (Y.gu * 0.4, far)], hw=0.5, w=0.62, wander=0.3)
+        for sg in (-1, 1):
+            if own.random() < 0.7:
+                q = own.uniform(0.45, 0.85) * far
+                Y.walk([(Y.gu * 0.7, 0.35 * far), (sg * 0.2 * Y.W, 0.8 * q), (sg * (Y.W / 2 - Y.t - 5.2), q)], hw=0.45, w=float(own.uniform(0.45, 0.62)), wander=0.35)
+    Y.K.r = keep
 
 
 def palace(Y, r, courts, side=3, pines=0, swept=True, ears=True, fore='gate'):

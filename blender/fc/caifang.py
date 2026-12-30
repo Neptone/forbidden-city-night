@@ -357,3 +357,8 @@ def stand(name, x, y, z, C, seed=77):
         dressing.hang(f'{name}_lan_{i}', P[:, :3], C, kind, col, s, seed + i, yaw=None, power=0.0, gain=P[:, 3], cord=0.04)
     dressing.light_rig(name + '_lights', np.array(L), C, dressing.LIGHT_COLORS['red'], 13.0)
     dressing.hang(name + '_lan_big', [(x, y, z + z1 - 0.12)], C, 'gongdeng', 'red', 1.3, seed + 9, yaw=0.0, power=26.0, gain=-0.15, cord=0.1)
+    # and what a wall of lanterns and lit silk throws on the snow before it and behind it, gold at its foot and spent a dozen paces off
+    # (the single lamps in it are for its boughs and panels; the snow beside them lay there as grey as if nobody had lit them)
+    from .aoshan import _wash
+    for sy in (-1, 1):
+        _wash(f'{name}_wash_{"sn"[sy > 0]}', C, (x, y + sy * 1.3, z + 4.6), (math.radians(58), 0, 0.0 if sy > 0 else math.pi), 12.5, 7.0, 620.0, (1.0, 0.55, 0.21), spread=140.0)

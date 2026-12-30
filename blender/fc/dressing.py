@@ -1092,7 +1092,7 @@ def proto_ancient(seed=0):
             c = np.array(c)
             f = s * r.uniform(0.42, 0.66)
             c[2] = max(c[2], 3.4 + f)
-            _clump(mb, c, (s * r.uniform(0.95, 1.35), s, f), r, mat=0)
+            _clump(mb, c, (s * r.uniform(0.95, 1.35), s, f), r, mat=0, pads=True)
         spines = np.array([np.array([np.interp(np.linspace(0, 1, 6), np.linspace(0, 1, len(S)), S[:, k]) for k in range(3)]).T for S in spines])
         wide = np.array(wide)
         sg = np.diff(spines, axis=1)
@@ -1378,7 +1378,36 @@ def _snow_load(mb, c, sx, sy, sz, r, mat=2, reach=(0.6, 1.0), lift=0.07, flat=Fa
     mb.add(np.array(V, float), F, mat=mat, smooth=True, col=(1.0, 1.0, 1.0, 1.0))
 
 
-def _clump(mb, c, s, r, mat=0, load=1.0):
+def _pads(mb, c, s, r, mat=2):
+    """What lies on a cloud of an old cypress.  Its needles stand so close that the snow does not fall through: it has built one flat pad over the top
+    of the cloud, a hand thick, its rim ragged and hanging down a little, and a smaller one or two on the shoulders below.  (In lumps, each on a tip
+    of its own, it was popcorn.)"""
+    nv = 30
+    v = np.linspace(0, 2 * math.pi, nv, endpoint=False)
+    big = max(s[0], s[1])
+    for k in range(1 + (int(r.integers(1, 4)) if big > 0.5 else 0)):
+        if k == 0:
+            x0, y0, R = r.normal(0, 0.08), r.normal(0, 0.08), r.uniform(0.68, 0.9)
+        else:
+            a, off = r.uniform(0, 2 * math.pi), r.uniform(0.66, 0.9)
+            x0, y0, R = math.cos(a) * off, math.sin(a) * off, r.uniform(0.2, 0.36)
+        ph = r.uniform(0, 2 * math.pi, 5)
+        rim = R * (1 + 0.2 * np.sin(2 * v + ph[0]) + 0.17 * np.sin(3 * v + ph[1]) + 0.12 * np.sin(5 * v + ph[2]) + 0.09 * np.sin(9 * v + ph[3]) + r.normal(0, 0.05, nv))
+        T = r.uniform(0.055, 0.1) * min(1.0, 0.55 + 0.5 * big) * (1.0 if k == 0 else 0.8)
+        V = []
+        for q, up in ((0.0, 1.0), (0.3, 1.02), (0.58, 1.0), (0.8, 0.94), (0.93, 0.72), (1.0, 0.24), (0.985, -0.5)):
+            x, y = x0 + q * rim * np.cos(v), y0 + q * rim * np.sin(v)
+            z = s[2] * np.sqrt(np.clip(1.0 - 0.9 * (x * x + y * y), 0.05, 1.0))
+            swell = 0.4 * T * np.sin(3.1 * x / max(R, 0.3) + ph[4]) * np.sin(2.7 * y / max(R, 0.3) + ph[0]) * (up > 0.5)
+            V.append(np.c_[c[0] + x * s[0], c[1] + y * s[1], c[2] + z + 0.05 + T * up + swell])
+        nr = len(V)
+        i = np.arange(nr - 1)[:, None] * nv + np.arange(nv)[None, :]
+        j = np.arange(nr - 1)[:, None] * nv + (np.arange(nv)[None, :] + 1) % nv
+        F = np.stack([i, i + nv, j + nv, j], -1).reshape(-1, 4)
+        mb.add(np.concatenate(V), F, mat=mat, smooth=True)
+
+
+def _clump(mb, c, s, r, mat=0, load=1.0, pads=False):
     """A lumpy cypress clump: sprays on (and just inside) an ellipsoid shell made knobbly by a few
     random bulges, facing outward; those on the upper shell hold snow."""
     s = np.asarray(s, float)
@@ -1402,7 +1431,7 @@ def _clump(mb, c, s, r, mat=0, load=1.0):
     N /= np.linalg.norm(N, axis=1, keepdims=True)
     _fronds(mb, P - N * (0.4 * L)[:, None], L, N, snow, r.uniform(0, 1, n), r, mat=mat)
     if r.random() < 0.85 * load + 0.1:
-        _snow_sprays(mb, c, s, r, load)
+        (_pads(mb, c, s, r) if pads else _snow_sprays(mb, c, s, r, load))
 
 
 def proto_bare(seed=0):
@@ -1910,7 +1939,7 @@ def proto_plume(v=0):
         a = math.radians(-14 + r.uniform(-16, 16))                    # downwind
         P = np.c_[run * math.cos(a) - w * math.sin(a), run * math.sin(a) + w * math.cos(a), rise + 0.3 * np.sin(8 * t + v) * t]
         P[:, :2] += np.c_[np.sin(5.0 * t + v), np.cos(4.0 * t + 2 * v)] * (0.35 * t * (1 - t))[:, None] * 4
-        R = 0.42 + 2.7 * t ** 0.75 + 1.25 * wide * np.clip((t - 0.2) / 0.8, 0, 1) ** 1.4          # (slim all the way up it was a white hair)
+        R = 0.5 + 4.6 * t ** 0.72 + 1.6 * wide * np.clip((t - 0.2) / 0.8, 0, 1) ** 1.3           # (slim all the way up it was a white hair, or a piece of bent wire)
         d = np.gradient(P, axis=0)
         d /= np.linalg.norm(d, axis=1)[:, None]
         A = np.cross(d, (0.3, 0.9, 0.2))
@@ -2202,7 +2231,7 @@ def m_plume(name):
     uv = b.sep(b.coord('UV'))
     # (white with the frost it carries: as grey as the brazier's it was lost against the snow and the roofs; but thin and torn,
     # for a dense one drew a white stroke with a sharp edge across the town)
-    dens, roll = _smoke_line(b, uv[0], uv[1], tear=(0.2, 0.42, 0.66, 0.86), grow=0.05, die=1.25, most=0.62)
+    dens, roll = _smoke_line(b, uv[0], uv[1], tear=(0.2, 0.42, 0.66, 0.86), grow=0.05, die=1.1, most=0.4)
     lit = b.math('MULTIPLY', b.attr('lit', 'INSTANCER', 'Fac'), b.math('POWER', b.maprange(uv[1], 0.0, 0.5, 1.0, 0.0), 1.6))
     _smoke_out(b, dens, roll, fire=b.math('MULTIPLY', lit, b.maprange(roll, 0.3, 0.72, 0.5, 1.0)), shade=((0.5, 0.51, 0.53), (0.86, 0.87, 0.89)))
     m.blend_method = 'BLEND'

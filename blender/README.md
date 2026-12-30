@@ -61,7 +61,8 @@ on record and what was staged.
   - Drifts, shovelled banks along the swept ways, snow on every step and ledge, loaded trees.
   - Boot prints and churned snow where people have walked, and worn ways from every door in the side courts to
     its gate. The ways across the great courts are drawn step by step: some 160 000 footsteps of single walkers in a
-    map of their own (`fc/snowmap.py`, 10 cm to the pixel).
+    map of their own (`fc/snowmap.py`, 10 cm to the pixel). Near every low camera the trodden snow is a real surface
+    (`relief` in `fc/tracks.py`), so that lamps and moon rake over it.
 - **Trees**
   - Pines, bare elms and locust trees, young cypresses, and the old cypresses of the palace garden (古柏): leaning,
     half-dead trunks with bare antlers and a few clouds of green (`fc/dressing.py`, `proto_ancient`).
@@ -197,6 +198,7 @@ Measured on 4 CPU cores at 2.1 GHz with 16 GB of memory:
 | `fc/cloth.py` | Robes cut from the Ming pattern and draped on posed bodies by cloth simulation |
 | `fc/figures.py` | Heads, hands, hats, belts, armour and boots of the people |
 | `fc/people.py` | Where everyone stands and walks: groups, guards, processions, the watch |
+| `fc/courts.py` | What stands about in a court seen from the air: swept ways, heaps of snow, carts, firewood, wells, sheds, flagpoles |
 | `fc/city.py` | Inner-city courtyard houses, the Imperial City wall, palace compounds |
 | `fc/env.py`, `fc/look.py` | Sky, moon, render settings, compositor, look parameters |
 | `fc/shots.py` | The 11-shot camera tour: paths, the moon and light of each shot, captions |

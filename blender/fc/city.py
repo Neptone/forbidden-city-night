@@ -20,7 +20,8 @@ S_WALL, S_ROOF, S_RIDGE, S_WIN, S_WOOD, S_PAVE, S_LAN, S_POOL = range(8)
 
 
 def city_mats():
-    return [mats.mat(n) for n in ('house_wall', 'tile_city', 'ridge_gray', 'window_city', 'wood_dark', 'pave', 'lantern_city', 'pool_city')]
+    from . import courts                                  # noqa: F401  (its material)
+    return [mats.mat(n) for n in ('house_wall', 'tile_city', 'ridge_gray', 'window_city', 'wood_dark', 'pave', 'lantern_city', 'pool_city', 'snow', 'cope_office', 'wall_office', 'swept_office')]
 
 
 # Every window and every gate's pair of lanterns has a number, and so has the snow it lights: the whole part of UV.x.  The shader
@@ -228,7 +229,8 @@ def gate_lanterns(mb, cx, cy, rz, z=2.6, sep=1.3):
     M = T(cx, cy, 0.0, rz)
     num, k0 = GATE + _number() % 50, len(mb.UV)
     for sx in (-1, 1):
-        prof = [(0.0, z - 0.32), (0.16, z - 0.26), (0.22, z - 0.12), (0.22, z + 0.02), (0.16, z + 0.14), (0.0, z + 0.2)]
+        # (a foot across.  Half as large again and red they were the tail-lights of a car from the air)
+        prof = [(0.0, z - 0.24), (0.11, z - 0.2), (0.155, z - 0.09), (0.155, z + 0.02), (0.11, z + 0.12), (0.0, z + 0.16)]
         from .core import lathe
         lathe(mb, prof, n=6, c=(sx * sep / 2, -0.6, 0.0), mat=S_LAN, M=M, smooth=False)
     for k in range(k0, len(mb.UV)):
@@ -309,6 +311,11 @@ def compound_mb(W, D, seed=0):
             house(mb, W / 2 - 3.2, c0 - 9.0, 9.0, 4.6, 3.1, -math.pi / 2)
     if r.random() < 0.35:                                    # a lean-to
         house(mb, r.uniform(-0.3, 0.3) * W, r.uniform(-0.15, 0.1) * D, r.uniform(3.0, 5.0), 2.6, 2.3, r.choice([0.0, math.pi / 2]), win=False, ridge_ends=False, rise=0.6)
+    from . import courts
+    y_ = c0 + 2.2 if two else -D / 2 + 6.0
+    courts.house_court(mb, np.random.default_rng(5200 + seed), W, my - y_, (0.0 if two else gx, y_), (mx, my - md / 2 - 0.9), -1)
+    if two:
+        courts.house_court(mb, np.random.default_rng(5900 + seed), W, c0 + D / 2, (gx, -D / 2 + 6.0), (0.0, c0 - 2.2), -1)
     return mb
 
 
@@ -613,7 +620,7 @@ def proto_tree_lite(seed=0):
 def proto_street_lantern():
     from .core import lathe
     mb = MB()
-    lathe(mb, [(0.0, -0.32), (0.16, -0.26), (0.22, -0.12), (0.22, 0.02), (0.16, 0.14), (0.0, 0.2)], n=6, mat=S_LAN, smooth=False)
+    lathe(mb, [(0.0, -0.25), (0.12, -0.2), (0.165, -0.09), (0.165, 0.02), (0.12, 0.12), (0.0, 0.16)], n=6, mat=S_LAN, smooth=False)
     return mb.obj('proto_street_lantern', city_mats(), proto_coll())
 
 
@@ -736,8 +743,8 @@ def m_lantern_town(name):
     m = new_mat(name)
     b = NB(m.node_tree)
     e = b.n('ShaderNodeEmission')
-    e.inputs['Color'].default_value = (1.0, 0.28, 0.07, 1)
-    b.link(b.math('MULTIPLY', b.sep(b.attr('Col'))[0], 14.0), e.inputs['Strength'])
+    e.inputs['Color'].default_value = (1.0, 0.42, 0.12, 1)
+    b.link(b.math('MULTIPLY', b.sep(b.attr('Col'))[0], 11.0), e.inputs['Strength'])
     b.out(e)
     m.cycles.emission_sampling = 'NONE'
     return m
@@ -888,10 +895,10 @@ def m_wall_office(name):
     part, up = b.sep(b.coord('UV'))[:2]
     pos = b.geom('Position')
     n, n2 = b.noise(pos, 0.55, 5, 0.62), b.noise(b.vmath('MULTIPLY', pos, (3.2, 3.2, 0.35)), 1.0, 4, 0.6)
-    col = b.mixc(n, (0.135, 0.13, 0.122), (0.215, 0.207, 0.195))
+    col = b.mixc(n, (0.2, 0.192, 0.178), (0.315, 0.302, 0.282))
     low = b.maprange(b.math('ADD', up, b.math('MULTIPLY', b.math('SUBTRACT', n, 0.5), 0.12)), 1.12, 1.18, 1.0, 0.0)
-    col = b.mixc(b.math('MULTIPLY', low, 0.75), col, (0.082, 0.08, 0.077))
-    col = b.mixc(b.math('MULTIPLY', b.maprange(n2, 0.52, 0.74, 0.0, 0.55), b.math('SUBTRACT', 1.0, low)), col, (0.075, 0.072, 0.068))
+    col = b.mixc(b.math('MULTIPLY', low, 0.7), col, (0.125, 0.12, 0.114))
+    col = b.mixc(b.math('MULTIPLY', b.maprange(n2, 0.52, 0.74, 0.0, 0.55), b.math('SUBTRACT', 1.0, low)), col, (0.115, 0.11, 0.104))
     # and drift frozen to its foot
     col = b.mixc(b.maprange(b.math('SUBTRACT', up, b.math('MULTIPLY', b.noise(pos, 0.9, 3, 0.6), 0.5)), -0.02, 0.1, 0.85, 0.0), col, (0.62, 0.64, 0.68))
     b.out(b.principled(base=col, rough=0.88))

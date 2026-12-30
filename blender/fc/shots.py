@@ -79,7 +79,7 @@ SKY = {                                               # local mean time
     'S01_zhengyang_aerial': (91.3, 15.7, 2.3, 2.4, 0.28, 0.6, 0.0, 1.65, 8.5),  # 19:00; long shadows from the low moon, the town fading street by street into the frost
     'S02_qianbulang': (94.6, 19.4, 0.8, 1.7, 0.0, 0.85, 0.0, 1.5),            # 19:20; frost haze down the avenue, the gate at its end behind it
     'S03_chengtian': (98.7, 24.0, 0.85, 1.0, 0.0, 0.8, 0.0, 1.5),             # 19:45
-    'S04_duanmen_aoshan': (103.1, 28.6, 0.6, 1.0, 0.0, 0.75, 0.0, 1.4),       # 20:10; the lantern mountain lights its square, and toward the camera the snow goes over to the moon
+    'S04_duanmen_aoshan': (103.1, 28.6, 0.51, 1.0, 0.0, 0.75, 0.0, 1.4),       # 20:10; the lantern mountain lights its square, and toward the camera the snow goes over to the moon
     'S05_wumen_over': (108.7, 34.0, 0.75, 1.8, 0.0, 0.7, 0, 2.3, 7.0),    # 20:40; air enough that the inner court lies behind the gate's deck, not on it
     'S06_huangji_plaza': (117.5, 40.9, 0.82, 1.3, -0.1, 0.75, 0.0, 1.7, 7.0),        # 21:20
     'S07_yulu_porch': (147.5, 54.7, 0.44, 1.0, -0.05, 0.9, 0.0, 1.5),           # 23:00, the moment of full moon
@@ -117,6 +117,11 @@ def sky_of(name):
 LAST_LIGHT = {'S11_wansui_finale': dict(moon_col=(0.9, 0.8, 0.66), dawn_sun=2.6)}
 
 
+# how strongly the lantern mountain shines on the snow round it, shot by shot (x look 'wash').  In its own shot it is what lights the square, gold at its foot
+# and spent before it reaches us; as we fly on from it toward the 午門 it is behind the lens, and with as much of it the snow under us was sand
+WASH = {'S04_duanmen_aoshan': 2.0, 'S05_wumen_over': 0.65}
+
+
 def bake_sky():
     """Key the moonlight, its disc, the sky's glow and level, the haze and the exposure at the first frame of
     every shot (held)."""
@@ -140,6 +145,12 @@ def bake_sky():
     h0 = {k: s.default_value for k, s in hn.items()}
     e0 = sc.view_settings.exposure
     col0, dawn_ = tuple(moon.data.color), env.dawn_sun(0.0)
+    glows = []
+    for L in bpy.data.lights:
+        if L.type == 'AREA' and '_wash_' in L.name:
+            if L.get('base_wash') is None:
+                L['base_wash'] = L.energy
+            glows.append((L, L['base_wash']))
     for (name, f, n) in shot_frames():
         az, el, gain, haze, stops, dome, dawn, fill, mist = sky_of(name)
         md = env.moon_dir(az, el)
@@ -152,6 +163,9 @@ def bake_sky():
         moon.data.color, dawn_.data.energy = own.get('moon_col', col0), own.get('dawn_sun', 0.0)
         moon.data.keyframe_insert('color', frame=f)
         dawn_.data.keyframe_insert('energy', frame=f)
+        for L, v in glows:
+            L.energy = v * WASH.get(name, 1.0)
+            L.keyframe_insert('energy', frame=f)
         if disc:
             disc.location = md * disc.location.length
             disc.rotation_euler = (-md).to_track_quat('-Z', 'Y').to_euler()
@@ -195,8 +209,10 @@ def bake_sky():
         nd.inputs[6].default_value = (0.0, 0.0, 0.0, 1.0)
     sc.view_settings.exposure = e0
     moon.data.color, dawn_.data.energy = col0, 0.0
+    for L, v in glows:
+        L.energy = v
     seen = set()
-    for idb in (moon, moon.data, dawn_.data, disc, sc.world.node_tree, hz, env.moon_group(), sc, comp):
+    for idb in (moon, moon.data, dawn_.data, disc, sc.world.node_tree, hz, env.moon_group(), sc, comp, *(L for L, _ in glows)):
         act = idb and idb.animation_data and idb.animation_data.action
         if act and act.name not in seen:
             seen.add(act.name)
@@ -213,6 +229,10 @@ def free_sky():
     for idb in (moon, moon.data, bpy.data.lights.get('Dawn'), disc, sc.world.node_tree, *(bpy.data.node_groups.get(k) for k in ('FC_Haze', 'FC_Moon', 'FC_Comp')), sc):
         if idb and idb.animation_data:
             idb.animation_data_clear()
+    for L in bpy.data.lights:
+        if L.get('base_wash') is not None:
+            L.animation_data_clear()
+            L.energy = L['base_wash']
     if base:
         moon.data.energy = base
 

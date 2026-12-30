@@ -104,6 +104,7 @@ for name, (tag, ov) in ((n, v) for n in sel for v in vary):
         q.setdefault('dawn', sky[6])
         q.setdefault('fill', sky[7])
         q.setdefault('haze_mist', sky[8])
+        q.setdefault('wash', P0['wash'] * shots.WASH.get(LIT.get(name), 1.0))
         for k_, v_ in shots.LAST_LIGHT.get(LIT.get(name), {}).items():
             q[k_] = ov.get(k_, v_)
         look.apply(**q)
