@@ -216,6 +216,28 @@ def moon(parent=None, energy=0.5, az=MOON_AZ, el=MOON_EL, disc_deg=1.25, dist=90
     return ob, disc
 
 
+DAWN_LIGHT = (1.0, 0.63, 0.46)             # the glow in the east as it falls on snow
+
+
+def dawn_sun(power=0.0):
+    """First light: a wide soft glow over the place where the sun will rise, that puts rose on the eastern slopes long before there are shadows.
+    (The band in the sky alone lights next to nothing: it is a finger high.)  0 = none; keyed shot by shot, see shots.LAST_LIGHT."""
+    L = bpy.data.lights.get('Dawn') or bpy.data.lights.new('Dawn', 'SUN')
+    L.energy = power
+    L.color = DAWN_LIGHT
+    L.angle = math.radians(56.0)
+    try:
+        L.cycles.max_bounces = 2
+    except Exception:
+        pass
+    ob = bpy.data.objects.get('Dawn')
+    if ob is None:
+        ob = bpy.data.objects.new('Dawn', L)
+        coll('Sky').objects.link(ob)
+    ob.rotation_euler = moon_dir(DAWN_AZ, 15.0).to_track_quat('Z', 'Y').to_euler()
+    return ob
+
+
 def render_settings(engine='CYCLES', res=(1920, 1080), samples=64, pct=100, fps=24, denoise=True, persistent=True):
     sc = bpy.context.scene
     sc.render.engine = engine
@@ -491,20 +513,21 @@ MOONLIGHT, LAMPLIGHT = (0.6, 0.76, 1.0), (1.0, 0.64, 0.33)         # the lights 
 LAMPLIT = (0.9, 1.9, 0.4)                                              # red to blue in the light on a thing (moon 0.6, lamp 3): from where on it counts as lamplit, where it does wholly, and how much of the greying is left then
 FIR = (0.85, 1.03, 0.82)                                             # the grey that green things go to by night: blackish green, where all else leans blue
 FIR_AT = (0.0, 0.06)                                                  # how green a thing must be for that: needles dusted with snow are hardly green any more
-INDIGO = 0.55                                                         # how far the blue goes out of blue cloth beside a flame
+INDIGO = 0.3                                                         # how far the blue goes out of blue cloth beside a flame
 LAMP_GREY = (1.3, 1.02, 0.72)                                         # and that grey
 LAMP_PALE = (1.35, 0.95, 0.5)                                          # what its colour goes over to where the lamplight is strong
 LAMP_GOLD = (1.36, 0.82, 0.19)                                         # gilding and yellow glaze: these stay what they are, close to a lamp too
 LAMP_KNEE = (0.12, 0.12)                                               # and from the first brightness on it is held back as an eye or a film does it: every doubling adds the same step (the second figure x 0.7), so near a flame stays brighter than a little way off
 SNOW_MOON, SNOW_FAINT, SNOW_LAMP = (0.76, 0.9, 1.18), (1.02, 0.98, 0.88), (1.0, 0.72, 0.39)       # and snow under them: moon, weak lamp, strong lamp
 SNOW_SHADE = (0.48, 0.84, 1.52)                                        # snow the moon does not reach, under the open sky: blue beside its silver
-SNOW_OWN = (0.03, 0.24, 0.7)                                          # an eye that looks at a lamp's pool sees less of the moonlight in it: by the last figure where the pool is strong
-SNOW_WARM = (0.05, 0.34)                                              # how much lamplight counts as weak, and as strong
-SNOW_RATIO = (0.3, 0.92)                                              # and where it outshines the moon by this share, it is seen as lamplight however weak
-SNOW_DIM = (0.02, 0.15, 0.25)                                            # (but less so the weaker it is: a glimmer of orange in deep shade is brown, and snow turns to earth)
+SNOW_OWN = (0.0, 0.24, 0.4)                                          # an eye that looks at a lamp's pool sees less of the moonlight in it: by the last figure where the pool is strong
+SNOW_WARM = (0.02, 0.5)                                              # how much lamplight counts as weak, and as strong
+SNOW_RATIO = (0.15, 0.95)                                              # and where it outshines the moon by this share, it is seen as lamplight however weak
+SNOW_DIM = (0.0, 0.2, 0.25)                                            # (but less so the weaker it is: a glimmer of orange in deep shade is brown, and snow turns to earth)
 SNOW_KNEE = (0.19, 0.27)                                               # above the first figure lamplight is held back in the same way: a pool is never as bright as its flame, and still falls off and carries shadows
-SNOW_TOE = (0.3, 0.0, 0.12)                                           # of the weakest only this share is seen, all of it from the last figure on
-SNOW_DROWN = (0.0, 0.9, 0.3)                                          # and next to nothing of what is weak beside the moonlight on the same snow (this much of it, or as strong as it: shares of the moonlight; seen at the first)
+SNOW_TOE = (0.7, 0.0, 0.12)                                           # of the weakest only this share is seen, all of it from the last figure on
+SNOW_DROWN = (0.0, 1.8, 0.5)                                          # and next to nothing of what is weak beside the moonlight on the same snow (this much of it, or as strong as it: shares of the moonlight; seen at the first)
+                                                                       # (all of these ease in over a wide range: with steps among them a lone lantern on the court stood in a disc with a rim)
 
 
 PALE = (0.05, 0.17)                                                    # how light a colourless thing is that counts with the snow, from not at all to wholly: all bare stone does (when paving counted for a
@@ -934,7 +957,7 @@ def lamp_groups(sc):
         if ob.type != 'LIGHT':
             continue
         if ob.data.type == 'SUN':
-            g = 'moon'
+            g = 'dawn' if ob.name == 'Dawn' else 'moon'
         else:
             g = lamp_kind(ob.name)
         used.setdefault(g, []).append(ob)

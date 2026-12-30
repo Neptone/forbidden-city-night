@@ -22,8 +22,8 @@ on record and what was staged.
     outer Golden Water rivers in their channels, with their bridges.
   - The walled yard between the moat and 萬歲山, with its three gates.
   - 太廟 and 社稷壇.
-  - The ministries on either side of the 千步廊, in walled compounds in their recorded order (`fc/yamen.py`), and a
-    night market on the 棋盤街 inside the 正陽門, with rutted streets and people walking about.
+  - The ministries on either side of the 千步廊, in walled compounds in their recorded order (`fc/yamen.py`), tiled
+    houses with ridges, lattice windows and smoking chimneys among old trees, and a night market on the 棋盤街 inside the 正陽門, with rutted streets and people walking about.
   - The quarters east and west of the axis, some 700 halls laid out in the order of the memoir.
   - The western park with its frozen lakes, round fort and bridges, seen from the air.
   - The storehouse yards of the Imperial City, and about 18 000 courtyard houses beyond it.
@@ -60,12 +60,17 @@ on record and what was staged.
     differently on each one, with amber tile showing between.
   - Drifts, shovelled banks along the swept ways, snow on every step and ledge, loaded trees.
   - Boot prints and churned snow where people have walked, and worn ways from every door in the side courts to
-    its gate.
+    its gate. The ways across the great courts are drawn step by step: some 160 000 footsteps of single walkers in a
+    map of their own (`fc/snowmap.py`, 10 cm to the pixel).
+- **Trees**
+  - Pines, bare elms and locust trees, young cypresses, and the old cypresses of the palace garden (古柏): leaning,
+    half-dead trunks with bare antlers and a few clouds of green (`fc/dressing.py`, `proto_ancient`).
 - **Light**
   - One night under the full moon of 22 February 1644. Each shot has a clock time and the moon stands where it
     stood then (computed; see RESEARCH.md): in the east on the way up the axis, high in the south at 23:00 on
     the porch of the great hall, low in the west at the end.
-  - Lanterns are the key light at ground level; the moon fills.
+  - Lanterns are the key light at ground level; the moon fills. In the last shot it is setting, yellow and weak, and
+    the first light of the day comes up in the east.
   - The halls of the axis are hung with lanterns on both faces, and the watch is on its rounds. The long lanes are
     dark: their street lamps had been taken away before 1644 (see RESEARCH.md).
   - Stars and cirrus; lantern light that actually lights the buildings.

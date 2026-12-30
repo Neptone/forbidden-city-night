@@ -465,6 +465,11 @@ def _snow_normal(b, m, nrm=None, amp=1.0, joint=None, trample=False, base=None):
     rip = b.noise(b.comb(al, b.math('MULTIPLY', ac, 0.5), 0.0), 0.42, 3, 0.55, dist=0.35)
     # (kept faint: a courtyard swept by a night's light wind, not a desert of dunes)
     h = b.math('ADD', h, b.math('MULTIPLY', b.maprange(rip, 0.33, 0.67, 0.0, 1.0, 'SMOOTHSTEP'), 0.3))
+    # broader ones too, a dozen paces from back to back and a hand deep, here and there over a court where the wind slackened: from a gate tower it is these that
+    # the moon models.  (Without them a whole court was one even slate grey)
+    bank = b.noise(b.comb(al, b.math('MULTIPLY', ac, 0.7), 11.0), 0.066, 2, 0.4, dist=0.9)
+    slack = b.maprange(b.noise(pos, 0.021, 2, 0.5), 0.38, 0.6, 0.3, 1.0, 'SMOOTHSTEP')
+    h = b.math('ADD', h, b.math('MULTIPLY', b.math('MULTIPLY', b.maprange(bank, 0.36, 0.64, 0.0, 1.0, 'SMOOTHSTEP'), slack), 2.5))
     # and in places the crests have an edge: a long back toward the wind and a short, steep front away from it, a couple of fingers high,
     # curved, broken off, never two alike
     ph = b.math('FRACT', b.math('ADD', b.math('MULTIPLY', al, 0.27), b.math('MULTIPLY', b.noise(b.comb(b.math('MULTIPLY', al, 0.6), ac, 3.0), 0.07, 2, 0.3), 5.0)))
@@ -547,7 +552,8 @@ def _fresh(b, col, rough, up=(0.7, 0.9), holes=0.0, scale=0.3, joint=None, joint
     wind = b.noise(b.comb(b.math('MULTIPLY', b.math('SUBTRACT', xy[0], xy[1]), 0.026), b.math('ADD', b.math('MULTIPLY', b.math('ADD', xy[0], xy[1]), 0.17), bend), 0.0), 1.0, 4, 0.55, dist=0.4)
     k = b.math('MULTIPLY', b.maprange(big, 0.3, 0.7, 0.88, 1.0), b.maprange(n2, 0.2, 0.8, 0.93, 1.0))
     wind = b.mixf(b.maprange(b.noise(pos, 0.028, 3, 0.55), 0.4, 0.58, 0.25, 1.0, 'SMOOTHSTEP'), 0.64, wind)                 # (in tongues that begin and end)
-    k = b.math('MULTIPLY', k, b.maprange(wind, 0.36, 0.64, 0.88, 1.0, 'SMOOTHSTEP'))
+    # (faintly: the drifts lie across the wind, and where streaks as strong crossed them the snow was hatched with a brush)
+    k = b.math('MULTIPLY', k, b.maprange(wind, 0.36, 0.64, 0.945, 1.0, 'SMOOTHSTEP'))
     k = b.math('MULTIPLY', k, gain)
     if lip is not None:
         k = b.math('MULTIPLY', k, lip)
@@ -1743,7 +1749,7 @@ def m_imperial_path(name):
     ed = M_('MINIMUM', ex, ey)                                          # metres to the nearest joint
     r1, r2, r3 = (b.white(b.comb(row, cell, k)) for k in (1.0, 2.0, 3.0))
     n, n2 = b.noise(pos, 0.5, 5, 0.6), b.noise(pos, 9.0, 4, 0.65)
-    tone = M_('MULTIPLY', b.maprange(r1, 0.0, 1.0, 0.68, 1.2), M_('MULTIPLY', b.maprange(n, 0.3, 0.7, 0.86, 1.1), b.maprange(n2, 0.3, 0.7, 0.88, 1.1)))
+    tone = M_('MULTIPLY', b.maprange(r1, 0.0, 1.0, 0.56, 1.22), M_('MULTIPLY', b.maprange(n, 0.3, 0.7, 0.82, 1.12), b.maprange(n2, 0.3, 0.7, 0.88, 1.1)))
     # (yellower than it looks by day: in moonlight a neutral grey went the blue of the snow's shadows, clean and flat as enamel, and the
     # light of the lanterns that turned the snow beside it to gold stopped dead at its kerb)
     # (blue less than two thirds of its red: above that env.compositor takes it for snow and gives it the snow's blue shade)
@@ -1758,16 +1764,24 @@ def m_imperial_path(name):
     bloom = b.noise(pos, 1.15, 7, 0.7)
     # (more on one stone, less on the next: spread over them all in soft clouds it was a wash of blue and grey ink)
     frost = b.maprange(M_('ADD', M_('ADD', M_('MULTIPLY', M_('SUBTRACT', bloom, 0.5), 0.8), M_('MULTIPLY', grain, 0.42)), M_('ADD', M_('MULTIPLY', M_('SUBTRACT', r3, 0.5), 0.34), M_('MULTIPLY', dish, -0.1))), -0.12, 0.2, 0.2, 0.45)
+    # and they have all walked down the middle, a little to this side and to that: there the frost is trodden off and the stone darker and smoother; toward
+    # either kerb it lies thick, and in places the brooms have been and gone without taking all of it.  (Alike from kerb to kerb the way was a tiled floor)
+    lane = M_('ABSOLUTE', M_('ADD', s[0], M_('MULTIPLY', M_('SUBTRACT', b.noise(b.comb(0.0, M_('MULTIPLY', s[1], 0.05), 3.0), 1.0, 2, 0.5), 0.5), 2.4)))
+    trod = b.maprange(M_('ADD', lane, M_('MULTIPLY', M_('SUBTRACT', bloom, 0.5), 1.1)), 0.5, 2.1, 1.0, 0.0, 'SMOOTHSTEP')
+    left = b.maprange(M_('ADD', b.noise(b.vmath('MULTIPLY', pos, (1.0, 0.45, 1.0)), 0.21, 4, 0.6), M_('MULTIPLY', grain, 0.1)), 0.47, 0.6, 0.0, 1.0, 'SMOOTHSTEP')
+    frost = M_('MINIMUM', M_('MULTIPLY', frost, M_('MULTIPLY', b.maprange(trod, 0.0, 1.0, 1.7, 0.2), b.maprange(left, 0.0, 1.0, 0.6, 1.7))), 0.9)
+    dull = b.maprange(trod, 0.0, 1.0, 1.0, 0.62)
+    c = b.mixc(1.0, c, b.comb(dull, dull, dull), 'MULTIPLY')
     c = b.mixc(frost, c, (0.51, 0.455, 0.345))
     # polished by feet down the middle, some stones more than others; in the hollows a skin of ice, dark, that gives back the lanterns
-    polish = M_('MULTIPLY', M_('MULTIPLY', b.maprange(r2, 0.2, 1.0, 0.1, 0.6), b.maprange(n, 0.38, 0.62, 0.35, 1.0)), M_('SUBTRACT', 1.0, frost))
-    rough = b.mixf(polish, 0.78, 0.5)
+    polish = M_('MULTIPLY', M_('MULTIPLY', M_('MULTIPLY', b.maprange(r2, 0.2, 1.0, 0.25, 1.0), b.maprange(trod, 0.0, 1.0, 0.35, 1.0)), b.maprange(n, 0.38, 0.62, 0.45, 1.0)), M_('SUBTRACT', 1.0, frost))
+    rough = b.mixf(polish, 0.8, 0.4)
     # (in rags and islands, trodden dull again here and there: a whole smooth sheet gave back the lanterns far ahead as one pale beam)
     rag = b.noise(b.vmath('MULTIPLY', pos, (1.0, 0.7, 1.0)), 5.2, 5, 0.72)
     ice = M_('MULTIPLY', b.maprange(M_('ADD', M_('ADD', b.noise(b.vmath('MULTIPLY', pos, (1.0, 0.55, 1.0)), 1.1, 3, 0.55), M_('MULTIPLY', M_('SUBTRACT', rag, 0.5), 0.5)), M_('ADD', M_('MULTIPLY', M_('SUBTRACT', r3, 0.5), -0.2), M_('MULTIPLY', grain, 0.12))), 0.64, 0.68, 0.0, 1.0),
              b.maprange(ed, 0.03, 0.12, 0.0, 1.0))
-    c = b.mixc(M_('MULTIPLY', ice, 0.26), c, (0.17, 0.15, 0.108))
-    rough = b.mixf(M_('MULTIPLY', ice, 0.65), rough, b.maprange(b.noise(pos, 13.0, 3, 0.6), 0.36, 0.66, 0.28, 0.5))
+    c = b.mixc(M_('MULTIPLY', ice, 0.4), c, (0.15, 0.13, 0.094))
+    rough = b.mixf(M_('MULTIPLY', ice, b.maprange(trod, 0.0, 1.0, 0.45, 0.9)), rough, b.maprange(b.noise(pos, 13.0, 3, 0.6), 0.36, 0.66, 0.24, 0.46))
     # (arrises knocked off here and there, most at the corners)
     corner = b.maprange(M_('MAXIMUM', ex, ey), 0.0, 0.26, 1.0, 0.0)
     knock = b.noise(pos, 6.5, 5, 0.7)
@@ -1814,6 +1828,85 @@ def m_imperial_path(name):
     h = M_('ADD', M_('ADD', worn, M_('ADD', M_('MULTIPLY', tip, 1.6), M_('MULTIPLY', dish, -0.55))), M_('ADD', M_('ADD', M_('MULTIPLY', n2, 0.2), pits), M_('MULTIPLY', b.noise(pos, 2.6, 3, 0.55), 0.5)))
     h = b.mixf(M_('MULTIPLY', fringe, 0.85), h, M_('ADD', 0.75, M_('ADD', M_('MULTIPLY', b.noise(pos, 3.0, 5, 0.62), 1.3), M_('MULTIPLY', grain, 0.35))))
     b.out(b.principled(base=c, rough=rough, normal=b.bump(h, 0.8, 0.012)))
+    return m
+
+
+def m_rampart(name):
+    """The wall of the city: great bricks in lime on a lean, two centuries out in the weather and seen from a bowshot off, where no brick is told from the
+    next.  What the eye finds there is what has happened to it: lengths whose skin came down and was built up again, each with the brick of its own year;
+    squares let in; hollows where the face has scaled; a crack here and there from the parapet down; the soot-black runs of the rain below the battlements;
+    the foot dark with damp under a tide-line of salt.  (Of one even brick it was a slab of cast concrete.)
+    UV = (metres along, metres up)."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    pos = b.geom('Position')
+    z = b.sep(b.coord('UV'))[1]
+    h = _along(b)
+    add, sub, mul = (lambda p, q: b.math('ADD', p, q)), (lambda p, q: b.math('SUBTRACT', p, q)), (lambda p, q: b.math('MULTIPLY', p, q))
+    gt, lt, ab = (lambda p, q: b.math('GREATER_THAN', p, q)), (lambda p, q: b.math('LESS_THAN', p, q)), (lambda p: b.math('ABSOLUTE', p))
+    row = b.math('FLOOR', b.math('DIVIDE', z, 0.125))
+    along = add(b.math('DIVIDE', h, 0.46), mul(b.white(b.comb(row, 0.0, 3.0)), 7.0))
+    unit, f, v = b.math('FLOOR', along), b.math('FRACT', along), b.math('FRACT', b.math('DIVIDE', z, 0.125))
+    fire = b.white(b.comb(unit, row, 5.0))
+    joint = b.math('MAXIMUM', b.maprange(b.math('MINIMUM', f, sub(1.0, f)), 0.006, 0.02, 1.0, 0.0), b.maprange(b.math('MINIMUM', v, sub(1.0, v)), 0.03, 0.09, 1.0, 0.0))
+    c = b.ramp(fire, [(0.0, (0.07, 0.069, 0.071)), (0.35, (0.104, 0.102, 0.101)), (0.8, (0.138, 0.133, 0.127)), (1.0, (0.18, 0.165, 0.147))])
+    # every edge of old work against new steps from course to course
+    jig = mul(sub(b.white(b.comb(b.math('FLOOR', b.math('DIVIDE', z, 0.375)), 1.0, 9.0)), 0.5), 1.1)
+    hj = add(h, jig)
+    # lengths of ten and thirty metres rebuilt, some of them to the top, some only as high as the hole went
+    cu = b.math('FLOOR', b.math('DIVIDE', add(hj, mul(b.noise(b.comb(mul(h, 0.02), 0.0, 0.0), 1.0, 2, 0.5), 60.0)), 17.0))
+    w1, w2, w3 = (b.white(b.comb(cu, k, 1.0)) for k in (3.0, 5.0, 7.0))
+    top = b.mixf(w3, 2.0, 15.0)
+    reign = b.mixf(lt(z, top), b.maprange(w1, 0.0, 1.0, 0.72, 1.28), b.maprange(w2, 0.0, 1.0, 0.6, 1.62))
+    k = reign
+
+    def squares(pitch, seed, share, wide, high, reach):
+        """Oblongs let into the wall: one to every `pitch` metres for a `share` of them; returns (inside, a number of its own)."""
+        u = b.math('DIVIDE', hj, pitch)
+        i = b.math('FLOOR', u)
+        q = [b.white(b.comb(i, seed, float(n_))) for n_ in range(6)]
+        in_h = lt(ab(mul(sub(sub(u, i), b.mixf(q[1], 0.32, 0.68)), pitch)), b.mixf(q[2], *wide))
+        in_z = lt(ab(sub(z, b.mixf(q[3], *reach))), b.mixf(q[4], *high))
+        return mul(mul(in_h, in_z), lt(q[0], share)), q[5]
+    for pitch, seed, share, wide, high, reach, lo, hi in ((11.0, 17.0, 0.7, (1.0, 3.6), (0.7, 2.6), (1.0, 10.0), 0.5, 1.8), (4.3, 23.0, 0.55, (0.35, 1.3), (0.25, 0.9), (0.6, 11.0), 0.42, 1.9)):
+        on, own = squares(pitch, seed, share, wide, high, reach)
+        k = b.mixf(on, k, b.maprange(own, 0.0, 1.0, lo, hi))
+    k = mul(k, b.maprange(b.noise(b.comb(mul(h, 0.06), mul(z, 0.12), 5.0), 1.0, 4, 0.6), 0.3, 0.7, 0.78, 1.2))
+    k = mul(k, b.maprange(b.white(b.comb(row, 4.0, 2.0)), 0.0, 1.0, 0.86, 1.12))
+    c = b.mixc(1.0, c, b.comb(k, k, mul(k, 0.98)), 'MULTIPLY')
+    c = b.mixc(mul(joint, 0.6), c, (0.22, 0.205, 0.18))
+    # where the faces of the bricks have gone, a few together, the most of them low down
+    n = b.noise(pos, 0.55, 5, 0.68)
+    lost = mul(b.maprange(add(add(n, mul(sub(b.white(b.comb(unit, row, 6.0)), 0.5), 0.13)), b.maprange(z, 0.5, 6.0, 0.05, 0.0)), 0.68, 0.71, 0.0, 1.0), sub(1.0, joint))
+    c = b.mixc(mul(lost, 0.72), c, (0.034, 0.032, 0.03))
+    # a crack to every thirty metres or so, down along the joints of the bricks
+    uc = b.math('DIVIDE', h, 27.0)
+    ic = b.math('FLOOR', uc)
+    c1, c2 = b.white(b.comb(ic, 41.0, 1.0)), b.white(b.comb(ic, 41.0, 2.0))
+    bent = add(mul(sub(b.noise(b.comb(mul(c1, 50.0), mul(z, 0.35), 0.0), 1.0, 3, 0.7), 0.5), 5.0), mul(sub(b.white(b.comb(row, ic, 3.0)), 0.5), 0.3))
+    off = ab(sub(mul(sub(sub(uc, ic), b.mixf(c1, 0.25, 0.75)), 27.0), bent))
+    crack = mul(b.maprange(off, 0.02, 0.09, 1.0, 0.0), mul(gt(z, b.mixf(c2, 0.5, 10.0)), lt(c1, 0.75)))
+    c = b.mixc(mul(crack, 0.85), c, (0.02, 0.019, 0.018))
+    # the rain of two centuries: under the battlements broad black runs, and many thin ones, each to its own length
+    d = sub(13.0, z)
+    line = lambda k_, seed, dt=3, rg=0.6: b.noise(b.comb(mul(h, k_), seed, 0.0), 1.0, dt, rg)
+    tail = lambda ln, soft: b.maprange(b.math('DIVIDE', d, ln), soft, 1.0, 1.0, 0.0, 'SMOOTHSTEP')
+    broad = mul(tail(b.maprange(line(0.3, 0.0, 4, 0.66), 0.38, 0.7, 1.2, 12.0), 0.3), b.maprange(b.noise(b.comb(mul(h, 1.6), mul(z, 0.08), 0.0), 1.0, 3, 0.6), 0.36, 0.62, 0.3, 1.0))
+    thin = mul(tail(b.maprange(line(2.2, 6.0, 3, 0.75), 0.46, 0.72, 1.4, 11.0), 0.45), b.maprange(line(3.4, 9.0, 2, 0.6), 0.5, 0.58, 0.0, 1.0))
+    c = b.mixc(b.math('MAXIMUM', mul(broad, 0.72), mul(thin, 0.8)), c, (0.026, 0.026, 0.028))
+    # and white ones, where the lime has come out with it
+    pale = mul(tail(b.maprange(line(1.3, 14.0, 3, 0.7), 0.56, 0.76, 1.2, 9.0), 0.4), b.maprange(line(1.3, 14.0, 3, 0.7), 0.58, 0.64, 0.0, 1.0))
+    c = b.mixc(mul(pale, 0.5), c, (0.33, 0.315, 0.28))
+    # the damp of the ground, and the line of salt above it
+    rise = add(b.maprange(line(0.13, 1.0, 5, 0.62), 0.3, 0.7, 0.4, 3.4), mul(sub(fire, 0.5), 0.4))
+    c = b.mixc(b.maprange(sub(rise, z), 0.0, 0.8, 0.0, 0.68), c, (0.036, 0.036, 0.035))
+    c = b.mixc(mul(b.maprange(ab(sub(z, rise)), 0.0, 0.55, 1.0, 0.0, 'SMOOTHSTEP'), b.maprange(line(0.5, 4.0, 4, 0.65), 0.42, 0.64, 0.0, 0.7)), c, (0.37, 0.355, 0.32))
+    c = b.mixc(1.0, c, (1.07, 0.965, 0.79), 'MULTIPLY')                      # (CLAY, but for so large a face in the moon a little less yellow: it went olive)
+    # snow blown into the scaled places and on the ledge of a course that stands out, thickest toward the foot
+    rime = mul(b.maprange(b.noise(pos, 2.6, 4, 0.72), 0.52, 0.66, 0.0, 1.0), b.maprange(z, 0.0, 2.6, 0.5, 0.0))
+    c = b.mixc(mul(rime, b.maprange(v, 0.0, 0.6, 1.0, 0.35)), c, SNOW['col'])
+    lie = add(sub(1.0, joint), sub(mul(b.white(b.comb(unit, row, 8.0)), 0.5), mul(b.math('MAXIMUM', lost, crack), 1.6)))
+    b.out(b.principled(base=c, rough=0.88, normal=b.bump(lie, 0.6, 0.02)))
     return m
 
 
@@ -1902,15 +1995,17 @@ def m_brick_vault(name):
     # limewash, brushed on course by course: it has held on some bricks and gone from their neighbours
     hold = add(add(n, mul(n2, 0.3)), mul(sub(b.white(b.comb(unit, row, 9.0)), 0.5), 0.12))
     lime = mul(b.maprange(hold, 0.72, 0.8, 0.0, 0.8), b.maprange(z, 4.0, 7.5, 1.0, 0.35))
-    c = b.mixc(lime, c, b.mixc(joint, (0.31, 0.268, 0.226), (0.2, 0.17, 0.142)))
+    c = b.mixc(lime, c, b.mixc(joint, (0.225, 0.183, 0.16), (0.15, 0.12, 0.104)))
     # the damp of the ground, and the white line of salt it leaves
     rise = b.maprange(n, 0.3, 0.7, 0.5, 2.0)
     c = b.mixc(b.maprange(sub(rise, z), 0.0, 0.7, 0.0, 0.7), c, (0.045, 0.04, 0.036))
     c = b.mixc(mul(b.maprange(b.math('ABSOLUTE', sub(z, rise)), 0.0, 0.28, 0.5, 0.0), b.maprange(n2, 0.45, 0.65, 0.0, 1.0)), c, (0.34, 0.3, 0.26))
     # smoke: from the height of a man's torch up, all but black under the crown
-    soot = b.maprange(add(z, mul(sub(n, 0.5), 5.0)), 3.2, 8.4, 0.0, 0.88)
+    # (and in long licks of it, a wash of grey between them)
+    lick = b.noise(b.comb(mul(u, 0.55), mul(v, 0.12), 3.0), 1.0, 4, 0.66)
+    soot = b.maprange(add(z, add(mul(sub(n, 0.5), 5.0), mul(sub(lick, 0.5), 7.0))), 1.6, 6.4, 0.12, 0.94)
     c = b.mixc(soot, c, (0.017, 0.0145, 0.013))
-    c = b.mixc(1.0, c, (1.05, 0.92, 0.86), 'MULTIPLY')                       # (a breath of red: from across the court, in lamplight, it was brass)
+    c = b.mixc(1.0, c, (0.86, 0.68, 0.64), 'MULTIPLY')                       # (dull, and with a breath of red: from across the court, in lamplight, it was brass)
     h = add(sub(mul(n2, 0.35), joint), mul(b.white(b.comb(unit, row, 11.0)), 0.6))
     b.out(b.principled(base=c, rough=b.maprange(n2, 0.0, 1.0, 0.8, 0.95), normal=b.bump(h, 0.9, 0.012)))
     return m
@@ -2768,6 +2863,26 @@ def m_wood_dark(name):
     b = NB(m.node_tree)
     n = b.noise(b.coord('Object'), 2.0, 4, 0.6)
     b.out(b.principled(base=b.mixc(n, (0.10, 0.025, 0.018), (0.06, 0.018, 0.014)), rough=0.6))
+    return m
+
+
+def m_blind(name):
+    """A blind of split bamboo let down between two columns: fine rods lying one on another, five tapes that hold them, a border of dark blue cloth.
+    UV = (metres across, metres up from its lower edge); Col.r, g = its width and height, in tens of metres."""
+    m = new_mat(name)
+    b = NB(m.node_tree)
+    u, v, _ = b.sep(b.coord('UV'))
+    s = b.sep(b.attr('Col'))
+    w, h = b.math('MULTIPLY', s[0], 10.0), b.math('MULTIPLY', s[1], 10.0)
+    lt = lambda p, q: b.math('LESS_THAN', p, q)
+    rod = b.math('FLOOR', b.math('DIVIDE', v, 0.011))
+    k = b.math('MULTIPLY', b.maprange(b.white(b.comb(rod, 1.0, 0.0)), 0.0, 1.0, 0.7, 1.25), b.maprange(b.noise(b.comb(b.math('MULTIPLY', u, 0.8), b.math('MULTIPLY', v, 2.5), 0.0), 1.0, 4, 0.65), 0.3, 0.7, 0.7, 1.2))
+    c = b.mixc(1.0, (0.088, 0.05, 0.026), b.comb(k, k, k), 'MULTIPLY')
+    t = b.math('FRACT', b.math('ADD', b.math('MULTIPLY', b.math('DIVIDE', u, w), 5.0), 0.5))
+    tape = lt(b.math('ABSOLUTE', b.math('SUBTRACT', t, 0.5)), b.math('DIVIDE', 0.16, w))
+    edge = b.math('MINIMUM', b.math('MINIMUM', u, b.math('SUBTRACT', w, u)), b.math('MINIMUM', v, b.math('SUBTRACT', h, v)))
+    c = b.mixc(b.math('MAXIMUM', tape, lt(edge, 0.17)), c, (0.008, 0.017, 0.045))
+    b.out(b.principled(base=c, rough=0.75, spec=0.25, normal=b.bump(b.math('FRACT', b.math('DIVIDE', v, 0.011)), 0.4, 0.004)))
     return m
 
 

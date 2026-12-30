@@ -198,8 +198,28 @@ def _span(h):
 
 
 # ───────────────────────────────────────────────────────────── hall presets (Ming)
+def _end_blinds(C, y, xs, z0, z1):
+    """Blinds let down in the last bay of either side gallery, against the wind.  (Open, the moonlit snow of the terrace behind stood in the dark of the
+    porch as a hard white square.)"""
+    mb = MB()
+    for k, (x0, x1) in enumerate(xs):
+        r = rng(300 + k)
+        nx, nz = 26, 18
+        U, V = np.meshgrid(np.linspace(0.0, 1.0, nx + 1), np.linspace(0.0, 1.0, nz + 1))
+        low = 1.0 - V
+        belly = low * (0.05 * np.sin(U * 9.0 + r.uniform(0, 6)) + 0.035 * np.sin(U * 21.0 + r.uniform(0, 6))) + 0.09 * np.sin(np.pi * V) * (0.4 + 0.6 * U)
+        P = np.stack([x0 + (x1 - x0) * U, y + belly, z0 + (z1 - z0) * V], -1).reshape(-1, 3)
+        F = np.array([(j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i) for j in range(nz) for i in range(nx)])
+        uv = np.c_[(U * (x1 - x0)).ravel(), (V * (z1 - z0)).ravel()]
+        mb.add(P, F, UV=uv[F.ravel()], mat=0, smooth=True, col=((x1 - x0) / 10.0, (z1 - z0) / 10.0, 0.0, 1.0))
+        for z, q in ((z1 + 0.05, 0.075), (z0 - 0.02, 0.045)):                # what it rolls up on, and the lath that weighs it down
+            sweep(mb, [(q * math.cos(a), q * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 10, endpoint=False)], [(x0 - 0.05, y, z), (x1 + 0.05, y, z)], mat=1, smooth=True)
+    mb.obj('Huangji_blinds', M_mat(['blind', 'wood_dark']), C)
+
+
 def huangji_dian(C):
     """皇極殿 (1627 rebuild; 9 bays + 斜廊, 重檐庑殿) on the 三台."""
+    _end_blinds(C, Y['huangji'] + 17.75, [(-29.98, -25.22), (25.22, 29.98)], 8.13 + 0.35, 8.13 + 6.7)
     return Hall('Huangji_Dian', 0, Y['huangji'], 8.13, bw=[5.6, 6.6, 7.0, 7.0, 8.4, 7.0, 7.0, 6.6, 5.6], bd=[5.6, 8.0, 8.4, 8.0, 5.6],
                 ch=7.8, roof='wudian', double=True, gallery='around', dg=(3, 0.12), dg2=(3, 0.135), ove=2.4, ove2=2.9, carved=True,
                 plaque='huangji_dian', beasts=9, push=1.6, glow=0.1, tm=(1.05, 1.5), steps='fb', back_doors=True, back_n=3, slopes=(0.5, 0.65, 0.8, 0.95, 1.1)).build(C)
@@ -1095,14 +1115,14 @@ def zhengyang(C):
     # the tower: seven bays by three and a gallery round them, two storeys under three eaves (三滴水)
     low = gate_tower(C, 'Zhengyang_Men', 0, y, 0.0, (50, 16, HP),
                      dict(bw=[2.3, 4.6, 5.0, 5.6, 6.5, 5.6, 5.0, 4.6, 2.3], bd=[2.3, 5.1, 6.0, 5.1, 2.3], ch=5.7, double='storey', gallery='around', dg=(1, 0.12), ove=1.7,
-                          beasts=5, glow=0.1, doors=3, tile='trim'), [(0, 6.0, 7.0)], plat_mat='brick_gray', parapet=False, balcony=False)
+                          beasts=5, glow=0.1, doors=3, tile='trim'), [(0, 6.0, 7.0)], plat_mat='rampart', parapet=False, balcony=False)
     _world['front_gate'] = low
     zf = HP + 0.5 + low.info['z_w'] + 1.15                 # the floor of the upper storey
     _balcony(C, 'Zhengyang_Men_balcony', 0, y, zf, 19.9, 9.0)
     _world['front_gate_up'] = Hall('Zhengyang_Men_upper', 0, y, zf, bw=[1.9, 3.5, 4.8, 5.5, 6.3, 5.5, 4.8, 3.5, 1.9], bd=[1.9, 3.9, 5.0, 3.9, 1.9], ch=4.7, roof='xieshan', double=True,
                                    gallery='around', dg=(1, 0.11), dg2=(2, 0.12), ove=1.6, ove2=2.2, beasts=7, glow=0.08, doors=5, tile='trim', plaque='zhengyang_men').build(C)
     mb = MB()
-    S = ['brick_gray', 'pave', 'snow_cap', 'black', 'gate_door', 'marble', 'brick_vault']
+    S = ['rampart', 'pave', 'snow_cap', 'black', 'gate_door', 'marble', 'brick_vault']
     W, B = CITY_WALL, WARD
     # its platform: battlements to the south, a parapet on the other sides, steps down to the walk of the wall
     _crenels(mb, (-50, y - 16), (50, y - 16), (0, -1), HP, r)

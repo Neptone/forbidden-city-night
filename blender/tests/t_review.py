@@ -33,10 +33,12 @@ for v, (k, u) in MOMENTS.items():
 sel = kw['views'].split(',') if 'views' in kw else list(MOMENTS)
 lk = {k[5:]: v for k, v in kw.items() if k.startswith('look.')}
 SKY = {v: next(shots.sky_of(n) for n in shots.SKY if n.startswith(k)) for v, k in LIKE.items()}
+LIT = {v: next(n for n in shots.SKY if n.startswith(k)) for v, k in LIKE.items()}
 for v, q in OWN.items():
     SKY[v] = tuple(q.get(i, x) for i, x in enumerate(SKY[v]))
 if 'like' in kw:                                  # light a one-off view as a given shot
     SKY[sel[0]] = next(shots.sky_of(n) for n in shots.SKY if n.startswith(kw['like']))
+    LIT[sel[0]] = next(n for n in shots.SKY if n.startswith(kw['like']))
 FRAME = {v: next(f + int(round(AT[v] * (n - 1))) for (nm, f, n) in shots.shot_frames() if nm.startswith(k)) for v, k in LIKE.items()}
 if 'like' in kw:
     FRAME[sel[0]] = next(f + int(round(float(kw.get('at', 0.5)) * (n - 1))) for (nm, f, n) in shots.shot_frames() if nm.startswith(kw['like']))
@@ -102,6 +104,8 @@ for name, (tag, ov) in ((n, v) for n in sel for v in vary):
         q.setdefault('dawn', sky[6])
         q.setdefault('fill', sky[7])
         q.setdefault('haze_mist', sky[8])
+        for k_, v_ in shots.LAST_LIGHT.get(LIT.get(name), {}).items():
+            q[k_] = ov.get(k_, v_)
         look.apply(**q)
         if 'expo' in kw:
             sc.view_settings.exposure = float(kw['expo'])

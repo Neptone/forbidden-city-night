@@ -256,6 +256,13 @@ def footpaths():
         way([(sx * 222, -1205), (sx * 150, -1199), (sx * 78, -1188), (sx * 34, -1171), (sx * 22.2, -1160), (sx * 22.0, -1141), (sx * 15.2, -1132)], 1.4, 0.55, 0.6)
         way([(sx * 218, -1198), (sx * 120, -1176), (sx * 74.5, -1160), (sx * 74.0, -1141), (sx * 66, -1132), (sx * 30, -1132.5)], 0.8, 0.42, 0.6)
         way([(sx * 9.0, -1205), (sx * 40, -1192), (sx * 78, -1188)], 0.7, 0.36, 0.8)
+        # the avenue: along the front of either gallery, where the clerks go from door to door, and slantwise over from the one to the other.  (From over the
+        # front gate the shadow of the east gallery lay on it like a slab cut with a ruler)
+        way([(sx * 31.4, -1803), (sx * 30.6, -1742), (sx * 31.6, -1650), (sx * 30.4, -1548), (sx * 31.4, -1440), (sx * 30.6, -1330), (sx * 27.0, -1262), (sx * 12.0, -1240)], 0.75, 0.42, 1.0)
+        way([(sx * 13.0, -1806), (sx * 17.5, -1778), (sx * 25.0, -1748), (sx * 30.2, -1722)], 0.8, 0.44, 0.8)
+        if sx > 0:
+            for y, dy, k in ((-1771, 15, 0.42), (-1689, -23, 0.36), (-1601, 17, 0.4), (-1516, -15, 0.34), (-1423, 21, 0.38), (-1337, -13, 0.36)):
+                way([(-31, y - 0.5 * dy), (-13, y - 0.24 * dy), (11, y + 0.2 * dy), (31, y + 0.5 * dy)], 0.55, k, 0.9, loose=1.6)
         # 午門 side openings - side bridges - 皇極門 flank gates; and across to 會極門 / 歸極門
         # (broad and loose, a score of men each in a line of his own: beaten to one even band, from over the gate these were two cracks in a plate)
         way([(sx * 13, -469), (sx * 16, -430), (sx * 21, -388), (sx * 23.6, -370), (sx * 23.6, -354), (sx * 21, -322)], 1.5, 0.49)

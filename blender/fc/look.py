@@ -9,7 +9,7 @@ LOOK = dict(
     # and even, the sky keeps shadowed snow readable, the horizon is pale with moonlit haze; and wherever there are lanterns
     # they outshine it all by a good deal, as real ones do, in pools of their own
     sky=0.273, sky_cam=1.935, hor=(0.046, 0.070, 0.118), zen=(0.012, 0.021, 0.052), glow=(0.012, 0.0055, 0.0015), stars=7.0,
-    star_cut=0.985, moon_glow=0.25, hor_band=2.0, dawn=0.0, fill=1.0,
+    star_cut=0.985, moon_glow=0.25, hor_band=2.0, dawn=0.0, dawn_sun=0.0, fill=1.0,
     clouds=0.35, moon=1.12, moon_col=(0.6, 0.76, 1.0), exposure=0.8, mist_start=40.0, mist_depth=3400.0, mist_falloff='LINEAR',
     # haze (env.haze_group): loss per kilometre in the clear air, and in the smoke lying on the city
     # (at the ground; it thins to a third in haze_top metres)
@@ -31,8 +31,8 @@ LOOK = dict(
 
 
 def _f(v):
-    if isinstance(v, str) and ',' in v:
-        return tuple(float(x) for x in v.split(','))
+    if isinstance(v, str) and (',' in v or '/' in v):
+        return tuple(float(x) for x in v.replace('/', ',').split(','))
     if isinstance(v, str):
         try:
             return float(v)
@@ -74,6 +74,7 @@ def apply(**over):
     for m in bpy.data.materials:
         m.cycles.emission_sampling = 'NONE'
     moon.data.color = P['moon_col']
+    env.dawn_sun(P['dawn_sun'])
     sc.view_settings.exposure = P['exposure']
     sc.view_settings.view_transform = P['view']
     sc.view_settings.look = P['vlook']

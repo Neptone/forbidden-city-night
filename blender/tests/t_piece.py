@@ -126,7 +126,8 @@ if piece == 'way':                            # the swept stone way on the axis,
     from fc import site
     mb = core.MB()
     if 'arch' in kw:                          # arch=1: the avenue as shot 2 ends on it, with the three great lanterns of the festival archway ahead
-        site.paving(mb, -3.6, -1720.0, 3.6, -1630.0, 0.03, 0)
+        site.paving(mb, -3.6, -1720.0, 3.6, -1560.0, 0.03, 0)
+        gr_ = core.MB(); site.paving(gr_, -60.0, -1730.0, 60.0, -1500.0, 0.0, 0); gr_.obj('T_beside', [mats.mat('pave')], C)
         if 'men' in kw:                       # men=1: the carriers beside it, and the boot marks of those who have crossed
             from fc import people, tracks
             people.procession(C, C, 'Bearers_qianbu', (-7.3, -1708.0, 0.0), 0.0, 9, (300, 760), files=(-1.2, 1.2), spacing=3.4, power=22.0, seed=7, drill=True, poles=(2, 5, 0))
@@ -391,7 +392,7 @@ if piece == 'porch':                          # the front of the 皇極殿 as sh
     dressing.lamp_posts('Santai', [(-7.4, y_ - 20.9, 8.13), (7.4, y_ - 20.9, 8.13)], [math.pi / 2, -math.pi / 2], C, seed=74, scale=0.8)
     G_ = core.coll('Porch_guards', C)
     people.guards(G_, 'Guards', [(-5.5, -120.9, 8.13), (9.4, -121.8, 8.13)], [-1.27, -0.62])
-    people.from_below(G_, C, 'Guards_porch', [(-5.5, -120.9, 8.13, -1.27), (9.4, -121.8, 8.13, -0.62)], power=float(kw.get('below', 10.0)))
+    people.from_below(G_, C, 'Guards_porch', [(-5.5, -120.9, 8.13, -1.27), (9.4, -121.8, 8.13, -0.62)], power=float(kw.get('below', 14.0)))
 if piece == 'roof':                           # a roof on its own, its eave at z 0: kind=wudian|xieshan|skirt|zanjian
     from fc import roof
     rb = core.MB()

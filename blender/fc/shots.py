@@ -53,11 +53,11 @@ SHOTS = [
         (1.00, (35, Y['jianji'] + 22, 25.0), (-2, Y['qianqing_men'] + 18, 9))], 1.0),
     ('S09_qianqing', 16.0, 28, [               # rise over 乾清門 (ridge 17 m) onto the procession and the lantern archway
         (0.00, (-10, Y['qianqing_men'] - 31, 2.2), (0, Y['qianqing_men'], 8.5)),
-        # (the archway is seen whole from over the gate, foot and all, then slides out at the right as we go by on its west side: cut off
-        # by the lower edge and standing before the palace all the way down it was a shelf of lanterns in the way)
-        (0.38, (-7, Y['qianqing_men'] - 13, 21.5), (1.0, Y['qianqing'] - 8, 9.0)),
-        (0.60, (-14.5, Y['qianqing_men'] + 3.5, 19.6), (-0.5, Y['qianqing'] - 6, 9.8)),
-        (0.80, (-17.5, Y['qianqing_men'] + 16, 13.0), (-1.0, Y['qianqing'] - 4, 10.4)),
+        # (the archway is seen whole from over the gate, foot and all, and still whole when it goes out at the right, past the palace's last bay, as we
+        # swing wide round it on the west: cut off by the lower edge and standing before the palace all the way down it was a shelf of lit crates)
+        (0.38, (-11, Y['qianqing_men'] - 12, 21.5), (0.0, Y['qianqing'] - 8, 9.0)),
+        (0.58, (-22.5, Y['qianqing_men'] + 7, 17.8), (-2.0, Y['qianqing'] - 6, 9.8)),
+        (0.78, (-22.0, Y['qianqing_men'] + 20, 12.0), (-2.0, Y['qianqing'] - 4, 10.2)),
         (1.00, (-13.0, Y['qianqing_men'] + 31, 7.4), (1.0, Y['qianqing'] - 13, 9.4))], 1.0),
     ('S10_garden', 14.0, 30, [                 # behind the watch, between the old trees of the garden, then up over the wall of 1535 to the hall it shuts in
         (0.00, (-3.4, 288.5, 1.9), (0.8, 327, 4.3)),
@@ -86,7 +86,7 @@ SKY = {                                               # local mean time
     'S08_over_three_halls': (239.7, 41.8, 1.62, 1.95, -0.4, 0.5, 0.0, 2.7, 9.0),  # 03:00; crisp shadows between the halls, blue but not black
     'S09_qianqing': (249.5, 34.0, 0.8, 1.3, -0.05, 0.7, 0.0, 2.4, 7.0),    # 03:45
     'S10_garden': (257.9, 25.9, 0.85, 1.0, 0.0, 0.8, 0.0, 1.6),               # 04:30
-    'S11_wansui_finale': (272.3, 9.0, 2.5, 2.4, 0.2, 0.7, 60.0, 4.5, 7.0),    # 06:00, the sun nine degrees under the horizon: silver from the low moon on the western slopes, a breath of rose on the eastern ones
+    'S11_wansui_finale': (272.3, 9.0, 1.0, 2.4, 0.2, 0.7, 60.0, 4.5, 7.0),    # 06:00, the sun nine degrees under the horizon: the last of the low moon on the western slopes, the first of the day on the eastern ones
 }
 
 
@@ -112,6 +112,11 @@ def sky_of(name):
     return tuple(s) + (1.0, 0.0, 1.0, 0.0, 1.0, 0.0)[len(s) - 3:]
 
 
+# the last shot has two lights of its own: the moon a hand above the hills in the west, spent and yellow with the smoke of the city, and the first of the
+# day in the east.  (With the moon of the shots before it the western hips of every roof were sails of white paper, brighter than lamps and dawn together.)
+LAST_LIGHT = {'S11_wansui_finale': dict(moon_col=(0.9, 0.8, 0.66), dawn_sun=2.6)}
+
+
 def bake_sky():
     """Key the moonlight, its disc, the sky's glow and level, the haze and the exposure at the first frame of
     every shot (held)."""
@@ -134,6 +139,7 @@ def bake_sky():
     sky0 = opens[0][1][1] if opens else 0.27
     h0 = {k: s.default_value for k, s in hn.items()}
     e0 = sc.view_settings.exposure
+    col0, dawn_ = tuple(moon.data.color), env.dawn_sun(0.0)
     for (name, f, n) in shot_frames():
         az, el, gain, haze, stops, dome, dawn, fill, mist = sky_of(name)
         md = env.moon_dir(az, el)
@@ -142,6 +148,10 @@ def bake_sky():
         env.set_moon(md, f, power=env.sheet_light(base * gain, sky0 * dome, fill))
         moon.data.energy = base * gain
         moon.data.keyframe_insert('energy', frame=f)
+        own = LAST_LIGHT.get(name, {})
+        moon.data.color, dawn_.data.energy = own.get('moon_col', col0), own.get('dawn_sun', 0.0)
+        moon.data.keyframe_insert('color', frame=f)
+        dawn_.data.keyframe_insert('energy', frame=f)
         if disc:
             disc.location = md * disc.location.length
             disc.rotation_euler = (-md).to_track_quat('-Z', 'Y').to_euler()
@@ -184,8 +194,9 @@ def bake_sky():
     for nd, c in firsts:
         nd.inputs[6].default_value = (0.0, 0.0, 0.0, 1.0)
     sc.view_settings.exposure = e0
+    moon.data.color, dawn_.data.energy = col0, 0.0
     seen = set()
-    for idb in (moon, moon.data, disc, sc.world.node_tree, hz, env.moon_group(), sc, comp):
+    for idb in (moon, moon.data, dawn_.data, disc, sc.world.node_tree, hz, env.moon_group(), sc, comp):
         act = idb and idb.animation_data and idb.animation_data.action
         if act and act.name not in seen:
             seen.add(act.name)
@@ -199,7 +210,7 @@ def free_sky():
     moon, disc = bpy.data.objects.get('Moon'), bpy.data.objects.get('MoonDisc')
     base = moon.data.get('base_moon')
     sc = bpy.context.scene
-    for idb in (moon, moon.data, disc, sc.world.node_tree, *(bpy.data.node_groups.get(k) for k in ('FC_Haze', 'FC_Moon', 'FC_Comp')), sc):
+    for idb in (moon, moon.data, bpy.data.lights.get('Dawn'), disc, sc.world.node_tree, *(bpy.data.node_groups.get(k) for k in ('FC_Haze', 'FC_Moon', 'FC_Comp')), sc):
         if idb and idb.animation_data:
             idb.animation_data_clear()
     if base:

@@ -649,7 +649,8 @@ def drift_field(H, G, B, rise=1.4, reach=8, depth=0.75, seed=5):
     ax, ay = np.abs(xs)[None, :], ys[:, None]
     axis = ax < 4.4                                    # the swept 御路 and its gate passages
     # the palace, the south axis and its walled square - not the lanes of the city round it
-    inside = np.where(ay < -1240, ax < 58, np.where(ay < -578, ax < 320, np.where(ay < 800, ax < 420, ax < 240)))
+    # (and the foot of the city wall, which the film opens on: cut off sharp on the level snow it was a slab stood there)
+    inside = np.where(ay < -1952, ax < 330, np.where(ay < -1240, ax < 58, np.where(ay < -578, ax < 320, np.where(ay < 800, ax < 420, ax < 240))))
     ok = level & (dist < 99) & inside
     # every other limit fades the drift out rather than cutting it off (a cut leaves a little cliff)
     # (towards an eave it runs out over a metre and a half: ended within a step it shows a cut face, black in the moon's shade)

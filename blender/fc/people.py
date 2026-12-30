@@ -102,7 +102,7 @@ def _gown(b, base, badge, skirt=False):
     p = b.principled(base=col, rough=rough, normal=b.bump(relief, 0.55, 0.014), **({'metal': metal} if metal is not None else {}))
     # (a white sheen turned the blue robes grey under the lanterns: it takes the colour of the dye)
     # (the gloss of the silk itself has the colour of the light: near a lantern every shoulder and fold is edged with amber)
-    for nm, v_ in (("Sheen Weight", 0.2 if skirt else 0.14), ('Sheen Roughness', 0.4), ('Specular IOR Level', 0.42 if skirt else 0.32)):
+    for nm, v_ in (("Sheen Weight", 0.1 if skirt else 0.14), ('Sheen Roughness', 0.4), ('Specular IOR Level', 0.36 if skirt else 0.32)):
         if nm in p.inputs:
             p.inputs[nm].default_value = v_
     if skirt:
@@ -140,9 +140,10 @@ def m_robe_dark(name):
     b = NB(m.node_tree)
     pc = b.attr('pcol', 'INSTANCER', 'Fac')
     rnd = b.n('ShaderNodeObjectInfo').outputs['Random']
-    # indigo dyed many times over: almost no red in it, or an amber lamp makes it grey.  A new one is next to black, one worn for years has gone pale
+    # indigo dyed many times over: almost no red in it, or an amber lamp makes it grey.  A new one is next to black, one worn for years a dull mid blue
+    # (paler than that, a man under his own lantern wore undyed felt)
     old = b.math('FRACT', b.math('MULTIPLY', rnd, 7.7))
-    blue = b.ramp(old, [(0.0, (0.0025, 0.017, 0.046)), (0.3, (0.004, 0.034, 0.092)), (0.55, (0.004, 0.05, 0.088)), (0.75, (0.008, 0.06, 0.15)), (1.0, (0.022, 0.105, 0.205))])          # (nor without its share of green, or it is violet)
+    blue = b.ramp(old, [(0.0, (0.0016, 0.0095, 0.027)), (0.3, (0.0026, 0.02, 0.058)), (0.55, (0.0026, 0.03, 0.054)), (0.75, (0.005, 0.035, 0.092)), (1.0, (0.011, 0.055, 0.118))])          # (nor without its share of green, or it is violet)
     _gown(b, b.mixc(b.math('GREATER_THAN', pc, 0.5), blue, (0.27, 0.02, 0.014)), 1, skirt=True)
     return m
 
@@ -655,7 +656,10 @@ def _place(C, name, items, r, snow=False):
         n = len(A)
         g, hgt = r.normal(1.005, 0.078, n).clip(0.85, 1.2), r.normal(0.988, 0.06, n).clip(0.855, 1.1)
         S = np.c_[g * np.where(A[:, 4] > 0, -1.0, 1.0), g, hgt]
-        tx, ty = r.normal(0, 0.012, n), r.normal(0, 0.012, n)
+        # (nobody who stands about stands plumb: he hangs on one hip, leans to his neighbour or back to look up.  Upright all of them, and all alike, a crowd
+        # is a set of chessmen; only the guard is drilled to it)
+        lean = 0.012 if 'guard' in proto.name else 0.03
+        tx, ty = r.normal(0, lean, n).clip(-0.075, 0.075), r.normal(0, lean, n).clip(-0.075, 0.075)
         Q = _tilted(A[:, 3], tx, ty)
         pc = np.array([RANKS[k][0] for k in r.choice(3, n, p=[w for _, w in RANKS])]) + r.uniform(-0.05, 0.05, n)
         if 'eunuch' in proto.name:
@@ -747,9 +751,9 @@ PARTIES = [
     (('crane', 0.42, 0.22, 0.0), ('shade', -0.44, -0.05, 0.1), ('boy2', -0.02, 0.5, 0.0)),
 ]
 # who stands where in a crowd that presses to see: at the front, in the thick of it, and at the back on their toes
-FRONT = (('gaze', 0.2), ('behind', 0.14), ('point', 0.13), ('belt', 0.12), ('shade', 0.1), ('cold', 0.09), ('stout', 0.07), ('old', 0.05), ('boy', 0.05), ('boy2', 0.05))
-THICK = (('cold', 0.16), ('shade', 0.13), ('point', 0.13), ('gong', 0.12), ('gaze', 0.1), ('beard', 0.08), ('cloaked', 0.08), ('cloaked2', 0.08), ('talk', 0.08), ('crane', 0.04))
-BACK = (('crane', 0.3), ('point', 0.14), ('shade', 0.13), ('talk', 0.12), ('cloaked2', 0.1), ('gaze', 0.09), ('ear', 0.06), ('cloaked', 0.06))
+FRONT = (('gaze', 0.17), ('behind', 0.1), ('point', 0.2), ('belt', 0.1), ('shade', 0.13), ('cold', 0.07), ('stout', 0.06), ('old', 0.04), ('boy', 0.07), ('boy2', 0.06))
+THICK = (('cold', 0.1), ('shade', 0.16), ('point', 0.2), ('gong', 0.08), ('gaze', 0.1), ('beard', 0.06), ('cloaked', 0.06), ('cloaked2', 0.07), ('talk', 0.07), ('crane', 0.1))
+BACK = (('crane', 0.3), ('point', 0.2), ('shade', 0.14), ('talk', 0.12), ('cloaked2', 0.07), ('gaze', 0.08), ('ear', 0.05), ('cloaked', 0.04))
 
 
 def _who(nm, r):
@@ -1188,10 +1192,13 @@ def opening(C, L, Y, s1):
             ('mk5', 47.0, -1873.4, math.pi / 2, 2, 0.66, 0), ('mk6', -3.4, -1933.0, 0.0, 2, 0.85, 1), ('mk7', 3.6, -1868.0, math.pi, 1, 0.8, 0), ('mk8', -5.8, -1889.0, math.pi, 2, 0.72, 0),
             ('st1', 96.0, -1862.0, -math.pi / 2, 1, 0.95, 1), ('st2', 150.0, -1863.6, math.pi / 2, 2, 0.9, 1), ('st3', -92.0, -1862.6, math.pi / 2, 1, 0.9, 1), ('st4', -171.0, -1861.8, -math.pi / 2, 2, 0.95, 1),
             ('st5', 118.0, -1941.0, math.pi / 2, 1, 0.9, 1), ('st6', -104.0, -1941.8, -math.pi / 2, 1, 0.85, 1),
+            # (late clerks on the avenue beyond, in the shadow of the gallery, each with his own small light on the snow)
+            ('av1', 24.0, -1774.0, 0.12, 1, 0.9, 1), ('av2', 17.5, -1716.0, math.pi, 2, 0.8, 1), ('av3', 28.5, -1655.0, 0.0, 1, 0.9, 1), ('av4', 21.0, -1571.0, 0.9, 1, 0.85, 1),
+            ('av5', -23.0, -1690.0, 0.0, 2, 0.85, 1), ('av6', 27.0, -1488.0, math.pi, 1, 0.9, 1),
             ('wd1', wd['x'], wd['y'], 1.02, 2, 0.8, 1), ('wd2', -wd['x'] + 9.0, wd['y'] + 5.0, -0.7, 1, 0.75, 1), ('wd3', 4.0, wd['y'] + 27.0, 0.12, 1, 0.7, 0))):
         q = (x, y, 0.0)
         sd = 210 + 7 * k
-        bk = {'mk': (8.0, 14.0), 'st': (45.0, 70.0), 'wd': (2.0, 3.0) if nm == 'wd1' else (8.0, 10.0)}[nm[:2]]        # (their prints begin where they came round a corner, not under a house or a wall)
+        bk = {'mk': (8.0, 14.0), 'st': (45.0, 70.0), 'av': (22.0, 34.0), 'wd': (2.0, 3.0) if nm == 'wd1' else (8.0, 10.0)}[nm[:2]]        # (their prints begin where they came round a corner, not under a house or a wall)
         if lamp:                                           # (the one with the lantern a pace and a half ahead)
             procession(C, L, f'Lamp_{nm}', (x - 1.7 * math.sin(hd), y + 1.7 * math.cos(hd), 0.0), hd, 1, s1, speed=sp_, files=(0.0,), power=26.0, seed=sd, back=bk)
         for i_, ob in enumerate(procession(C, L, f'Walk_{nm}', q, hd, n_, s1, speed=sp_, spacing=1.7, files=(-0.45, 0.5), seed=sd + 3, who='official', back=bk)):
