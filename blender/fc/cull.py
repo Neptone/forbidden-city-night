@@ -397,6 +397,9 @@ FIELD = {'FLOAT_VECTOR': ('vector', 3), 'FLOAT2': ('vector', 2), 'FLOAT': ('valu
          'BYTE_COLOR': ('color_srgb', 4), 'FLOAT_COLOR': ('color', 4), 'QUATERNION': ('value', 4)}
 
 
+BROAD = 20.0                                                                    # square metres: a face larger than this keeps its corners where they are
+
+
 def _clustered(me, cell, only=None):
     """A copy of a mesh in which all that lies in one cell of a grid is drawn together into one point, without the faces that
     vanish by it and without doubles; walking men keep the poses of their stride.  None where little would be won.
@@ -418,7 +421,12 @@ def _clustered(me, cell, only=None):
     key = (g[:, 0] * d[1] + g[:, 1]) * d[2] + g[:, 2]
     if np.ndim(cell):
         key += np.unique(cell, return_inverse=True)[1].ravel() * (int(key.max()) + 1)
-    big = lt > 4                                    # faces of many sides keep all their points: a wall with an arch in it must not fold over itself
+    # faces of many sides keep all their points: a wall with an arch in it must not fold over itself.  And so do broad flat ones, which are few: the
+    # emperor's way south of the palace is one slab half a mile long, a finger above the paving; its far corners, drawn together with their neighbours,
+    # sank into it, and seen from the city gate the way that had been swept ended in the middle of the avenue
+    area = np.empty(m, np.float32)
+    me.polygons.foreach_get('area', area)
+    big = (lt > 4) | (area > BROAD)
     if big.any():
         own[cv[np.repeat(big, lt)]] = True
     if own.any():
