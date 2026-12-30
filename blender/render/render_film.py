@@ -339,8 +339,8 @@ def between_keys(a, span):
     return out
 
 
-HOLE = 0.0003           # so much of a picture between two key frames may be in neither of them (a place of about 80 x 60 pixels at 4K)
-ROUNDS = 12             # so many patches at most between two key frames
+HOLE = 0.00015          # so large a place between two key frames may be in neither of them, as a share of the picture (about 35 x 35 pixels at 4K)
+ROUNDS = 16             # so many patches at most between two key frames
 
 
 def patches_name(a, e):
@@ -382,7 +382,7 @@ def patches_to_do(a, e, lo, hi, clean):
     W, H = (int(v) for v in a.res.lower().split('x'))
 
     def look(i, p, q):
-        """What has been rendered of the frames between the i-th key frame p and the next, q; and (share of the picture that is missing, where, frame) at its most."""
+        """What has been rendered of the frames between the i-th key frame p and the next, q; and (the largest place that is missing, frame, all of them) at its most."""
         parts = [f for f in range(p + 1, q) if strips.part(a.out, f) and os.path.exists(os.path.join(a.out, f'z_{f:04d}.exr'))]
         ks = every[max(i - 1, 0):i + 3] + parts
         most = (HOLE, None, None)
@@ -390,8 +390,8 @@ def patches_to_do(a, e, lo, hi, clean):
         free = [f for f in range(p + 1, q) if f not in parts]
         for f in sorted({min(free, key=lambda g: abs(g - f)) for f in range(p + 1, q, max(1, (q - p) // 8))} if free else ()):
             hs = lost([(thinned(a, k), cams[k]) for k in ks], cams[f], W, H)
-            if sum(h for h, _ in hs) > most[0]:
-                most = (sum(h for h, _ in hs), f, hs)
+            if hs and hs[0][0] > most[0]:
+                most = (hs[0][0], f, hs)
         return parts, most
 
     gaps = [(i, p, q) for i, (p, q) in enumerate(zip(every, every[1:])) if (p, q) not in clean and p >= lo and q <= hi and 2 < q - p <= a.keys]
@@ -412,7 +412,7 @@ def patches_to_do(a, e, lo, hi, clean):
             if size(both) < 1.15 * (size(box) + size(b)):
                 box = both
         out.append((most[1], box, max(1, -(-size(box) * a.strips // (W * H)))))
-        print(f'[render] between {p} and {q} up to {100 * most[0]:.2f} % of the picture is in neither', flush=True)
+        print(f'[render] between {p} and {q} up to {100 * sum(h for h, _ in most[2]):.2f} % of the picture is in neither', flush=True)
     return out
 
 

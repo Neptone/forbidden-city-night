@@ -333,35 +333,89 @@ def way(near, M, t, fa, fb, k):
 
 
 @fast
-def smear(im, m, most):
-    """The picture im, every pixel smeared along its way m (at most `most` pixels long), as light adds up on film."""
-    H, W = m.shape[:2]
+def _light(im, x, y):
+    """The light at a place between the pixels (display values, squared)."""
+    H, W = im.shape[:2]
+    a, b = int(floor(x)), int(floor(y))
+    fx, fy = x - F(a), y - F(b)
+    a0, a1, b0, b1 = min(max(a, 0), W - 1), min(max(a + 1, 0), W - 1), min(max(b, 0), H - 1), min(max(b + 1, 0), H - 1)
+    g0, g1, g2, g3 = (F(1) - fx) * (F(1) - fy), fx * (F(1) - fy), (F(1) - fx) * fy, fx * fy
+    return (g0 * im[b0, a0, 0] ** 2 + g1 * im[b0, a1, 0] ** 2 + g2 * im[b1, a0, 0] ** 2 + g3 * im[b1, a1, 0] ** 2,
+            g0 * im[b0, a0, 1] ** 2 + g1 * im[b0, a1, 1] ** 2 + g2 * im[b1, a0, 1] ** 2 + g3 * im[b1, a1, 1] ** 2,
+            g0 * im[b0, a0, 2] ** 2 + g1 * im[b0, a1, 2] ** 2 + g2 * im[b1, a0, 2] ** 2 + g3 * im[b1, a1, 2] ** 2)
+
+
+@fast
+def _tilt(p, q, r):
+    """How fast q changes, between its neighbours p and r two pixels off: the lesser of the two (one of them may lie on something else)."""
+    a, b = (q - p) * F(0.5), (r - q) * F(0.5)
+    if a * b <= 0:
+        return F(0.0)
+    return a if abs(a) < abs(b) else b
+
+
+@fast
+def _long(x, y, most):
+    """The way (x, y), no longer than most, and its length."""
+    s = F(sqrt(x * x + y * y))
+    return (x * most / s, y * most / s, most) if s > most else (x, y, s)
+
+
+@fast
+def smear(im, m, d, near, most):
+    """The picture im, every pixel smeared along its way m (at most `most` pixels long), as light adds up on film.  d is the way of the
+    nearest thing round about: where that is another one, it lies before the pixel for as long as it takes to sweep over it, and for the
+    rest of the time what is behind it stands there as it is."""
+    H, W = near.shape
     out = np.empty((H, W, 3), np.float32)
     for v in range(H):
         for u in range(W):
-            mx, my = m[v, u, 0], m[v, u, 1]
-            size = F(sqrt(mx * mx + my * my))
-            if size < F(0.4):                                   # (below a pixel there is nothing to smear, only sharpness to lose)
+            mx, my, size = _long(m[v, u, 0], m[v, u, 1], most)
+            dx, dy, far = _long(d[v, u, 0], d[v, u, 1], most)
+            other = far >= F(0.4) and abs(dx - mx) + abs(dy - my) > F(1.0)
+            if size < F(0.4) and not other:                     # (below a pixel there is nothing to smear, only sharpness to lose)
                 out[v, u, 0], out[v, u, 1], out[v, u, 2] = im[v, u, 0], im[v, u, 1], im[v, u, 2]
                 continue
-            if size > most:
-                mx, my, size = mx * most / size, my * most / size, most
-            n = max(int(size / F(1.5)) + 1, 2)
-            c0, c1, c2 = F(0.0), F(0.0), F(0.0)
-            for i in range(n):
-                t = (F(i) + F(0.5)) / F(n) - F(0.5)
-                x, y = F(u) + t * mx, F(v) + t * my
-                a, b = int(floor(x)), int(floor(y))
-                fx, fy = x - F(a), y - F(b)
-                a0, a1, b0, b1 = min(max(a, 0), W - 1), min(max(a + 1, 0), W - 1), min(max(b, 0), H - 1), min(max(b + 1, 0), H - 1)
-                g0, g1, g2, g3 = (F(1) - fx) * (F(1) - fy), fx * (F(1) - fy), (F(1) - fx) * fy, fx * fy
-                c0 += g0 * im[b0, a0, 0] ** 2 + g1 * im[b0, a1, 0] ** 2 + g2 * im[b1, a0, 0] ** 2 + g3 * im[b1, a1, 0] ** 2
-                c1 += g0 * im[b0, a0, 1] ** 2 + g1 * im[b0, a1, 1] ** 2 + g2 * im[b1, a0, 1] ** 2 + g3 * im[b1, a1, 1] ** 2
-                c2 += g0 * im[b0, a0, 2] ** 2 + g1 * im[b0, a1, 2] ** 2 + g2 * im[b1, a0, 2] ** 2 + g3 * im[b1, a1, 2] ** 2
-            k = _smooth(size, F(0.4), F(1.2))
-            for c, s in ((0, c0), (1, c1), (2, c2)):
-                q = im[v, u, c] ** 2
-                out[v, u, c] = sqrt(min(max(q + (s / F(n) - q) * k, F(0.0)), F(1.0)))
+            c0, c1, c2, cover = F(0.0), F(0.0), F(0.0), F(0.0)
+            z, zx, zy = near[v, u], F(0.0), F(0.0)
+            if other:
+                # (one's own surface goes on as a plane: seen from anywhere, the nearness of a plane runs straight across the picture)
+                zx, zy = _tilt(near[v, max(u - 2, 0)], z, near[v, min(u + 2, W - 1)]), _tilt(near[max(v - 2, 0), u], z, near[min(v + 2, H - 1), u])
+                n = max(int(far / F(1.5)) + 1, 2)
+                step = far / F(n)
+                for i in range(n):
+                    t = (F(i) + F(0.5)) / F(n) - F(0.5)
+                    x, y = F(u) + t * dx, F(v) + t * dy
+                    a, b = int(floor(x + F(0.5))), int(floor(y + F(0.5)))
+                    if a < 0 or b < 0 or a >= W or b >= H or near[b, a] <= (z + zx * F(a - u) + zy * F(b - v)) * F(1.03) + F(1e-5):
+                        continue
+                    s = min(F(sqrt(m[b, a, 0] ** 2 + m[b, a, 1] ** 2)), most)
+                    g = min(max(F(0.5) * s - abs(t) * far + F(0.5), F(0.0)), F(1.0)) * step / max(s, step)
+                    if g > 0:
+                        l0, l1, l2 = _light(im, x, y)
+                        c0, c1, c2, cover = c0 + g * l0, c1 + g * l1, c2 + g * l2, cover + g
+                if cover > F(1.0):
+                    c0, c1, c2, cover = c0 / cover, c1 / cover, c2 / cover, F(1.0)
+            q0, q1, q2 = im[v, u, 0] ** 2, im[v, u, 1] ** 2, im[v, u, 2] ** 2
+            if size >= F(0.4) and cover < F(1.0):
+                n, k = max(int(size / F(1.5)) + 1, 2), 0
+                s0, s1, s2 = F(0.0), F(0.0), F(0.0)
+                for i in range(n):
+                    t = (F(i) + F(0.5)) / F(n) - F(0.5)
+                    x, y = F(u) + t * mx, F(v) + t * my
+                    if other:
+                        a, b = min(max(int(floor(x + F(0.5))), 0), W - 1), min(max(int(floor(y + F(0.5))), 0), H - 1)
+                        if near[b, a] > (z + zx * F(a - u) + zy * F(b - v)) * F(1.03) + F(1e-5):
+                            continue
+                    l0, l1, l2 = _light(im, x, y)
+                    s0, s1, s2, k = s0 + l0, s1 + l1, s2 + l2, k + 1
+                if k > 0:
+                    e = _smooth(size, F(0.4), F(1.2))
+                    q0, q1, q2 = q0 + (s0 / F(k) - q0) * e, q1 + (s1 / F(k) - q1) * e, q2 + (s2 / F(k) - q2) * e
+            r = F(1.0) - cover
+            out[v, u, 0] = sqrt(min(max(c0 + r * q0, F(0.0)), F(1.0)))
+            out[v, u, 1] = sqrt(min(max(c1 + r * q1, F(0.0)), F(1.0)))
+            out[v, u, 2] = sqrt(min(max(c2 + r * q2, F(0.0)), F(1.0)))
     return out
 
 

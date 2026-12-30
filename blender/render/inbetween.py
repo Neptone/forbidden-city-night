@@ -523,8 +523,8 @@ class Between:
                 if self.fires is not None:
                     front = near.copy()
                     front[at] = np.where(cover[..., 0] > 0.5, np.maximum(men[2], near[at]), near[at])
-                men = (men[3], cover, at)
-        k = max(3, near.shape[1] // 120)
+                men = (men[3], cover, at, men[2])
+        k = max(3, near.shape[1] // 160)
         self.holes[f] = float(cv2.erode(lost.astype(np.uint8), np.ones((k, k), np.uint8)).mean()) if lost.any() else 0.0
         # carrying a picture over by fractions of a pixel softens it, and only the key frames themselves would be crisp: a pulse, three
         # times a second.  So every frame is brought to the same share of the sharpness that the key frames have
@@ -548,18 +548,31 @@ class Between:
         g = f + 1 if f < self.keyed[-1] else f - 1
         M = warp.pose(camera(self.cams[f], W), camera(self.cams[g], W))
         k = np.float32((g - f) * self.shutter)
-        m = warp.way(near, *M, k)
-        far = np.percentile(np.hypot(m[::3, ::3, 0], m[::3, ::3, 1]), 99.5)
-        if far > 1:                                       # what is near sweeps over the edge of what is behind it
-            m = warp.way(cv2.dilate(near, square(2 * int(min(far / 2, W / 80)) + 1)), *M, k)
+        m, most, on = warp.way(near, *M, k), np.float32(0.06 * W), None
         if men is not None:
-            way, cover, at = men
+            way, cover, at, top = men
+            on = cover[..., 0] > 0.5
             m[at] += (way * np.float32(self.shutter) - m[at]) * np.clip(cover, 0, 1)
-        return warp.smear(im, m, np.float32(0.06 * W))
+        # what is near sweeps over the edge of what is behind it: how far from its own edge at most
+        r = int(min(float(np.hypot(m[::3, ::3, 0], m[::3, ::3, 1]).max()), most) / 2) + 1
+        d = warp.way(cv2.dilate(near, square(2 * r + 1)), *M, k)
+        if on is not None and on.any():
+            near = near.copy()
+            near[at] = np.where(on, np.maximum(top, near[at]), near[at])
+            y0, x0 = max(at[0].start - r, 0), max(at[1].start - r, 0)
+            box = np.s_[y0:at[0].stop + r, x0:at[1].stop + r]
+            some = np.zeros(near[box].shape, bool)
+            some[at[0].start - y0:at[0].stop - y0, at[1].start - x0:at[1].stop - x0] = on
+            # (each goes his own way: round about him, that of the nearest pixel of anybody)
+            off, whose = cv2.distanceTransformWithLabels(np.uint8(~some), cv2.DIST_L2, 3, labelType=cv2.DIST_LABEL_PIXEL)
+            goes = np.zeros((int(whose.max()) + 1, 2), np.float32)
+            goes[whose[some]] = m[box][some]
+            d[box] = np.where((off <= r)[..., None], goes[whose], d[box])
+        return warp.smear(im, m, d, near, most)
 
 
 NOBODY = np.full((1, 1), -1, np.int32)
-HOLE = 0.0003           # (as in render_film.py)
+HOLE = 0.00015          # (as in render_film.py)
 
 
 def before(w, metres, share):
