@@ -1607,6 +1607,23 @@ def distant_hills(C):
     mb.obj('Distant_hills', [mats.mat('far_hills')], C)
 
 
+def hill_height(x, y):
+    if 'hill' not in _world:
+        return 0.0
+    xs, ys, Z = _world['hill']
+    i = np.clip(np.searchsorted(xs, x) - 1, 0, len(xs) - 2)
+    j = np.clip(np.searchsorted(ys, y) - 1, 0, len(ys) - 2)
+    fx = (x - xs[i]) / (xs[i + 1] - xs[i])
+    fy = (y - ys[j]) / (ys[j + 1] - ys[j])
+    fx, fy = np.clip(fx, 0, 1), np.clip(fy, 0, 1)
+    return float(Z[i, j] * (1 - fx) * (1 - fy) + Z[i + 1, j] * fx * (1 - fy) + Z[i, j + 1] * (1 - fx) * fy + Z[i + 1, j + 1] * fx * fy)
+
+
+# stone bridges over the moat, before the north, east and west gates: (cx, cy, yaw, width)
+MOAT_Z = -4.4          # the ice: the moat lies well down between its stone banks
+MOAT_BRIDGES = [('N', 0.0, WALL_Y + 46.0, math.pi / 2, 25.0), ('E', WALL_X + 46.0, -335.0, 0.0, 13.0), ('W', -WALL_X - 46.0, -335.0, 0.0, 13.0)]
+
+
 def moat_bridges(C):
     """The way out of each side gate: a level stone bridge of three arches across the 52 m moat, its
     breast walls capped with stone and carrying tonight's snow."""
