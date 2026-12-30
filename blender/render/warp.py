@@ -75,43 +75,50 @@ def _between(out, veil, x0, y0, k0, x1, y1, k1, least, most):
 
 
 @fast
+def _row(w, free, v, cx, cy, M, t, fa, fb, x, y, k):
+    """_goes for a whole row; k becomes the nearness there, -1 behind the camera and where the row is not free."""
+    Y = (cy - v) / fa
+    for u in range(len(w)):
+        X, n = (F(u) - cx) / fa, w[u]
+        s = -(M[2, 0] * X + M[2, 1] * Y - M[2, 2] + n * t[2])
+        ok = free[u] and s > F(0.02)
+        d = F(1.0) / (s if s > F(0.02) else F(1.0))
+        x[u] = fb * (M[0, 0] * X + M[0, 1] * Y - M[0, 2] + n * t[0]) * d + cx
+        y[u] = cy - fb * (M[1, 0] * X + M[1, 1] * Y - M[1, 2] + n * t[1]) * d
+        k[u] = n * d if ok else F(-1.0)
+
+
+@fast
 def splat(w, free, M, t, fa, fb):
     """The nearness of the pixels `free` of camera a as camera b sees it: for each of its pixels the nearest thing that falls on it, -1
     where there is none.  Hairline cracks, where a surface is stretched, are closed.  And where two things that touch in the picture of
     camera a have come apart, nothing that lies behind both of them shows in between: a has not seen what is there.  (Between an eave and
     the beam under it there is more of the beam, not the snow beyond the house.)  Such a place becomes -1 - the nearness of the farther one."""
     H, W = w.shape
-    cx, cy = F((W - 1) * 0.5), F((H - 1) * 0.5)
     out, veil = np.full((H, W), F(-1.0), np.float32), np.zeros((H, W), np.float32)
-    least, most = F(W) / F(640.0), F(W) / F(3.0)
+    least, most, wide = F(W) / F(640.0), F(W) / F(3.0), F(1.5)
+    x, y, k = np.zeros(W, np.float32), np.zeros(W, np.float32), np.zeros(W, np.float32)
     px, py, pk = np.zeros(W, np.float32), np.zeros(W, np.float32), np.full(W, F(-1.0), np.float32)       # the row above
     for v in range(H):
-        lx, ly, lk = F(0.0), F(0.0), F(-1.0)
+        _row(w[v], free[v], F(v), F((W - 1) * 0.5), F((H - 1) * 0.5), M, t, fa, fb, x, y, k)
+        for u in range(1, W):
+            if (abs(x[u] - x[u - 1]) > wide or abs(y[u] - y[u - 1]) > wide) and k[u] > 0 and k[u - 1] > 0:
+                _between(out, veil, x[u - 1], y[u - 1], k[u - 1], x[u], y[u], k[u], least, most)
         for u in range(W):
-            if not free[v, u]:
-                lk = pk[u] = F(-1.0)
+            if (abs(x[u] - px[u]) > wide or abs(y[u] - py[u]) > wide) and k[u] > 0 and pk[u] > 0:
+                _between(out, veil, px[u], py[u], pk[u], x[u], y[u], k[u], least, most)
+        for u in range(W):
+            a, b, c = x[u], y[u], k[u]
+            if c < 0 or not (a > F(-1.0) and a < W and b > F(-1.0) and b < H):
                 continue
-            k = w[v, u]
-            x, y, s = _goes(M, t, fa, fb, cx, cy, F(u), F(v), k)
-            if s <= F(0.02):
-                lk = pk[u] = F(-1.0)
-                continue
-            k = k / s
-            if lk >= F(0.0):
-                _between(out, veil, lx, ly, lk, x, y, k, least, most)
-            if pk[u] >= F(0.0):
-                _between(out, veil, px[u], py[u], pk[u], x, y, k, least, most)
-            lx, ly, lk = x, y, k
-            px[u], py[u], pk[u] = x, y, k
-            if not (x > F(-1.0) and x < W and y > F(-1.0) and y < H):
-                continue
-            i, j = int(floor(x)), int(floor(y))
+            i, j = int(floor(a)), int(floor(b))
             for q in (j, j + 1):
                 if q < 0 or q >= H:
                     continue
                 for p in (i, i + 1):
-                    if p >= 0 and p < W and out[q, p] < k:
-                        out[q, p] = k
+                    if p >= 0 and p < W and out[q, p] < c:
+                        out[q, p] = c
+        x, y, k, px, py, pk = px, py, pk, x, y, k
     for v in range(H):
         for u in range(W):
             if veil[v, u] > F(TOUCH) * out[v, u]:
