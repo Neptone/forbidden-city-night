@@ -170,6 +170,43 @@ class Men:
         self.lock = threading.Lock()
 
 
+def tidy(im, cover, top, rim):
+    """The walkers' picture (colour times cover), cover and nearness, without the dots that are left where one part of somebody slides over another and
+    along his outline: single pixels that the key frames do not agree on.  On those farther off only holes are closed and outlines made soft:
+    there a cord is as thin as a dot.  rim: how far such places are to be trusted at worst (see Men)."""
+    close = cv2.dilate(top, square(5)) > FAR
+    if not close.any():
+        return im, cover, top
+    v, u = np.nonzero(close.any(1))[0], np.nonzero(close.any(0))[0]
+    c = np.s_[max(v[0] - 4, 0):v[-1] + 5, max(u[0] - 4, 0):u[-1] + 5]
+    i, a, close, big = im[c], np.ascontiguousarray(cover[c]).astype(np.float32), close[c], cv2.dilate(top[c], square(GAP)) > NEAR
+    # (and what is open by no more than a few pixels, all round it nothing but him, is a gap in what the key frames show)
+    calm = np.maximum(cv2.medianBlur(a, 5), cv2.morphologyEx(a, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (GAP, GAP))))
+    # (what is left of it is as round as that tool: closed as well, the more the smaller it is)
+    _, one, box, _ = cv2.connectedComponentsWithStats(np.uint8(calm < 0.5), connectivity=4)
+    calm = np.maximum(calm, np.clip((5 - box[:, cv2.CC_STAT_AREA] / GAP ** 2) / 3, 0, 1).astype(np.float32)[one])
+    calm = np.where(big, calm, cv2.morphologyEx(a, cv2.MORPH_CLOSE, square(3)))
+    colour = i / np.maximum(a, 1e-3)[..., None]
+    # a dot: where one looks through him, or a colour of its own beside such a jump
+    middle = cv2.medianBlur(np.ascontiguousarray(np.where((a > 0.7)[..., None], colour, soft(i, GAP / 3) / np.maximum(soft(a, GAP / 3), 1e-3)[..., None])).astype(np.float32), 5)
+    beside = cv2.erode(rim[c].astype(np.float32), square(5)) < 0.5
+    odd = close & ((np.abs(a - calm) > 0.15) | (big & beside & (np.abs(colour - middle).max(2) > 0.03)))
+    odd = np.where(big, soft(cv2.dilate(odd.astype(np.float32), square(3)), 0.7), odd)
+    a2 = a + (calm - a) * odd
+    colour += (middle - colour) * odd[..., None]
+    i2 = colour * a2[..., None]
+    # and his outline as soft as a lens draws it, not a staircase
+    edge = close & (cv2.dilate(a2, square(3)) - cv2.erode(a2, square(3)) > 0.3)
+    edge = soft(edge.astype(np.float32), 0.8)
+    edge *= np.where(big, np.float32(1), np.float32(0.55))
+    a3, i3 = soft(a2, 0.9), soft(i2, 0.9)
+    im, cover = im.astype(np.float32), cover.astype(np.float32)
+    im[c], cover[c] = i2 + (i3 - i2) * edge[..., None], a2 + (a3 - a2) * edge
+    # (what he covers now and did not before is as near as he is round about)
+    top = np.where((top <= 0) & (cover > 0.004), cv2.dilate(top, square(GAP)), top)
+    return im, cover, top
+
+
 # People as one key frame shows them, carried to another moment, in one part of the picture: colour (times cover), cover, how far each pixel
 # is to be trusted, nearness; which of the other key frames see this too (bits); how far it moves in a frame; and whether it lies in the
 # part of the key frame that was rendered more often
@@ -407,7 +444,9 @@ class Between:
             have = on | have
         # (and through his soft rim one sees who stands behind him, not the snow behind them both)
         im, cover = im / tot[..., None], cover / tot
-        return im + (1 - cover[..., None]) * im2 / tot2[..., None], cover + (1 - cover) * cover2 / tot2, top, way, at
+        im, cover = im + (1 - cover[..., None]) * im2 / tot2[..., None], cover + (1 - cover) * cover2 / tot2
+        rim = np.minimum.reduce([np.where(p.near > 0, p.sure, np.float32(1)) for p in P.values()])
+        return *tidy(im, cover, top, rim), way, at
 
     def ground(self, ks, f, close=False):
         """The scene without the people at frame f, from the key frames of the list ks before and after it: (picture, nearness, what neither
@@ -571,6 +610,8 @@ class Between:
         return warp.smear(im, m, d, near, most)
 
 
+NEAR, FAR = 1 / 14, 1 / 50   # (one over metres) who is nearer than this is large enough for all that tidy() does; for some of it
+GAP = 11                 # pixels
 NOBODY = np.full((1, 1), -1, np.int32)
 HOLE = 0.00015          # (as in render_film.py)
 
