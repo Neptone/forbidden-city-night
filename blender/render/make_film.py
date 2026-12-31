@@ -45,8 +45,9 @@ def spacing(a, shot):
     return a.keys or KEYS.get(shot, 24)
 
 
-def mend(a, keys, s, video):
-    """The frames that would have to be key frames too, for the jumps in this shot's video to go (see check.py)."""
+def mend(a, keys, s, video, known):
+    """The frames that would have to be key frames too, for the jumps in this shot's video to go (see check.py).  known: the jumps that were
+    there before the last key frame was put beside them; one that is still there is somebody who takes a quick step, and stays."""
     r = subprocess.run([a.cv, os.path.join(HERE, 'check.py'), video], capture_output=True, text=True)
     print((r.stdout + r.stderr[-400:]).strip(), flush=True)
     if r.returncode or ' jumps ' not in r.stdout or r.stdout.strip().endswith('none'):
@@ -57,6 +58,9 @@ def mend(a, keys, s, video):
     out = set()
     for word in r.stdout.strip().split(' jumps ')[1].split():
         f = s['first'] + int(word.split(':')[0])
+        if f in known:
+            continue
+        known.add(f)
         p, q = max((k for k in whole if k < f), default=f), min((k for k in whole if k >= f), default=f)
         if q - p > 2:
             out.add((p + q) // 2)
@@ -69,7 +73,7 @@ def one_shot(a, keys, frames, shot):
     if done and not glob.glob(os.path.join(keys, 'scenes', shot + '*')):                     # (as long as its scene is there it has not been looked over)
         return True
     more = ['--men', a.men] * (a.men > 0) + (['--rebake'] if a.rebake else []) + (['--unseen', a.unseen] if a.unseen is not None else [])
-    also = set()
+    also, known = set(), set()
     while True:
         if run(sys.executable, os.path.join(HERE, 'render_film.py'), '--blend', a.blend, '--out', keys, '--res', a.res, '--spp', a.spp, '--device', a.device,
                '--shots', shot, '--keys', spacing(a, shot), '--stale', 0, '--keep-scenes', *more, *(['--also', ','.join(str(f) for f in sorted(also))] if also else [])):
@@ -81,7 +85,7 @@ def one_shot(a, keys, frames, shot):
         video = os.path.join(frames, s['name'] + '.mkv')
         if not os.path.exists(video):
             return False
-        new = mend(a, keys, s, video) - also
+        new = mend(a, keys, s, video, known) - also
         if not new or len(also) >= MENDED:
             break
         also |= new
