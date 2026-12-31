@@ -165,14 +165,18 @@ the same command goes on where a run was cut short.
 
 Measured on 4 CPU cores at 2.1 GHz with 16 GB of memory:
 
-- A 4K picture (3840×2160) of the finished scene takes about 53 s for each sample, so 160 s with the film's 3 samples and the
-  denoiser: 6.4 s per sample and megapixel. It holds 8.2 GB of memory; putting its strips together and grading them takes 6 to 12 s more.
-- `inbetween.py` makes a 4K frame in about a second.
-- The first shot, 396 frames at 4K, took 49 minutes from beginning to end: 12 key frames, the frames between them, the check.
+- The film was rendered at 3840×2160 with 3 samples and the denoiser: 205 whole key frames, 130 smaller pictures of the part round
+  people near the camera, 377 small patches for ground that no key frame shows. The other frames were made by `inbetween.py`.
+- A key frame takes 3 to 5 minutes, one second or so for each frame between them.
+- The eleven shots took 17.5 hours in all, from 58 minutes (the first) to 2 h 14 min (over the Meridian Gate). Shots with large
+  crowds or roofs close by hold up to 12.8 GB of memory.
+- Two faults of so few samples were painted out by hand in the key frames, and a fresh render will show them again: streaks on the
+  far hills in the first shot, where the denoiser smeared faint moonlight, and a small false shadow on an eave in the ninth. More samples
+  should lessen the first.
 
 | Target | Per picture | The whole film |
 |---|---|---|
-| **4K from key frames (`make_film.py`, 3 samples), 4 CPU cores** | 160 s for each of about 250 key frames, 1 s for each of the others | 12 to 15 h (estimate from the first shot) |
+| **4K from key frames (`make_film.py`, 3 samples), 4 CPU cores** | 3 to 5 min for a key frame, about 1 s for each of the others | 17.5 h, measured, without the final cut |
 | 1080p, every frame rendered, 32 samples, 4 CPU cores | about 7 min | about 3 weeks |
 | 4K, every frame rendered, 64 samples, one RTX 4090 (OptiX, estimated at 30 to 50 times these 4 cores) | 70 to 110 s | 85 to 140 h |
 | 4K from key frames, 128 samples, the same card (estimate) | 140 to 230 s | 10 to 16 h |
