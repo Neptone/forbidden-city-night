@@ -25,15 +25,15 @@ YUV = 'scale=out_color_matrix=bt709:out_range=tv,format=yuv444p10le'
 # (text, height as a share of the picture's, space between letters as a share of theirs, space above the line, strength)
 TITLE = [('紫禁城 · 元宵', 0.082, 0.30, 0.0, 1.0),
          ('THE FORBIDDEN CITY AT THE LANTERN FESTIVAL', 0.0215, 0.26, 0.030, 0.95),
-         ('崇禎十七年正月十五　公元一六四四年二月二十二日', 0.0215, 0.16, 0.017, 0.85)]
+         ('崇禎十七年正月十五　公元一六四四年二月二十二日', 0.0245, 0.16, 0.019, 1.0)]
 END = [('三個月後，李自成兵敗西撤，焚燬宮闕。', 0.036, 0.12, 0.0, 1.0),
        ('Three months later the retreating rebel army set the palace on fire.', 0.0235, 0.03, 0.020, 0.95),
        ('A reconstruction of the Ming palace as it stood from 1627 to 1644 · every shape and texture made in code', 0.0165, 0.03, 0.030, 0.75)]
 
 
-def lettering(lines, H, centred, bed=0.0):
+def lettering(lines, H, centred, bed=0.0, under=0):
     """Lines of text as a picture of their own: letter-spaced, cream, on a soft shadow, so that they can be read on snow
-    (bed: how much the picture is darkened round them as well, fading out without an edge)."""
+    (bed: how much the picture is darkened round them as well, fading out without an edge; under: from which line on)."""
     from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
     face = lambda h, bold: ImageFont.truetype(FONT % ('Bold' if bold else 'Regular'), max(int(round(H * h)), 8), index=TC)
     pad, set_, y, width = int((0.17 if bed else 0.05) * H), [], 0.0, 0.0
@@ -62,7 +62,9 @@ def lettering(lines, H, centred, bed=0.0):
     shade = Image.eval(ImageChops.add(near.point(lambda v: min(255, int(1.1 * v))), wide.point(lambda v: min(255, int(1.5 * v)))), lambda v: int(0.72 * v))
     if bed:
         field, out_ = Image.new('L', size, 0), int(0.02 * H)
-        ImageDraw.Draw(field).rectangle((pad - out_, pad - out_ // 2, size[0] - pad + out_, size[1] - pad + out_ // 2), fill=int(255 * bed))
+        w, top = max(q[2] for q in set_[under:]), pad + set_[under][3]
+        left = pad + ((width - w) / 2 if centred else 0)
+        ImageDraw.Draw(field).rectangle((left - out_, top - out_ // 2, left + w + out_, size[1] - pad + out_ // 2), fill=int(255 * bed))
         shade = ImageChops.screen(shade, field.filter(ImageFilter.GaussianBlur(0.045 * H)))
     out = Image.new('RGBA', size, (4, 6, 12, 0))
     out.putalpha(shade)
@@ -124,8 +126,8 @@ def cards(a, shots, fps, H, tmp):
         im.save(p)
         text.append((p, *rest))
     if not a.no_titles:
-        for lines, y, t0, t1 in ((TITLE, 0.062, 1.0, 7.4), (END, 0.055, start[-1] - 8.6, start[-1] - 0.7)):
-            im, pad = lettering(lines, H, True)
+        for lines, y, t0, t1, bed in ((TITLE, 0.062, 1.0, 7.4, 0.5), (END, 0.055, start[-1] - 8.6, start[-1] - 0.7, 0.0)):
+            im, pad = lettering(lines, H, True, bed, len(lines) - 1)            # (the last line of the title stands before the snowy town)
             card(im, '(W-w)/2', int(y * H) - pad, t0, t1, 1.2)
     for j, s in enumerate(shots if not a.no_captions else ()):
         if s['cap']:
